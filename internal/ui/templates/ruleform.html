@@ -1,0 +1,80 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/policies">Policies</a> / {{if .Edit}}<a href="/ui/rules/{{.Rule.Name}}">{{.Rule.Name}}</a> / edit{{else}}new{{end}}</p>
+  <h1>{{if .Edit}}Edit {{.Rule.Name}}{{else}}New rule{{end}}</h1></div>
+</div>
+{{if .File}}<p>This rule is defined in the configuration file, and the file wins: nothing you enter here is saved or applied. The edit is validated as a change of the file would be, then shown as the YAML to put in the file. It takes effect when the configuration file is updated and rolled out.</p>{{end}}
+{{if not .Edit}}<p>A runtime rule is stored in the database and every replica knows it within a few seconds, without a restart. Runtime repositories can name it in their policy; repositories in the configuration file name only the file's rules.</p>{{end}}
+
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not saved.</strong> Someone changed this rule after you opened this form, and saving would overwrite their change. <a href="/ui/rules/{{.Rule.Name}}/edit">Reload the form</a> to see the current settings, then make your change again. Your values are below for reference.</div>{{end}}
+{{if or .General $errs}}{{if not .Conflict}}<div class="alert" role="alert"><strong>{{if .File}}Not valid.{{else}}Not saved.{{end}}</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}{{end}}
+
+<form method="post" action="{{.Action}}" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  {{if and .Edit (not .File)}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
+
+  {{if .Edit}}
+  <dl class="settings fixed">
+    <dt>Name</dt><dd>{{.Rule.Name}} <span class="muted">(the name cannot change{{if not .File}}; create a new rule instead{{end}})</span></dd>
+  </dl>
+  {{else}}
+  {{template "field" field "name" "Name" $f.Name "Lowercase letters, digits, '.', '_' and '-'. It may not be the name of a rule in the configuration file." $errs}}
+  {{end}}
+
+  <div class="field{{if index $errs "type"}} invalid{{end}}">
+    <label for="type">Type</label>
+    <select id="type" name="type" aria-describedby="type-hint{{if index $errs "type"}} type-error{{end}}"{{if index $errs "type"}} aria-invalid="true"{{end}}>
+      {{range .Types}}<option value="{{.}}"{{if eq . $f.Type}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    {{with index $errs "type"}}<p class="field-error" id="type-error">{{.}}</p>{{end}}
+    <p class="hint" id="type-hint">osv-malicious refuses versions the OSV feed reports as malicious; min-age refuses versions published less than the minimum age ago; osv-vulnerability refuses versions OSV has a known vulnerability for that meets a condition: above a severity, at least a CVSS score, known to be exploited (KEV) or likely to be (EPSS).{{if .File}} The configuration file may also use the types a runtime rule may not.{{end}}</p>
+  </div>
+
+  {{template "field" field "min_age" "Minimum age" $f.MinAge "For min-age only: how long after publication a version is held back, such as 72h or 7d. Leave empty for osv-malicious." $errs}}
+
+  {{if .Blocks}}
+  <div class="field{{if index $errs "params"}} invalid{{end}}">
+    <label for="params">Parameters (JSON)</label>
+    <textarea id="params" name="params" rows="10" spellcheck="false" autocomplete="off" aria-describedby="params-hint{{if index $errs "params"}} params-error{{end}}"{{if index $errs "params"}} aria-invalid="true"{{end}}>{{$f.Params}}</textarea>
+    {{with index $errs "params"}}<p class="field-error" id="params-error">{{.}}</p>{{end}}
+    <p class="hint" id="params-hint">The type's parameter block as a JSON object, with the field names of the configuration file's {{range $i, $b := .Blocks}}{{if $i}}, {{end}}{{$b}}:{{end}} block. Leave empty for a type without one (osv-malicious, min-age).</p>
+  </div>
+  {{end}}
+
+  <fieldset class="field{{if index $errs "stages"}} invalid{{end}}">
+    <legend>Stages</legend>
+    {{range .Stages}}<div class="check"><input type="checkbox" id="stage-{{.}}" name="stages" value="{{.}}"{{if has $f.Stages .}} checked{{end}}>
+      <label for="stage-{{.}}">{{if eq . "download"}}download: what listings show and downloads serve{{else if eq . "publish"}}publish: what clients publish to a hosted repository, and what is promoted into it{{else}}promote: what is promoted into a hosted repository{{end}}</label></div>{{end}}
+    {{with index $errs "stages"}}<p class="field-error" id="stages-error">{{.}}</p>{{end}}
+    <p class="hint">Tick stages to have the rule judge only there. With none ticked it judges at every stage its type does. min-age and osv-vulnerability never judge a publish; osv-malicious and dependency-confusion cannot be narrowed.</p>
+  </fieldset>
+
+  <div class="field{{if index $errs "packages"}} invalid{{end}}">
+    <label for="packages">Packages</label>
+    <textarea id="packages" name="packages" rows="3" spellcheck="false" autocomplete="off" aria-describedby="packages-hint{{if index $errs "packages"}} packages-error{{end}}"{{if index $errs "packages"}} aria-invalid="true"{{end}}>{{$f.Packages}}</textarea>
+    {{with index $errs "packages"}}<p class="field-error" id="packages-error">{{.}}</p>{{end}}
+    <p class="hint" id="packages-hint">Package name patterns, one on a line, such as acme-* or @acme/*. The rule judges only packages that match one, and lets every other pass. Leave empty for every package.</p>
+  </div>
+
+  <fieldset class="field{{if index $errs "on_error"}} invalid{{end}}">
+    <legend>On error</legend>
+    {{range .OnErrors}}<div class="check"><input type="radio" id="on_error-{{.}}" name="on_error" value="{{.}}"{{if eq . $f.OnError}} checked{{end}}>
+      <label for="on_error-{{.}}">{{if eq . "fail-closed"}}fail-closed: refuse a version the rule cannot decide on{{else}}fail-open: allow a version the rule cannot decide on{{end}}</label></div>{{end}}
+    {{with index $errs "on_error"}}<p class="field-error" id="on_error-error">{{.}}</p>{{end}}
+    <p class="hint">What the rule does when it cannot reach a verdict, for example before the OSV feed has synced or when upstream metadata lacks a publish time.</p>
+  </fieldset>
+
+  <fieldset class="field{{if index $errs "dry_run"}} invalid{{end}}">
+    <legend>Mode</legend>
+    <div class="check"><input type="checkbox" id="dry_run" name="dry_run" value="on"{{if $f.DryRun}} checked{{end}}>
+      <label for="dry_run">Rule dry-run: record what this rule would refuse in the audit log, refuse nothing</label></div>
+    {{with index $errs "dry_run"}}<p class="field-error" id="dry_run-error">{{.}}</p>{{end}}
+  </fieldset>
+
+  <div class="buttons">
+    <button type="submit">{{if .File}}Show the YAML{{else if .Edit}}Save changes{{else}}Create rule{{end}}</button>
+    <a class="button secondary" href="{{if .Edit}}/ui/rules/{{.Rule.Name}}{{else}}/ui/policies{{end}}">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

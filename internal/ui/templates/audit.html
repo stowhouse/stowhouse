@@ -1,0 +1,77 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Audit log</h1>
+    <p class="lede">Every policy decision, newest first: which version a repository allowed, held or refused, and for whom.{{if .Retention}} Events older than {{.Retention}} are deleted, but for the latest refusal of a version.{{end}}</p></div>
+  <div class="actions"><a class="button secondary" href="/ui/refused{{with .Query.Repo}}?repo={{.}}{{end}}">Refused versions</a>
+    <a class="button secondary" href="{{.CSVURL}}" download>Export CSV</a></div>
+</div>
+<div class="panel">
+<form method="get" action="/ui/audit" class="filters" role="search" aria-label="Filter the audit log">
+  <div class="field">
+    <label for="repo">Repository</label>
+    <input id="repo" name="repo" list="repos" value="{{.Query.Repo}}" autocomplete="off">
+    <datalist id="repos">{{range .Repos}}<option value="{{.}}"></option>{{end}}</datalist>
+  </div>
+  <div class="field">
+    <label for="package">Package</label>
+    <input id="package" name="package" value="{{.Query.Package}}" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="version">Version</label>
+    <input id="version" name="version" value="{{.Query.Version}}" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="principal">Principal</label>
+    <input id="principal" name="principal" value="{{.Query.Principal}}" autocomplete="off">
+  </div>
+  {{if .AgentRuns}}<div class="field">
+    <label for="agent_name">Agent</label>
+    <input id="agent_name" name="agent_name" value="{{.Query.AgentName}}" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="run_id">Agent's run</label>
+    <input id="run_id" name="run_id" value="{{.Query.RunID}}" autocomplete="off">
+  </div>
+  {{end}}{{if .Query.AgentRun}}<input type="hidden" name="agent_run" value="{{.Query.AgentRun}}">
+  {{end}}<div class="field">
+    <label for="since">From (UTC)</label>
+    <input id="since" name="since" type="date" value="{{.Since}}">
+  </div>
+  <div class="field">
+    <label for="until">Before (UTC)</label>
+    <input id="until" name="until" type="date" value="{{.Until}}">
+  </div>
+  <div class="field">
+    <label for="decision">Decision</label>
+    <select id="decision" name="decision">
+      <option value="">any</option>
+      {{$d := .Query.Decision}}{{range .Decisions}}<option value="{{.}}"{{if eq . $d}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field submit"><button type="submit">Filter</button>{{if .Filtered}} <a href="{{.ClearURL}}">Clear</a>{{end}}</div>
+</form>
+</div>
+{{with .Query.AgentRun}}<p>Only what was done with the token of agent run {{.}}. The names of the agent and the run are what the caller who made it said, not proven.</p>{{end}}
+
+{{$repo := .Query.Repo}}{{if .Events}}
+<div class="table-wrap"><table class="audit">
+  <thead><tr><th scope="col">When</th><th scope="col">Repository</th><th scope="col">Action</th><th scope="col">Package</th><th scope="col">Version</th><th scope="col">Decision</th><th scope="col">Client</th></tr></thead>
+  <tbody>
+  {{range .Events}}<tr>
+    <td><time datetime="{{iso .Time}}" title="{{when .Time}}">{{when .Time}}</time></td>
+    <td>{{if .Repo}}<a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a>{{end}}</td>
+    <td>{{.Action}}</td>
+    <td class="pkg">{{if .Repo}}<a href="/ui/repositories/{{.Repo}}/versions?package={{.Coordinates.Name}}">{{.Coordinates.Name}}</a>{{else}}{{.Coordinates.Name}}{{end}}</td>
+    <td>{{.Coordinates.Version}}</td>
+    <td class="decision">{{template "decision" .}}</td>
+    <td>{{.Principal}}{{if .OwnerUserID}} <span class="muted">owner {{.OwnerUserID}}</span>{{end}}{{if .AgentRun}} <a href="/ui/audit?agent_run={{.AgentRun}}{{with $repo}}&amp;repo={{.}}{{end}}" title="Events of this agent run">{{.AgentName}} {{.RunID}}</a>{{end}}{{if .ClientIP}} <span class="muted">{{.ClientIP}}</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else if .Filtered}}<div class="empty"><p>No events match the filter. <a href="{{.ClearURL}}">Clear the filter</a> to see every event.</p></div>
+{{else}}<div class="empty"><p>No events yet. A decision is recorded each time a client fetches a version through a repository with policy rules.</p></div>{{end}}
+<nav class="pager" aria-label="Audit pages">
+  {{if .Query.Before}}<a href="{{.FirstURL}}">Newest</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Older events</a>{{end}}
+</nav>
+{{end}}{{end}}

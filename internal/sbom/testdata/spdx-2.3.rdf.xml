@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rdf:RDF
+    xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+    xmlns:spdx="http://spdx.org/rdf/terms#"
+    xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#">
+  <spdx:SpdxDocument rdf:about="https://example.test/spdx/acme-app#SPDXRef-DOCUMENT">
+    <spdx:specVersion>SPDX-2.3</spdx:specVersion>
+    <spdx:name>/work/acme-app</spdx:name>
+    <spdx:dataLicense rdf:resource="http://spdx.org/licenses/CC0-1.0"/>
+    <spdx:creationInfo>
+      <spdx:CreationInfo>
+        <spdx:created>2026-12-19T04:16:08Z</spdx:created>
+        <spdx:creator>Organization: Example</spdx:creator>
+        <spdx:creator>Tool: example-rdf-writer-1.0</spdx:creator>
+        <spdx:licenseListVersion>3.29</spdx:licenseListVersion>
+      </spdx:CreationInfo>
+    </spdx:creationInfo>
+    <spdx:hasExtractedLicensingInfo>
+      <spdx:ExtractedLicensingInfo rdf:about="https://example.test/spdx/acme-app#LicenseRef-acme">
+        <spdx:licenseId>LicenseRef-acme</spdx:licenseId>
+        <spdx:extractedText>Permission is granted &lt;to anyone&gt;.</spdx:extractedText>
+      </spdx:ExtractedLicensingInfo>
+    </spdx:hasExtractedLicensingInfo>
+    <spdx:relationship>
+      <spdx:Relationship>
+        <spdx:relationshipType rdf:resource="http://spdx.org/rdf/terms#relationshipType_describes"/>
+        <spdx:relatedSpdxElement>
+          <spdx:Package rdf:about="https://example.test/spdx/acme-app#SPDXRef-Package-acme-app">
+            <spdx:name>acme-app</spdx:name>
+            <spdx:versionInfo>1.0.0</spdx:versionInfo>
+            <spdx:downloadLocation rdf:resource="http://spdx.org/rdf/terms#noassertion"/>
+            <spdx:licenseConcluded rdf:resource="http://spdx.org/rdf/terms#noassertion"/>
+            <spdx:licenseDeclared rdf:resource="http://spdx.org/licenses/MIT"/>
+            <spdx:externalRef>
+              <spdx:ExternalRef>
+                <spdx:referenceCategory rdf:resource="http://spdx.org/rdf/terms#referenceCategory_security"/>
+                <spdx:referenceType rdf:resource="http://spdx.org/rdf/references/cpe23Type"/>
+                <spdx:referenceLocator>cpe:2.3:a:acme-app:acme-app:1.0.0:*:*:*:*:*:*:*</spdx:referenceLocator>
+              </spdx:ExternalRef>
+            </spdx:externalRef>
+            <spdx:externalRef>
+              <spdx:ExternalRef>
+                <spdx:referenceCategory rdf:resource="http://spdx.org/rdf/terms#referenceCategory_packageManager"/>
+                <spdx:referenceType rdf:resource="http://spdx.org/rdf/references/purl"/>
+                <spdx:referenceLocator>pkg:npm/acme-app@1.0.0</spdx:referenceLocator>
+              </spdx:ExternalRef>
+            </spdx:externalRef>
+            <spdx:relationship>
+              <spdx:Relationship>
+                <spdx:relationshipType rdf:resource="http://spdx.org/rdf/terms#relationshipType_dependsOn"/>
+                <spdx:relatedSpdxElement>
+                  <spdx:Package rdf:about="https://example.test/spdx/acme-app#SPDXRef-Package-left-pad">
+                    <spdx:name>left-pad</spdx:name>
+                    <spdx:versionInfo>1.3.0</spdx:versionInfo>
+                    <spdx:licenseDeclared>
+                      <spdx:ListedLicense rdf:about="http://spdx.org/licenses/WTFPL">
+                        <spdx:licenseId>WTFPL</spdx:licenseId>
+                        <spdx:name>Do What The F*ck You Want To Public License</spdx:name>
+                      </spdx:ListedLicense>
+                    </spdx:licenseDeclared>
+                    <spdx:externalRef>
+                      <spdx:ExternalRef>
+                        <spdx:referenceType rdf:resource="http://spdx.org/rdf/references/purl"/>
+                        <spdx:referenceLocator>pkg:npm/left-pad@1.3.0</spdx:referenceLocator>
+                      </spdx:ExternalRef>
+                    </spdx:externalRef>
+                  </spdx:Package>
+                </spdx:relatedSpdxElement>
+              </spdx:Relationship>
+            </spdx:relationship>
+            <spdx:relationship>
+              <spdx:Relationship>
+                <spdx:relationshipType rdf:resource="http://spdx.org/rdf/terms#relationshipType_dependsOn"/>
+                <spdx:relatedSpdxElement rdf:resource="https://example.test/spdx/acme-app#SPDXRef-Package-acme-util"/>
+              </spdx:Relationship>
+            </spdx:relationship>
+          </spdx:Package>
+        </spdx:relatedSpdxElement>
+      </spdx:Relationship>
+    </spdx:relationship>
+  </spdx:SpdxDocument>
+  <!-- Described at the top level, and referred to above by its resource. -->
+  <spdx:Package rdf:about="https://example.test/spdx/acme-app#SPDXRef-Package-acme-util">
+    <spdx:name>@acme/util</spdx:name>
+    <spdx:versionInfo>2.0.0</spdx:versionInfo>
+    <spdx:licenseDeclared>
+      <spdx:DisjunctiveLicenseSet>
+        <spdx:member rdf:resource="http://spdx.org/licenses/Apache-2.0"/>
+        <spdx:member>
+          <spdx:ConjunctiveLicenseSet>
+            <spdx:member rdf:resource="http://spdx.org/licenses/MIT"/>
+            <spdx:member rdf:resource="https://example.test/spdx/acme-app#LicenseRef-acme"/>
+          </spdx:ConjunctiveLicenseSet>
+        </spdx:member>
+      </spdx:DisjunctiveLicenseSet>
+    </spdx:licenseDeclared>
+    <spdx:externalRef>
+      <spdx:ExternalRef>
+        <spdx:referenceType rdf:resource="http://spdx.org/rdf/references/purl"/>
+        <spdx:referenceLocator>pkg:npm/%40acme/util@2.0.0</spdx:referenceLocator>
+      </spdx:ExternalRef>
+    </spdx:externalRef>
+    <rdfs:comment>A comment in another namespace.</rdfs:comment>
+  </spdx:Package>
+  <spdx:Package rdf:about="https://example.test/spdx/acme-app#SPDXRef-Package-requests" spdx:name="requests" spdx:versionInfo="2.32.3">
+    <spdx:licenseConcluded>
+      <spdx:WithExceptionOperator>
+        <spdx:member>
+          <spdx:OrLaterOperator>
+            <spdx:member rdf:resource="http://spdx.org/licenses/GPL-2.0-only"/>
+          </spdx:OrLaterOperator>
+        </spdx:member>
+        <spdx:licenseException>
+          <spdx:LicenseException>
+            <spdx:licenseExceptionId>Classpath-exception-2.0</spdx:licenseExceptionId>
+          </spdx:LicenseException>
+        </spdx:licenseException>
+      </spdx:WithExceptionOperator>
+    </spdx:licenseConcluded>
+    <spdx:externalRef>
+      <spdx:ExternalRef>
+        <spdx:referenceType rdf:resource="http://spdx.org/rdf/references/purl"/>
+        <spdx:referenceLocator>pkg:pypi/requests@2.32.3</spdx:referenceLocator>
+      </spdx:ExternalRef>
+    </spdx:externalRef>
+    <spdx:hasFile>
+      <spdx:File rdf:about="https://example.test/spdx/acme-app#SPDXRef-File-requirements">
+        <spdx:fileName>requirements.txt</spdx:fileName>
+        <spdx:licenseConcluded rdf:resource="http://spdx.org/rdf/terms#noassertion"/>
+      </spdx:File>
+    </spdx:hasFile>
+  </spdx:Package>
+</rdf:RDF>

@@ -1,0 +1,53 @@
+name: Set up stowhouse
+description: >-
+  Sign in to stowhouse with the job's OIDC token, with no stored secret, and
+  configure npm, pip, uv, go, cargo, Maven and container clients for the steps
+  that follow. The job needs "permissions: id-token: write".
+inputs:
+  url:
+    description: The server's base URL, such as https://stowhouse.example.com.
+    required: true
+  audience:
+    description: The audience of the auth.federation rule. Default, the url.
+    default: ""
+  exchange:
+    description: >-
+      Trade the ID token, which lives minutes, for a stowhouse token. Needs
+      auth.token_exchange on the server. "false" uses the ID token itself.
+    default: "true"
+  npm:
+    description: npm repositories, separated by spaces. The first is the default registry.
+    default: ""
+  pypi:
+    description: The PyPI repository pip and uv install from.
+    default: ""
+  go:
+    description: Go repositories, separated by spaces, in GOPROXY order.
+    default: ""
+  cargo:
+    description: Cargo repositories, separated by spaces. Each is a registry of its name.
+    default: ""
+  maven:
+    description: The Maven repository, used as the mirror of everything.
+    default: ""
+  oci:
+    description: '"true" signs docker, crane, oras and helm in.'
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # Inputs reach the script only as environment variables: one written into
+    # the script text would be run as part of it.
+    - name: Sign in and write the client configuration
+      shell: sh
+      run: sh "$GITHUB_ACTION_PATH/github.sh"
+      env:
+        STOWHOUSE_URL: ${{ inputs.url }}
+        STOWHOUSE_AUDIENCE: ${{ inputs.audience }}
+        STOWHOUSE_EXCHANGE: ${{ inputs.exchange }}
+        STOWHOUSE_NPM: ${{ inputs.npm }}
+        STOWHOUSE_PYPI: ${{ inputs.pypi }}
+        STOWHOUSE_GO: ${{ inputs.go }}
+        STOWHOUSE_CARGO: ${{ inputs.cargo }}
+        STOWHOUSE_MAVEN: ${{ inputs.maven }}
+        STOWHOUSE_OCI: ${{ inputs.oci }}

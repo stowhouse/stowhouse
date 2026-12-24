@@ -1,0 +1,241 @@
+{{- $base := dig "server" "base_url" "" .Values.config | toString | trimSuffix "/" -}}
+{{- $url := $base -}}
+{{- if not $url -}}
+{{- $url = printf "%s://%s.%s.svc.cluster.local" (ternary "https" "http" (eq (include "stowhouse.tls" .) "true")) (include "stowhouse.fullname" .) .Release.Namespace -}}
+{{- if ne (int .Values.service.port) (ternary 443 80 (eq (include "stowhouse.tls" .) "true")) }}{{ $url = printf "%s:%d" $url (int .Values.service.port) }}{{ end -}}
+{{- end -}}
+{{- $host := regexReplaceAll "/.*$" (regexReplaceAll "^https?://" $url "") "" -}}
+{{- if .Values.secrets.create }}
+##############################################################################
+#  WARNING: secrets.create is on. This is for DEVELOPMENT ONLY.              #
+#  The Postgres DSN, blob store keys and tokens file are stored in plain     #
+#  text in the Helm release (values and history). In production, create the  #
+#  Secrets outside Helm and set postgres.existingSecret, s3.existingSecret   #
+#  (or that of azure or gcs) and tokens.existingSecret instead.              #
+##############################################################################
+{{ end }}
+{{- if not $base }}
+WARNING: config.server.base_url is not set. Set it in production to the URL
+clients use, so rewritten metadata never depends on the Host header and a
+shared cache cannot hand one client's links to another
+(docs/operations.md, "Reverse proxies and client addresses").
+{{ end }}
+{{- if and (include "stowhouse.tls" .) (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+WARNING: config.server.tls is set, so the pods speak https only, and what
+routes to them must too: a BackendTLSPolicy for the HTTPRoute, or the
+controller's own setting for the Ingress (ingress-nginx: the annotation
+nginx.ingress.kubernetes.io/backend-protocol: HTTPS). The chart does not set
+it (docs/helm.md, "TLS in the pods").
+{{ end }}
+{{- if not .Values.image.digest }}
+WARNING: image.digest is not set, so the release runs whatever image the tag
+{{ include "stowhouse.imageTag" . }} points at now, and a re-tag changes it. Pin the image by digest in
+production after cosign verify, and set image.requireDigest to make the
+chart refuse an unpinned install (docs/helm.md, "Image digest").
+{{ end }}
+{{- if not .Values.networkPolicy.enabled }}
+WARNING: networkPolicy.enabled is false. Unless the cluster applies another
+policy, the pods accept connections from any source and may connect to any
+destination, so a vulnerability in a parser or an upstream fetch can reach
+the whole network. Enable it in production and list the PostgreSQL, S3, DNS,
+OIDC, LDAP and upstream destinations (docs/helm.md, "NetworkPolicy"). Leave it off
+only on a CNI that cannot enforce NetworkPolicy.
+{{ end }}
+{{- if and (dig "metrics" "enabled" true .Values.config) (not (dig "metrics" "require_token" false .Values.config)) (include "stowhouse.metricsRouted" .) }}
+WARNING: {{ include "stowhouse.metricsPath" . }} is unauthenticated (config.metrics.require_token is
+false) and the chart's HTTPRoute or Ingress may route it. Check your routes exclude
+{{ include "stowhouse.metricsPath" . }}: list the API prefixes in httpRoute.matches or
+ingress.hosts[].paths instead of "/", or set config.metrics.require_token
+(docs/helm.md, "Metrics").
+{{ end }}
+stowhouse {{ include "stowhouse.imageTag" . }} is deploying as {{ include "stowhouse.fullname" . }} in namespace {{ .Release.Namespace }}.
+
+{{- if and .Release.IsUpgrade .Values.networkPolicy.enabled }}
+Upgrade: the NetworkPolicy is on (the default since chart 0.8.0). Watch for
+denied connections to a private upstream or OIDC issuer, S3 on a port other
+than 443, a Trivy server or the Kubernetes API server, and list them under
+networkPolicy.egress (docs/helm.md, "NetworkPolicy").
+{{ end }}
+{{- if .Release.IsUpgrade }}
+Upgrade: keep config.file_definitions_enabled=true if your values declare
+repositories or policy rules. The chart enables it when older values omit
+it. Runtime repository management remains opt-in.
+{{ end }}
+{{- if not (include "stowhouse.fileDefinitionsEnabled" .) }}
+Terraform provisioning uses the admin API. Enable config.ui.enabled,
+configure OIDC and set config.runtime_repositories.enabled=true.
+See docs/helm.md and examples/terraform/README.md.
+{{ end }}
+{{- if include "stowhouse.uiEnabled" . }}
+Web UI: {{ $base }}/ui/ (admin API under {{ $base }}/api/v1/).
+{{- if dig "ui" "oidc" "" .Values.config }} Register the
+redirect URI {{ $base }}/ui/auth/callback with the OIDC issuer
+{{ dig "ui" "oidc" "issuer" "" .Values.config }} (docs/ui.md).
+{{- end }}
+{{- range dig "ui" "oidc_providers" list .Values.config }}
+Register the redirect URI {{ $base }}/ui/auth/callback/{{ .name }} with {{ .issuer }}.
+{{- end }}
+
+{{ end -}}
+Readiness: /readyz stays 503 until the cluster's first OSV sync when an
+enforced fail-closed osv-malicious rule needs it (the first npm export is
+about 220 MB), unless config.osv.readiness_grace is set. Watch it with:
+
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "stowhouse.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "stowhouse.fullname" . }} | grep -i osv
+
+{{- if .Values.secrets.create }}
+Secrets this release reads (created by the chart: secrets.create):
+{{- else }}
+Secrets this release reads (create them first; pods do not start without):
+{{- end }}
+  - {{ include "stowhouse.postgresSecretName" . }}: key {{ .Values.postgres.key }} -> ${{ include "stowhouse.dsnEnv" . }}
+{{- if include "stowhouse.s3StaticCredentials" . }}
+  - {{ include "stowhouse.s3SecretName" . }}: keys {{ .Values.s3.accessKeyIDKey }}, {{ .Values.s3.secretAccessKeyKey }}{{ with .Values.s3.sessionTokenKey }} (and optional {{ . }}){{ end }}
+{{- end }}
+{{- if include "stowhouse.azureSharedKey" . }}
+  - {{ include "stowhouse.azureSecretName" . }}: key {{ .Values.azure.accountKeyKey }} -> ${{ include "stowhouse.blobBlock" (list . "azure") | fromJson | dig "account_key_env" "AZURE_STORAGE_KEY" }}
+{{- end }}
+{{- with include "stowhouse.gcsKeyFile" . }}
+  - {{ include "stowhouse.gcsSecretName" $ }}: key {{ $.Values.gcs.keyFileKey }} -> {{ . }}
+{{- end }}
+{{- range (include "stowhouse.oidcSecrets" . | fromJson).secrets }}
+  - {{ include "stowhouse.oidcSecretName" $ }}: key {{ .key }} -> ${{ .env }}
+{{- end }}
+{{- with include "stowhouse.ldapSecretEnv" . }}
+  - {{ include "stowhouse.ldapSecretName" $ }}: key {{ $.Values.ldap.key }} -> ${{ . }}
+{{- end }}
+{{- with include "stowhouse.proxySignInSecretEnv" . }}
+  - {{ include "stowhouse.proxySignInSecretName" $ }}: key {{ $.Values.proxySignIn.key }} -> ${{ . }}
+{{- end }}
+{{- with include "stowhouse.tokensFile" . }}
+  - {{ include "stowhouse.tokensSecretName" $ }}: key {{ $.Values.tokens.key }} -> {{ . }}
+{{- end }}
+{{- with .Values.tls.existingSecret }}
+  - {{ . }}: keys {{ $.Values.tls.certKey }}, {{ $.Values.tls.keyKey }} -> {{ $.Values.config.server.tls.cert_file }}, {{ $.Values.config.server.tls.key_file }}
+{{- end }}
+{{- with .Values.upstreamCredentials.existingSecret }}
+  - {{ . }}: one key NAME.yaml per upstream credential -> {{ include "stowhouse.upstreamCredentialsDir" $ }}/NAME.yaml
+{{- end }}
+
+Create a token (shown once; only its sha256 goes into the tokens file).
+The tokens file must exist before the first start ("tokens: []" is a valid
+file), so make the first token outside the release:
+
+  stowhouse token new
+  docker run --rm {{ include "stowhouse.image" . }} token new
+  # in a namespace that does not enforce PSA restricted:
+  kubectl -n {{ .Release.Namespace }} run stowhouse-token --rm -i --restart=Never \
+    --image={{ include "stowhouse.image" . }} -- token new
+
+and later ones in a running pod:
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "stowhouse.fullname" . }} -- /ko-app/stowhouse token new
+
+Line 1 is the token for clients, line 2 its sha256. Add the digest to the
+tokens file, for example:
+
+  tokens:
+    - {name: ci, sha256: "<line 2>", repositories: ["*"]}
+
+and update the Secret{{ with include "stowhouse.tokensFile" . }} ({{ include "stowhouse.tokensSecretName" $ }}); stowhouse re-reads it within
+about a minute plus auth.tokens_file_check_interval, without a restart{{ end }}.
+
+Client configuration (STOWHOUSE_TOKEN is the token from line 1):
+{{- range .Values.config.repositories }}
+{{- $repo := printf "%s/repository/%s" $url .name }}
+{{- if eq .format "npm" }}
+
+  npm ({{ .name }}), .npmrc:
+    registry={{ $repo }}/
+    //{{ $host }}/repository/{{ .name }}/:_authToken=${STOWHOUSE_TOKEN}
+{{- else if eq .format "pypi" }}
+
+  pip / uv ({{ .name }}):
+    PIP_INDEX_URL={{ regexReplaceAll "^(https?://)" $repo "${1}token:$${STOWHOUSE_TOKEN}@" }}/simple/
+    UV_DEFAULT_INDEX={{ regexReplaceAll "^(https?://)" $repo "${1}token:$${STOWHOUSE_TOKEN}@" }}/simple/
+{{- else if eq .format "go" }}
+
+  go ({{ .name }}), https only (the go command sends no credentials over http):
+    GOPROXY={{ $repo }}      # no ",direct"; keep GOSUMDB at its default
+    ~/.netrc: machine {{ $host }} login token password ${STOWHOUSE_TOKEN}
+{{- else if eq .format "cargo" }}
+
+  cargo ({{ .name }}), ~/.cargo/config.toml:
+    [registries.stowhouse]
+    index = "sparse+{{ $repo }}/"
+    [source.crates-io]
+    replace-with = "stowhouse"
+    [registry]
+    global-credential-providers = ["cargo:token"]
+  and CARGO_REGISTRIES_STOWHOUSE_TOKEN=${STOWHOUSE_TOKEN}
+{{- else if eq .format "apt" }}
+
+  apt ({{ .name }}), keep the archive's key in signed-by:
+    deb [signed-by=<archive keyring>] {{ $repo }} <distribution> main
+    /etc/apt/auth.conf.d/stowhouse.conf: machine {{ $host }}/repository/{{ .name }} login token password ${STOWHOUSE_TOKEN}
+{{- else if eq .format "rpm" }}
+
+  dnf ({{ .name }}), /etc/yum.repos.d/{{ .name }}.repo:
+    baseurl={{ $repo }}/
+    username=token
+    password=${STOWHOUSE_TOKEN}
+    gpgcheck=1
+{{- if eq .type "hosted" }}
+    repo_gpgcheck=1
+    gpgkey={{ $repo }}/repodata/repomd.xml.key
+{{- else }}
+    repo_gpgcheck=0
+{{- end }}
+{{- else if eq .format "helm" }}
+
+  helm ({{ .name }}):
+    printf '%s\n' "${STOWHOUSE_TOKEN}" | helm repo add {{ .name }} {{ $repo }} --username token --password-stdin
+{{- else if eq .format "conda" }}
+
+  conda ({{ .name }}), ~/.condarc:
+    channels: [{{ $repo }}]
+    channel_priority: strict
+    ~/.netrc: machine {{ $host }} login token password ${STOWHOUSE_TOKEN}
+{{- else if eq .format "rubygems" }}
+
+  Bundler ({{ .name }}):
+    bundle config set --global mirror.https://rubygems.org {{ $repo }}
+    bundle config set --global {{ $repo }} "token:${STOWHOUSE_TOKEN}"
+{{- else if eq .format "terraform" }}
+
+  terraform and tofu ({{ .name }}), ~/.terraformrc or ~/.tofurc, over https only:
+    provider_installation { network_mirror { url = "{{ $repo }}/" } }
+    credentials "{{ $host }}" { token = "<YOUR_TOKEN>" }
+    Downloads carry no token: set auth.download_links.key_file, or anonymous_read
+{{- else if eq .format "composer" }}
+
+  composer ({{ .name }}), composer.json and auth.json:
+    "repositories": [{"type": "composer", "url": "{{ $repo }}"}, {"packagist.org": false}]
+    {"http-basic": {"{{ $host }}": {"username": "token", "password": "<YOUR_TOKEN>"}}}
+{{- else if eq .format "conan" }}
+
+  conan ({{ .name }}):
+    conan remote add {{ .name }} {{ $repo }} --index 0
+    conan remote disable conancenter
+    CONAN_LOGIN_USERNAME=token CONAN_PASSWORD="$STOWHOUSE_TOKEN" conan remote auth {{ .name }} --force
+{{- else if eq .format "apk" }}
+
+  apk ({{ .name }}), /etc/apk/repositories:
+    {{ $repo }}{{ if ne .type "hosted" }}/<the path below the upstream, e.g. v3.22/main>{{ end }}
+    ~/.netrc: machine {{ $host }} login token password ${STOWHOUSE_TOKEN}
+    {{ $repo }}/keys/ lists the public keys for /etc/apk/keys
+{{- else if eq .format "nuget" }}
+
+  dotnet ({{ .name }}), nuget.config:
+    <packageSources><clear /><add key="stowhouse" value="{{ $repo }}/index.json" protocolVersion="3"{{ if hasPrefix "http:" $repo }} allowInsecureConnections="true"{{ end }} /></packageSources>
+    <packageSourceCredentials><stowhouse><add key="Username" value="token" /><add key="ClearTextPassword" value="%STOWHOUSE_TOKEN%" /></stowhouse></packageSourceCredentials>
+{{- else if eq .format "maven" }}
+
+  maven ({{ .name }}), ~/.m2/settings.xml:
+    <mirrors><mirror><id>stowhouse</id><mirrorOf>*</mirrorOf><url>{{ $repo }}</url></mirror></mirrors>
+    <servers><server><id>stowhouse</id><username>token</username><password>${env.STOWHOUSE_TOKEN}</password></server></servers>
+{{- end }}
+{{- end }}
+
+docs/operations.md ("Client configuration") has the details.

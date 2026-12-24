@@ -1,0 +1,29 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / {{if .Edit}}<a href="/ui/repositories/{{.Repo.Name}}">{{.Repo.Name}}</a> / edit{{else}}new{{end}}</p>
+  <h1>{{if .Edit}}Edit {{.Repo.Name}}{{else}}New {{.Noun}}{{end}}</h1></div>
+</div>
+<ul class="modes" aria-label="Editor">
+  <li><a href="{{.FormLink}}">Form</a></li>
+  <li><a href="{{.Action}}" aria-current="page">JSON</a></li>
+</ul>
+<p>The whole repository specification as JSON, with the configuration file's field names and value syntax (durations such as <code>"5m0s"</code> or <code>"24h"</code>). Use it for settings the form does not show, such as a go repository's <code>go</code> block. Unknown fields are refused; an omitted upstream setting takes its default.{{if .Edit}} The name and format cannot change; create a new remote instead.{{end}}</p>
+{{if .Group}}<p>Whoever may read a group reads every member through it: adding a member widens the access of every reader of the group.</p>{{end}}
+
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not saved.</strong> Someone changed this repository after you opened this page, and saving would overwrite their change. <a href="/ui/repositories/{{.Repo.Name}}/edit/json">Reload the editor</a> to see the current settings, then make your change again. Your text is below for reference.</div>{{end}}
+{{if .Errors}}<div class="alert" role="alert" id="spec-error"><strong>Not saved.</strong>
+  <ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+
+<form method="post" action="{{.Action}}" class="edit wide" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  {{if .Edit}}<input type="hidden" name="version" value="{{.Version}}">{{end}}
+  <div class="field{{if .Errors}} invalid{{end}}">
+    <label for="spec">Repository specification (JSON)</label>
+    <textarea id="spec" name="spec" rows="24" spellcheck="false" autocomplete="off"{{if .Errors}} aria-invalid="true" aria-describedby="spec-error"{{end}}>{{.Spec}}</textarea>
+  </div>
+  <div class="buttons">
+    <button type="submit">{{if .Edit}}Save changes{{else}}Create {{.Noun}}{{end}}</button>
+    <a class="button secondary" href="{{if .Edit}}/ui/repositories/{{.Repo.Name}}{{else}}/ui/repositories{{end}}">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

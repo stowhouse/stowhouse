@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:19eaa46cfbefa76d7844f8bbadd6d6bd30706694cb3bb4f22afd93923e730d7f",
+  "claims": [
+    {
+      "id": "claim_43997a062aa74450ba6950d57901418b",
+      "statement": "The blob store keys every blob by the SHA-256 of its content, computed while Put streams the bytes; Get returns a reader that verifies content against the digest and reports ErrDigestMismatch on corruption.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blob/blob.go",
+          "version": "repo-file-v1:sha256:f66c7395396341ed3a6560e84926adaa1bf21660d3b17f65859dd5e08349aa29"
+        }
+      ]
+    },
+    {
+      "id": "claim_ed0049ffe8014529bc3829b0c5c4acd9",
+      "statement": "The S3 backend uses a hand-written SigV4 signer and net/http client instead of the AWS SDK, spools each upload to a temporary file while hashing it, and reads credentials only from configured environment variables (no instance roles or IRSA).",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0010-hand-written-sigv4-and-prometheus-exposition.md",
+          "version": "repo-file-v1:sha256:3b81a8687ce00d9b26d216f3af2d36a2da5395c590d586ea41263d9bff075937"
+        },
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_887b35a908774a8c84e45ce7b7c63ad1",
+      "statement": "PostgreSQL via pgx is the only metadata store; the DSN comes from the environment variable named by storage.metadata.postgres.dsn_env (default STOWHOUSE_POSTGRES_DSN), never from the file.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0009-postgres-metadata-store.md",
+          "version": "repo-file-v1:sha256:2160146315d1bc82edbdf34fe88b69f75e429b65be7cc13cc1677e1115fd01e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_bca44feae774487288456519cc662d4b",
+      "statement": "Schema migrations are embedded SQL files 0001 to 0023, applied forward-only at startup under an advisory lock, each in its own transaction; a database newer than the binary is refused.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0009-postgres-metadata-store.md",
+          "version": "repo-file-v1:sha256:2160146315d1bc82edbdf34fe88b69f75e429b65be7cc13cc1677e1115fd01e3"
+        },
+        {
+          "resource": "repo://internal/meta/migrate.go",
+          "version": "repo-file-v1:sha256:9aca83fbd5d580584d91fac56342227f9d97378d4d63297eb7b5353b3cb204af"
+        },
+        {
+          "resource": "repo://internal/meta/migrations/postgres/0023_function_search_path.sql",
+          "version": "repo-file-v1:sha256:490a9f3faf9762a3b175b753e1a720e73002e4ef30437edcea0ac12b6e41ac1f"
+        }
+      ]
+    },
+    {
+      "id": "claim_dbf0458278ce4c34a86748a8e425ada5",
+      "statement": "Migration 0007_hosted adds hosted_versions, hosted_files, hosted_dist_tags, hosted_names, robot_tokens and robot_token_generation.",
+      "evidence": [
+        {
+          "resource": "repo://internal/meta/migrations/postgres/0007_hosted.sql",
+          "version": "repo-file-v1:sha256:00e34bf9c2d8effe7c6d242da1dac11d8c32a7247906af90cb8a1035f24e6308"
+        }
+      ]
+    },
+    {
+      "id": "claim_3135f3d7c01245de95a597eb3457cc21",
+      "statement": "Cluster-once work (OSV sync, decision and negative cache GC, session GC) takes a session advisory lock through meta.Locker.TryLock instead of leader election, so connection poolers must run in session mode.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0009-postgres-metadata-store.md",
+          "version": "repo-file-v1:sha256:2160146315d1bc82edbdf34fe88b69f75e429b65be7cc13cc1677e1115fd01e3"
+        },
+        {
+          "resource": "repo://internal/server/server.go",
+          "version": "repo-file-v1:sha256:c7534bbf3d747e41f407ac7dab450f2c63daf6c405010c567796b4a931ba202f"
+        }
+      ]
+    },
+    {
+      "id": "claim_80ce9a39313d4cf3879c31de9797907e",
+      "statement": "The audit Recorder writes each event synchronously as a JSON line (the record of truth) and asynchronously as a batched audit_log row through a bounded queue whose overflow drops the row and counts stowhouse_audit_dropped_total.",
+      "evidence": [
+        {
+          "resource": "repo://internal/audit/audit.go",
+          "version": "repo-file-v1:sha256:884fc01cf9e7257c331b6796cfdbd70efc81798a327520d513e9270b31118914"
+        }
+      ]
+    },
+    {
+      "id": "claim_a3daee97d04d46e1a89c94ab005dad10",
+      "statement": "Unreferenced blobs left by deleted or failed hosted uploads are not reclaimed until blob garbage collection in M5.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0018-hosted-repositories.md",
+          "version": "repo-file-v1:sha256:3d6e240b15b7619a002f991a454bc0964eb3111c62a11afaa3640925a1329baf"
+        }
+      ]
+    },
+    {
+      "id": "claim_bd5cadeb1f85475196830827b4592610",
+      "statement": "Every Postgres function created by the migrations is pinned to the store's schema with SET search_path FROM CURRENT, and migration 0023 fixes the four functions of 0013, 0019 and 0020, so a session with a different search_path can still write the guarded tables.",
+      "evidence": [
+        {
+          "resource": "repo://internal/meta/function_search_path_test.go",
+          "version": "repo-file-v1:sha256:55e4e5ce5f7e1dbcad1e1dfe8bd71a4c278179d6401222e554f96aa9e901350f"
+        },
+        {
+          "resource": "repo://internal/meta/migrations/postgres/0023_function_search_path.sql",
+          "version": "repo-file-v1:sha256:490a9f3faf9762a3b175b753e1a720e73002e4ef30437edcea0ac12b6e41ac1f"
+        }
+      ]
+    },
+    {
+      "id": "claim_51a27ae864ac4b298842e13715449dd8",
+      "statement": "The S3 client retries 5xx and throttling responses with a bounded backoff and caps a Retry-After header at 10 seconds, and Delete refuses to send an attempt when the context deadline leaves less time than one attempt needs.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blob/blob.go",
+          "version": "repo-file-v1:sha256:f66c7395396341ed3a6560e84926adaa1bf21660d3b17f65859dd5e08349aa29"
+        },
+        {
+          "resource": "repo://internal/blob/s3retry.go#L20-L50",
+          "version": "repo-lines-v1:sha256:ab6bb4234604454c6d507f90de1a62d26129e3886de0d7a6b0092fda12253a3a:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE5MDM0M2YwOTk1NDFkYTg0ZTc5MmExZDk1Yjc0N2E4OTg2MjBhYjA2NDA3OTA1MGI3MDAxYWY0Y2NkZWZkNzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmNGU0NDAzM2NjNmVjNDhjOGU5YjllNmFjNmNlM2UwMzYyNDU5ZjMyMGQ3NDYzZGI3NDg1YjljN2IyODc3NmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyMmE1MmFlMmExODY3ZmUzOTNjNTVkMjRlZWNiMDViZjk5NGE3ODhhY2QxMTMyZWFhY2Y2MTMxYWY5ZmRiZGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8a348e68b9504557b4281e3005a1afa0",
+      "statement": "The filesystem blob store syncs the shard directory (and, on the first Put into a shard per process, the sha256 directory) before Put returns, and a failed directory sync fails Put and WriteMarker unless the filesystem cannot sync directories at all.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blob/fs.go#L166-L225",
+          "version": "repo-lines-v1:sha256:83104894f13628ca3aaf1256a1c8f69e5ca673a71db05917e4e87735fb56a42b:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwOGYzNGFkMTQ2OTNlMjY5ZDRiOTExNzFkYTQ3YjhiYWQzZDBhN2NjMGNhNjYwNzAyMmUwOTZmZGIyMDYwYmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg2N2UyODkzYzMzYjI4ZTY4NGQzOWQ0Njg0ZGNhMTE3ZGY0YzA0OTQ1MmE5NTNiNDEzYzBkOGViMDRhYWIxMjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRlMDU1NGEzNjliZDRiZThjNzZiNjhlZWVjZWI0MDA1YjM4ZTM1MzQ1NGUyZDU1NzQyZGUxNWIwMTI2YzU5NmMifQ"
+        },
+        {
+          "resource": "repo://internal/blob/fs.go#L438-L448",
+          "version": "repo-lines-v1:sha256:55972e4f449d24527332377d632e2d90e3bbbee4ad55f5a9ee05e7419791dc25:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY3ODlmZTBjMTU1OGQ3YTBiNmYyZThhNWFiOTkzNDIwYjAzZjc5NjQ4NjMyMDE4Y2JhMTVlMjZlYThjOWQyNTciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYTFkNzkxNDgwOWUzNDk5ZDQ1NzNlOGJmZTU4MjZhZTA4MmVhMmUyYTE0ZGI3Y2MxNDE3MjU3N2M2YTczNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBmYzVlOGQ5YWQyNDIyNjhmYmRlOGQ0YjUwMzgxYTA0YjE0YzkxYjgyZGEyZDYxNjc1Mjk3MGIwYmUzZWM3YzAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlNTM2ODU2OGE1ODBmY2IyNDk3Y2ZlNTUwMDAxZDc1ZDVhMDI4ZTdlZDExNzZjMWE3YWNiZWMxYTFhYmJhYTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_99814de5f60b46679e3d6b15af0d8cb8",
+      "statement": "S3 request retries are counted in stowhouse_s3_retries_total through the blob store's RetryObserver hook, wired by the server at startup.",
+      "evidence": [
+        {
+          "resource": "repo://internal/blob/blob.go#L179-L184",
+          "version": "repo-lines-v1:sha256:9d63fef66b9ae434c8a9004cff3a72ab6ce6ace3845eeb9a4dc645016043de9f:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjM5ZmQyYmI4NTY2MTY0MDBmMjEzZWQyMGZmMmI4MGNmNmExMTc1NTcyMmRiOGJkMDZhZDg1M2Q3NmMwZjY4YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZmE5Mzc3NmIwNmVlMDU4MzQ5MDkyOGYxYWUzY2E1ZjE0NjgzYjgyMzE4NmMwMmM0Yzk5NjljMTk1MDUxYTBlYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTRmM2NjYTlhZWVhYjZlYjc4YWJlMWIyZWY4YTFiMzk4NTUwMGEwM2RlMTIwYzk1OTIxNjI2ZDRjYjg3YjdjZCJ9"
+        },
+        {
+          "resource": "repo://internal/metrics/stowhouse.go#L124-L125",
+          "version": "repo-lines-v1:sha256:2c6dfec7c27c6a4d1a19338e9b431c4a87e98fade383f1a152c21046804a6bd5:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2YzZGFjYjU1NWU0Zjk4ZDhkMDRmNTg0ZTkzMzc2NjRjZjg2Y2IzMWRmYWUwNGM3NWFkMjgxYTc4YmE2ODFhMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTI1NzFkODdiZTI5ZjYyNTBmNzdkYTcwYzk3YWU2MjRkM2EyNDMyMjY4YjFiZmFiYTg1YWZmYjQzMGMxNjY1ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYjIzZGU2ZDY2ZjEyMGMxYTIxNDcyNTEyODUwYWQzZjI5ZWVlMDE2NDY3ZmIyZmQwZDEzYjJlODE1NzEzNTM1NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODUwMzA4YzA4Mjg1OGFhZTUxN2NlOWRlNmU5NzNiZjhkOWFiMGQzZGU3NjA1NGVhYWMyMzAyZjdhODkxMGQxOCJ9"
+        },
+        {
+          "resource": "repo://internal/server/server.go#L309-L315",
+          "version": "repo-lines-v1:sha256:b393bc3bd2bc1f3b2ab13a2ebb0f526d3d8eb8fc8dd4fc91c2190486bdee298d:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2EyOTM1ZGRkOTEzZjk3MDE3MTAzYTQ0YTYyZjRkMGRmMGJiNTQ1OWRmMmE5Nzc1ZjJlYjNjZmEwMGMwMGE0ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYWEzMGI0NDJkNGM5OGU1MWNmMzU0MGI1NjAzMWViMmFmZWE4M2RlZjY0NmQwYjVlMWMwZTVjZjdlNDM1MDc3YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTA0NDI0ZGI0ZGYzMjE0MTZhMDk2Yzc0OTRmNGNhNmZjMzI0NjdhYTI1YmE4YTg0OTM3MGZmNmZkMTE0YjY2NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

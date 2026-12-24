@@ -1,0 +1,28 @@
+syft-cyclonedx.json, syft-cyclonedx.xml, syft-spdx.json and syft-spdx.spdx
+(tag-value) are the output of the syft pinned in
+the Makefile (SYFT_VERSION, `make bin/syft` installs it as $(CURDIR)/bin/syft)
+for a directory holding:
+
+  package.json       {"name":"acme-app","version":"1.0.0",...}
+  package-lock.json  lockfile v3: acme-app 1.0.0 (MIT), left-pad 1.3.0
+                     (WTFPL), @acme/util 2.0.0 (Apache-2.0 OR MIT)
+  requirements.txt   requests==2.32.3
+
+generated with
+
+  bin/syft dir:<dir> -q -o spdx-json=syft-spdx.json -o cyclonedx-json=syft-cyclonedx.json \
+      -o spdx-tag-value=syft-spdx.spdx -o cyclonedx-xml=syft-cyclonedx.xml
+
+and the scanned directory's path replaced by /work/acme-app. The tool
+version reads "[not provided]" because a `go install`ed syft carries no
+release version.
+
+The JSON pair and the tag-value and XML pair come from two runs, so their
+timestamps and serial numbers differ; the packages are the same.
+
+spdx-2.3.rdf.xml and spdx-3.0.1.json are written by hand, since syft writes
+neither: the same packages as RDF/XML in the abbreviated form the SPDX
+tools write (typed node elements, a package nested in a relationship, a
+listed licence by resource, a licence set, a LicenseRef), and as SPDX 3
+JSON-LD in the form of the specification's own examples (one context, a
+flat @graph, licences as relationships to licence expressions).

@@ -1,0 +1,65 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Packages by licence</h1>
+    <p class="lede">The versions that declare a licence, then the components that SBOMs of stored versions list with one.</p></div>
+  <div class="actions"><a class="button secondary" href="{{.CSVURL}}" download>Export CSV</a> <a class="button secondary" href="{{.SummaryURL}}">All licences</a></div>
+</div>
+<div class="panel">
+<form method="get" action="/ui/licences/components" class="filters" aria-label="Filter packages">
+  <div class="field">
+    <label for="repo">Repository</label>
+    <select id="repo" name="repo">
+      <option value="">any</option>
+      {{$r := .Query.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="licence">Licence</label>
+    <input id="licence" name="licence" value="{{.Query.Licence}}" placeholder="MIT OR Apache-2.0" autocomplete="off" spellcheck="false" aria-describedby="licensed-hint">
+  </div>
+  <div class="field">
+    <label for="identifier">SPDX identifier</label>
+    <input id="identifier" name="identifier" value="{{.Query.Identifier}}" placeholder="GPL-3.0-only" autocomplete="off" spellcheck="false" aria-describedby="licensed-hint">
+  </div>
+  <div class="field">
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="">any</option>
+      {{$s := .Query.Status}}{{range .Statuses}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="source">Declared by</label>
+    <select id="source" name="source">
+      <option value="">any</option>
+      <option value="declared"{{if eq .Query.Source "declared"}} selected{{end}}>the version</option>
+      <option value="sbom"{{if eq .Query.Source "sbom"}} selected{{end}}>an SBOM, for a component</option>
+    </select>
+  </div>
+  <div class="field submit"><button type="submit">Show</button>{{if .Filtered}} <a href="/ui/licences/components">Clear</a>{{end}}</div>
+</form>
+<p class="hint" id="licensed-hint">A licence is matched whole, in any spelling of the expression. An identifier finds every expression that names it.</p>
+</div>
+<section aria-labelledby="licensed-h">
+  <h2 id="licensed-h">Versions and components</h2>
+  {{if .Rows}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Package</th><th scope="col">Repository</th><th scope="col">Component</th><th scope="col">Licence</th><th scope="col">Licence rule</th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <th scope="row" class="pkg"><a href="{{.PackageURL}}">{{.Package}}</a> <span class="filename">{{.Version}}</span></th>
+      <td>{{template "plate" .Format}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
+      <td class="pkg">{{if eq .Source "sbom"}}{{.Component.Name}}{{if .Component.Version}} <span class="filename">{{.Component.Version}}</span>{{end}}{{if .Component.PURL}} <span class="reason">{{.Component.PURL}}</span>{{end}}{{else}}<span class="muted">the version itself</span>{{end}}</td>
+      <td class="pkg">{{template "licence" .}}</td>
+      <td>{{if .Policy}}{{if eq .Policy.Outcome "refused"}}<span class="badge bad">Refused</span> <span class="reason">by {{if $.Limited}}{{.Policy.Rule}}{{else}}<a href="/ui/rules/{{.Policy.Rule}}">{{.Policy.Rule}}</a>{{end}}{{if .Policy.DryRun}}, in dry-run: recorded, and served{{end}}</span>{{else if eq .Status "recognised"}}<span class="badge good">Allowed</span>{{else}}<span class="badge warn" title="The licence is unknown to the rule, which lets such a version through (on_unknown) or has an exception for the package.">Allowed as unknown</span>{{end}}{{else}}<span class="muted" title="No licence rule judges it: the repository has none for such a download, or it is a component of an SBOM.">not judged</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else if .Filtered}}<div class="empty"><p>Nothing{{if .Query.Repo}} in {{.Query.Repo}}{{end}} matches{{if .Query.After}} past this point{{end}}. <a href="/ui/licences/components">Clear the filters</a>.</p></div>
+  {{else}}<div class="empty"><p>No package here declares a licence stowhouse reads, and no SBOM is stored.</p></div>{{end}}
+  <nav class="pager" aria-label="Pages">
+    {{if .FirstURL}}<a href="{{.FirstURL}}">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More</a>{{end}}
+  </nav>
+</section>
+{{end}}{{end}}

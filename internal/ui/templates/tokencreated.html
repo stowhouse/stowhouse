@@ -1,0 +1,20 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/tokens">Robot tokens</a> / <a href="/ui/tokens/{{.Token.Name}}">{{.Token.Name}}</a></p>
+  <h1>Token {{.Token.Name}} {{if .Rotated}}rotated{{else}}created{{end}}</h1></div>
+</div>
+<div class="alert" role="alert"><strong>Copy the token now.</strong> This is the only time it is shown. stowhouse keeps only its digest, so if you lose it, {{if .Rotated}}rotate the token again{{else}}revoke it and create another{{end}}.</div>
+{{if .Rotated}}<p>{{if .Token.Overlapping}}The old secret works until <time datetime="{{iso .Token.PreviousExpiresAt}}">{{when .Token.PreviousExpiresAt}}</time>: move every client to the new one before then.{{else}}This replica refuses the old secret now, and every other replica within {{duration .Poll}}.{{end}} Other replicas accept the new one within {{duration .Poll}}.</p>
+{{end}}<div class="panel">
+  <label for="secret">Token</label>
+  <textarea id="secret" class="secret" rows="2" readonly spellcheck="false" autocomplete="off" aria-describedby="secret-hint">{{.Secret}}</textarea>
+  <p class="hint" id="secret-hint">Select it all and copy it into your CI's secret store. Send it as <code>Authorization: Bearer &lt;token&gt;</code> (npm, cargo) or as the password of Basic authentication with any username (pip, uv, twine).</p>
+</div>
+<section aria-labelledby="grants-h">
+  <h2 id="grants-h">Grants</h2>
+  <dl class="settings">
+    {{template "tokengrants" .Token}}
+  </dl>
+</section>
+<p><a class="button secondary" href="/ui/tokens/{{.Token.Name}}">I have copied it: show the token's page</a></p>
+{{end}}{{end}}

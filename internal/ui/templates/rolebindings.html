@@ -1,0 +1,46 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Role bindings</h1>
+    <p class="lede">Who has a role on single repositories, on top of their global role.</p></div>
+  {{if .Enabled}}<div class="actions"><a class="button" href="{{.NewURL}}">New role binding</a></div>{{end}}
+</div>
+{{template "rolesoff" .}}
+{{if .Anonymous}}<div class="notice" role="note"><strong>Anonymous reads are on</strong> for at least one repository (<code>anonymous_read</code>): everyone can read it by its URL. The role <code>reader</code> there limits only what the API and this UI show.</div>{{end}}
+<p>A binding gives a user, or everyone in an identity provider group, a role on one repository. Bindings only add: a viewer reads every repository with or without one. Deleting a runtime repository deletes its bindings.</p>
+<div class="panel">
+<form method="get" action="/ui/role-bindings" class="filters" role="search" aria-label="Filter the role bindings">
+  <div class="field">
+    <label for="repository">Repository</label>
+    <input id="repository" name="repository" list="repos" value="{{.Repository}}" autocomplete="off" spellcheck="false">
+    <datalist id="repos">{{range .Repos}}<option value="{{.}}"></option>{{end}}</datalist>
+  </div>
+  <div class="field">
+    <label for="claim_value">Group or app role</label>
+    <input id="claim_value" name="claim_value" value="{{.ClaimValue}}" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="field submit"><button type="submit">Filter</button>{{if .Filtered}} <a href="/ui/role-bindings">Clear</a>{{end}}</div>
+</form>
+</div>
+{{with .User}}<p>Only bindings on the user <a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> themselves. Their page also shows roles from their groups.</p>{{end}}
+{{if .Bindings}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Who</th><th scope="col">Repository</th><th scope="col">Role</th><th scope="col">Effect</th><th scope="col">Created</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+  <tbody>
+  {{range .Bindings}}<tr>
+    <th scope="row">{{template "bindingsubject" .}}</th>
+    <td>{{template "bindingrepo" .}}</td>
+    <td>{{.Role}}</td>
+    <td>{{template "bindingeffect" .}}</td>
+    <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> <span class="muted">by {{.CreatedBy}}</span></td>
+    <td><a href="/ui/role-bindings/{{.ID}}" aria-label="Change or delete role binding {{.ID}}">Change</a></td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else if .Paged}}<p class="muted">No role bindings on this page.</p>
+{{else if .Filtered}}<div class="empty"><p>No role bindings match the filter. <a href="/ui/role-bindings">Clear the filter</a> to see them all.</p></div>
+{{else}}<div class="empty"><p>No role bindings yet. Everyone has only their global role.</p></div>{{end}}
+{{if or .Paged .NextURL}}<nav class="pager" aria-label="Role binding pages">
+  {{if .Paged}}<a href="{{.FirstURL}}">First page</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More role bindings</a>{{end}}
+</nav>{{end}}
+{{end}}{{end}}

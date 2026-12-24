@@ -1,0 +1,306 @@
+{{- if .Values.prometheusRule.enabled -}}
+{{- $r := .Values.prometheusRule -}}
+{{- $fullname := include "stowhouse.fullname" . -}}
+{{- $sel := default (printf "namespace=%q,job=%q" .Release.Namespace $fullname) $r.selector -}}
+{{- $osvStale := include "stowhouse.durationSeconds" $r.osvStaleAfter -}}
+{{- $exploitStale := include "stowhouse.durationSeconds" $r.exploitFeedStaleAfter -}}
+{{- $runbook := $r.runbookURL -}}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "stowhouse.labels" . | nindent 4 }}
+    {{- with $r.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: stowhouse.availability
+      rules:
+        - alert: StowhouseTargetMissing
+          expr: absent(up{ {{- $sel -}} })
+          for: 10m
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Prometheus has no stowhouse target to scrape.
+            description: {{ printf "No up series matches {%s} for 10 minutes. Either no pod is running or the ServiceMonitor no longer selects the Service." $sel | quote }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseTargetDown
+          expr: up{ {{- $sel -}} } == 0
+          for: 5m
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: A stowhouse pod cannot be scraped.
+            description: {{`'{{ $labels.instance }} has failed its scrape for 5 minutes.'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseNotReady
+          expr: stowhouse_ready{ {{- $sel -}} } == 0
+          for: 5m
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: A stowhouse pod has failed readiness for 5 minutes.
+            description: {{`'{{ $labels.instance }} answers 503 on /readyz. GET /readyz on the pod names the failing check; stowhouse_readiness_check_failures_total counts them by check.'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseReplicasUnavailable
+          expr: |-
+            kube_deployment_status_replicas_available{namespace={{ .Release.Namespace | quote }},deployment={{ $fullname | quote }}}
+              < kube_deployment_spec_replicas{namespace={{ .Release.Namespace | quote }},deployment={{ $fullname | quote }}}
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: The stowhouse Deployment has had fewer available replicas than desired for 10 minutes.
+            description: Needs kube-state-metrics. Check the pods' events and /readyz.
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseServerErrors
+          expr: |-
+            sum by (repo) (rate(stowhouse_http_requests_total{ {{- $sel -}} ,repo!="",code_class="5xx"}[5m]))
+              / sum by (repo) (rate(stowhouse_http_requests_total{ {{- $sel -}} ,repo!=""}[5m]))
+              > {{ $r.serverErrorRatio }}
+          for: 10m
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: A stowhouse repository is answering 5xx.
+            description: {{ printf "'{{ $labels.repo }}: {{ $value | humanizePercentage }} of requests answered 5xx over 5 minutes (threshold %v).'" $r.serverErrorRatio }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+    - name: stowhouse.upstream
+      rules:
+        - alert: StowhouseUpstreamBreakerOpen
+          # min_over_time: the breaker never closed in the last 2 minutes,
+          # so open/half-open probing does not reset the alert. The
+          # expression turns true 2 minutes after the breaker opens, so
+          # the alert fires about breakerOpenFor + 2m after it opened.
+          expr: min by (repo) (min_over_time(stowhouse_upstream_breaker_state{ {{- $sel -}} }[2m])) >= 1
+          for: {{ $r.breakerOpenFor }}
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: A stowhouse upstream circuit breaker has stayed open.
+            description: {{ printf "'{{ $labels.repo }}: the upstream breaker has not closed for %s plus 2 minutes. Cached metadata is served stale within max_stale; uncached packages fail.'" $r.breakerOpenFor }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseServingStale
+          expr: sum by (repo) (rate(stowhouse_cache_results_total{ {{- $sel -}} ,result="stale"}[10m])) > 0
+          for: {{ $r.serveStaleFor }}
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: stowhouse has been serving stale metadata.
+            description: {{ printf "'{{ $labels.repo }}: expired metadata has been served for %s because upstream failed or its breaker is open. Past max_stale those requests fail.'" $r.serveStaleFor }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseUpstreamErrors
+          expr: |-
+            sum by (repo) (rate(stowhouse_upstream_requests_total{ {{- $sel -}} ,code_class=~"error|5xx"}[10m]))
+              / sum by (repo) (rate(stowhouse_upstream_requests_total{ {{- $sel -}} }[10m]))
+              > {{ $r.upstreamErrorRatio }}
+          for: 15m
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: Upstream requests from stowhouse are failing.
+            description: {{ printf "'{{ $labels.repo }}: {{ $value | humanizePercentage }} of upstream requests got no response or a 5xx over 10 minutes (threshold %v).'" $r.upstreamErrorRatio }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseIntegrityFailure
+          expr: sum by (repo) (increase(stowhouse_integrity_failures_total{ {{- $sel -}} }[30m])) > 0
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: stowhouse refused upstream content that did not match its published digest.
+            description: {{`'{{ $labels.repo }}: upstream (or something between) served an artifact that failed checksum verification.'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+    - name: stowhouse.dependencies
+      rules:
+        - alert: StowhouseOSVFeedStale
+          # Each replica reports only its own successful syncs; any
+          # replica's success keeps the shared feed fresh, hence max.
+          expr: time() - max by (ecosystem) (stowhouse_osv_last_success_timestamp_seconds{ {{- $sel -}} }) > {{ $osvStale }}
+          for: 15m
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: The OSV feed has not synced.
+            description: {{ printf "'{{ $labels.ecosystem }}: no successful OSV sync on any replica for over %s. New advisories are not being applied.'" $r.osvStaleAfter }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseExploitFeedStale
+          # As for OSV above. No series unless config.exploit_feeds enables
+          # a feed.
+          expr: time() - max by (feed) (stowhouse_exploit_feed_last_success_timestamp_seconds{ {{- $sel -}} }) > {{ $exploitStale }}
+          for: 15m
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: An exploit feed has not synced.
+            description: {{ printf "'{{ $labels.feed }}: no successful sync of this exploit feed on any replica for over %s. The kev and epss_above conditions of vulnerability rules use the last good data.'" $r.exploitFeedStaleAfter }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseMetadataStoreErrors
+          # Readiness runs every 10 s on each replica. True while a check
+          # failed in the last 2 minutes; with for: 5m it fires when the
+          # store has failed at least once in every 2-minute window for
+          # 5 minutes, and clears about 2 minutes after the last failure.
+          expr: sum by (instance) (increase(stowhouse_readiness_check_failures_total{ {{- $sel -}} ,check="metadata_store"}[2m])) > 0
+          for: 5m
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: stowhouse cannot reach its metadata store (PostgreSQL).
+            description: {{`'{{ $labels.instance }}: the metadata store (PostgreSQL) has failed readiness checks at least once in every 2-minute window for 5 minutes. The log of the pod has the error (readiness: a check failed).'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseAuditStoreErrors
+          expr: sum by (instance) (increase(stowhouse_audit_store_errors_total{ {{- $sel -}} }[10m]) + increase(stowhouse_audit_dropped_total{ {{- $sel -}} }[10m])) > 0
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: stowhouse failed to write or dropped audit rows.
+            description: {{`'{{ $labels.instance }}: audit rows were not written to the metadata store (the audit log lines were).'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseAuditForwardStalled
+          expr: max by (sink) (stowhouse_audit_forward_lag_seconds{ {{- $sel -}} }) > 1800 or sum by (sink) (increase(stowhouse_audit_forward_lost_total{ {{- $sel -}} }[1h])) > 0
+          for: 5m
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: an audit sink is behind or lost events.
+            description: {{`'The audit sink {{ $labels.sink }} (audit.forward) is more than 30 minutes behind, or events were deleted or refused before it got them. The log has the error (audit forwarding).'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseBlobStoreErrors
+          # As StowhouseMetadataStoreErrors.
+          expr: sum by (instance) (increase(stowhouse_readiness_check_failures_total{ {{- $sel -}} ,check="blob_store"}[2m])) > 0
+          for: 5m
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: stowhouse cannot read its blob store.
+            description: {{`'{{ $labels.instance }}: the blob store has failed readiness checks at least once in every 2-minute window for 5 minutes. The log of the pod has the error (readiness: a check failed).'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseDamagedBlobs
+          # Every replica reports the shared findings, hence max. The series
+          # exist only while config.gc.scrub.enabled.
+          expr: max by (problem) (stowhouse_blob_scrub_findings{ {{- $sel -}} }) > 0
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: The integrity scrub found damaged blobs.
+            description: {{`'{{ $value }} stored blobs have the problem {{ $labels.problem }}. Run stowhouse gc scrub-status in a pod for the blobs and the packages they belong to.'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        {{- if include "stowhouse.tls" . }}
+        - alert: StowhouseTLSCertificateExpiring
+          expr: stowhouse_tls_certificate_expiry_timestamp_seconds{ {{- $sel -}} } - time() < {{ include "stowhouse.durationSeconds" $r.tlsExpiresWithin }}
+          for: 15m
+          labels:
+            severity: critical
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: The TLS certificate stowhouse serves with ends soon.
+            description: {{ printf "'{{ $labels.instance }}: the certificate in use ends within %s. Either it was not renewed, or the renewed one does not reach the pod or cannot be used: see its log, the lines with tls.'" $r.tlsExpiresWithin }}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        - alert: StowhouseTLSCertificateReloadFailed
+          # Failures count on every check, every 10 s, for as long as they last.
+          expr: increase(stowhouse_tls_certificate_reloads_total{ {{- $sel -}} ,outcome="error"}[5m]) > 0
+          for: 10m
+          labels:
+            severity: warning
+            {{- with $r.ruleLabels }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          annotations:
+            summary: stowhouse cannot use the TLS certificate it was given.
+            description: {{`'{{ $labels.instance }} goes on with the certificate it had. Its log has the reason, in the line with tls.'`}}
+            {{- with $runbook }}
+            runbook_url: {{ . }}
+            {{- end }}
+        {{- end }}
+    {{- with $r.extraRules }}
+    - name: stowhouse.extra
+      rules:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+{{- end }}

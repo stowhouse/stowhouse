@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7bffbf046ddf1c03b4cf8c5f6d0ece17dca61d996005e22cc21e1dfb422e074b",
+  "claims": [
+    {
+      "id": "claim_5e6c8bd4c0404d039038b482ec8089bb",
+      "statement": "The configurable policy rule types are osv-malicious, min-age, licence, dependency-confusion, vulnerability, provenance, signature and wasm; on_error defaults to fail-closed and fail-open makes a rule that cannot decide allow, and format handlers refuse failed integrity checks under reserved built-in rule names that no configured rule may take.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/config.go#L95-L125",
+          "version": "repo-lines-v1:sha256:06700b6a6996490593e4d9d14d5d1d32370caaee62d1222476f4b884979ee5fe:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUxZjdkNzNkMGE4ODE3YjM3YThhYTMxZmRkZjlmMmNkYWVhZjk1MWUzMTEzZDJlMDBmNTc0YThlZTdhYjkwNmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE0N2MxMTRlYjkxYjI3NzkxNjczMDIyOTUzMDYxMDNlYzUyNDNmYWE4MmYzOTE0ZmM3YWNiODM5NTk5NmU2OTYifQ"
+        },
+        {
+          "resource": "repo://internal/config/rules_depconf.go#L10-L14",
+          "version": "repo-lines-v1:sha256:11c193327e69c60db804baa142b085809a03917b36ba4ea69b459b6f908826de:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOWFiMmYyZWQ3MTE5MTFmNDE5ZDRkODhjN2NlMjVkYzZmODk2NGNhOTUyZjc0NWQ0NzY1OWRmMzgyZGE3MmE3NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmNmYmVkZDUzNzhhZDIzMGUyODQ1MDI3MDEzODI1OTJhZTU0MDI0NjQ1Nzg3MDMxODBiMzlmNzIzMDBmYThiOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWI4MjhiMjkzMjg4N2E3Y2M1YjlkYmY4ZWI5YTAxYjA5ZDBhMTgwZDc4MDI1NDIxNDNkMzBhYmZiOGE1YTI1YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDE2YWEwNzlkNDUyM2NmMDFiNGU3NTBjOWNiNTJjMmY0MjFhZDljMzUwMGMyYmI4OWY0MWE4MGRhY2Y0ZTc0OSJ9"
+        },
+        {
+          "resource": "repo://internal/config/rules_licence.go#L10-L14",
+          "version": "repo-lines-v1:sha256:3688a016d300f17c97afb0de17e256bf8b3521139032d9d3f4950e8f15d7e834:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiM2Q3YzBhNDRlN2Q3MWEyYjIxY2E2NzAzOTg2Njk4MmY1N2JmOWQ3YTg2YmQxYWVjMjI0MGRmNTc5MzYxNWNiMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWFmNmIzMWFhZTJlNDNiMWQxOWQwYzQ0MDYwMjc2MWM5ZjU3ZTAyMGVlOTBkYTNkY2UyZWNmNDQ1OWYyODJkOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOGNkZmU3OWNhOTliODMxMGY5Y2RjMzVlNThiNWU0ZGFkMWY3NGU4M2QzYWFhYjBhNWM3OGE5MmFkNjdjYjk4ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDY3MzUxNGMzOTg0N2I2NzdhODRjYzZiYjhlOTJiMjcxODNkYWQ1ZGFlY2U5NjI3YTA3YWRjOTI5ZDVmNGJkNCJ9"
+        },
+        {
+          "resource": "repo://internal/config/rules_vulnerability.go#L10-L14",
+          "version": "repo-lines-v1:sha256:a088edbafd988352598b1898bdb896c555b2f667c8bb177bdd391a54d2ac63e0:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTY3MmZmNmQzMmRiOWE5OGEzZjJmMWUzYWYzYWI4MTIyMDI5YmE0ZjdlNmY1ZDYyNzFmMWE1ZDBlYzU0YmFlOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMWFhZWEzY2YzNDdhYWVhYWYxMjEzMmQwMzg5OGM4YzI0NTgxNDJjYjcyMTMyNWE0YjZkYjlhNzc2MjBjOTRlMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWIwYjVkNGEzNzU0YzUyMmM4M2M2MDc1M2ZjOTI5NGFkMzIwZTFkNjIwN2Q5OWI2MGZmMzc3M2NhNDIzYzJkZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDA0MGRjZjY4NWMwMTg1MTdlMTI4Y2JlZTg3M2E5MjVkNGMyN2IzNjZiMmVlN2IwMmQwYjkyODVmZmY0OGU5YyJ9"
+        },
+        {
+          "resource": "repo://internal/config/rules_wasmplugin.go#L8-L12",
+          "version": "repo-lines-v1:sha256:8eae4781db175ad7aa89f17af4b3b631f9957266ee72f152f68b45ceae3b341b:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2MwZTdmN2JkZTVmNTk3NzczZDczZWE2ZTgxMmVjNjFiNWUzMzZmOWJiNjNlZDZmNTFjMDQzZDA5YmE3MzM0MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTRjMWEzODk1YTM1MzEzMzFkYTQ2MDlhZGZlZmYyMTMzMjQ5ZTkyMWQwZTc4ODk4NjhjZjkwMjc1YmE4MDdlZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWEwNmMxYTFiNWExNjg4OTU5ZWFmMDk4NWU4ZTRkOTQwMzQwZDJmOTAxMjBkODk2YjZmNjNlNTU2ZDJhNDYzMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8551b0bf646f427b951e73c95ac2a8d2",
+      "statement": "Verdicts are cached per version in the metadata store, keyed by coordinates plus a hash of the repository name, its dry-run setting and the ordered rule configurations; osv-malicious adds the feed's validators to the key.",
+      "evidence": [
+        {
+          "resource": "repo://internal/policy/engine.go",
+          "version": "repo-file-v1:sha256:edcc41a0b12cb2d901aec0de0464d72d78823a16b455fc16cdf933e3aa1434ba"
+        },
+        {
+          "resource": "repo://internal/policy/policy.go",
+          "version": "repo-file-v1:sha256:cf49335384bca1e1e893987ca999678a8c5763894af0b7dc1a0f530fb087b52d"
+        }
+      ]
+    },
+    {
+      "id": "claim_f99fc9239b744f53991e06c61f5fd09b",
+      "statement": "A cached verdict expires after decision_cache_ttl (default 1h) or earlier when a min-age refusal would become an allow, and an evaluation in which any rule failed is not cached.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/config.go",
+          "version": "repo-file-v1:sha256:2fc6d97c4d338df60e5cdf4bf4296c945014e4b680b25d944d4f39be25fb2712"
+        },
+        {
+          "resource": "repo://internal/policy/policy.go",
+          "version": "repo-file-v1:sha256:cf49335384bca1e1e893987ca999678a8c5763894af0b7dc1a0f530fb087b52d"
+        }
+      ]
+    },
+    {
+      "id": "claim_88b1e487cb57435e9f12c96e70969b62",
+      "statement": "The OSV syncer downloads each ecosystem's all.zip export on an interval, keeps only MAL- records, replaces the ecosystem's records in one transaction under a cluster lock, and keeps the previous data when a download fails.",
+      "evidence": [
+        {
+          "resource": "repo://internal/osv/sync.go",
+          "version": "repo-file-v1:sha256:775b0fffb1d4f9a34b8be869b10500291572f62261b8f19a7c7cc040ac0bbcb1"
+        }
+      ]
+    },
+    {
+      "id": "claim_2cf67000ea744a1f9e2c3182cec61c25",
+      "statement": "A repository's effective dry-run is its own dry_run when set, otherwise policy.dry_run; in dry-run nothing is refused, would-refuses are audited, counted and flagged in a Stowhouse-Policy response header, and the setting is part of the decision cache key.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0013-repository-dry-run-for-dogfooding.md",
+          "version": "repo-file-v1:sha256:956a86d9b71c0f5823560f01485a87a47c36fcf55e3d944ceed63e7c016b6f4a"
+        },
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_029f3485b77d46dfad8e82d2875ae617",
+      "statement": "/readyz fails until every OSV ecosystem needed by an enforcing fail-closed osv-malicious rule has synced once in the cluster, unless osv.readiness_grace has elapsed; repositories in dry-run never gate readiness.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/server/ready.go",
+          "version": "repo-file-v1:sha256:9f12f29083bde697a0c3e482e583360312e0a600c3735ba94c959ff5f51160be"
+        }
+      ]
+    },
+    {
+      "id": "claim_98c6ce9993fd4dcdaafa4fe42ec40a2a",
+      "statement": "For the Go proxy the policy publish time is the .info Time, the commit time, so min-age can be bypassed by a backdated commit.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0011-go-proxy-verifies-against-the-checksum-database.md",
+          "version": "repo-file-v1:sha256:dde386f104868938f8636a6ad68bb735c3e8d8672d6839b6c10e49dfa1cba4e2"
+        }
+      ]
+    },
+    {
+      "id": "claim_fd2dba543ee9432dad19f9ec1d6e2205",
+      "statement": "A wasm policy rule pins its module by SHA-256, is read and compiled when the engine is built so a wrong file never reaches the request path, treats traps, timeouts and memory overruns as rule errors decided by on_error, and may only be defined in the file, not at runtime.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0033-wasm-policy-plugins.md#L30-L75",
+          "version": "repo-lines-v1:sha256:cc21721002ea29817cb240229309f6bc5159f1f815dd72b7c3e32fb3235af942:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyYjYxNDFiNTZkZTljMTRiODVlMzhmZTViMTRhMDU3YmQwZjI2MDYwZmUyYzJkNTA0NmY5YWEyYTIzZmEyMjkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2ZTNiMWE1NDI4ZDE5ZWY4NWY3MzE3YTM4YWVkZjZlYTUzNDA2N2NiYzJkZTQ5NGQ5MTQwNTRkMTE1OWU5NDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjczNWRhYjkwODAyM2I1NzQzOTI4NWEyMjIyZjFjNDYwYmJkMjU5ZTU0MTc3NzdmNjYxZjNlYWY2ZmE2OWQ5YzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjFmNDczMDFjNmUxZDk4ODRiYzkzNjBjNDVhMWFjMmQ3OGZlYWYwZjc3MDU0ZGYwMDcwZTY2MjFhZWY2ZDkwNGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8bccd1810ed447ee9a4636ea3a5faf5e",
+      "statement": "Readiness recomputes the OSV ecosystems it waits for from the served routes and effective configuration on every runtime reload, so runtime repositories with enforcing osv-malicious rules gate /readyz.",
+      "evidence": [
+        {
+          "resource": "repo://internal/server/ready.go#L118-L140",
+          "version": "repo-lines-v1:sha256:5b8d43db16b003ab5fb99467d3083620524af43ddda3d0acf3b0e391aa992eb1:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBmYzcyZGNmNjE0ZDgxOGVkYTEwNDgzMzliNWFlMGIyMjJlNThiOTE3MmQ5ZjY3NWI1YjJkMjdiZWM2MTdhYmIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQwZTk2MzRiNjU5NjZkOTA2YzUxNGRiYmNkNTUzZGQ5ZWNiNjY5NTg4NTQxMGRkNjdiMjJiZjU1MWIzOWE1MTcifQ"
+        },
+        {
+          "resource": "repo://internal/server/ready.go#L190-L205",
+          "version": "repo-lines-v1:sha256:0025ed08c324e57850994c99b8efd96e8ba3dbb71cd03518007f21478f33c032:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjY1NTBlYWU5MGUxNDNiMDM5MTc5NWMzMTdkZTBhNjlmNTg0NmQxY2U1M2UwOTIwNDY2MGVmMjUwZDdjMmU3OGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5YWNmMmVmMjAyODhiYWIyZDJlMWIwOGM4MzUyYTc2OGRjZjc1ZTI1OGY0ZTE3ZGE3MzY5YjYyYWY5YjQyNWIifQ"
+        },
+        {
+          "resource": "repo://internal/server/runtime.go#L206-L219",
+          "version": "repo-lines-v1:sha256:83f617ba0ad34c14cc7ba5a808e2c97b1ceaefd9e47c456f6cadc326799bc8be:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2NjliZTEyNjI1MDNiNzlkMTAzMTRkNDc0YzY5OTU2MjJiYTYxNDQ3NmViOGQ3Y2UyZWZlMzE2Y2ZlNmNhODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyMjRiNzU5NDY4Y2JjZjUzN2U0OGRlZDAwNDIwM2I4NzRiNzdhZDllYWU3MDU5M2JkZWRkNGY2MWZlMmU3ZDkifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

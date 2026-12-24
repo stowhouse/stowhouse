@@ -1,0 +1,35 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$limited := .Limited}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Repositories</h1>
+    <p class="lede">{{if $limited}}The repositories you have a role on{{else}}Every repository clients can reach{{end}}: proxies that cache an upstream, hosted repositories you publish to, and groups that combine them.</p></div>
+  {{if $canWrite}}<div class="actions">
+    {{if .RuntimeEnabled}}<a class="button" href="/ui/remotes/new">New remote</a>{{end}}
+    <a class="button secondary" href="/ui/export">Export runtime repositories</a>
+  </div>{{end}}
+</div>
+{{if not (or .RuntimeEnabled $limited)}}<p class="muted">Runtime repositories are off (runtime_repositories.enabled: false); every repository is managed in the configuration file.</p>{{end}}
+<form method="get" action="/ui/repositories" class="filters">
+  <div class="field"><label for="repo-name">Repository name</label>
+    <input id="repo-name" type="search" name="q" value="{{.Query}}" placeholder="Filter by name"></div>
+  <button type="submit">Filter</button>
+  {{if .Query}}<a href="/ui/repositories">Clear filter</a>{{end}}
+</form>
+{{if and .Query (not .Repos)}}<div class="empty"><p>No repositories match “{{.Query}}”. <a href="/ui/repositories">Show all repositories</a></p></div>
+{{else if not .Repos}}<div class="empty"><p>{{if $limited}}You have no role on any repository. Ask an administrator for one.{{else}}No repositories yet. {{if and $canWrite .RuntimeEnabled}}Create a remote to proxy an upstream registry, or declare repositories in the configuration file.{{else}}Declare them in the configuration file's <code>repositories:</code> list.{{end}}{{end}}</p></div>
+{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Type</th>{{if not $limited}}<th scope="col">Source</th><th scope="col">Upstream or members</th><th scope="col">Policy</th><th scope="col">Policy mode</th><th scope="col">Availability</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Repos}}<tr>
+    <th scope="row">{{template "plate" .Config.Format}} <a href="/ui/repositories/{{.Name}}">{{.Name}}</a></th>
+    <td>{{.Config.Type}}</td>
+    {{if not $limited}}<td>{{template "source" .Source}}{{if .Replicated}} <span class="badge muted" title="Taken from another installation and changed there (replication.config).">replicated</span>{{end}}{{if .Version}} <span class="muted">v{{.Version}}</span>{{end}}</td>
+    <td class="url">{{if eq .Config.Type "group"}}{{with .Config.Group}}{{range $i, $m := .Members}}{{if $i}}, {{end}}{{$m}}{{end}}{{end}}{{else if eq .Config.Type "hosted"}}<span class="muted">hosted here</span>{{else}}{{.Config.Upstream.URL}}{{end}}</td>
+    <td>{{range $i, $r := .Config.Policy}}{{if $i}}, {{end}}{{$r}}{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{template "dryrun" .DryRun}}</td>
+    <td>{{if .Problem}}<span class="badge bad" title="{{.Problem}}">not served</span>{{else}}<span class="badge good">served</span>{{if .Config.Upstream.Offline}} <span class="badge warn" title="Serves only what is cached and never contacts its upstream">offline</span>{{end}}{{with .CredentialProblem}} <span class="badge warn" title="{{.}}">no upstream credential</span>{{end}}{{end}}</td>{{end}}
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}{{end}}

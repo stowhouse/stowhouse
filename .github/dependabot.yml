@@ -1,0 +1,48 @@
+# Dependency updates. The 14-day cooldown is the project's dependency-age rule
+# (docs/adr/0006-pure-go-no-cgo-and-dependency-age.md): a release must be at
+# least two weeks old before a PR proposes it.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  # What the API clients are generated with and depend on (ADR 0095).
+  - package-ecosystem: gomod
+    directory: /clients/go
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: npm
+    directory: /clients/typescript
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    # openapi-typescript, which generates the client, needs TypeScript 5: with
+    # 7.0.2 it crashes. Remove this once its peer dependency allows a later one.
+    ignore:
+      - dependency-name: typescript
+        versions: [">=6"]
+  # The MCP clients of the end-to-end test (ADR 0133).
+  - package-ecosystem: npm
+    directory: /test/e2e/testdata/mcp-client
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+  - package-ecosystem: pip
+    directory: /clients/python
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14

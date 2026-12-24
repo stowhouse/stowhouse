@@ -1,0 +1,70 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{with .Page}}{{$name := .Rule.Name}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/policies">Policies</a> / {{.Rule.Name}}</p>
+  <h1>{{.Rule.Name}}</h1></div>
+  <div class="actions">
+    {{if eq .Rule.Source "file"}}<p class="managed">Managed in the configuration file</p>
+    {{if $canWrite}}<a class="button secondary" href="/ui/rules/{{.Rule.Name}}/edit">Edit in file</a>{{end}}
+    {{else if .Rule.Replicated}}<p class="managed">Managed in the installation it is replicated from</p>
+    {{else if and $canWrite .Writable}}
+    <a class="button" href="/ui/rules/{{.Rule.Name}}/edit">Edit</a>
+    <button type="button" class="danger" popovertarget="confirm-delete">Delete rule</button>
+    {{end}}
+  </div>
+</div>
+{{if and (ne .Rule.Source "file") $canWrite .Writable}}
+<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
+  <h2 id="confirm-delete-h">Delete {{.Rule.Name}}?</h2>
+  <p>Every replica stops applying <code>{{.Rule.Name}}</code> once it is deleted. Its history stays, and it can be restored from there.</p>
+  {{if .Rule.UsedBy}}<p>Used by {{range $i, $r := .Rule.UsedBy}}{{if $i}}, {{end}}<a href="/ui/repositories/{{$r}}">{{$r}}</a>{{end}}: a rule a repository names cannot be deleted. Remove it from their policy first.</p>{{end}}
+  <form method="post" action="/ui/rules/{{.Rule.Name}}/delete" class="confirm">
+    <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+    <input type="hidden" name="version" value="{{.Rule.Version}}">
+    <button type="submit" class="danger">Delete rule</button>
+    <button type="button" class="secondary" popovertarget="confirm-delete" popovertargetaction="hide">Cancel</button>
+  </form>
+  <p class="hint">Or review it on the <a href="/ui/rules/{{.Rule.Name}}/delete">confirmation page</a>.</p>
+</div>
+{{end}}
+
+{{if .Rule.Problem}}<div class="alert" role="alert"><strong>Not applied.</strong> The stored settings do not validate against the current configuration file, so repositories naming this rule are not served: {{.Rule.Problem}}</div>{{end}}
+
+<section aria-labelledby="settings-h">
+  <h2 id="settings-h">Settings</h2>
+  <dl class="settings">
+    <dt>Source</dt><dd>{{template "source" .Rule.Source}}{{if .Rule.Replicated}} <span class="badge muted" title="Taken from another installation and changed there (replication.config).">replicated</span>{{end}}{{if .Rule.Version}} version {{.Rule.Version}}{{end}}</dd>
+    {{if .Rule.CreatedBy}}<dt>Created</dt><dd><time datetime="{{iso .Rule.CreatedAt}}">{{when .Rule.CreatedAt}}</time> by {{.Rule.CreatedBy}}</dd>
+    <dt>Last changed</dt><dd><time datetime="{{iso .Rule.UpdatedAt}}">{{when .Rule.UpdatedAt}}</time> by {{.Rule.UpdatedBy}}</dd>{{end}}
+    <dt>Type</dt><dd>{{.Rule.Config.Type}}</dd>
+    {{if .Rule.Config.MinAge}}<dt>Minimum age</dt><dd>{{duration .Rule.Config.MinAge}}</dd>{{end}}
+    {{if .Params}}<dt>Parameters</dt><dd><pre>{{.Params}}</pre></dd>{{end}}
+    <dt>Judged at</dt><dd>{{rulestages .Rule.Config}}{{if .Rule.Config.Stages}} <span class="muted">(stages); not at any other</span>{{end}}</dd>
+    <dt>Packages</dt><dd>{{if .Rule.Config.Packages}}only {{range $i, $p := .Rule.Config.Packages}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}{{else}}every package{{end}}</dd>
+    <dt>On error</dt><dd>{{.Rule.Config.OnError}}</dd>
+    <dt>Mode</dt><dd>{{if .Rule.Config.DryRun}}<span class="badge warn">rule dry-run</span> <span class="muted">records what it would refuse, refuses nothing</span>{{else}}<span class="badge good">enforcing</span>{{end}}</dd>
+    <dt>Used by</dt><dd>{{range $i, $r := .Rule.UsedBy}}{{if $i}}, {{end}}<a href="/ui/repositories/{{$r}}">{{$r}}</a>{{else}}<span class="muted">no repository</span>{{end}}</dd>
+  </dl>
+</section>
+
+{{if eq .Rule.Source "runtime"}}
+<section aria-labelledby="history-h">
+  <h2 id="history-h">History</h2>
+  {{if .History}}
+  <p class="muted">Every change, newest first. Open one to see what it changed{{if and $canWrite .Writable}} or to restore it{{end}}.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Change</th><th scope="col">When</th><th scope="col">Action</th><th scope="col">By</th><th scope="col">Settings after</th>{{if and $canWrite .Writable}}<th scope="col"><span class="visually-hidden">Restore</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{$writable := .Writable}}{{range .History}}<tr>
+      <th scope="row"><a href="/ui/rules/{{$name}}/history/{{.ID}}">#{{.ID}}</a></th>
+      <td><time datetime="{{iso .Time}}" title="{{when .Time}}">{{ago $now .Time}}</time></td>
+      <td>{{template "changeaction" .Action}}{{if .RestoredFrom}} from <a href="/ui/rules/{{$name}}/history/{{.RestoredFrom}}">#{{.RestoredFrom}}</a>{{end}}</td>
+      <td>{{.Actor}}</td>
+      <td>{{.Config.Type}}{{if .Config.MinAge}} {{duration .Config.MinAge}}{{end}}, {{.Config.OnError}}{{with rulescope .Config}}, {{.}}{{end}}{{if .Config.DryRun}}, rule dry-run{{end}}</td>
+      {{if and $canWrite $writable}}<td><a href="/ui/rules/{{$name}}/history/{{.ID}}#restore">Restore</a></td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No changes recorded.</p>{{end}}
+</section>
+{{end}}
+{{end}}{{end}}

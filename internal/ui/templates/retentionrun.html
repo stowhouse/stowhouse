@@ -1,0 +1,85 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{with .Page}}{{$p := .}}{{with .Run}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/retention">Retention runs</a> / #{{.ID}}</p>
+    <h1>Retention run #{{.ID}}</h1></div>
+  {{if $p.Running}}<div class="actions"><a class="button secondary" href="{{$p.Self}}">Refresh</a></div>{{end}}
+</div>
+{{if $p.Running}}<p class="notice" role="status">This run is still running. Its report grows as it works through the repositories; refresh to see more.</p>{{end}}
+{{with .Error}}<div class="alert" role="alert"><strong>The run failed.</strong> {{.}}</div>{{end}}
+{{with .Summary.Refused}}<div class="alert" role="alert"><strong>Deleted nothing.</strong> {{.}}</div>{{end}}
+<dl class="ledger">
+  <div><dt>Mode</dt><dd>{{template "runmode" .Mode}}{{if .Forced}} <span class="badge bad">forced</span>{{end}}</dd></div>
+  <div><dt>State</dt><dd>{{template "retentionstate" .State}}</dd></div>
+  <div><dt>Started</dt><dd><time datetime="{{iso .StartedAt}}" title="{{when .StartedAt}}">{{ago $now .StartedAt}}</time> by {{.Principal}} <span class="muted">{{.Trigger}}</span></dd></div>
+  <div><dt>Finished</dt><dd>{{if .FinishedAt.IsZero}}<span class="muted">not yet</span>{{else}}<time datetime="{{iso .FinishedAt}}" title="{{when .FinishedAt}}">{{ago $now .FinishedAt}}</time>{{end}}</dd></div>
+  <div><dt>Nominated</dt><dd>{{$p.Run.Delete}} of {{$p.Run.Considered}}, {{size $p.Run.Bytes}}</dd></div>
+  <div><dt>Deleted</dt><dd>{{$p.Run.Deleted}}</dd></div>
+</dl>
+
+<section class="panel" aria-labelledby="summary-h">
+  <h2 id="summary-h">Repositories</h2>
+  {{if not .Summary.Repos}}<p class="muted">No repository reported yet.</p>{{else}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Repository</th><th scope="col">Applied</th><th scope="col" class="num">Considered</th><th scope="col" class="num">Nominated</th><th scope="col" class="num">Deleted</th><th scope="col" class="num">Protected</th><th scope="col" class="num">Kept on recheck</th><th scope="col" class="num">Bytes</th></tr></thead>
+    <tbody>
+    {{range .Summary.Repos}}<tr>
+      <th scope="row">{{with index $p.Formats .Repo}}{{template "plate" .}}{{end}}<a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></th>
+      <td>{{if .Error}}<span class="badge bad">failed</span> {{.Error}}{{else}}
+        {{- if .Armed}}<span class="badge good">armed</span>{{else}}<span class="badge muted">not armed</span>{{end}}
+        {{- if .DryRun}} <span class="badge muted">reported only</span>{{end}}
+        {{- with .Brake}} <span class="badge warn">braked</span> <span class="muted">{{.}}</span>{{end}}{{end}}</td>
+      <td class="num">{{.Considered}}</td>
+      <td class="num">{{.Delete}}</td>
+      <td class="num">{{.Deleted}}</td>
+      <td class="num">{{.Protected}}</td>
+      <td class="num">{{.KeptOnRecheck}}</td>
+      <td class="num">{{size .Bytes}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  <p class="hint">Nominated counts what the plan would delete; bytes are those its files and manifests hold, which garbage collection frees later only if nothing else links them. A block is armed once its dry run is retention.arm_after old; the brake stops a run that would delete too much.</p>
+  {{end}}
+</section>
+
+<section class="panel" aria-labelledby="items-h">
+  <h2 id="items-h">Items</h2>
+  <form method="get" action="/ui/retention/{{.ID}}" class="filters" role="search" aria-label="Filter the items">
+    <div class="field">
+      <label for="repo">Repository</label>
+      <select id="repo" name="repo"><option value="">Every repository</option>
+        {{range $p.Repos}}<option value="{{.}}"{{if eq . $p.Repo}} selected{{end}}>{{.}}</option>{{end}}</select>
+    </div>
+    <div class="field">
+      <label for="action">Action</label>
+      <select id="action" name="action"><option value="">Every action</option>
+        {{range $p.Actions}}<option value="{{.Value}}"{{if eq .Value $p.Action}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+    </div>
+    <div class="field submit"><button type="submit">Filter</button>{{if or $p.Repo $p.Action}} <a href="/ui/retention/{{.ID}}">Clear</a>{{end}}</div>
+  </form>
+  {{if not $p.Items}}<p class="empty">{{if or $p.Repo $p.Action}}No items match this filter.{{else}}This run recorded no items: nothing was nominated or protected.{{end}}</p>{{else}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Repository</th><th scope="col">Package</th><th scope="col">Version</th><th scope="col">Action</th><th scope="col">Reason</th><th scope="col" class="num">Bytes</th><th scope="col">Age</th><th scope="col">Last used</th></tr></thead>
+    <tbody>
+    {{range $p.Items}}<tr>
+      <td>{{.Repo}}</td>
+      <td>{{.Name}} <span class="muted">{{.Kind}}</span></td>
+      <td>{{if .Version}}{{.Version}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td>{{if eq .Action "deleted"}}<span class="badge bad">deleted</span>{{else if eq .Action "would_delete"}}<span class="badge warn">would delete</span>{{else if eq .Action "protected"}}<span class="badge good">protected</span>{{else if eq .Action "kept"}}<span class="badge muted">kept on recheck</span>{{else}}<span class="badge muted">{{.Action}}</span>{{end}}</td>
+      <td>{{.Reason}}</td>
+      <td class="num">{{size .Bytes}}</td>
+      <td>{{if .Age.IsZero}}<span class="muted">unknown</span>{{else}}<time datetime="{{iso .Age}}" title="{{when .Age}}">{{ago $now .Age}}</time>{{end}}</td>
+      <td>{{if .LastUsed.IsZero}}<span class="muted">unknown</span>{{else}}<time datetime="{{iso .LastUsed}}" title="{{when .LastUsed}}">{{ago $now .LastUsed}}</time>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{end}}
+  {{if or $p.FirstURL $p.NextURL}}<nav class="pager" aria-label="Item pages">
+    {{with $p.FirstURL}}<a href="{{.}}">First page</a>{{end}}
+    {{with $p.NextURL}}<a href="{{.}}" rel="next">Next page</a>{{end}}
+  </nav>{{end}}
+</section>
+{{end}}{{end}}{{end}}
+
+{{define "runmode"}}{{if eq . "delete"}}<span class="badge warn">delete</span>{{else}}<span class="badge muted">dry run</span>{{end}}{{end}}
+
+{{define "retentionstate"}}{{if eq . "done"}}<span class="badge good">done</span>{{else if eq . "failed"}}<span class="badge bad">failed</span>{{else}}<span class="badge accent">{{.}}</span>{{end}}{{end}}

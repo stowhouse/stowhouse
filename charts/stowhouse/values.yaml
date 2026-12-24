@@ -1,0 +1,587 @@
+# Default values for the stowhouse chart. docs/helm.md explains each block;
+# examples/production.yaml and examples/dev.yaml are complete installs.
+
+# Pods. More than one needs storage.blob.type s3 (or fs on a ReadWriteMany
+# volume). Ignored when autoscaling.enabled.
+replicaCount: 2
+
+image:
+  repository: ghcr.io/stowhouse/stowhouse
+  # Defaults to the chart's appVersion.
+  tag: ""
+  # Pin the image by digest ("sha256:..."); used with or without tag.
+  digest: ""
+  # Fail the render when digest is empty. A tag is mutable, so production
+  # pins by digest (examples/production.yaml turns this on). Off here so a
+  # bare install of the appVersion tag still works.
+  requireDigest: false
+  # Config schema the image reads: "" (infer), "legacy" or "current". Images
+  # through 0.6.0 reject config.file_definitions_enabled, so the chart omits
+  # it for them. It infers that from a release tag, and treats a digest
+  # without a tag as current. Set "legacy" for a legacy image behind a tag
+  # that is not a release version, or "current" to override the inference.
+  configSchema: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Labels added to every object.
+commonLabels: {}
+podAnnotations: {}
+podLabels: {}
+
+# The stowhouse configuration file, verbatim (schema: examples/stowhouse.yaml
+# in the repository; validated by `stowhouse check-config`, not by this
+# chart). It is rendered into a ConfigMap. Secrets never go here: the file
+# names the environment variables that hold them, and the chart fills those
+# variables from the Secrets below.
+config:
+  version: 1
+  server:
+    listen: ":8080"
+    # Set in production: the external URL clients use. Without it, metadata
+    # links are derived from each request's Host header and a shared cache
+    # in front must revalidate every metadata response (docs/operations.md).
+    base_url: ""
+    # Readiness answers 503 for this long before the listener closes.
+    # terminationGracePeriodSeconds must be at least this plus 25s.
+    shutdown_drain_delay: 5s
+    # One JSON line per request on stderr (never credentials or query
+    # strings); kubelet probes are left out unless access_log_probes.
+    access_log: true
+  storage:
+    blob:
+      type: s3
+      s3:
+        endpoint: ""
+        region: us-east-1
+        bucket: stowhouse
+        # Spool uploads on the writable tmp volume (the root filesystem is
+        # read-only).
+        temp_dir: /tmp
+    metadata:
+      type: postgres
+      postgres:
+        dsn_env: STOWHOUSE_POSTGRES_DSN
+  # The chart opts into file definitions for its sample proxies and rules.
+  file_definitions_enabled: true
+  repositories:
+    - name: npm
+      format: npm
+      type: proxy
+      upstream:
+        url: https://registry.npmjs.org
+      policy: [osv-malicious, min-age]
+    - name: pypi
+      format: pypi
+      type: proxy
+      upstream:
+        url: https://pypi.org
+      policy: [osv-malicious, min-age]
+    - name: go
+      format: go
+      type: proxy
+      policy: [osv-malicious, min-age]
+    - name: cargo
+      format: cargo
+      type: proxy
+      policy: [osv-malicious, min-age]
+  policy:
+    rules:
+      - name: osv-malicious
+        type: osv-malicious
+        on_error: fail-closed
+      - name: min-age
+        type: min-age
+        min_age: 7d
+        on_error: fail-open
+  auth:
+    anonymous_read: false
+    # Mounted read-only from the tokens Secret below.
+    tokens_file: /etc/stowhouse/tokens/tokens.yaml
+  audit:
+    output: stderr
+  # The admin API and web UI (docs/ui.md) and runtime repositories are off.
+  # Turning the UI on needs server.base_url (https), a ui.oidc block and
+  # the client secret below (oidc.existingSecret). Example:
+  # examples/ui.yaml.
+  # ui:
+  #   enabled: true
+  #   # Both public to anyone who reaches the sign-in page, and both need an
+  #   # image newer than 0.11.0:
+  #   # title: Acme packages
+  #   # banner: {text: "Read-only on Saturday 22:00 to 23:00 UTC.", level: warning}
+  #   oidc:
+  #     issuer: https://login.microsoftonline.com/<tenant-id>/v2.0
+  #     client_id: <application-id>
+  #     groups_claim: roles
+  #     admin_groups: [stowhouse.admin]
+  #     viewer_groups: [stowhouse.viewer]
+  # runtime_repositories:
+  #   enabled: true
+
+# PostgreSQL connection string, from an existing Secret. The variable name
+# is config.storage.metadata.postgres.dsn_env.
+postgres:
+  # Default "<fullname>-postgres".
+  existingSecret: ""
+  key: dsn
+
+# This Secret and the two below are for config.storage.blob or, when that is
+# of another type, for the store in config.storage.blob_move. The keys of a
+# second store of the same type come from extraEnv and extraVolumes
+# (docs/helm.md, "Moving the blobs to another store").
+#
+# S3 credentials, from an existing Secret, when config.storage.blob.type is
+# s3 and config.storage.blob.s3.credentials is unset or "env". With
+# credentials "web-identity" (IRSA: annotate serviceAccount with
+# eks.amazonaws.com/role-arn), "pod-identity" or "instance-metadata" no
+# Secret is read and this block is ignored (docs/helm.md, "S3 credentials
+# from a role"). The variable names are the *_env settings of config.storage.blob.s3
+# (default AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN).
+s3:
+  # Default "<fullname>-s3".
+  existingSecret: ""
+  accessKeyIDKey: access-key-id
+  secretAccessKeyKey: secret-access-key
+  # Optional key; a Secret without it means no session token.
+  sessionTokenKey: session-token
+
+# The storage account key, from an existing Secret, when
+# config.storage.blob.type is azure and config.storage.blob.azure.credentials
+# is "shared-key". With "workload-identity" (annotate serviceAccount with
+# azure.workload.identity/client-id and set the podLabels entry
+# azure.workload.identity/use: "true") or "managed-identity" no Secret is
+# read (docs/helm.md, "Azure Blob Storage and Google Cloud Storage"). The
+# variable name is config.storage.blob.azure.account_key_env (default
+# AZURE_STORAGE_KEY).
+azure:
+  # Default "<fullname>-azure".
+  existingSecret: ""
+  accountKeyKey: account-key
+
+# The service account key file, from an existing Secret, when
+# config.storage.blob.type is gcs and config.storage.blob.gcs.credentials is
+# "service-account-key"; mounted read-only in the directory of
+# config.storage.blob.gcs.key_file. With "metadata-server" (GKE Workload
+# Identity) no Secret is read.
+gcs:
+  # Default "<fullname>-gcs".
+  existingSecret: ""
+  keyFileKey: key.json
+
+# Tokens file, from an existing Secret, mounted read-only in the directory
+# of config.auth.tokens_file. stowhouse re-reads it every
+# auth.tokens_file_check_interval, so rotating tokens needs no restart.
+tokens:
+  # Default "<fullname>-tokens".
+  existingSecret: ""
+  key: tokens.yaml
+
+# Credentials for private upstreams (ADR 0088), from an existing Secret with
+# one key NAME.yaml per credential, mounted read-only at
+# config.upstream_credentials.dir, which must then be set. stowhouse re-reads
+# it every upstream_credentials.check_interval, so adding or rotating a
+# credential needs no restart. Each file lists the hosts its credential may
+# be sent to; see docs/operations.md, "Upstream credentials from a directory".
+upstreamCredentials:
+  existingSecret: ""
+
+# The certificate and key for config.server.tls (ADR 0093), with which the
+# pods serve https themselves, from an existing Secret of the type
+# kubernetes.io/tls, as cert-manager writes it. It is mounted read-only in the
+# directory of config.server.tls.cert_file, which key_file must be in too, and
+# a renewed one is used without a restart. Without config.server.tls the pods
+# serve http, for an Ingress or Gateway that terminates TLS. See docs/helm.md,
+# "TLS in the pods"; example: examples/tls.yaml.
+tls:
+  existingSecret: ""
+  certKey: tls.crt
+  keyKey: tls.key
+
+# OIDC client secret for the web UI, from an existing Secret, when
+# config.ui.enabled. The variable name is config.ui.oidc.client_secret_env
+# (default STOWHOUSE_OIDC_CLIENT_SECRET). Required with the UI on (or
+# secrets.create with secrets.oidcClientSecret): unlike the other Secrets it
+# has no default name, so the UI is never switched on against a Secret
+# nobody created. The Secret also holds the client secret of each of
+# config.ui.oidc_providers, under the key <key>-<name>.
+oidc:
+  existingSecret: ""
+  key: client-secret
+
+# Password of the LDAP service account, from an existing Secret, with a
+# config.ui.ldap block (docs/ui.md, "LDAP and Active Directory"; example:
+# examples/ldap.yaml). The variable name is config.ui.ldap.bind_password_env
+# (default STOWHOUSE_LDAP_BIND_PASSWORD). Required then, unless
+# config.ui.ldap.bind_password_file names a file you mount (extraVolumes).
+ldap:
+  existingSecret: ""
+  key: bind-password
+
+# The secret that proves a request comes from the reverse proxy that signs
+# people in, from an existing Secret, with a config.ui.proxy_sign_in block
+# (docs/ui.md, "Sign-in by a reverse proxy"). Required then. The variable name
+# is config.ui.proxy_sign_in.secret_env (default
+# STOWHOUSE_PROXY_SIGN_IN_SECRET). In a cluster the proxy connects from its
+# pod's address, so config.ui.proxy_sign_in.allowed_peers is a range of pods:
+# let only the proxy reach these pods with networkPolicy.ingress too.
+proxySignIn:
+  existingSecret: ""
+  key: proxy-secret
+
+# DEVELOPMENT ONLY: create one Secret holding the values below in plain
+# Helm values (and so in the release history). Production references
+# existing Secrets managed outside Helm.
+secrets:
+  create: false
+  postgresDSN: ""
+  s3AccessKeyID: ""
+  s3SecretAccessKey: ""
+  s3SessionToken: ""
+  # The Azure storage account key and the content of the Google service
+  # account key file, for a blob store that uses them.
+  azureAccountKey: ""
+  gcsKeyFile: ""
+  # Content of the tokens file: a YAML document {tokens: [...]}.
+  tokensFile: ""
+  # The OIDC client secret, when config.ui.enabled.
+  oidcClientSecret: ""
+  # Those of config.ui.oidc_providers, by the provider's name.
+  oidcProviderClientSecrets: {}
+  # The LDAP service account's password, with config.ui.ldap.
+  ldapBindPassword: ""
+  # The secret the reverse proxy sends, with config.ui.proxy_sign_in.
+  proxySignInSecret: ""
+
+extraEnv: []
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
+# Init containers, verbatim. Vulnerability rescans (config.scan, ADR 0042)
+# run a Trivy or Grype binary the pod provides: an init container can copy
+# it from the scanner's own image into an emptyDir in extraVolumes that
+# extraVolumeMounts mounts into the stowhouse container (docs/helm.md).
+initContainers: []
+
+# Workload identity (ADR 0023) trusting this cluster's own service account
+# issuer through the in-cluster API server. When enabled, the pod gets a
+# projected service account token for the API server and the cluster CA
+# under mountPath, for an auth.federation rule with
+#   jwks_url: https://kubernetes.default.svc/openid/v1/jwks
+#   ca_file: <mountPath>/ca.crt
+#   bearer_token_file: <mountPath>/token
+# Off by default: otherwise the pod has no service account token. A cluster
+# with a public issuer (AKS, EKS, GKE) needs none of this. The NetworkPolicy
+# (on by default) must allow the API server in networkPolicy.egress.extra.
+kubernetesIssuer:
+  enabled: false
+  mountPath: /var/run/secrets/stowhouse/kubernetes
+  expirationSeconds: 3600
+
+# Writable scratch space, mounted at /tmp with TMPDIR pointing at it: OSV
+# export spools, S3 upload spools and Go module zips (up to 500 MiB each)
+# are written here while hashed, several at once.
+tmp:
+  sizeLimit: 4Gi
+  # "" (node disk) or Memory (counts against the memory limit).
+  medium: ""
+
+# Volume for storage.blob.type fs, also while the blobs move to or from such
+# a store (storage.blob_move). config.storage.blob.fs.path must be under
+# mountPath. ReadWriteOnce allows one replica only (the chart refuses more)
+# and switches the Deployment to the Recreate strategy.
+persistence:
+  enabled: false
+  existingClaim: ""
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+  size: 50Gi
+  mountPath: /var/lib/stowhouse
+  annotations: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+# Must be at least preStopSleepSeconds + server.shutdown_drain_delay + 25s:
+# 10s for in-flight requests, 10s to flush the audit queue and close the
+# stores, 5s margin.
+terminationGracePeriodSeconds: 45
+
+# Seconds the container's preStop hook sleeps (the kubelet's built-in sleep
+# action) before stowhouse gets SIGTERM; 0 means no hook. stowhouse drains
+# on SIGTERM by itself (server.shutdown_drain_delay: /readyz answers 503
+# while requests are still served), so the hook is only for a load balancer
+# that needs the pod's endpoint gone before the drain starts.
+preStopSleepSeconds: 0
+
+# Default RollingUpdate with maxUnavailable 0; Recreate is forced for fs on
+# ReadWriteOnce.
+strategy: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  privileged: false
+  runAsNonRoot: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+
+# /healthz answers once the stores are open and migrations are done.
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 5
+  failureThreshold: 60
+  timeoutSeconds: 3
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 10
+  failureThreshold: 3
+  timeoutSeconds: 3
+# /readyz stays 503 until the first OSV sync in the cluster when a
+# fail-closed osv-malicious or osv-vulnerability rule is enforced (or
+# osv.readiness_grace passes), and until that of the config.exploit_feeds
+# such a rule needs.
+# It fails on the first check after the replica loses Postgres or the blob
+# store, so these settings take a broken replica out of the Service within
+# about 10s.
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  periodSeconds: 5
+  failureThreshold: 2
+  timeoutSeconds: 5
+
+service:
+  type: ClusterIP
+  port: 80
+  # For type LoadBalancer or NodePort. Local keeps the client's address, which
+  # Cluster (the API's default) replaces with a node's: the audit log and
+  # networkPolicy.ingress.from then see the node. With Local only nodes with a
+  # ready pod take connections. "" leaves it out.
+  externalTrafficPolicy: ""
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  # Path "/" routes config.metrics.path too: see httpRoute.matches below.
+  hosts:
+    - host: stowhouse.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls: []
+
+# Gateway API HTTPRoute (Envoy Gateway and others).
+httpRoute:
+  enabled: false
+  annotations: {}
+  labels: {}
+  parentRefs: []
+  hostnames: []
+  # "/" routes everything, config.metrics.path included, which is
+  # unauthenticated unless config.metrics.require_token. List the API
+  # prefixes instead to keep it off the Gateway (examples/production.yaml,
+  # docs/helm.md "Metrics").
+  matches:
+    - path:
+        type: PathPrefix
+        value: /
+  # HTTPRouteRule timeouts. Artifacts stream for as long as they take, so
+  # a request timeout cuts off large downloads: "0s" disables it.
+  timeouts: {}
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 75
+  targetMemoryUtilizationPercentage: 0
+
+# Spread replicas across nodes and zones. With topologySpreadConstraints
+# empty, two constraints are used, on kubernetes.io/hostname and on
+# topology.kubernetes.io/zone, both maxSkew 1 and ScheduleAnyway. Each
+# constraint given gets the chart's labelSelector.
+topologySpread:
+  enabled: true
+topologySpreadConstraints: []
+
+# Pod anti-affinity between replicas on kubernetes.io/hostname, used when
+# affinity is empty: "soft" (preferred: replicas share a node only when
+# they must), "hard" (required: never two on a node; with the default
+# maxSurge 1, a rollout needs one node more than replicas) or "" (none).
+podAntiAffinity: soft
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+priorityClassName: ""
+
+# prometheus-operator ServiceMonitor. Needs config.metrics.enabled (the
+# default). With config.metrics.require_token, set authorization to a
+# Secret holding a token with repositories ["*"] and the default read scope
+# (docs/helm.md, "Metrics"). The scrape is plain http inside the cluster,
+# so the token crosses the pod network unencrypted, unless config.server.tls
+# is set: then tlsConfig is needed.
+serviceMonitor:
+  enabled: false
+  labels: {}
+  interval: 30s
+  scrapeTimeout: 10s
+  authorization: {}
+  #  secretName: stowhouse-metrics-token
+  #  key: token
+  # The endpoint's tlsConfig, with config.server.tls. Prometheus connects to
+  # each pod by address, so serverName is a name in the certificate.
+  tlsConfig: {}
+  #  serverName: stowhouse.example.com
+  #  ca:
+  #    secret: {name: stowhouse-tls, key: ca.crt}
+
+# prometheus-operator PrometheusRule with alerts for running stowhouse in
+# production: target down
+# or not ready, 5xx ratio, upstream breaker open, stale metadata served,
+# upstream errors, integrity failures, OSV feed stale, metadata and blob
+# store failures, damaged blobs (config.gc.scrub). Needs config.metrics.enabled and something scraping it
+# (serviceMonitor.enabled). StowhouseReplicasUnavailable needs
+# kube-state-metrics.
+prometheusRule:
+  enabled: false
+  # Labels on the PrometheusRule, for the Prometheus ruleSelector.
+  labels: {}
+  # Extra labels on every alert (routing, team).
+  ruleLabels: {}
+  # PromQL label matchers picking this release's series. Default:
+  # namespace="<release namespace>",job="<fullname>", which is what the
+  # chart's ServiceMonitor produces.
+  selector: ""
+  # Value of each alert's runbook_url annotation; empty: none.
+  runbookURL: ""
+  # StowhouseServerErrors: share of a repository's requests answered 5xx.
+  serverErrorRatio: 0.05
+  # StowhouseUpstreamErrors: share of upstream requests with no response or 5xx.
+  upstreamErrorRatio: 0.2
+  # StowhouseUpstreamBreakerOpen: how long a breaker may stay open (the
+  # alert fires about this plus 2m after the breaker opens).
+  breakerOpenFor: 15m
+  # StowhouseServingStale: how long stale metadata may be served.
+  serveStaleFor: 30m
+  # StowhouseOSVFeedStale: age of the last successful sync on any replica
+  # (config.osv.sync_interval defaults to 1h).
+  osvStaleAfter: 3h
+  # StowhouseExploitFeedStale: the same for the KEV and EPSS feeds of
+  # config.exploit_feeds (sync_interval defaults to 1h and 6h).
+  exploitFeedStaleAfter: 1d
+  # StowhouseTLSCertificateExpiring, with config.server.tls: how long before
+  # the certificate in use ends. Below the time at which it should have been
+  # renewed: cert-manager renews 30d before the end of a 90d certificate.
+  tlsExpiresWithin: 14d
+  # Extra Prometheus rules appended as a group of their own.
+  extraRules: []
+
+# On by default (since chart 0.8.0): the pods accept connections on the HTTP
+# port only and connect only to DNS, PostgreSQL, S3, the upstreams on public
+# addresses and what egress.oidc, egress.ldap and egress.extra add. Anything else is
+# denied, so on upgrade an install that reaches an upstream or OIDC issuer
+# on a private address, S3 or MinIO on a port other than 443, a Trivy
+# server or the Kubernetes API server (kubernetesIssuer) must list it below.
+# Set false only on a CNI that cannot enforce NetworkPolicy (a policy it
+# ignores protects nothing); the release notes then warn. docs/helm.md,
+# "NetworkPolicy".
+#
+# Egress by FQDN (registry.npmjs.org, sum.golang.org...) needs a CNI with
+# FQDN policies (Cilium); a plain NetworkPolicy can only allow upstream
+# CIDRs and ports.
+networkPolicy:
+  enabled: true
+  ingress:
+    # Namespace names allowed to reach the HTTP port (clients, the ingress
+    # controller or gateway, Prometheus). With namespaces and from both
+    # empty, any source may reach the HTTP port.
+    namespaces: []
+    # Extra NetworkPolicyPeer entries.
+    from: []
+  egress:
+    dns:
+      enabled: true
+      namespace: kube-system
+      podLabels:
+        k8s-app: kube-dns
+    # Postgres and S3: list CIDRs (ipBlock) and/or NetworkPolicyPeer
+    # entries (an in-cluster database or MinIO). With both empty the port
+    # is allowed to any destination. s3 is the object store of any type:
+    # Azure Blob Storage and Google Cloud Storage too.
+    postgres:
+      cidrs: []
+      to: []
+      port: 5432
+    s3:
+      cidrs: []
+      to: []
+      ports: [443]
+    # Upstream registries, the Go checksum database, the OSV bucket
+    # and the exploit feeds.
+    # Each except entry goes under every cidr of the same address family that
+    # strictly contains it (host bits are ignored, the value is emitted as
+    # written, duplicates once); entries outside a cidr are left out of it.
+    # A cidr that an except entry equals or contains gets no peer at all, and
+    # with no peer left the whole rule is omitted (never allow-all). A value
+    # that is not a valid IPv4 or IPv6 CIDR fails the render.
+    upstream:
+      cidrs: [0.0.0.0/0, "::/0"]
+      except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, fc00::/7, fe80::/10]
+      ports: [443]
+    # The OIDC issuer, when config.ui.enabled (discovery and the token
+    # endpoint; the browser, not the pod, reaches the authorization
+    # endpoint). A public issuer such as Microsoft Entra ID
+    # (login.microsoftonline.com) is already covered by upstream above. An
+    # issuer on a private address (an in-cluster Keycloak, Authentik or
+    # Dex) needs its CIDRs or NetworkPolicyPeer entries here. With both
+    # empty no rule is added.
+    oidc:
+      cidrs: []
+      to: []
+      ports: [443]
+    # The servers of config.ui.ldap: 636 for ldaps://, 389 for ldap:// with
+    # StartTLS. No other rule covers them, so with config.ui.ldap the chart
+    # refuses to render while this and extra are empty.
+    ldap:
+      cidrs: []
+      to: []
+      ports: [636]
+    # Extra NetworkPolicyEgressRule entries (for example the upstreams of
+    # runtime repositories on private addresses, with
+    # config.runtime_repositories.allow_private_upstreams).
+    extra: []

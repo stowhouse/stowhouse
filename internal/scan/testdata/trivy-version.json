@@ -1,0 +1,15 @@
+{
+  "Version": "0.58.1",
+  "VulnerabilityDB": {
+    "Version": 2,
+    "NextUpdate": "2026-11-20T12:13:57.123456789Z",
+    "UpdatedAt": "2026-11-20T06:13:57.123456789Z",
+    "DownloadedAt": "2026-11-20T08:00:01.987654321Z"
+  },
+  "JavaDB": {
+    "Version": 1,
+    "NextUpdate": "2026-11-23T01:02:03Z",
+    "UpdatedAt": "2026-11-20T01:02:03Z",
+    "DownloadedAt": "2026-11-20T08:00:02Z"
+  }
+}

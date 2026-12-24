@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:edcec200b6a72800849bfc917fdf5065bfbbdf0f1b8ee299f8f114187f94da25",
+  "claims": [
+    {
+      "id": "claim_434b7cf355534578bb11f1352dce4c1d",
+      "statement": "Hosted repositories exist for npm, PyPI, Maven, generic, OCI, apt and rpm; Go and Cargo hosted and group repositories are refused by validation, and apt and rpm have hosted but no group repositories.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/validate.go#L297-L360",
+          "version": "repo-lines-v1:sha256:5ae5a178e627187c537d1c0547fa229676472e98015fb601430200a2ba62399a:eyJzZWxlY3RlZExpbmVDb3VudCI6NjQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwMGY1Y2NkYTdhNzk3YjVhNDljYWZmNmEzZjIwOWM2YWY4MmE0ZDM1OGRhYTc0NzNkZWM0MmJkOTI2MGRmNjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdmMjgyMTJkNGIxN2JkODg1MDgyNTRmNDNlNzM0MmI0MTQ4ZjNjNGQxMWJkMGE4ODFhYTEzNWZkZGZlZjk4NjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4ODBmZjYyZTY2YjM1NDgwMTQ5ZDhkOTU1ZWM1ODA0ZGI3Y2E3NTFlY2FiMTNkZTJmYzQxMzc1ZGRmMzgzMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZkMGU2NDVhZTk4YWU0N2Q1MWYxODYwNjYyNjhmOTg5YWUwYTY2ZDAwOTA3ZDRkY2FhMmIzYzczZDE0NGNiMzQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_12d4c50e83804de1b6004686e3487a13",
+      "statement": "hosted.deployment is disable_redeploy (default), allow_redeploy or read_only (writes 405), and max_upload_bytes defaults to 512 MiB (OCI has its own default) and is enforced while the body streams (413).",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/config.go#L500-L506",
+          "version": "repo-lines-v1:sha256:f1b8764b09f4b1d642f66074dacf95754aae491b56b0148c5434bb3f20429ad6:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjQzZGY2MWFkOTFiYjMyNWQ0NWVkOTUwYWMyYTQ3ZTQ3OTViOGE0NGRkMzI1ZDhmMzIxYTQ1NzNmMDk1MDhlMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzA0YWMwNDQzNzc4YzAxYTg5NzI5YjY1NzQ0MjE2NTc5OTM0ZTZiMmJkYjdkYTE5YTRhNGRmZGNiYTI1NjRlYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTM3OThmN2U0ZDVjOTU4OWQ4NmUyZTdmNWRlYzJhODE5YWE5MzE1ZGFhODU0MzVhODViZGI1ZTRjY2QxZjkzMCJ9"
+        },
+        {
+          "resource": "repo://internal/config/config.go#L80-L84",
+          "version": "repo-lines-v1:sha256:d2909f431ab699b45033de28f93c6a1420e6908ed055df09cb359d7f96bfadd8:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMjExOTRmNzVlOGUzNjAyN2NmMjRlOTMxYjY3NWUxNzYyNjFkNTMyYWYxYmMxNmE0MTc4ZWI3MTcwMjhkZDViMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzY1NzA3OTdiODczNGI3NzczMjAwYjk3MTcwZmE2NzhjMmU5YTE2ZjY2ZDJiYTAzOTg1YzBhOTlmOWNlOWM5MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTFkYmJhYTg3MWQzZTc0ZjA2ZTZjNzRjMzliYWRlNDBkMjdlY2JjZDZjYjVhZWZlZjU3MmEzMjdhM2JkNzE1OCJ9"
+        },
+        {
+          "resource": "repo://internal/hosted/hosted.go",
+          "version": "repo-file-v1:sha256:229934649978637ebd1a33c58731b83f506fd01c6b4c2ee2052851126578c2fb"
+        }
+      ]
+    },
+    {
+      "id": "claim_0283cb7d3f0e4de9ba997cb8099f02fe",
+      "statement": "Hosted uploads store bytes in the blob store first and then write version, files, tags and name claim in one transaction whose redeploy check uses row locks and primary keys, so concurrent publishes of the same version have exactly one winner.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0018-hosted-repositories.md",
+          "version": "repo-file-v1:sha256:3d6e240b15b7619a002f991a454bc0964eb3111c62a11afaa3640925a1329baf"
+        },
+        {
+          "resource": "repo://internal/hosted/hosted.go",
+          "version": "repo-file-v1:sha256:229934649978637ebd1a33c58731b83f506fd01c6b4c2ee2052851126578c2fb"
+        }
+      ]
+    },
+    {
+      "id": "claim_ffd2634d9ecb48fdaa3e5f213c727084",
+      "statement": "npm publishes stream the base64 tarball out of the JSON packument into the blob store, so memory per publish is bounded by the document without the tarball (at most 32 MiB).",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0018-hosted-repositories.md",
+          "version": "repo-file-v1:sha256:3d6e240b15b7619a002f991a454bc0964eb3111c62a11afaa3640925a1329baf"
+        },
+        {
+          "resource": "repo://internal/format/npm/hosted_attachment.go",
+          "version": "repo-file-v1:sha256:39e5c6d1a67bdfe31517d9d86419fc02fe5cc4f67c691a6f3ff6d0e8d4d8980b"
+        }
+      ]
+    },
+    {
+      "id": "claim_9ef1c6d417324870ba318c4fec88dabf",
+      "statement": "PyPI hosted uploads use the legacy upload API and must send the file after the form fields; a file part before the checked fields is refused with 400 rather than spooled.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0018-hosted-repositories.md",
+          "version": "repo-file-v1:sha256:3d6e240b15b7619a002f991a454bc0964eb3111c62a11afaa3640925a1329baf"
+        },
+        {
+          "resource": "repo://internal/format/pypi/upload.go",
+          "version": "repo-file-v1:sha256:e7ced1a5aee220560131be885257c614a06b8b0621adc42ee86969b0529f558f"
+        }
+      ]
+    },
+    {
+      "id": "claim_f38f468a980442d5a9cfb76617d7e3d6",
+      "statement": "Policy rules apply to hosted content on every read with upload time as publish time, and generic repositories may not name osv-malicious.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0018-hosted-repositories.md",
+          "version": "repo-file-v1:sha256:3d6e240b15b7619a002f991a454bc0964eb3111c62a11afaa3640925a1329baf"
+        }
+      ]
+    },
+    {
+      "id": "claim_caafb036338f4c2dbb9f9635cdd242ce",
+      "statement": "Deleting a hosted repository keeps its rows and blobs, so a repository re-created under the same name serves them again.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0018-hosted-repositories.md",
+          "version": "repo-file-v1:sha256:3d6e240b15b7619a002f991a454bc0964eb3111c62a11afaa3640925a1329baf"
+        }
+      ]
+    },
+    {
+      "id": "claim_c9fc983c53244312b8e187ca6cc4033f",
+      "statement": "A group calls each member's complete handler in process with a rewritten cloned request, looking members up through the router on every request.",
+      "evidence": [
+        {
+          "resource": "repo://internal/group/group.go",
+          "version": "repo-file-v1:sha256:4497bf8dfe74304f71971379c8235d3fde3cfdacc54edf26ec3c7d9e65fca099"
+        }
+      ]
+    },
+    {
+      "id": "claim_e3a5a57c32834b51a2a4948256d2eedc",
+      "statement": "In a group, a member's 404 or 410 asks the next member, any other 4xx such as a policy 403 is final, and a proxy's 5xx is remembered while the next proxy is asked.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0019-group-repositories.md",
+          "version": "repo-file-v1:sha256:7d68397f211a9efed6f2ce2051fd9cfc6061e9a7b3cccd0b34d8e091452d820a"
+        },
+        {
+          "resource": "repo://internal/group/group.go",
+          "version": "repo-file-v1:sha256:4497bf8dfe74304f71971379c8235d3fde3cfdacc54edf26ec3c7d9e65fca099"
+        }
+      ]
+    },
+    {
+      "id": "claim_45f4c518e1b84952809d0800b2d633a3",
+      "statement": "Hosted members are asked first, and once any hosted member has or has claimed a name, proxy members are never asked about it; claims survive unpublish and only an admin releases them.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0019-group-repositories.md",
+          "version": "repo-file-v1:sha256:7d68397f211a9efed6f2ce2051fd9cfc6061e9a7b3cccd0b34d8e091452d820a"
+        }
+      ]
+    },
+    {
+      "id": "claim_9440293fad1a45fc83940159d2d16dff",
+      "statement": "Any hosted member failure ends the whole group request with that failure and Cache-Control: no-store instead of falling back to proxies.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0019-group-repositories.md",
+          "version": "repo-file-v1:sha256:7d68397f211a9efed6f2ce2051fd9cfc6061e9a7b3cccd0b34d8e091452d820a"
+        }
+      ]
+    },
+    {
+      "id": "claim_8bd7e37064454fab9b4929eb0e3a0645",
+      "statement": "Writes to a group are forwarded to group.writable_member, which authorizes them against itself; without a writable member they are 405.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0019-group-repositories.md",
+          "version": "repo-file-v1:sha256:7d68397f211a9efed6f2ce2051fd9cfc6061e9a7b3cccd0b34d8e091452d820a"
+        },
+        {
+          "resource": "repo://internal/group/group.go",
+          "version": "repo-file-v1:sha256:4497bf8dfe74304f71971379c8235d3fde3cfdacc54edf26ec3c7d9e65fca099"
+        }
+      ]
+    },
+    {
+      "id": "claim_3e30c9d588bf4da5885f085b9d188c9a",
+      "statement": "A group request buffers at most 128 MiB of member metadata, and all groups share server.group_merge_memory (default 1 GiB); a request unable to reserve memory in time answers 503 with Retry-After.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/config.go",
+          "version": "repo-file-v1:sha256:2fc6d97c4d338df60e5cdf4bf4296c945014e4b680b25d944d4f39be25fb2712"
+        },
+        {
+          "resource": "repo://internal/group/group.go",
+          "version": "repo-file-v1:sha256:4497bf8dfe74304f71971379c8235d3fde3cfdacc54edf26ec3c7d9e65fca099"
+        }
+      ]
+    },
+    {
+      "id": "claim_6903bd02f98e4c858e7a556cef954762",
+      "statement": "A hosted publish of a versioned artifact defaults its forget list to that version's coordinates, so a replacing redeploy drops cached policy decisions reached on the old bytes.",
+      "evidence": [
+        {
+          "resource": "repo://internal/hosted/hosted.go#L475-L490",
+          "version": "repo-lines-v1:sha256:ed136661fd1efa12ed16cbc4edf09234683e36e39e791ed8c01a308ba43ec4a8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMjY4ZTAzOGU5YWQxOTE1ZThhOGZiNmRlYzQyMmUzYmZiNWQ0YmI3MzVjMGEyYjliOThlYmJmMDI0MWUyOGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkxNzExZDZlNDBmMDdiNGZlNjA1MTk4ZGJiMGM4ZjI4Njc1ZjViMDQwMGIxYmJhNWZkOTcyZTk5NzEyOTcwNGMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIwYWNhMTQ4NzQ5NzU1ODcyMjY5NThmMjcwZjRmYjM0NTgyOWQ1MTgzZjBiZjI4ZTIxYTcwYmZhODMwOTI3NmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkwZDFkOWQ4YTMyODVkODFmZTgwZWViMGU2YTUzN2MxZTI1MWQ5M2U0NWI1NzZiZmQ2MmQ0NjM5YjQ0NGExMWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_16fb6873a6544aa0b3c460aa1a7d4019",
+      "statement": "A group reserves shared merge memory before allocating a buffer for a member answer's declared Content-Length, and buffers nothing for HEAD answers.",
+      "evidence": [
+        {
+          "resource": "repo://internal/group/group.go#L330-L360",
+          "version": "repo-lines-v1:sha256:8fe0ae1c039c05cb4897d15691c4ed3517e79afb452dfeeb98713e8fb5b47970:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjcwYTg4YjQ3MTJiOTAyYmY1YmQzZDNiOTk2YjEwOTljZWUzNDY3ZjI1YWQwODI3ZDZhZGNmNWE5NDEyN2FiYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3MjdlYzRkZTkwYTYyYTIxMTc3YTc1NDM2OTQ4YjkxYmQ1YzVmYmQyNDlhZjg5YzhmNWRmOGE3ZGMxNGZjMjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1ZjhmM2VhM2NiNTIwZTUwNWI0Yzk5ODI3MzA4NGI4Y2Q0YTk1ZmJmZjgzNGQ3ZTI1MjNiYTQ3ZmRhMTM0ZTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijg3MTBlYmRkNDg5YzI5YTI1N2I1ODgyMDMzYzkxNmYzOTNlOGY3Y2QzNmQ0ZTkwY2UwMjViZTFiZmEwMjBkMDkifQ"
+        },
+        {
+          "resource": "repo://internal/group/group.go#L770-L790",
+          "version": "repo-lines-v1:sha256:f2d05434a9c178f506e8531627352ebc5ee59fe29c0b497ef85e1d2b2940a554:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE4NDg5ZDQ3MjBlOTY5YWRhZDI5MzFhNzE5ZWQ3MGM3YTdmMGNiZGUxNDRlNDk0MTc3YTZmZWMyYWViODNmNzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNWIwNmI5YWFiZmUyYjUwNDRiN2M3ZjljZGY3Y2FhYzVhNjNjYjVkOTNjNGZmZmNmN2JmNjYyNzZiNWYwM2UiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA2MTA0Y2NlNjEzMmQ2OTA2YmI1YzM0YjU5MTg5NTU3NTJjYmQzMmFmYzZlNTk0YTY1YzIwZDNmZmRiNDNlN2MiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImEzMDYzZjVhMjljODZiMThkMzk2Y2ViYmVjMGE2Y2EwODVlZTgzY2EyYTRhYmZjMWU5ZTIyNDRiODlkOWJiMTQifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

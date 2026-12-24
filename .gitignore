@@ -1,0 +1,15 @@
+/dist/
+/bin/
+*.test
+coverage.out
+openwiki/.run.json
+.claude/settings.local.json
+
+# Go scratch space for the release job (.github/workflows/release.yml)
+/.tmp/
+
+# Secrets of the compose quick start (examples/docker-compose.yaml)
+/examples/.env
+
+# Installed by make tools-mcp and clients/build.sh
+node_modules/

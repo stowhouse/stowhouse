@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c3af81d0bb093fe37f4a66f69f4f10e2c6d6ccaddcef01a738c6c395b60d122f",
+  "claims": [
+    {
+      "id": "claim_2371f6d1ab64417988bbb0eace2010fe",
+      "statement": "Blob GC deletes a blob only if no registered reference column names it, no live pin names it, it is not a static root, it has been continuously unreferenced for gc.sweep_delay and its store mtime is older than gc.min_age, with writers taking a per-digest advisory lock shared and the sweeper taking it exclusive with a try-lock so no deadlock is possible.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0038-garbage-collection.md#L57-L140",
+          "version": "repo-lines-v1:sha256:ff12b15cbbee6ecbdcc9bb3a8aae98eb0e184c50ae6301da2927f86643dfd913:eyJzZWxlY3RlZExpbmVDb3VudCI6ODQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUzOWI0MDI4YzNmYmM0ZWUwYzFhYTNjZDljMTRlZjgwYmUwZmU1ZjY5NTI0YWY4OGEyYjNmMzE1NmM2ZjVkZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkMWE3MWU0MGVkOTk1NTM0NmI3OWU5MTk5ZGI1YTZkZTdlY2IyYjZjOWMxYjFiNGFjZmU5MTNkYTMwOWM0MDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMTU3YTZkMjc2N2ZmN2Y0MTMzZWUyNzY1MTM2N2M2ZmRmZjdhYjRmZDliYTNjYjQyNjJlMmFhNDQ5MGNjYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE5NDZlZGYyN2VmNDM1YzQ1YWYyMzNhMmFhNGViYWI3M2ViYmU0YmQwYTAyMTgyMmUyZDg2OTA5ZjkwOTQ3ZTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_409c2d55d5834d66aae522aa791d3081",
+      "statement": "Import is a writer under GC: every put pins its digest and every import transaction guards its blob references, so imported blobs are protected exactly as uploaded ones are and gc.pin_ttl bounds one batch rather than the whole import.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0039-bundles.md#L484-L500",
+          "version": "repo-lines-v1:sha256:17376738cc65d66752237514fc003fe3cf5dd92554ab8495ac58459a06e0cb89:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM1YjBhZmIwZjc1NTgyNWQxNzNmMjg2ODAyY2QzNzAyOTMxOGJjODY5YmFiYmIzNWFlOGQ3MzNjZGU1ODVmOTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEzZDRiMmMyOGFlYjg1YjM2YjA3ZmE5ZGJlYmIyYzIyMDRhZmJhZTUwYmE3OTQzYTJlYmVmMjIxMzE1YWJmODUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmODVmODJjNTk0NGEzYThlNTU3ZWRjODlhMGNmNjdjYWJjMWY4NzAxYjRjZmMzYmZlM2VjMTVmOTQ4NzkxNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYyMDYyNDFlZjk2MTI4ZDk3MDI2NjMyMTI5OWQ1NDkzZDExYjg0Y2I5YWE5NWZmOTM0ODM1MzliZmZlNDYwMzUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_987398b04e8946a9886bfd17019dd465",
+      "statement": "A hosted repository's quota.max_bytes is a hard limit decided in the write's transaction by the usage trigger raising SQ001, refusing the write and writing nothing, while a proxy's cache.max_bytes is a soft budget that never refuses a cache fill and is enforced by retention evicting least recently used versions down to 90% of the budget.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0044-quotas.md#L130-L160",
+          "version": "repo-lines-v1:sha256:2ff58101db9690feeaae0f42957e7f7f48b22d4499b8e0dd59b5eb54a9ac0f3e:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0NTc5ODRiY2ZhNGI2MDY0ODQ0MzA0ZmRhNGNjNjA1ZTJhYjc2OWViZTlkMzhiMjI2OGQyMmIyMjZjNmFhNDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBiODlmNjA4NmZmOGRlOTVmM2FjNTIwMzQwOTQxMDVhZjA3MWJkNWVmYzUxODE5Y2RkMmI0YmM3MDJiMjdlODIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc4OWEyYWM2MTg1Y2RhYWZlZjM0NmU3ZDFjZTBlNWEyNzRlOGQwODk2N2JhMTU3YWY0NDQ0NzRkMTA0NDA1NDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBlMmIwNGQ1NzE0M2JkMWM0MTJlZjIzMTc3YWFiYzJkMmRlMDc5Nzc3MjllMTYxYjFiODE4MjEwY2Q0MDZiYzUifQ"
+        },
+        {
+          "resource": "repo://docs/adr/0044-quotas.md#L228-L245",
+          "version": "repo-lines-v1:sha256:57db35e5550eb8e8183916f056d228d8143e72507ffa01ff8b7a74ad44ec04ea:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMzZTM2MjAxNzQxMDVkN2E4N2VlNTViN2U1Mzg4MjA3ODExMDMxMTQzYWE0MDgxMzc0NjAwZTE3YmFkNjAyY2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ0NGVjZTBlNGI0YTQwOTk2NWJkODc5MTAzOGU2ZGQzZTE2YWVhMGE2YzYxYjUzNDRjZWUxMzQ3M2IyZDQ0NmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjY5MjM0N2FjMDQ1N2Q2NzZiMGEyZDA5MDgzNjg0NTNkOGJjOTFmZmI5ZDc5YjFhZDY5ZjkyYTNmOGNmMjBkMjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0cf21d85368244b088d1a88c25ed2f25",
+      "statement": "Retention is opt-in per repository through a retention block with keep_last, older_than and unused_for criteria and protections, and the last download of each unit is kept in a separate access table.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0040-retention.md#L219-L232",
+          "version": "repo-lines-v1:sha256:c0c411bcfc9a31c7086835710371e2d37e9a3a012403f04cf02f7291e493baec:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2ZjdjZTI5MGVmNWQxNTljN2FkOWRhMGRhMjJiNmE2NTEzZTUzNzUyM2M3ZGIwMzhjMzI5OTBhNTk4ZGEyZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1YzAxZjYzYjk4YmI5N2QxNmM4ODgwZDFkZjMwMjZhMGU4ZjFjZDhiOWFiMmUyYjZmZmY5ZDAwNGE3OGMzZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ5YTZiZTMyMjg5Y2JhNDc4NzExYzRiNWUwNWQ3ODQwN2IzMGM1ZWQyYWZjNDljOWVhYTc5NWQzNzU2NzAyNzEifQ"
+        },
+        {
+          "resource": "repo://docs/adr/0040-retention.md#L66-L100",
+          "version": "repo-lines-v1:sha256:0c875232e36aebf30525d042d3fe71429e30d50c9575e2354a9c4cd8edc8b37d:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA0YmE0YjZlMzI3YWZmYmYzYzg4ZmQ2M2YwNWVhYzc0ZWQ5OTIwNDhjZjkyY2Q5ZDc0YTdkMGQ5YjE0ZDRlYjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIwY2FiYzU1OWU2ZGQwOTQwMDhmMWY5YTI0Y2VhYmM1ZTdjNjA3MjI5YTYwNTA3YTJjMzgxMGQ0YjEyYmE4NTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMTU3YTZkMjc2N2ZmN2Y0MTMzZWUyNzY1MTM2N2M2ZmRmZjdhYjRmZDliYTNjYjQyNjJlMmFhNDQ5MGNjYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFjNjdjODI4Njg1ZDBkYzY0YjExYzNmNjZiNmZhMGZkMDIyYmYyYzFmZmRlMjFkOTFjNzFiNDZjOTg2ODZmZGMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5e8d5f5dc4694eeda31aae9fb5b46a1c",
+      "statement": "A bundle is a tar of NDJSON record parts and content-addressed blobs with an Ed25519-signed manifest, import verifies the whole file before any write and then applies it under a cluster lock while replicas keep serving, and every referenced blob must be present and every blob entry referenced.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0039-bundles.md#L245-L310",
+          "version": "repo-lines-v1:sha256:89fea099cc0597bb4d93fc9e3797b134967c8851c0d51954e321043110eb46ee:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyNDI4OThhNzk1NThiOTNhMDMxZWJmOWZhYjZkZWFmOTk5ZGI0YjE0YjJlNmVkMTdiNDg0NzYwOTFkNjkxMWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjMDI1ZTdkNjJkZTE1NTY3NGIwZGFlMTExYjQxNTEwOWNkNTc2NGRkYjVkYjhkYzY5ODhjY2NlODgyOTNmZDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ3Mjc0ZmZiMjE2NTA2N2M0MDI3MGIxY2I0NmNiMjMzZTZiMTZkYWIzYTM0ODNmNzRiOTc4YzI3OWY5MTFiYTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdmMzMyZjhmZjc2YjM4Y2Q2MGQxNmMyN2NlMzgxOWIxNTM5MjJhYWUyYmJlYTY2NTM2NmE2YWM2ZDY5OWY2YTIifQ"
+        },
+        {
+          "resource": "repo://docs/adr/0039-bundles.md#L69-L90",
+          "version": "repo-lines-v1:sha256:e8aaf018fd7e21501999c245a8f2f0bd2830be62e2d8ee928b00f1be4d7d0d0c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM2MGM2MjhkMGI3YzdiODNkYjQ5YzQ0NjQ0MzJiYTM2MGU5OGJmNWMzZWNlN2MxNDNiMTliOGFkNTAwMDQ3NzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjliYTcwMWNlM2Y0ZDgxZWFkYTcyYTAwN2NhYmRlMzZmNjliZDcyZTVlYTBiMjVkODkzN2RmZWM1ZWY3ZmU0NjUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMTU3YTZkMjc2N2ZmN2Y0MTMzZWUyNzY1MTM2N2M2ZmRmZjdhYjRmZDliYTNjYjQyNjJlMmFhNDQ5MGNjYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlZTk1YjQ4ZmRhMzNmNDk2YWU5NzQ1ZWFkNjVmNTgyZmQxYjY0ZmQ2NmEyNDRmODRiMWJmZjA5ZWY2OTNkNzUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8f322a89306042f19f411b7603b5602b",
+      "statement": "Without -force, bundle export places its finished temporary file by hard link or an atomic no-replace rename, never overwriting a destination installed concurrently, and fails keeping the temporary bundle when neither is supported.",
+      "evidence": [
+        {
+          "resource": "repo://cmd/stowhouse/bundle.go#L170-L200",
+          "version": "repo-lines-v1:sha256:93b9fdb921b958b3fb4e08846bc40952377fdd30d543a7eae008c5c0e6f0651f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI3ZjlkZmEwZGNlYjA5NDhjNDA3MmZiNzZjMjA3NWU5YWUyZmUwNzY5OTg0M2E1OTM1ODcwNTIxODZmNDZkN2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY1Y2ZlNDE1M2ZkYTE1YWQxODJjNTIyNWQ2MjljZDlkNzE2YzA3OTU1ZDc0NmM4NTI3ZDFhZjAyYjAxNzhhZjAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ2NDllNjIzZDdjNzE5NDJlYzkwYTQyYTg3Y2Q5Y2FiYzVkN2UxODM1MDQ4MmQwZDY3OGQ4MGNlNjNhOWI3NTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImM2MmE1ZThjNGZiODk2OWFjY2VjNTc4YzU2MThiZDhiMjU0NmQ5Y2E0YmU0YzJhODRjM2E3NWNmNmQ5ZTJkMTYifQ"
+        },
+        {
+          "resource": "repo://cmd/stowhouse/noreplace_linux.go#L1-L20",
+          "version": "repo-lines-v1:sha256:1834a55a0e7c33dfdfe3957441287a4ba1b3c4e2a0191269da11a19feb51aa19:eyJzZWxlY3RlZExpbmVDb3VudCI6MjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NThmNjQ4NDdkYzkzZThlNGJlZmIzYTNmN2UzYzczZGI3YmU4NmFiMmQ0MTRmZTZiZDBiYzAwM2QyZmU5MmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

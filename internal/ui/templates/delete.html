@@ -1,0 +1,16 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/repositories/{{.Repo.Name}}">{{.Repo.Name}}</a> / delete</p>
+  <h1>Delete {{.Repo.Name}}?</h1></div>
+</div>
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not deleted.</strong> Someone changed this repository after you opened this page. Check its <a href="/ui/repositories/{{.Repo.Name}}">current settings</a>; if you still want it gone, confirm again below.</div>{{end}}
+<div class="panel">
+<p>Clients using <code>{{.Repo.Name}}</code> get 404 from every replica once it is deleted. Its cached packages and its history stay in the stores, and a repository created again under this name finds them.{{with .Bound}}{{template "bindinggoing" .}}{{end}}</p>
+<form method="post" action="/ui/repositories/{{.Repo.Name}}/delete" class="confirm">
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="version" value="{{.Version}}">
+  <button type="submit" class="danger">Delete repository</button>
+  <a class="button secondary" href="/ui/repositories/{{.Repo.Name}}">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}

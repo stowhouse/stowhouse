@@ -1,0 +1,63 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$v := .Values}}{{$name := .Name}}{{$fe := index $errs "files"}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/repositories/{{$name}}">{{$name}}</a> / <a href="/ui/hosted/{{pathseg $name}}">Content</a> / Upload</p>
+  <h1>{{template "plate" .Format}}Upload to {{$name}}</h1></div>
+</div>
+
+{{if .Refused}}<div class="alert" role="alert"><strong>{{if .Stored}}Not everything was uploaded.{{else}}Nothing was uploaded.{{end}}</strong>
+  {{if .Closed}}{{.Closed}}{{else}}Correct what is marked below and choose the {{if .Stored}}remaining {{end}}files again: a browser does not keep them.{{end}}
+  {{if .Stored}}<p>Stored before that, and kept:</p><ul>{{range .Stored}}<li><code>{{.Path}}</code>{{if .Replaced}} (replaced an earlier file){{end}}</li>{{end}}</ul>{{end}}
+  {{if .Left}}<p>Not tried:</p><ul>{{range .Left}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}</div>{{end}}
+
+{{if .Closed}}<p><a href="/ui/">Back to the overview</a></p>{{else}}
+<p>The files are published as {{if eq .Format "maven"}}mvn deploy{{else if eq .Format "pypi"}}twine or uv{{else if eq .Format "rubygems"}}gem push{{else}}a client{{end}} would publish them, in your name and under the same rules. {{if .Redeploy}}<strong>A file that is there already is replaced.</strong>{{else}}A file that is there already is not replaced: the upload is refused.{{end}}</p>
+<form method="post" action="/ui/hosted/{{pathseg $name}}/upload" enctype="multipart/form-data" class="edit" novalidate>
+  {{/* The token must be the first field and the files the last: the server reads the form as it comes. */ -}}
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  {{if eq .Format "generic"}}
+  {{template "field" field "folder" "Folder" (index $v "folder") "Optional, for example tools/v1.2. Without it the files go to the top of the repository." $errs}}
+  {{template "field" field "filename" "File name" (index $v "filename") "Optional, for one file: the name to store it under instead of its own." $errs}}
+  {{else if eq .Format "maven"}}
+  {{template "field" field "group" "groupId" (index $v "group") "For example com.example.tools." $errs}}
+  {{template "field" field "artifact" "artifactId" (index $v "artifact") "For example report." $errs}}
+  {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0. A version that ends in -SNAPSHOT can be uploaded again." $errs}}
+  {{else if eq .Format "conda"}}
+  {{template "field" field "subdir" "Platform" (index $v "subdir") "The channel's directory for these packages: noarch, linux-64, osx-arm64, win-64 and so on. It must be the one the packages were built for." $errs}}
+  {{else if eq .Format "apk"}}
+  {{template "field" field "arch" "Architecture" (index $v "arch") "The one the packages were built for: x86_64, aarch64 and so on. A package at noarch is in the index of every architecture." $errs}}
+  {{else if eq .Format "terraform"}}
+  {{template "field" field "tfname" "Name" (index $v "tfname") "A provider as namespace/type, for example corp/web, or a module as namespace/name/system, for example corp/network/aws." $errs}}
+  {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0, without a leading v." $errs}}
+  {{else if eq .Format "composer"}}
+  {{template "field" field "composername" "Name" (index $v "composername") "The package as vendor/package, for example corp/web, as its composer.json has it." $errs}}
+  {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0, or dev-main for a branch." $errs}}
+  {{else if .Dists}}
+  {{$d := index $v "distribution"}}{{$c := index $v "component"}}
+  <div class="field{{if index $errs "distribution"}} invalid{{end}}">
+    <label for="distribution">Distribution</label>
+    <select id="distribution" name="distribution"{{if index $errs "distribution"}} aria-invalid="true" aria-describedby="distribution-error"{{end}}>
+      {{range .Dists}}<option{{if eq . $d}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    {{with index $errs "distribution"}}<p class="field-error" id="distribution-error">{{.}}</p>{{end}}
+  </div>
+  <div class="field{{if index $errs "component"}} invalid{{end}}">
+    <label for="component">Component</label>
+    <select id="component" name="component"{{if index $errs "component"}} aria-invalid="true" aria-describedby="component-error"{{end}}>
+      {{range .Components}}<option{{if eq . $c}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    {{with index $errs "component"}}<p class="field-error" id="component-error">{{.}}</p>{{end}}
+  </div>
+  {{end}}
+  <div class="field{{if $fe}} invalid{{end}}">
+    <label for="files">Files</label>
+    <input id="files" name="files" type="file" multiple{{if .Accept}} accept="{{.Accept}}"{{end}}
+      {{- if $fe}} aria-invalid="true"{{end}} aria-describedby="files-hint{{if $fe}} files-error{{end}}">
+    {{if $fe}}<p class="field-error" id="files-error">{{$fe}}</p>{{end}}
+    <p class="hint" id="files-hint">{{.Hint}} At most {{.MaxFiles}} files of up to {{size .MaxBytes}} each. They are published one after the other; if one is refused, those before it stay.</p>
+  </div>
+  <div class="buttons">
+    <button type="submit">Upload</button>
+    <a class="button secondary" href="/ui/hosted/{{pathseg $name}}">Cancel</a>
+  </div>
+</form>{{end}}
+{{end}}{{end}}

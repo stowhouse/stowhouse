@@ -1,0 +1,543 @@
+package admin
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/stowhouse/stowhouse/internal/audit"
+	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/coord"
+	"github.com/stowhouse/stowhouse/internal/ldap"
+	"github.com/stowhouse/stowhouse/internal/meta"
+)
+
+// Role bindings (ADR 0063) give a user, or everyone whose last sign-in
+// carried a claim value, a role on one repository. What a role allows is
+// internal/auth's and internal/api's business; here bindings are written
+// and explained. Giving a role needs auth.repository_roles.enabled; reading
+// and deleting bindings do not, so that an operator who turned the key off
+// can clean up.
+
+var (
+	// ErrRoleBindingNotFound is wrapped by errors for a role binding that
+	// does not exist. It wraps ErrNotFound.
+	ErrRoleBindingNotFound error = &kindError{"role binding not found", ErrNotFound}
+	// ErrRoleBindingConflict is wrapped by errors for a second binding of
+	// one subject on one repository name. It wraps ErrConflict.
+	ErrRoleBindingConflict error = &kindError{"the subject already has a role binding on that repository name", ErrConflict}
+	// ErrRepositoryRolesDisabled is wrapped by errors for giving a role
+	// while the key is off. It wraps ErrDisabled.
+	ErrRepositoryRolesDisabled error = &kindError{"roles on repositories are off (auth.repository_roles.enabled); set it after every replica runs a release that knows it", ErrDisabled}
+	// ErrRoleBindingRepository is wrapped by errors for changing the role
+	// of a binding whose repository is not there any more. It wraps
+	// ErrConflict.
+	ErrRoleBindingRepository error = &kindError{"the binding's repository is gone, so its role cannot change; delete the binding", ErrConflict}
+)
+
+// RoleBinding is a role binding as the API and UI show it.
+type RoleBinding struct {
+	meta.RoleBinding
+	// User is the subject's user; nil for a claim value.
+	User *meta.User
+	// Problem says why the binding grants nothing now, or is "".
+	Problem string
+	// Note says of a binding that nobody new gets it now, although those
+	// who have it keep it: in tokens, and in sessions that are open. It is
+	// "" for one with a Problem.
+	Note string
+}
+
+// RoleBindingSpec is a binding to create. Exactly one of UserID and
+// ClaimValue is set.
+type RoleBindingSpec struct {
+	Repository string
+	UserID     int64
+	ClaimValue string
+	// Issuer is whose value ClaimValue is: that of ui.oidc or of one of
+	// ui.oidc_providers, "ldap:<name>" of ui.ldap, whose values are the
+	// DNs of groups, or "proxy:<name>" of ui.proxy_sign_in. Empty means that of ui.oidc, or without it the only one
+	// there is.
+	Issuer string
+	Role   meta.RepositoryRole
+}
+
+// RoleBindingQuery selects bindings. Zero fields do not filter.
+type RoleBindingQuery struct {
+	Repository string
+	UserID     int64
+	// ClaimValue matches a value of any issuer, so that bindings left from
+	// an earlier issuer are found too.
+	ClaimValue string
+}
+
+// RoleBindingsEnabled reports whether roles may be given.
+func (s *Service) RoleBindingsEnabled() bool { return s.cfg.Auth.RepositoryRoles.Enabled }
+
+// ListRoleBindings returns at most limit bindings with an ID above after,
+// by ID, those that grant nothing included.
+func (s *Service) ListRoleBindings(ctx context.Context, q RoleBindingQuery, after int64, limit int) ([]RoleBinding, error) {
+	if s.roles == nil {
+		return nil, errNoUsers
+	}
+	if err := errors.Join(checkText("repository", q.Repository), checkText("claim_value", q.ClaimValue)); err != nil {
+		return nil, err
+	}
+	if q.UserID != 0 && q.ClaimValue != "" {
+		return nil, &config.FieldError{Path: "claim_value", Msg: "a binding is on a user or on a claim value; filter by one of them"}
+	}
+	bs, err := s.roles.ListRoleBindings(ctx, meta.RoleBindingFilter{Repository: q.Repository,
+		Subject: meta.UserSubject(q.UserID), ClaimValue: q.ClaimValue, After: after, Limit: limit})
+	if err != nil {
+		return nil, fmt.Errorf("admin: list role bindings: %w", err)
+	}
+	return s.explainBindings(ctx, bs)
+}
+
+// UserRoleBindings returns, by ID, the bindings that count for the user id:
+// those on the user, and those on the claim values of their last sign-in.
+func (s *Service) UserRoleBindings(ctx context.Context, id int64) ([]RoleBinding, error) {
+	if s.roles == nil {
+		return nil, errNoUsers
+	}
+	bs, err := s.roles.ListUserRoleBindings(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("admin: role bindings of user %d: %w", id, err)
+	}
+	return s.explainBindings(ctx, bs)
+}
+
+// CountRoleBindings returns how many bindings deleting the runtime
+// repository name removes.
+func (s *Service) CountRoleBindings(ctx context.Context, name string) (int64, error) {
+	if s.roles == nil {
+		return 0, errNoUsers
+	}
+	n, err := s.roles.CountRoleBindings(ctx, meta.RepositoryAtRuntime, name)
+	if err != nil {
+		return 0, fmt.Errorf("admin: count role bindings of %q: %w", name, err)
+	}
+	return n, nil
+}
+
+// GetRoleBinding returns the binding id, or an error wrapping
+// ErrRoleBindingNotFound.
+func (s *Service) GetRoleBinding(ctx context.Context, id int64) (RoleBinding, error) {
+	if s.roles == nil {
+		return RoleBinding{}, errNoUsers
+	}
+	b, err := s.roles.GetRoleBinding(ctx, id)
+	if err != nil {
+		return RoleBinding{}, roleBindingError(err, "get", id)
+	}
+	return s.explainBinding(ctx, b)
+}
+
+// CreateRoleBinding gives the subject of spec a role on a repository that
+// exists. Whether the repository is the file's or a runtime one is decided
+// here. Validation errors join one *config.FieldError per problem
+// ("repository", "role", "user_id", "claim_value").
+func (s *Service) CreateRoleBinding(ctx context.Context, actor string, spec RoleBindingSpec) (RoleBinding, error) {
+	if err := s.rolesWritable(actor); err != nil {
+		return RoleBinding{}, err
+	}
+	var errs []error
+	source, err := s.checkBoundRepository(ctx, spec.Repository, spec.Role)
+	if err != nil && !errors.Is(err, config.ErrInvalid) {
+		return RoleBinding{}, err
+	}
+	errs = append(errs, err)
+	subject, err := s.bindingSubject(ctx, spec)
+	if err != nil && !errors.Is(err, config.ErrInvalid) {
+		return RoleBinding{}, err
+	}
+	if err := errors.Join(append(errs, err)...); err != nil {
+		return RoleBinding{}, err
+	}
+	b, err := s.roles.CreateRoleBinding(ctx, meta.RoleBinding{Subject: subject, Repository: spec.Repository, Source: source,
+		Role: spec.Role, CreatedAt: s.now(), CreatedBy: actor})
+	switch {
+	case errors.Is(err, meta.ErrConflict):
+		return RoleBinding{}, fmt.Errorf("admin: create role binding on %q: %w", spec.Repository, ErrRoleBindingConflict)
+	case errors.Is(err, meta.ErrNotFound):
+		// The user or the runtime repository, deleted since it was checked.
+		if _, err := s.bindingSubject(ctx, spec); err != nil {
+			return RoleBinding{}, err
+		}
+		return RoleBinding{}, noRepository(spec.Repository)
+	case err != nil:
+		return RoleBinding{}, fmt.Errorf("admin: create role binding on %q: %w", spec.Repository, err)
+	}
+	s.applyTokens(ctx, "role binding", bindingName(b))
+	s.auditRoleBinding(ctx, meta.ActionRoleBindingCreate, actor, b, "")
+	return s.explainBinding(ctx, b)
+}
+
+// SetRoleBindingRole gives the binding id another role in one step. The
+// role it has already changes nothing and is not audited.
+func (s *Service) SetRoleBindingRole(ctx context.Context, actor string, id int64, role meta.RepositoryRole) (RoleBinding, error) {
+	if err := s.rolesWritable(actor); err != nil {
+		return RoleBinding{}, err
+	}
+	b, err := s.roles.GetRoleBinding(ctx, id)
+	if err != nil {
+		return RoleBinding{}, roleBindingError(err, "change", id)
+	}
+	gone := fmt.Errorf("admin: change role binding %d: %w", id, ErrRoleBindingRepository)
+	if _, err := s.Get(ctx, b.Repository); errors.Is(err, ErrNotFound) {
+		return RoleBinding{}, gone
+	}
+	switch source, err := s.checkBoundRepository(ctx, b.Repository, role); {
+	case err != nil:
+		return RoleBinding{}, err
+	case source != b.Source:
+		return RoleBinding{}, gone
+	}
+	b, was, err := s.roles.SetRoleBindingRole(ctx, id, role)
+	if err != nil {
+		return RoleBinding{}, roleBindingError(err, "change", id)
+	}
+	if was != role {
+		s.applyTokens(ctx, "role binding", bindingName(b))
+		s.auditRoleBinding(ctx, meta.ActionRoleBindingUpdate, actor, b, was)
+	}
+	return s.explainBinding(ctx, b)
+}
+
+// DeleteRoleBinding removes the binding id, also while roles on
+// repositories are off. Its subject loses the role at the next request.
+func (s *Service) DeleteRoleBinding(ctx context.Context, actor string, id int64) error {
+	if s.roles == nil {
+		return errNoUsers
+	}
+	if actor == "" {
+		return errors.New("admin: a write needs an actor")
+	}
+	b, err := s.roles.DeleteRoleBinding(ctx, id)
+	if err != nil {
+		return roleBindingError(err, "delete", id)
+	}
+	s.applyTokens(ctx, "role binding", bindingName(b))
+	s.auditRoleBinding(ctx, meta.ActionRoleBindingDelete, actor, b, "")
+	return nil
+}
+
+func (s *Service) rolesWritable(actor string) error {
+	switch {
+	case s.roles == nil:
+		return errNoUsers
+	case !s.RoleBindingsEnabled():
+		return fmt.Errorf("admin: %w", ErrRepositoryRolesDisabled)
+	case actor == "":
+		return errors.New("admin: a write needs an actor")
+	}
+	return nil
+}
+
+// checkBoundRepository checks that role may be given on the repository name
+// and returns where the repository is declared. Every problem of the
+// request is a *config.FieldError.
+func (s *Service) checkBoundRepository(ctx context.Context, name string, role meta.RepositoryRole) (meta.RepositorySource, error) {
+	var roleErr error
+	if !role.Valid() {
+		roleErr = &config.FieldError{Path: "role", Msg: "must be reader, publisher or maintainer"}
+	}
+	if name == "" {
+		return "", errors.Join(&config.FieldError{Path: "repository", Msg: "is required"}, roleErr)
+	}
+	if len(name) > meta.MaxBindingRepository || checkText("repository", name) != nil {
+		return "", errors.Join(noRepository(name), roleErr)
+	}
+	r, err := s.Get(ctx, name)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return "", errors.Join(noRepository(name), roleErr)
+	case err != nil:
+		return "", err
+	case r.Config.Name == "":
+		// A stored specification this release cannot read: a group could
+		// not be told from a hosted repository.
+		return "", errors.Join(&config.FieldError{Path: "repository", Msg: fmt.Sprintf("the stored settings of %q cannot be read: %s", name, r.Problem)}, roleErr)
+	case roleErr != nil:
+		return "", roleErr
+	case r.Config.Type == config.TypeGroup && role != meta.RepositoryReader:
+		return "", &config.FieldError{Path: "role", Msg: fmt.Sprintf(
+			"%q is a group, which takes only reader; to let someone publish through it, give them the role on its writable member", name)}
+	}
+	if r.Source == SourceFile {
+		return meta.RepositoryInFile, nil
+	}
+	return meta.RepositoryAtRuntime, nil
+}
+
+// checkGroupBindings refuses to make a group of a repository on which
+// someone is bound to more than reader, all that a group takes
+// (checkBinding): a binding made for one repository would remain on every
+// member.
+func (s *Service) checkGroupBindings(ctx context.Context, r config.Repository) error {
+	if s.roles == nil || r.Type != config.TypeGroup {
+		return nil
+	}
+	f := meta.RoleBindingFilter{Repository: r.Name, Source: meta.RepositoryAtRuntime, Limit: meta.MaxRoleBindingList}
+	for {
+		bs, err := s.roles.ListRoleBindings(ctx, f)
+		if err != nil {
+			return fmt.Errorf("admin: role bindings on %q: %w", r.Name, err)
+		}
+		for _, b := range bs {
+			if b.Role != meta.RepositoryReader {
+				return &config.FieldError{Path: "type", Msg: fmt.Sprintf(
+					"a group takes only the role reader, and role binding %d gives %s on %q; change or delete it first", b.ID, b.Role, r.Name)}
+			}
+		}
+		if len(bs) < f.Limit {
+			return nil
+		}
+		f.After = bs[len(bs)-1].ID
+	}
+}
+
+func noRepository(name string) error {
+	return &config.FieldError{Path: "repository", Msg: fmt.Sprintf("there is no repository %q", name)}
+}
+
+// bindingSubject returns the subject of spec, checked.
+func (s *Service) bindingSubject(ctx context.Context, spec RoleBindingSpec) (meta.RoleSubject, error) {
+	invalid := func(path, msg string) (meta.RoleSubject, error) {
+		return meta.RoleSubject{}, &config.FieldError{Path: path, Msg: msg}
+	}
+	v, iss := spec.ClaimValue, cmp.Or(spec.Issuer, s.issuer())
+	issuers := s.claimIssuers()
+	if iss == "" && len(issuers) == 1 {
+		iss = issuers[0]
+	}
+	switch {
+	case spec.UserID != 0 && v != "":
+		return invalid("claim_value", "give a user or a claim value, not both")
+	case spec.UserID < 0:
+		return invalid("user_id", "must be a user's numeric id")
+	case spec.UserID != 0 && spec.Issuer != "":
+		return invalid("issuer", "is for a claim value; a user has their own")
+	case spec.UserID != 0:
+		if u, err := s.users.GetUser(ctx, spec.UserID); errors.Is(err, meta.ErrNotFound) || err == nil && u.Deleted() {
+			return invalid("user_id", fmt.Sprintf("there is no user %d", spec.UserID))
+		} else if err != nil {
+			return meta.RoleSubject{}, userStoreError(err, "bind", spec.UserID)
+		}
+		return meta.UserSubject(spec.UserID), nil
+	case v == "":
+		return invalid("claim_value", "a user or a claim value is required")
+	case len(issuers) == 0:
+		return invalid("claim_value", "claim values need single sign-on or a directory, and none of ui.oidc, ui.oidc_providers, ui.ldap and ui.proxy_sign_in is configured; name a user instead")
+	case iss == "":
+		return invalid("issuer", "is required: several identity providers are configured, and none of them is ui.oidc")
+	case !slices.Contains(issuers, iss):
+		return invalid("issuer", "is neither the issuer of ui.oidc or of one of ui.oidc_providers nor the directory of ui.ldap nor the reverse proxy of ui.proxy_sign_in")
+	case len(v) > meta.MaxBindingClaimValue:
+		return invalid("claim_value", fmt.Sprintf("is longer than %d bytes", meta.MaxBindingClaimValue))
+	case strings.TrimSpace(v) != v:
+		return invalid("claim_value", "starts or ends with white space; values are compared exactly")
+	case strings.ContainsFunc(v, unicode.IsControl):
+		return invalid("claim_value", "has a control character")
+	}
+	if err := checkText("claim_value", v); err != nil {
+		return meta.RoleSubject{}, err
+	}
+	if iss == s.directory() {
+		// As a sign-in has it, whatever the spelling here.
+		dn, err := ldap.NormalizeDN(v)
+		if err != nil {
+			return invalid("claim_value", "a directory's group is given by its DN; this "+err.Error())
+		}
+		if v = dn; len(v) > meta.MaxBindingClaimValue {
+			return invalid("claim_value", fmt.Sprintf("is longer than %d bytes", meta.MaxBindingClaimValue))
+		}
+	}
+	return meta.ClaimSubject(iss, v), nil
+}
+
+// directory is the issuer of the configured LDAP directory, or "".
+func (s *Service) directory() string {
+	if s.cfg.UI.LDAP == nil {
+		return ""
+	}
+	return s.cfg.UI.LDAP.Issuer()
+}
+
+// claimIssuers are the issuers whose claim values can be bound.
+func (s *Service) claimIssuers() []string {
+	return slices.DeleteFunc(append([]string{s.issuer(), s.directory()}, s.providers()...), func(iss string) bool { return iss == "" })
+}
+
+// providers are the issuers of ui.oidc_providers and of ui.proxy_sign_in.
+func (s *Service) providers() []string {
+	var out []string
+	for _, o := range s.cfg.UI.OIDCProviders {
+		out = append(out, o.Issuer)
+	}
+	if p := s.cfg.UI.ProxySignIn; p != nil {
+		out = append(out, p.Issuer())
+	}
+	return out
+}
+
+// issuer is the issuer of ui.oidc, or "".
+func (s *Service) issuer() string {
+	if s.cfg.UI.OIDC == nil {
+		return ""
+	}
+	return s.cfg.UI.OIDC.Issuer
+}
+
+// checkText refuses a string the store cannot hold or compare.
+func checkText(field, v string) error {
+	if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
+		return &config.FieldError{Path: field, Msg: "is not valid UTF-8 text"}
+	}
+	return nil
+}
+
+func (s *Service) explainBinding(ctx context.Context, b meta.RoleBinding) (RoleBinding, error) {
+	out, err := s.explainBindings(ctx, []meta.RoleBinding{b})
+	if err != nil {
+		return RoleBinding{}, err
+	}
+	return out[0], nil
+}
+
+// explainBindings adds each binding's user and why it grants nothing.
+func (s *Service) explainBindings(ctx context.Context, bs []meta.RoleBinding) ([]RoleBinding, error) {
+	users, err := s.boundUsers(ctx, bs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RoleBinding, len(bs))
+	for i, b := range bs {
+		out[i] = RoleBinding{RoleBinding: b}
+		if u, ok := users[b.Subject.UserID]; ok {
+			out[i].User = &u
+		}
+		if out[i].Problem = s.bindingProblem(out[i]); out[i].Problem == "" {
+			out[i].Note = s.bindingNote(out[i])
+		}
+	}
+	return out, nil
+}
+
+// bindingProblem says why b grants nothing now, or "". What a user's
+// global role gives already is not a problem of the binding.
+func (s *Service) bindingProblem(b RoleBinding) string {
+	switch {
+	case !s.RoleBindingsEnabled():
+		return "auth.repository_roles.enabled is off"
+	case !b.Grants(s.cfg.DeclaresRepository) && b.Source == meta.RepositoryInFile:
+		return "the configuration file no longer declares this repository"
+	case !b.Grants(s.cfg.DeclaresRepository):
+		return "the configuration file now declares a repository of this name, which is not the one the binding was made for"
+	case b.Source == meta.RepositoryAtRuntime && !s.Enabled():
+		return "runtime repositories are off (runtime_repositories.enabled)"
+	}
+	return ""
+}
+
+// NoteDisabled is the Note of a binding on a disabled user, whose tokens
+// an admin may have kept.
+const NoteDisabled = "the user is disabled and cannot sign in; any tokens of theirs that were not revoked keep this access"
+
+// bindingNote returns b's Note.
+func (s *Service) bindingNote(b RoleBinding) string {
+	const kept = "; people who signed in before keep this access in their tokens and open sessions until they are disabled or it is deleted"
+	switch {
+	case b.Subject.ClaimValue != "" && slices.Contains(s.claimIssuers(), b.Subject.Issuer):
+	case b.Subject.ClaimValue != "" && strings.HasPrefix(b.Subject.Issuer, config.DirectoryIssuerPrefix):
+		return "the group is of directory " + b.Subject.Issuer + ", which is not the one of ui.ldap now" + kept
+	case b.Subject.ClaimValue != "" && strings.HasPrefix(b.Subject.Issuer, config.ProxyIssuerPrefix):
+		return "the group is of reverse proxy " + b.Subject.Issuer + ", which is not the one of ui.proxy_sign_in now" + kept
+	case b.Subject.ClaimValue != "" && len(s.cfg.UI.SSO()) == 0:
+		return "single sign-on (ui.oidc) is not configured" + kept
+	case b.Subject.ClaimValue != "":
+		return "the value is of issuer " + b.Subject.Issuer + ", which is not that of ui.oidc or of one of ui.oidc_providers now" + kept
+	case b.User != nil && b.User.Disabled():
+		return NoteDisabled
+	}
+	return ""
+}
+
+// boundUsers returns the users bs name, by ID. It reads users by the page,
+// skipping to the next one not read yet.
+func (s *Service) boundUsers(ctx context.Context, bs []meta.RoleBinding) (map[int64]meta.User, error) {
+	var want []int64
+	for _, b := range bs {
+		if b.Subject.UserID != 0 {
+			want = append(want, b.Subject.UserID)
+		}
+	}
+	slices.Sort(want)
+	want = slices.Compact(want)
+	out := make(map[int64]meta.User, len(want))
+	for len(want) > 0 {
+		page, err := s.users.ListUsers(ctx, want[0]-1, len(want))
+		if err != nil {
+			return nil, fmt.Errorf("admin: users of role bindings: %w", err)
+		}
+		if len(page) == 0 {
+			break
+		}
+		for _, u := range page {
+			if _, ok := slices.BinarySearch(want, u.ID); ok {
+				out[u.ID] = u
+			}
+		}
+		i, _ := slices.BinarySearch(want, page[len(page)-1].ID+1)
+		want = want[i:]
+	}
+	return out, nil
+}
+
+// roleBindingError maps the store's errors for binding id.
+func roleBindingError(err error, action string, id int64) error {
+	if errors.Is(err, meta.ErrNotFound) {
+		return fmt.Errorf("admin: %s role binding %d: %w", action, id, ErrRoleBindingNotFound)
+	}
+	return fmt.Errorf("admin: %s role binding %d: %w", action, id, err)
+}
+
+func bindingName(b meta.RoleBinding) string { return "binding:" + strconv.FormatInt(b.ID, 10) }
+
+// auditRoleBinding records a write of b; was is the role an update
+// replaced. The repository is the event's name, not its Repo: a
+// repository's own audit log, which its maintainers may read (ADR 0063
+// section 6), does not say who else has access.
+func (s *Service) auditRoleBinding(ctx context.Context, action, actor string, b meta.RoleBinding, was meta.RepositoryRole) {
+	if s.audit == nil {
+		return
+	}
+	attrs := []slog.Attr{slog.Int64("binding_id", b.ID), slog.String("source", string(b.Source)), slog.String("role", string(b.Role))}
+	reason := fmt.Sprintf("binding=%d role=%s", b.ID, b.Role)
+	if was != "" {
+		reason += " was=" + string(was)
+		attrs = append(attrs, slog.String("was", string(was)))
+	}
+	if b.Subject.UserID != 0 {
+		reason += fmt.Sprintf(" user_id=%d", b.Subject.UserID)
+		attrs = append(attrs, slog.Int64("user_id", b.Subject.UserID))
+	} else {
+		reason += fmt.Sprintf(" claim_value=%q issuer=%s", b.Subject.ClaimValue, b.Subject.Issuer)
+		attrs = append(attrs, slog.String("claim_value", b.Subject.ClaimValue), slog.String("issuer", b.Subject.Issuer))
+	}
+	err := s.audit.Activity(ctx, audit.Request{Principal: actor}, audit.Activity{
+		Action: action, Coordinates: coord.Coordinates{Ecosystem: meta.AuditEcosystemRoleBinding, Name: b.Repository},
+		Reason: reason, Attrs: attrs,
+	})
+	if err != nil {
+		s.log.LogAttrs(ctx, slog.LevelError, "admin: audit role binding event", slog.String("action", action),
+			slog.Int64("binding", b.ID), slog.String("error", err.Error()))
+	}
+}

@@ -1,0 +1,43 @@
+{{define "content"}}{{with .Page}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/policies">Policies</a> / <a href="/ui/rules/{{.Rule.Name}}">{{.Rule.Name}}</a> / edit</p>
+  <h1>Edit {{.Rule.Name}} in the file</h1></div>
+  <div class="actions">
+    <form method="post" action="/ui/rules/{{.Rule.Name}}/edit" class="inline">
+      <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+      {{template "rulefilefields" $f}}
+      <input type="hidden" name="download" value="yaml">
+      <button type="submit">Download {{.File}}</button>
+    </form>
+    <form method="post" action="/ui/rules/{{.Rule.Name}}/edit" class="inline">
+      <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+      {{template "rulefilefields" $f}}
+      <input type="hidden" name="revise" value="form">
+      <button type="submit" class="secondary">Change it again</button>
+    </form>
+  </div>
+</div>
+<p>The edit is valid, but it is <strong>not saved or applied</strong>: <code>{{.Rule.Name}}</code> is defined in the configuration file, and the file wins. Replace the rule's entry in the file's <code>policy.rules</code> with the one below. The change takes effect when the configuration file is updated and rolled out; until then every replica keeps applying the rule as it is.</p>
+
+<section aria-labelledby="yaml-h">
+  <h2 id="yaml-h">The rule in the file</h2>
+  <p>A <code>policy:</code> block with a <code>rules:</code> list holding this rule, with its defaults written out.</p>
+  <pre class="yaml" tabindex="0" aria-label="The edited rule as YAML">{{.Edit.YAML}}</pre>
+</section>
+
+<section aria-labelledby="diff-h">
+  <h2 id="diff-h">What changes</h2>
+  <p class="muted">Lines marked - are the rule in the file now, lines marked + the edit.</p>
+  {{if .Changed}}<pre class="diff" tabindex="0" aria-label="Difference from the rule in the file">{{range .Diff}}<span class="{{.Class}}">{{.Mark}} {{.Text}}</span>{{end}}</pre>
+  {{else}}<p class="muted">No differences: the edit is the rule in the file now.</p>{{end}}
+</section>
+<p><a href="/ui/rules/{{.Rule.Name}}">Back to {{.Rule.Name}}</a></p>
+{{end}}{{end}}
+
+{{define "rulefilefields"}}<input type="hidden" name="type" value="{{.Type}}">
+      <input type="hidden" name="min_age" value="{{.MinAge}}">
+      <input type="hidden" name="params" value="{{.Params}}">
+      <input type="hidden" name="on_error" value="{{.OnError}}">
+      {{range .Stages}}<input type="hidden" name="stages" value="{{.}}">
+      {{end}}<input type="hidden" name="packages" value="{{.Packages}}">
+      {{if .DryRun}}<input type="hidden" name="dry_run" value="on">{{end}}{{end}}

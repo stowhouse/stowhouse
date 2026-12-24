@@ -1,0 +1,116 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / {{if .Edit}}<a href="/ui/repositories/{{.Repo.Name}}">{{.Repo.Name}}</a> / edit{{else}}new{{end}}</p>
+  <h1>{{if .Edit}}Edit {{.Repo.Name}}{{else}}New remote{{end}}</h1></div>
+</div>
+<ul class="modes" aria-label="Editor">
+  <li><a href="{{.Action}}" aria-current="page">Form</a></li>
+  <li><a href="{{if .Edit}}/ui/repositories/{{.Repo.Name}}/edit/json{{else}}/ui/remotes/new/json?format={{$f.Format}}{{end}}">JSON</a></li>
+</ul>
+{{if not .Edit}}<p>A remote is a proxy repository that fetches from an upstream registry, caches what it serves and applies the policy rules you choose. It is stored in the database and served by every replica within a few seconds, without a restart.</p>{{end}}
+
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not saved.</strong> Someone changed this repository after you opened this form, and saving would overwrite their change. <a href="/ui/repositories/{{.Repo.Name}}/edit">Reload the form</a> to see the current settings, then make your change again. Your values are below for reference.</div>{{end}}
+{{if or .General $errs}}{{if not .Conflict}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}{{end}}
+
+<form method="post" action="{{.Action}}" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  {{if .Edit}}<input type="hidden" name="version" value="{{$f.Version}}">{{end}}
+
+  {{if .Edit}}
+  <dl class="settings fixed">
+    <dt>Name</dt><dd>{{.Repo.Name}}</dd>
+    <dt>Format</dt><dd>{{.Repo.Config.Format}} <span class="muted">(name and format cannot change; create a new remote instead)</span></dd>
+  </dl>
+  {{else}}
+  <div class="field{{if index $errs "format"}} invalid{{end}}">
+    <label for="format">Format</label>
+    <select id="format" name="format" aria-describedby="format-hint{{if index $errs "format"}} format-error{{end}}">
+      {{range .Formats}}<option value="{{.Value}}"{{if eq .Value $f.Format}} selected{{end}}>{{.Value}}</option>{{end}}
+    </select>
+    {{with index $errs "format"}}<p class="field-error" id="format-error">{{.}}</p>{{end}}
+    <p class="hint" id="format-hint">Start from a format's defaults: {{range $i, $o := .Formats}}{{if $i}}, {{end}}<a href="/ui/remotes/new?format={{$o.Value}}">{{$o.Value}}</a>{{end}}</p>
+  </div>
+  {{template "field" field "name" "Name" $f.Name "Lowercase letters, digits, '.', '_' and '-'; clients use it in the URL /repository/<name>/." $errs}}
+  {{end}}
+
+  {{template "field" field "url" "Upstream URL" $f.URL "The registry to fetch from, such as https://registry.npmjs.org/ or https://pypi.org/. Leave empty for go (https://proxy.golang.org), cargo (https://index.crates.io) or nuget (https://api.nuget.org/v3/index.json). For generic, the directory whose files are served, such as https://github.com/acme/tool/releases/download. Internal addresses are refused unless the operator allows them." $errs}}
+
+  {{if .ShowCredential}}<div class="field{{if index $errs "credential"}} invalid{{end}}">
+    <label for="credential">Upstream credential</label>
+    <select id="credential" name="credential" aria-describedby="credential-hint{{if index $errs "credential"}} credential-error{{end}}"{{if index $errs "credential"}} aria-invalid="true"{{end}}>
+      <option value="">None: ask the upstream anonymously</option>
+      {{range .Credentials}}<option value="{{.Name}}"{{if .Selected}} selected{{end}}>{{.Name}}{{if .Kind}} ({{.Kind}}, for {{range $i, $h := .Hosts}}{{if $i}}, {{end}}{{$h}}{{end}}){{else}} (cannot be used){{end}}</option>{{end}}
+    </select>
+    {{with index $errs "credential"}}<p class="field-error" id="credential-error">{{.}}</p>{{end}}
+    <p class="hint" id="credential-hint">From the server's credentials directory (upstream_credentials.dir). Each may be sent only to the hosts its file lists, so the upstream must be one of them. The secret itself is never shown.</p>
+  </div>{{end}}
+
+  <fieldset class="field{{if index $errs "offline"}} invalid{{end}}" aria-describedby="offline-hint">
+    <legend>Upstream connection</legend>
+    <div class="check"><input type="radio" id="offline-off" name="offline" value="off"{{if ne $f.Offline "on"}} checked{{end}}>
+      <label for="offline-off">Online: fetch and revalidate from the upstream</label></div>
+    <div class="check"><input type="radio" id="offline-on" name="offline" value="on"{{if eq $f.Offline "on"}} checked{{end}}>
+      <label for="offline-on">Offline: serve only what is cached, never contact the upstream</label></div>
+    {{with index $errs "offline"}}<p class="field-error">{{.}}</p>{{end}}
+    <p class="hint" id="offline-hint">Offline serves cached metadata however old it is, answers 503 for what is not cached, and holds back retention and eviction. Policy rules still apply.</p>
+  </fieldset>
+
+  <fieldset class="field{{if index $errs "policy"}} invalid{{end}}" aria-describedby="policy-hint{{if index $errs "policy"}} policy-error{{end}}">
+    <legend>Policy rules</legend>
+    {{if .Rules}}{{range .Rules}}
+    <div class="check">
+      <input type="checkbox" id="rule-{{.Name}}" name="policy" value="{{.Name}}"{{if .Checked}} checked{{end}}>
+      <label for="rule-{{.Name}}"><span class="rule">{{.Name}}</span> {{template "source" .Source}} <span class="muted">{{.Type}}{{if .MinAge}} {{duration .MinAge}}{{end}}, {{.OnError}}{{with rulescope .Rule}}, {{.}}{{end}}{{if .DryRun}}, rule dry-run{{end}}</span>{{if .Problem}} <span class="badge bad" title="{{.Problem}}">not applied</span>{{end}}</label>
+    </div>{{end}}
+    {{else}}<p class="muted">There are no rules yet: the configuration file declares none (policy.rules) and no runtime rule has been created on the <a href="/ui/policies">Policies</a> page.</p>{{end}}
+    {{with index $errs "policy"}}<p class="field-error" id="policy-error">{{.}}</p>{{end}}
+    <p class="hint" id="policy-hint">File rules come from the configuration file, runtime rules from the <a href="/ui/policies">Policies</a> page. Rules run in the order the configuration declares them (an edit keeps the existing order and adds newly checked rules after it). A version any enforcing rule refuses is not served. A generic remote takes no rules: its files have no version to judge.</p>
+  </fieldset>
+
+  <fieldset class="field{{if index $errs "dry_run"}} invalid{{end}}">
+    <legend>Policy mode</legend>
+    <div class="check"><input type="radio" id="dry-inherit" name="dry_run" value="inherit"{{if or (eq $f.DryRun "inherit") (eq $f.DryRun "")}} checked{{end}}>
+      <label for="dry-inherit">Inherit policy.dry_run (now {{if .PolicyDryRun}}dry-run{{else}}enforcing{{end}})</label></div>
+    <div class="check"><input type="radio" id="dry-on" name="dry_run" value="on"{{if eq $f.DryRun "on"}} checked{{end}}>
+      <label for="dry-on">Dry-run: evaluate and audit every rule, refuse nothing</label></div>
+    <div class="check"><input type="radio" id="dry-off" name="dry_run" value="off"{{if eq $f.DryRun "off"}} checked{{end}}>
+      <label for="dry-off">Enforce: refuse what the rules refuse</label></div>
+    {{with index $errs "dry_run"}}<p class="field-error">{{.}}</p>{{end}}
+  </fieldset>
+
+  {{template "anon" anon $f.AnonymousRead .AnonymousRead false $errs}}
+
+  <details{{if .AdvancedOpen}} open{{end}}>
+    <summary>Advanced: upstream timing, limits and hosts</summary>
+    <p class="hint">Leave a field empty for its default.</p>
+    <div class="grid">
+      {{template "field" field "timeout" "Upstream timeout" $f.Timeout (print "Default " (duration .Defaults.Timeout) ". Bounds one upstream request.") $errs}}
+      {{template "field" field "metadata_ttl" "Metadata TTL" $f.MetadataTTL (print "Default " (duration .Defaults.MetadataTTL) ". How long metadata is used before revalidating; 0 revalidates every time.") $errs}}
+      {{template "field" field "max_stale" "Max stale" $f.MaxStale (print "Default " (duration .Defaults.MaxStale) ". How long past the TTL metadata is served when upstream fails; 0 never.") $errs}}
+      {{template "field" field "negative_ttl" "Negative TTL" $f.NegativeTTL (print "Default " (duration .Defaults.NegativeTTL) ". How long an upstream 404 is cached; 0 never.") $errs}}
+      {{template "field" field "failure_threshold" "Breaker failure threshold" $f.FailureThreshold (print "Default " .Defaults.Breaker.FailureThreshold ". Consecutive failures that open the circuit breaker.") $errs}}
+      {{template "field" field "open_for" "Breaker open for" $f.OpenFor (print "Default " (duration .Defaults.Breaker.OpenFor) ". How long the breaker stays open.") $errs}}
+      {{template "field" field "max_metadata_bytes" "Max metadata bytes" $f.MaxMetadataBytes "Default unlimited. Largest upstream metadata response." $errs}}
+      {{template "field" field "max_artifact_bytes" "Max artifact bytes" $f.MaxArtifactBytes "Default unlimited (50 MiB for cargo, 5 GiB for generic). Largest upstream artifact." $errs}}
+    </div>
+    <div class="field{{if index $errs "artifact_hosts"}} invalid{{end}}">
+      <label for="artifact_hosts">Artifact hosts</label>
+      <textarea id="artifact_hosts" name="artifact_hosts" rows="3" spellcheck="false" aria-describedby="artifact_hosts-hint{{if index $errs "artifact_hosts"}} artifact_hosts-error{{end}}"{{if index $errs "artifact_hosts"}} aria-invalid="true"{{end}}>{{$f.ArtifactHosts}}</textarea>
+      {{with index $errs "artifact_hosts"}}<p class="field-error" id="artifact_hosts-error">{{.}}</p>{{end}}
+      <p class="hint" id="artifact_hosts-hint">Extra hosts artifact URLs may point at, one per line. Empty means the format's default (files.pythonhosted.org for pypi, static.crates.io for cargo, Docker Hub's blob CDN for oci on Docker Hub, none otherwise). A generic upstream that redirects downloads to another host, as GitHub releases do, needs that host here. A Helm index often keeps its charts elsewhere: github.com and release-assets.githubusercontent.com for charts in GitHub releases.</p>
+    </div>
+    <div class="field{{if index $errs "token_realm_hosts"}} invalid{{end}}">
+      <label for="token_realm_hosts">Token realm hosts</label>
+      <textarea id="token_realm_hosts" name="token_realm_hosts" rows="2" spellcheck="false" aria-describedby="token_realm_hosts-hint{{if index $errs "token_realm_hosts"}} token_realm_hosts-error{{end}}"{{if index $errs "token_realm_hosts"}} aria-invalid="true"{{end}}>{{$f.TokenRealmHosts}}</textarea>
+      {{with index $errs "token_realm_hosts"}}<p class="field-error" id="token_realm_hosts-error">{{.}}</p>{{end}}
+      <p class="hint" id="token_realm_hosts-hint">oci only: hosts the upstream's bearer token realm may be on besides its own, one per line (auth.docker.io for Docker Hub).</p>
+    </div>
+  </details>
+
+  <div class="buttons">
+    <button type="submit">{{if .Edit}}Save changes{{else}}Create remote{{end}}</button>
+    <a class="button secondary" href="{{if .Edit}}/ui/repositories/{{.Repo.Name}}{{else}}/ui/repositories{{end}}">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

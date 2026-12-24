@@ -1,0 +1,29 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Workload identity</h1>
+    <p class="lede">Rules that let CI jobs and workloads sign in with their own OIDC token instead of a stored robot token.</p></div>
+  {{if $canWrite}}<div class="actions">
+    <a class="button" href="/ui/federation/new">New rule</a>
+    <a class="button secondary" href="/ui/export-federation.yaml">Export runtime rules</a>
+  </div>{{end}}
+</div>
+<p>A GitHub Actions job or a Kubernetes pod already gets an OIDC token from its platform. A rule trusts the tokens one issuer signs for one audience, checks their claims, and grants the repositories and scopes a token would, so no stowhouse secret is stored for the workload. Rules from the configuration file (<code>auth.federation</code>) are tried first, then runtime rules by name; the first match decides.</p>
+{{if not .Rules}}<div class="empty">
+  <p>No workload identity rules yet.</p>
+  <p>{{if $canWrite}}<a href="/ui/federation/new">Create a rule</a> for your CI's issuer, or declare one in the configuration file under <code>auth.federation</code>.{{else}}An administrator can create one here, or declare one in the configuration file under <code>auth.federation</code>.{{end}}</p>
+</div>{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Issuer</th><th scope="col">Matches</th><th scope="col">Grants</th><th scope="col">Source</th><th scope="col">State</th></tr></thead>
+  <tbody>
+  {{range .Rules}}<tr>
+    <th scope="row"><a href="/ui/federation/{{pathseg .Name}}">{{.Name}}</a></th>
+    <td>{{if .Config.Issuer}}<code>{{.Config.Issuer}}</code>{{else}}<span class="muted">unreadable</span>{{end}}</td>
+    <td>{{range $k, $v := .Config.Claims}}<div><code>{{$k}}</code> {{template "list" $v}}</div>{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{if .Config.Repositories}}{{template "list" .Config.Repositories}}{{else}}<span class="muted">nothing</span>{{end}}{{if .Config.Scopes}}<div class="muted">{{range $i, $s := .Config.Scopes}}{{if $i}}, {{end}}{{$s}}{{end}}</div>{{end}}</td>
+    <td>{{template "source" .Source}}{{if .Version}} <span class="muted">v{{.Version}}</span>{{end}}</td>
+    <td>{{if .Shadowed}}<span class="badge bad" title="{{.Problem}}">shadowed by the file</span>{{else if .Problem}}<span class="badge bad" title="{{.Problem}}">not applied</span>{{else}}<span class="badge good">applied</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}{{end}}

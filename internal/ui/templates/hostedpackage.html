@@ -1,0 +1,107 @@
+{{define "content"}}{{$now := .Now}}{{$canDelete := .Page.CanDelete}}{{$csrfField := .CSRFField}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$repo := .Repo.Name}}{{$pkg := .Name}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/repositories/{{$repo}}">{{$repo}}</a> / <a href="/ui/hosted/{{$repo}}">Content</a> /</p>
+  <h1 class="pkg">{{template "plate" .Repo.Config.Format}}{{$pkg}}</h1>
+  <p class="lede">Every version this repository holds of the package, oldest first, whether its policy allows it or not.</p></div>
+</div>
+{{if .DistTags}}
+<dl class="ledger">{{range .DistTags}}<div><dt>{{.Tag}}</dt><dd>{{.Version}}</dd></div>{{end}}</dl>
+{{end}}
+{{range .Versions}}
+<section class="panel" id="{{.Anchor}}" aria-labelledby="{{.Popover}}-h">
+  <div class="heading">
+    <div class="title"><h2 id="{{.Popover}}-h">{{.Version}}{{range .Tags}} <span class="badge accent">{{.}}</span>{{end}}{{if .Deprecated}} <span class="badge warn" title="{{.Deprecated}}">deprecated</span>{{end}}</h2>
+    <p class="muted">Published <time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> by {{.CreatedBy}}{{if .Downloads}}; {{template "downloads" (downloads $now .Downloads)}}{{end}}</p>
+    {{if .Deprecated}}<p>Deprecated: {{.Deprecated}}</p>{{end}}{{if .BuildsPath}}<p><a href="{{.BuildsPath}}" aria-label="Builds that published {{.Version}}">Builds</a></p>{{end}}</div>
+    {{if or $canDelete .PromotePath}}<div class="actions">
+      {{if .PromotePath}}<a class="button secondary" href="{{.PromotePath}}">Promote</a>{{end}}
+      {{if $canDelete}}<button type="button" class="danger" popovertarget="{{.Popover}}">Delete version</button>{{end}}
+    </div>{{end}}
+    {{if $canDelete}}<div id="{{.Popover}}" popover>
+      <h2>Delete {{$pkg}} {{.Version}}?</h2>
+      <p>Clients can no longer install this version, and its {{len .Files}} file(s) and dist-tags are removed. The name stays claimed by {{$repo}}.</p>
+      <form method="post" action="{{.DeletePath}}" class="confirm">
+        <input type="hidden" name="{{$csrfField}}" value="{{$csrf}}">
+        <button type="submit" class="danger">Delete version</button>
+        <a href="{{.DeletePath}}">Open as a page</a>
+      </form>
+    </div>{{end}}
+  </div>
+  <h3>Files</h3>
+  {{if .Files}}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Path</th><th scope="col">Size</th><th scope="col">Digest</th></tr></thead>
+    <tbody>
+    {{range .Files}}<tr><th scope="row" class="pkg"><span class="filename">{{.Path}}</span></th><td class="num">{{size .Size}}</td><td><code title="{{.Digest}}">{{digest .Digest}}</code></td></tr>{{end}}
+    </tbody>
+  </table></div>{{else}}<p class="muted">No files.</p>{{end}}
+  <h3>Software bills of materials</h3>
+  {{if .SBOMs}}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Format</th><th scope="col">Components</th><th scope="col">Describes</th><th scope="col">Tool</th><th scope="col">Source</th><th scope="col">Recorded</th><th scope="col">Vulnerabilities</th></tr></thead>
+    <tbody>
+    {{range .SBOMs}}<tr>
+      <th scope="row">{{if eq .Format "spdx"}}SPDX{{else}}CycloneDX{{end}} {{.SpecVersion}}</th>
+      <td class="num">{{.Components}}</td>
+      <td>{{if .Path}}<span class="filename">{{.Path}}</span> {{end}}<code title="{{.ArtifactDigest}}">{{digest .ArtifactDigest}}</code></td>
+      <td>{{if .Tool}}{{.Tool}}{{else}}<span class="muted">not stated</span>{{end}}</td>
+      <td>{{.Source}} <span class="muted">{{.CreatedBy}}</span></td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time></td>
+      <td>{{range .Scans}}<div title="{{.Title}}">{{.Scanner}}: {{.Text}}</div>{{else}}<span class="muted">not scanned</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  <p><a href="{{.SBOMPath}}">SBOMs and components as JSON</a></p>
+  {{else}}<p class="muted">No SBOM is stored for this version. Builders upload them with the SBOM API or attach them as attestations.</p>{{end}}
+  {{template "properties" (properties .Properties $csrfField $csrf)}}
+  {{if .AttestationsPath}}<p><a href="{{.AttestationsPath}}">Attestations as npm serves them</a> <span class="muted">(needs credentials that may read the repository)</span></p>{{end}}
+</section>
+{{end}}
+{{if .Files}}
+<section class="panel" aria-labelledby="files-h">
+  <h2 id="files-h">Files without a version</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Path</th><th scope="col">Size</th><th scope="col">Digest</th><th scope="col">Published</th><th scope="col">Downloads</th>{{if $canDelete}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Files}}<tr>
+      <th scope="row" class="pkg"><span class="filename">{{.Path}}</span>{{if .BuildsPath}} <a href="{{.BuildsPath}}" aria-label="Builds that published {{.Path}}">Builds</a>{{end}}{{if .PromotePath}} <a href="{{.PromotePath}}" aria-label="Promote file {{.Path}}">Promote file</a>{{end}}</th>
+      <td class="num">{{size .Size}}</td>
+      <td><code title="{{.Digest}}">{{digest .Digest}}</code></td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> <span class="muted">{{.CreatedBy}}</span></td>
+      <td>{{template "downloads" (downloads $now .Downloads)}}</td>
+      {{if $canDelete}}<td><a href="{{.DeletePath}}">Delete file</a></td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{range .Files}}{{if .Properties}}{{template "properties" (properties .Properties $csrfField $csrf)}}{{end}}{{end}}
+</section>
+{{end}}
+{{end}}{{end}}
+{{define "properties"}}{{$csrfField := .CSRFField}}{{$csrf := .CSRF}}{{with .Panel}}{{$p := .}}{{if or .Rows .Action}}
+  <h3 id="{{.ID}}">Properties</h3>
+  {{if .Rows}}<div class="table-wrap"><table class="properties">
+    <thead><tr><th scope="col">Key</th><th scope="col">Value</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <th scope="row">{{.Key}}</th>
+      <td class="value">{{if .Value}}{{.Value}}{{else}}<span class="muted">empty</span>{{end}}</td>
+      <td class="change"><a href="{{.SearchURL}}" aria-label="Find files with the same {{.Key}}">Find same</a>
+        {{if $p.Action}}<form method="post" action="{{$p.Action}}" class="inline">
+          <input type="hidden" name="{{$csrfField}}" value="{{$csrf}}">
+          <input type="hidden" name="version" value="{{$p.Version}}">
+          <button type="submit" name="remove" value="{{.Key}}" class="secondary" aria-label="Remove {{.Key}} from {{$p.Unit}}">Remove</button>
+        </form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>{{else}}<p class="muted">None. They say where it came from: a build number, a commit, a ticket.</p>{{end}}
+  {{if .Action}}<details class="set-property"><summary>Set a property<span class="visually-hidden"> of {{.Unit}}</span></summary>
+  <form method="post" action="{{.Action}}" class="filters" aria-label="Set a property of {{.Unit}}">
+    <input type="hidden" name="{{$csrfField}}" value="{{$csrf}}">
+    <input type="hidden" name="version" value="{{.Version}}">
+    <div class="field"><label for="{{.ID}}-key">Key</label>
+      <input id="{{.ID}}-key" name="key" required maxlength="{{.MaxKey}}" pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" title="Letters, digits, dots, underscores and hyphens; begin with a letter or digit" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="{{.ID}}-hint"></div>
+    <div class="field wide"><label for="{{.ID}}-value">Value</label>
+      <input id="{{.ID}}-value" name="value" maxlength="{{.MaxValue}}" autocomplete="off" spellcheck="false" aria-describedby="{{.ID}}-hint"></div>
+    <div class="field submit"><button type="submit" class="secondary">Set property</button></div>
+  </form>
+  <p class="hint" id="{{.ID}}-hint">A key that is there already gets the new value. Everyone who may read the package reads its properties: no passwords or tokens. Policy does not look at them.</p>
+  </details>{{end}}
+{{end}}{{end}}{{end}}

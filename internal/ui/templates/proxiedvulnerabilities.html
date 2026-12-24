@@ -1,0 +1,73 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Known vulnerabilities of proxied versions</h1>
+    <p class="lede">The cached versions of proxy repositories that OSV's vulnerability records cover, by their own name and version. What they depend on is not looked at. <a href="/ui/vulnerabilities">Scan findings</a> cover what an SBOM lists.</p></div>
+  {{if .Enabled}}<div class="actions">
+    {{if .VEXURL}}<a class="button secondary" href="{{.VEXURL}}" download>Export VEX</a>
+    {{end}}<a class="button secondary" href="{{.CSVURL}}" download>Export CSV</a>
+  </div>{{end}}
+</div>
+{{if not .Enabled}}
+<div class="empty"><p>This server does not keep OSV's vulnerability records. Set <code>osv.vulnerabilities</code> in the configuration file; the next sync then stores them, and this page lists what they say about the versions the proxies have cached.</p></div>
+{{else}}
+<p class="muted scan-state">Records: {{range $i, $f := .Feeds}}{{if $i}}, {{end}}{{$f.Ecosystem}} {{if $f.LastSuccess.IsZero}}<span class="badge bad">never synced</span>{{else}}{{$f.Records}} (synced <time datetime="{{iso $f.LastSuccess}}" title="{{when $f.LastSuccess}}">{{ago $now $f.LastSuccess}}</time>){{end}}{{end}}.</p>
+<section aria-labelledby="findings-h">
+  <h2 id="findings-h">Findings</h2>
+  <div class="panel">
+  <form method="get" action="/ui/vulnerabilities/proxied" class="filters" aria-label="Filter findings">
+    <div class="field">
+      <label for="repo">Repository</label>
+      <select id="repo" name="repo">
+        <option value="">any</option>
+        {{$r := .Query.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="severity">Severity</label>
+      <select id="severity" name="severity">
+        <option value="">any</option>
+        {{$s := .Query.Severity}}{{range .Severities}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="advisory">Advisory</label>
+      <input id="advisory" name="advisory" value="{{.Query.Advisory}}" placeholder="CVE-2024-1234" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="package">Package</label>
+      <input id="package" name="package" value="{{.Query.Package}}" placeholder="exact name" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field check">
+      <input type="checkbox" id="fixable" name="fixable" value="true"{{if .Query.Fixable}} checked{{end}}>
+      <label for="fixable">Fix available</label>
+    </div>
+    <div class="field submit"><button type="submit">Show</button>{{if .Filtered}} <a href="/ui/vulnerabilities/proxied">Clear</a>{{end}}</div>
+  </form>
+  </div>
+  {{if .Findings}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Advisory</th><th scope="col">Severity</th><th scope="col">Version</th><th scope="col">Fixed in</th><th scope="col">Gate status</th><th scope="col">Cached</th></tr></thead>
+    <tbody>
+    {{range .Findings}}<tr>
+      <th scope="row"><a class="advisory" href="/ui/vulnerabilities/proxied?advisory={{.F.ID}}">{{.F.ID}}</a>{{range .F.Aliases}} <span class="reason advisory">{{.}}</span>{{end}}</th>
+      <td><span class="sevmark"><span class="swatch sev-{{.F.Severity}}" aria-hidden="true"></span>{{title .F.Severity}}</span>{{if .F.Exploit.Known}} <span class="badge bad" title="CISA's Known Exploited Vulnerabilities catalog lists it{{if not .F.Exploit.KnownSince.IsZero}}, since {{.F.Exploit.KnownSince.Format "2006-01-02"}}{{end}}.">Known exploited</span>{{end}}{{with risk .F.ScanFinding .F.Exploit}} <span class="reason">{{.}}</span>{{end}}{{if .F.Undetermined}} <span class="badge muted" title="One of the advisory's records could not be evaluated, so whether it covers this version is not known.">Undetermined</span>{{end}}</td>
+      <td class="pkg">{{template "plate" .Coordinates.Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a> <a href="{{.PackageURL}}">{{.Coordinates.Name}}</a> <span class="filename">{{.Coordinates.Version}}</span></td>
+      <td>{{if .F.FixedVersions}}{{range $i, $v := .F.FixedVersions}}{{if $i}}, {{end}}<span class="filename">{{$v}}</span>{{end}}{{else}}<span class="muted">no fix known</span>{{end}}</td>
+      <td>{{if eq .F.Gate.Status "blocked"}}<span class="badge bad" title="Refused {{when .F.Gate.DecidedAt}}">Blocked</span> <span class="reason">by {{if $.Limited}}{{.F.Gate.Rule}}{{else}}<a href="/ui/rules/{{.F.Gate.Rule}}">{{.F.Gate.Rule}}</a>{{end}}</span>
+        {{else}}<span class="badge muted" title="No refusal of this version by an osv-vulnerability rule is on record. Rules decide when a version is listed or downloaded.">No refusal on record</span>{{end}}
+        {{if .F.Waiver}}<span class="badge accent" title="Accepted until {{when .F.Waiver.Expires}}{{with .F.Waiver.Reason}}: {{.}}{{end}}">Waived</span> <span class="reason">by {{.F.Waiver.ID}}</span>
+        {{else if $.CanWrite}}<a href="/ui/approvals/new?repository={{.Repo}}&amp;ecosystem={{.Coordinates.Ecosystem}}&amp;package={{.Coordinates.Name}}&amp;version={{.Coordinates.Version}}&amp;advisory={{.F.ID}}" aria-label="Waive {{.F.ID}} for {{.Coordinates.Name}} {{.Coordinates.Version}}">Waive</a>{{end}}</td>
+      <td><time datetime="{{iso .CachedAt}}" title="{{when .CachedAt}}">{{ago $now .CachedAt}}</time></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else if .NextURL}}<div class="empty"><p>Nothing among the versions examined so far. <a href="{{.NextURL}}">Keep looking</a>.</p></div>
+  {{else if .Filtered}}<div class="empty"><p>No finding matches. <a href="/ui/vulnerabilities/proxied">Clear the filters</a>.</p></div>
+  {{else}}<div class="empty"><p>No record covers a version the proxies have cached.</p></div>{{end}}
+  <nav class="pager" aria-label="Finding pages">
+    {{if .FirstURL}}<a href="{{.FirstURL}}">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More findings</a>{{end}}
+  </nav>
+</section>
+{{end}}
+{{end}}{{end}}

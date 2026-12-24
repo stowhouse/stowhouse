@@ -1,0 +1,27 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Policies</h1>
+    <p class="lede">The rules that decide whether a repository serves a package version.</p></div>
+  {{if $canWrite}}<div class="actions">
+    {{if .RuntimeEnabled}}<a class="button" href="/ui/policies/new">New rule</a>{{end}}
+    <a class="button secondary" href="/ui/export">Export runtime rules</a>
+  </div>{{end}}
+</div>
+<p>Repositories name the rules they apply. File rules are declared in the configuration file (<code>policy.rules</code>); runtime rules are stored in the database and may be named by runtime repositories only.</p>
+{{if not .RuntimeEnabled}}<p class="muted">Runtime rules are off (runtime_repositories.enabled: false); every rule is managed in the configuration file.</p>{{end}}
+{{if not .Rules}}<div class="empty"><p>No rules yet. {{if and $canWrite .RuntimeEnabled}}<a href="/ui/policies/new">Create a rule</a>, or declare one in the configuration file's <code>policy.rules</code>.{{else}}Declare one in the configuration file's <code>policy.rules</code>.{{end}}</p></div>{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Settings</th><th scope="col">Source</th><th scope="col">Used by</th><th scope="col">Mode</th></tr></thead>
+  <tbody>
+  {{range .Rules}}<tr>
+    <th scope="row"><a class="rule" href="/ui/rules/{{.Name}}">{{.Name}}</a></th>
+    <td>{{.Config.Type}}</td>
+    <td>{{if .Config.MinAge}}minimum age {{duration .Config.MinAge}}, {{end}}{{.Config.OnError}}{{with rulescope .Config}}, {{.}}{{end}}</td>
+    <td>{{template "source" .Source}}{{if .Replicated}} <span class="badge muted" title="Taken from another installation and changed there (replication.config).">replicated</span>{{end}}{{if .Version}} <span class="muted">v{{.Version}}</span>{{end}}</td>
+    <td>{{range $i, $r := .UsedBy}}{{if $i}}, {{end}}<a href="/ui/repositories/{{$r}}">{{$r}}</a>{{else}}<span class="muted">none</span>{{end}}</td>
+    <td>{{if .Problem}}<span class="badge bad" title="{{.Problem}}">not applied</span>{{else if .Config.DryRun}}<span class="badge warn">rule dry-run</span>{{else}}<span class="badge good">enforcing</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}{{end}}

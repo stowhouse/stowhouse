@@ -1,0 +1,109 @@
+# Quick start: stowhouse and PostgreSQL on one machine, reachable from this
+# machine only (http://localhost:8080). docs/packages.md, "Docker Compose".
+# For production use the Helm chart (docs/helm.md) or the deb and rpm packages.
+#
+# No secret is in this file. Create examples/.env first (git ignores it):
+#
+#   image=ghcr.io/stowhouse/stowhouse:0.10.0
+#   set -- $(docker run --rm "$image" token new)   # the token, then its sha256
+#   (umask 077; printf 'POSTGRES_PASSWORD=%s\nSTOWHOUSE_TOKEN_SHA256=%s\n' \
+#     "$(openssl rand -hex 32)" "$2" > examples/.env)
+#   echo "$1"   # your token, shown once: keep it
+#   docker compose -f examples/docker-compose.yaml up -d
+name: stowhouse
+
+services:
+  postgres:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stowhouse
+      POSTGRES_DB: stowhouse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in examples/.env}
+    volumes:
+      # The image of PostgreSQL 18 keeps its data in a directory below this one.
+      - postgres:/var/lib/postgresql
+    networks: [database]
+    healthcheck:
+      # Over TCP: the server that initialises the database listens on the
+      # socket only, so this does not pass before the real one is up.
+      test: [CMD, pg_isready, --host=127.0.0.1, --username=stowhouse, --dbname=stowhouse]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  # Gives the new volume to the user of the stowhouse image (65532), which has
+  # no shell to do it itself. Runs once per `up` and exits.
+  data-init:
+    image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+    user: "0:0"
+    entrypoint: [install, -d, -o, "65532", -g, "65532", -m, "0750"]
+    command: [/var/lib/stowhouse, /var/lib/stowhouse/blobs, /var/lib/stowhouse/tmp]
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - data:/var/lib/stowhouse
+
+  stowhouse:
+    image: ghcr.io/stowhouse/stowhouse:0.10.0@sha256:5138f075778139591cdb0d7ea0fd03f63f53ef10bf402b0c9498d7212c134d85
+    command: [serve, -config, /etc/stowhouse/stowhouse.yaml]
+    restart: unless-stopped
+    stop_grace_period: 35s  # the shutdown takes up to 30 s
+    # Not read_only: Compose cannot write the config below into such a
+    # container. This user owns none of the image's files.
+    user: "65532:65532"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      data-init: {condition: service_completed_successfully}
+    environment:
+      STOWHOUSE_POSTGRES_DSN: host=postgres user=stowhouse dbname=stowhouse sslmode=disable password=${POSTGRES_PASSWORD:?set it in examples/.env}
+      # Large downloads are spooled here, on the volume rather than in memory.
+      TMPDIR: /var/lib/stowhouse/tmp
+    ports:
+      # Loopback only: there is no TLS here.
+      - "127.0.0.1:8080:8080"
+    configs:
+      - source: stowhouse
+        target: /etc/stowhouse/stowhouse.yaml
+    volumes:
+      - data:/var/lib/stowhouse
+    networks: [database, default]
+    # No healthcheck: the image holds only the stowhouse binary, with no shell
+    # or HTTP client to run one. Ask http://localhost:8080/readyz instead.
+
+configs:
+  stowhouse:
+    # examples/stowhouse.yaml documents every setting.
+    content: |
+      version: 1
+      file_definitions_enabled: true
+      server:
+        listen: ":8080"
+        base_url: "http://localhost:8080"
+      storage:
+        blob: {type: fs, fs: {path: /var/lib/stowhouse/blobs}}
+        metadata: {type: postgres, postgres: {dsn_env: STOWHOUSE_POSTGRES_DSN}}
+      repositories:
+        - {name: npm, format: npm, type: proxy, upstream: {url: "https://registry.npmjs.org"}, policy: [osv-malicious, min-age]}
+        - {name: pypi, format: pypi, type: proxy, upstream: {url: "https://pypi.org"}, policy: [osv-malicious, min-age]}
+      policy:
+        rules:
+          - {name: osv-malicious, type: osv-malicious, on_error: fail-closed}
+          - {name: min-age, type: min-age, min_age: 7d, on_error: fail-open}
+      auth:
+        tokens:
+          - {name: me, sha256: "${STOWHOUSE_TOKEN_SHA256:?set it in examples/.env}", repositories: ["*"]}
+
+networks:
+  # PostgreSQL is reachable from stowhouse only and has no way out.
+  database:
+    internal: true
+
+volumes:
+  postgres:
+  data:

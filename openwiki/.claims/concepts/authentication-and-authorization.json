@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:62c2eaedcf9f42088676f7d52a1669135c02ed71b28a82ce2af97b7339a5ffc3",
+  "claims": [
+    {
+      "id": "claim_e9b83f50b5a341bdb4dae1f924cd12ac",
+      "statement": "auth.anonymous_read defaults to false, and a configuration with it false must declare at least one token or it does not validate; a presented wrong credential is 401 even with anonymous read on.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0012-static-tokens-anonymous-read-off-by-default.md",
+          "version": "repo-file-v1:sha256:6bdaaaeb616adcadb85691e6a99bfd41afb7c8c7bdca9c4e6ecb4c3478a21cfb"
+        },
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_0cb0f6d3a173438794188a5a433498d2",
+      "statement": "Tokens are stw_ plus 32 random bytes in unpadded base64url; configuration holds only the token's SHA-256 digest, and a sha256 value that looks like a token is refused.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0012-static-tokens-anonymous-read-off-by-default.md",
+          "version": "repo-file-v1:sha256:6bdaaaeb616adcadb85691e6a99bfd41afb7c8c7bdca9c4e6ecb4c3478a21cfb"
+        },
+        {
+          "resource": "repo://internal/auth/token.go",
+          "version": "repo-file-v1:sha256:3e62d874890a953d8930692631a09f6608362883f58e2eb49791915cba9ad458"
+        }
+      ]
+    },
+    {
+      "id": "claim_9b12fa3ef22246ab98b2dd08c97602f5",
+      "statement": "Scopes are read (default), write, delete, admin, viewer and replicate; they are independent, admin and viewer require repositories [\"*\"], admin implies every repository action, and replicate is never implied by read.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0020-authorization-and-robot-tokens.md",
+          "version": "repo-file-v1:sha256:985948bd4678c523b547ca7258758de46fb25a937bc479fe5d1349ef3bb8ad3e"
+        },
+        {
+          "resource": "repo://internal/auth/authorize.go#L20-L52",
+          "version": "repo-lines-v1:sha256:46a02a6469859f38a237ee0ac4c1b7b5ea1e4b349a485807d7da430c560e86bf:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM3OGE0NGE5ZGNjZTU2Yjk5YjgxYzk5ODc3MWUxMDY5MDUxMzU1YmQwOWU3ZmQ0MGU4M2UxZGQ1ZDJlY2E0Y2YiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyYzBjMTEwYjg1MGUzMzc4ODU5YTM3MTIxY2Y5ZjZmM2JhNWEzNTBiZDAwYjI3YmRiN2ZkNTFkNWY0ODY5NDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkNjQ3MWJkMjI1NjY2OTA0MDNhNGIxOGI4ZTM1MDJlNmZhMmI1ODE3YWJmMDMwMzhlNTc3ZmU3ZmJiMzVjNjcifQ"
+        },
+        {
+          "resource": "repo://internal/config/validate.go#L690-L710",
+          "version": "repo-lines-v1:sha256:3bdf22bd30c40f253c565116a391761c448d366ff7718a19d2cd1ff85ed9fc0f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE4NjIyODRjZWJiNDk5NzdjMDYwZWRkMzJhOTQ1ZDc4NDdiMmE1OGRjOTVhYTU1MWEwMGNkOTc3NDIwNzIyNTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg2OTA0OGE0NThkNDU1ZDM5NTZhYzAwY2Q5YmM5NzQ3ZjgwOWQ4MjA1ZDI4OWEyZjgwN2U2ZWY0ZTg1NzVmZWIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxNDRlZTQzZTQxNDFjZWQ2NWNhMzExZjhkZjVhOTQ1MDViZDdhM2I4YTc3ZTk3MjZkNmM5YjEzY2ViZjliY2QiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiNDhmNzJiMmUwMjAwNTFlNWI4MGE3YmVmYTNlYmRiNzliZjA5ZTZmMWZlYjZjYjA0ZmU5NGY2ZDY0NWQ0ODUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a51b0ecf3c684565aa2cccf3f3ebec1e",
+      "statement": "Token path patterns restrict writes, deletes and reads of hosted content to matching repository-relative names, and a write or delete with an empty path is refused for every non-admin token.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0020-authorization-and-robot-tokens.md",
+          "version": "repo-file-v1:sha256:985948bd4678c523b547ca7258758de46fb25a937bc479fe5d1349ef3bb8ad3e"
+        },
+        {
+          "resource": "repo://internal/config/pathpattern.go",
+          "version": "repo-file-v1:sha256:2b7b77d1786c14162bb1d2c3aaae117aa688e1ec377da4f413bd389495761e58"
+        }
+      ]
+    },
+    {
+      "id": "claim_a05b1b6a42614c93a983b426df262d0a",
+      "statement": "Authenticator.Authorize(identity, repo, action, path) is the single decision for every repository action from every handler and group.",
+      "evidence": [
+        {
+          "resource": "repo://internal/auth/authorize.go",
+          "version": "repo-file-v1:sha256:0aa6e7123c0c7ca16837123ad69b4265f8e835f56315e36744eb52c742efc794"
+        }
+      ]
+    },
+    {
+      "id": "claim_a993e6d500a148fe81754b63a581892b",
+      "statement": "WritableMiddleware refuses an unsafe-method request to a hosted repository with 403 before reading the body unless the token is admin or has write or delete on that repository.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0020-authorization-and-robot-tokens.md",
+          "version": "repo-file-v1:sha256:985948bd4678c523b547ca7258758de46fb25a937bc479fe5d1349ef3bb8ad3e"
+        },
+        {
+          "resource": "repo://internal/auth/auth.go",
+          "version": "repo-file-v1:sha256:b56f88ceae489274ba63724c01404eafadd2e17f57854a9a310eb68a3679bd8d"
+        }
+      ]
+    },
+    {
+      "id": "claim_be4bea877fa4474faa797ea7249b4338",
+      "statement": "Robot tokens created through POST /api/v1/tokens store only the SHA-256 in robot_tokens, return the plaintext once, may carry an expiry, and every replica reloads them when the robot token generation changes within the poll interval.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0020-authorization-and-robot-tokens.md",
+          "version": "repo-file-v1:sha256:985948bd4678c523b547ca7258758de46fb25a937bc479fe5d1349ef3bb8ad3e"
+        },
+        {
+          "resource": "repo://internal/auth/robots.go",
+          "version": "repo-file-v1:sha256:d8706e84218cea9d624417a7a2b567f84ce1460cf9e2923c719ac3f6f2f8eabf"
+        }
+      ]
+    },
+    {
+      "id": "claim_3c7ad699de634e018f530ec0c18ab24a",
+      "statement": "A robot token may not take a configuration token's name and a revoked token's name is never reused.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0020-authorization-and-robot-tokens.md",
+          "version": "repo-file-v1:sha256:985948bd4678c523b547ca7258758de46fb25a937bc479fe5d1349ef3bb8ad3e"
+        }
+      ]
+    },
+    {
+      "id": "claim_90fd5aff8703481f87e833409e47503a",
+      "statement": "The tokens file is re-read every tokens_file_check_interval (default 30s) and swapped atomically; a failed reload keeps the last good set.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/auth/auth.go",
+          "version": "repo-file-v1:sha256:b56f88ceae489274ba63724c01404eafadd2e17f57854a9a310eb68a3679bd8d"
+        }
+      ]
+    },
+    {
+      "id": "claim_f397b92c62724a728aa9a326b970d140",
+      "statement": "Failed authentications are rate-limited per client address with a burst of 20 and one further attempt every 3 seconds, tracking at most 65536 clients; requests without credentials are never limited.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/auth/limiter.go",
+          "version": "repo-file-v1:sha256:ced3bddff6cd3a86da4b87e11f43bcf563e569d8611e764a21674a2912b068fc"
+        }
+      ]
+    },
+    {
+      "id": "claim_84049449cfaa4cc6bd6a1dfc07ae1d13",
+      "statement": "Workload identity federation rules each trust one issuer and audience, match claims, and grant repositories, scopes and paths for a token lifetime of at most 24 hours; rules from the file are joined by rules stored at runtime and loaded by every replica.",
+      "evidence": [
+        {
+          "resource": "repo://internal/auth/federation_runtime.go",
+          "version": "repo-file-v1:sha256:d4a851757b032234c0b214076a16b32b054cd1e7089c27738ffd62034fd2e547"
+        },
+        {
+          "resource": "repo://internal/config/federation.go#L15-L40",
+          "version": "repo-lines-v1:sha256:d25743077af12b4d6a1efa6d8700950cac409a5923bd873fd88cb0c7982276e8:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxNTE3NTY5OTBkMTg1OWE0MjBlNmIxODcwMjVjZmViMzk3ZGNhMjcxYzk1ZDlmOTMxZjBiZmIwOWEyOGQ5ZjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmZDQ5NmRhMmI0Y2E2ZTJhNGUwMDMxNTUyNGM3OGE0ZTg3MTBiNzhmZmNmZjQzMWQ4MzExNDJlZjMzOWVhNmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5ZGM1MWE2Njk3YjgzNzBkMDJjMjljYTlmNTdiMGMzZmE3MDY2ZDQ1MGI4ODc1OGQzNDMzNjU0M2Y4MjQzMDEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_f8fee785832645548018322d8f4edcaa",
+      "statement": "An admin or viewer token may not have path patterns, so a configuration setting both fails validation and a stored federation rule with admin and paths is listed with a problem and fails closed.",
+      "evidence": [
+        {
+          "resource": "repo://internal/admin/federation.go#L100-L112",
+          "version": "repo-lines-v1:sha256:2d7a32d6583424aa597387d86677a68be68d15d68916fec8fb9dcf93dfa55d37:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjBhOTA4YWQyODA4NmU0MDlmZTIwNWY0ZTVkZTBkZTI1YTViYjMxNjIwMDM4YTNjZTM4ZTQ2OTkzOGIxNGU5OGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhN2Q1ODBiYjRlYjJmM2JmMDY1MDVjZjgzNGIzZjUwY2MxZmU3NjUyNGM1YTA4ZmM4ZWM5ODVmMjc2MWZmNzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImM1OTE4ZWQ5ZTRhNTJjODA3NjgwNzMwZDhmZWJjYTQ1MzBjYTdkZDA3NGZlODI0ODA3NmI0ZGMzMTkzNWFiMGIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ0NDIwZDA0MTBkZmNkYTFkODE2ODhiM2UyMTdmZjE0NzEwYTZmODEwOGE1ZTFmNDIxZTA0ODA5M2ViNzQzMDIifQ"
+        },
+        {
+          "resource": "repo://internal/config/validate.go#L704-L710",
+          "version": "repo-lines-v1:sha256:6e7ec14f878b3003c73c37342cb41afafa58cb5bdf0a003742931014b789ffca:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODY5MDQ4YTQ1OGQ0NTVkMzk1NmFjMDBjZDliYzk3NDdmODA5ZDgyMDVkMjg5YTJmODA3ZTZlZjRlODU3NWZlYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjlkNjI0ZjUwYWNmMWE2NTk0Y2MwNWVkMjIwNjNiMDQzODM1YTUwOTFlZDYxZWUwZWRjYWI1MjQ2NTg5YTY1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmI0OGY3MmIyZTAyMDA1MWU1YjgwYTdiZWZhM2ViZGI3OWJmMDllNmYxZmViNmNiMDRmZTk0ZjZkNjQ1ZDQ4NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

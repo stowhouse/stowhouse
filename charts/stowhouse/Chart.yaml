@@ -1,0 +1,80 @@
+apiVersion: v2
+name: stowhouse
+description: Policy-enforcing package proxy (npm, PyPI, Go, Cargo, Maven) with stateless replicas on PostgreSQL and S3, Azure Blob Storage or Google Cloud Storage.
+type: application
+version: 0.10.0
+# The stowhouse release this chart version deploys; image.tag defaults to it.
+appVersion: "0.6.0"
+kubeVersion: ">=1.30.0-0"
+home: https://github.com/stowhouse/stowhouse
+sources:
+  - https://github.com/stowhouse/stowhouse
+annotations:
+  artifacthub.io/license: Apache-2.0
+  # Changes since chart 0.3.0.
+  artifacthub.io/changes: |
+    - kind: added
+      description: config.ui.oidc_providers (more identity providers to choose from at sign-in), with each one's client secret from oidc.existingSecret under the key <oidc.key>-<name>. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: config.ui.ldap (sign-in with an LDAP or Active Directory account), with the service account's password from ldap.existingSecret and the servers in networkPolicy.egress.ldap. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: config.ui.proxy_sign_in (sign-in by a header that an authenticating reverse proxy sets; off by default), with the proxy's secret from proxySignIn.existingSecret. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: The StowhouseAuditForwardStalled alert (an audit.forward sink is behind or lost events), with prometheusRule.enabled. Set config.audit.retention and config.audit.forward only after every replica runs a release that knows them.
+    - kind: added
+      description: config.ui.local_users (local username and password sign-in). With it on, config.ui.oidc may be left out, and the chart then renders no OIDC client secret, environment variable or egress rule.
+    - kind: added
+      description: config.auth.personal_token_owner_idle_timeout (suspend a personal token while its owner has not signed in for that long; off by default). The values schema checks that it is a duration.
+    - kind: added
+      description: config.auth.max_token_lifetime and config.auth.default_token_lifetime (how long robot tokens may live; off by default). The values schema checks that they are durations. Set them only after every replica runs a release that knows the keys.
+    - kind: added
+      description: config.auth.repository_roles.enabled (roles for people on single repositories; off by default). Set it only after every replica runs a release that knows the key.
+    - kind: changed
+      description: "Behavior change: networkPolicy.enabled defaults to true, so the pods reach only DNS, PostgreSQL, S3 on 443, upstreams on public addresses on 443, and what networkPolicy.egress.oidc and egress.extra add. Before upgrading, list in networkPolicy.egress any upstream on a private address (runtime repositories with allow_private_upstreams), S3 or MinIO on a port other than 443, PostgreSQL on a port other than 5432, a private OIDC issuer, a Trivy server and the Kubernetes API server for kubernetesIssuer. On a CNI that cannot enforce NetworkPolicy, set networkPolicy.enabled: false to opt out."
+    - kind: added
+      description: The chart refuses config.metrics.require_token without config.auth.tokens, tokens_file or federation, and the release notes warn when an unauthenticated metrics path may be routed by the HTTPRoute or Ingress.
+    - kind: changed
+      description: The production example requires a token for /metrics, scrapes with it from a Secret, and routes only /repository, /v2 and /api/v1 (plus /ui with the UI) through the Gateway.
+    - kind: added
+      description: image.requireDigest fails the render without image.digest, the production example pins the image by digest, and the release notes warn when the digest is empty.
+    - kind: changed
+      description: The release notes warn when networkPolicy.enabled is false, and the production guide covers the policy's least-privilege destinations.
+    - kind: added
+      description: The chart opts into file-defined repositories and rules to preserve its working defaults.
+    - kind: added
+      description: A Terraform overlay enables API-managed provisioning with no file-defined repositories or rules.
+    - kind: added
+      description: upstreamCredentials.existingSecret mounts a Secret of credentials for private upstreams at config.upstream_credentials.dir, where they can be added and rotated without a restart. Needs a stowhouse release that knows the key.
+    - kind: added
+      description: config.storage.blob.type azure and gcs (Azure Blob Storage and Google Cloud Storage), with the values azure and gcs for an account key or a service account key file from a Secret. They need an image newer than 0.11.0. networkPolicy.egress.s3 covers them.
+    - kind: added
+      description: config.storage.blob.s3.sse (server-side encryption, with a KMS key of your own) needs an image newer than 0.11.0, and the chart refuses an older release tag.
+    - kind: added
+      description: tls.existingSecret mounts a certificate for config.server.tls, with which the pods serve https themselves and use a renewed certificate without a restart. The probes and the Service follow, serviceMonitor.tlsConfig is then needed, and prometheusRule has two more alerts. It needs an image newer than 0.11.0.
+    - kind: added
+      description: config.ui.local_users.mfa (two-step sign-in of local users) needs an image newer than 0.11.0, and the chart refuses an older release tag. Its keys come from a Secret through extraEnv. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: config.ui.local_users.password_max_age (an expiry of local users' passwords, off by default) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: config.replication.serve_config and config.replication.config (taking over the runtime repositories and rules of another installation, off by default) need an image newer than 0.11.0, and the chart refuses an older release tag. Set them only after every replica runs a release that knows the keys.
+    - kind: added
+      description: config.ui.title and config.ui.banner (a name for the installation and a notice on every page of the web UI) need an image newer than 0.11.0, and the chart refuses an older release tag.
+    - kind: added
+      description: service.externalTrafficPolicy, for a Service of type LoadBalancer or NodePort. Local keeps the clients' addresses for the audit log and networkPolicy.ingress.from.
+    - kind: added
+      description: config.storage.blob.signed_urls (with oci.redirect_downloads of a repository, blob downloads are redirected to the object store) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the keys.
+    - kind: added
+      description: config.releases.signing_key_envs (keys that sign the manifests of releases) and the webhook event release.promoted need an image newer than 0.11.0, and the chart refuses an older release tag. The keys come from a Secret through extraEnv. Set either only after every replica runs a release that knows it.
+    - kind: added
+      description: config.server.rate_limits (limits on the requests of a token or of an address without credentials, off by default) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: config.repositories[].retention.versions (limits a retention block to versions or tags by pattern) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: allowed_cidrs of the entries of config.auth.tokens and config.auth.federation (the client addresses a token is accepted from, every address by default) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key. Behind an Ingress or a Gateway it needs config.server.trusted_proxies.
+    - kind: added
+      description: oci.index_upstream_sboms of an oci proxy (SBOMs attached to upstream images are indexed, off by default) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
+    - kind: added
+      description: config.auth.agent_runs (tokens for single runs of an agent, off by default) and config.server.rate_limits.per_agent_run need an image newer than 0.11.0, and the chart refuses an older release tag. Set them only after every replica runs a release that knows the keys.
+    - kind: added
+      description: config.profiles (sets of repositories that one command configures the clients of an agent sandbox for) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
+keywords: [package-proxy, npm, pypi, go, cargo, maven, supply-chain]

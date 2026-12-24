@@ -1,0 +1,126 @@
+# Release on a v* tag: `make release-publish` runs GoReleaser, which builds static
+# binaries and a ko image, signs the checksums and the image with cosign
+# (keyless, this workflow's OIDC identity), attaches SPDX SBOMs, and publishes a
+# GitHub release plus the image on ghcr.io/stowhouse/stowhouse. The API clients
+# are built first, in a job without the credentials of the release, and
+# attached; nothing is published to npm, PyPI or a Go proxy (ADR 0095).
+#
+# Only GitHub-owned actions are used (ADR 0006); GoReleaser, cosign and syft are
+# the versions pinned in the Makefile. The exit test for roadmap M0 is this
+# workflow producing a signed v0.0.1.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  # The tagged commit's own tests and checks. Main is not tested on every
+  # merge (see ci.yml), so the tag may be the first time this exact tree is:
+  # nothing is published unless every job of ci.yml passes on it.
+  ci:
+    name: CI
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  # The generators of the clients and what they depend on are code from npm
+  # and PyPI. They run here, where there is nothing to publish with; the
+  # release job takes the files over and runs nothing of them.
+  clients:
+    name: API clients
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read   # checkout
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      # npm and uv, set up as ci.yml does.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --no-deps -r .github/requirements-uv.txt
+      - run: make clients CLIENTS_VERSION="${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: api-clients
+          path: clients/dist
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GoReleaser
+    needs: [ci, clients]
+    # Runs on a GitHub-hosted runner. Only a v* tag push triggers it, so no
+    # fork code runs here.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write   # create the release and upload assets
+      packages: write   # push the image to ghcr.io
+      id-token: write   # cosign keyless signing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # the changelog diffs against the previous tag
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      # No cache is restored in this job: the clients job could write one, and
+      # what bin/ holds runs here with the credentials of the release. The
+      # caches of a tag serve reruns of that tag alone, so little is lost.
+      # Building GoReleaser, cosign, syft and ko leaves several GB of build and
+      # module cache on the runner's 20 GB volume, which left 1.4 GB for the
+      # release build itself in v0.9.1 (run 50731676956). The binaries are in
+      # bin/, so the caches go before the release build starts.
+      - run: make tools-release
+      - name: Free the tool build caches
+        run: |
+          df -h /
+          go clean -cache -modcache
+          df -h /
+      # This fails when the digest is not the one the upload had.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: api-clients
+          path: clients/dist
+          digest-mismatch: error
+      # cosign writes the same ~/.docker/config.json that ko (inside
+      # GoReleaser) and cosign read, so this needs no Docker. The runner is
+      # ephemeral, so the credential goes with it after this one job.
+      - name: Log in to ghcr.io
+        run: echo "$GITHUB_TOKEN" | bin/cosign login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # v0.9.0 failed here with "no space left on device" under /tmp/go-build.
+      # Send Go's scratch space and build cache to the workspace volume, which
+      # is the one the checkout already fits on, and print disk use before and
+      # after so the next failure shows which volume filled.
+      - name: Disk before release
+        run: df -h / /tmp "$GITHUB_WORKSPACE" "$HOME" || true
+      - run: |
+          mkdir -p "$GITHUB_WORKSPACE/.tmp/go-tmp" "$GITHUB_WORKSPACE/.tmp/go-build"
+          make release-publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GOTMPDIR: ${{ github.workspace }}/.tmp/go-tmp
+          GOCACHE: ${{ github.workspace }}/.tmp/go-build
+          TMPDIR: ${{ github.workspace }}/.tmp/go-tmp
+      - name: Disk after release
+        if: always()
+        run: df -h / /tmp "$GITHUB_WORKSPACE" "$HOME" || true

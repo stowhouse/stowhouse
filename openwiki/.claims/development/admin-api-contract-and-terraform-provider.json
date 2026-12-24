@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:f82bf04d446ddc017497d2cf552e3578c2417a1a931e4bdfaef4ebd1d301c9fe",
+  "claims": [
+    {
+      "id": "claim_896f81f21ea64d9a85cd0ff031fff70b",
+      "statement": "internal/api/openapi.yaml is a hand-written OpenAPI 3.1 contract embedded in the binary and served at GET /api/v1/openapi.yaml to identified callers, and tests fail on any undocumented route, response status, response field or configuration field, by walking the mounted routes, sending every operation and comparing structs to schemas by reflection.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0046-admin-api-contract.md#L48-L83",
+          "version": "repo-lines-v1:sha256:90514d749cbb9cb566ef3e5200a62810c157ff0eafae6c3c4b9c4ba08e4be9f1:eyJzZWxlY3RlZExpbmVDb3VudCI6MzYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc1MzAwZWM2Yjc5NWIyODU5ZGNjYTg5Zjg0ZWU1M2U4MWViODM3OTYzNGM3NTg2NzNiNGRhOWE2M2FlZjI2NTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMTU3YTZkMjc2N2ZmN2Y0MTMzZWUyNzY1MTM2N2M2ZmRmZjdhYjRmZDliYTNjYjQyNjJlMmFhNDQ5MGNjYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ5NjViYzY5ZDZlOGY5MDJkYTJjYTUyMzkwNzQ4MjkwMzQ0ZjQwMTQxM2QzZmZhYWUyOTgzYjY2M2VhMWMzZjAifQ"
+        },
+        {
+          "resource": "repo://internal/api/openapi.go",
+          "version": "repo-file-v1:sha256:4aadb5ce6b3d9b76b1747f85d6b780070bfb08483aa99cbe60ad123acf327360"
+        }
+      ]
+    },
+    {
+      "id": "claim_f81cbc2041b94c319997c6e41044201f",
+      "statement": "Within /api/v1 changes are additive only, a runtime object's version is its store generation sent as a strong ETag and never reused for a name, and PUT and DELETE need If-Match (428 without, 412 for a stale version) except that a PUT whose body equals the stored one answers 200 and writes nothing.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0046-admin-api-contract.md#L84-L124",
+          "version": "repo-lines-v1:sha256:95f4dfabeefadde9b469e0dcce2ad282f15017bc7f35e8b3d02cc93ab0f04043:eyJzZWxlY3RlZExpbmVDb3VudCI6NDEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5OTFmMGY2NzlhYWJiMzBiNWNlZjQ5YmIwMGNmNmJlZDBhZmMzMGNhODU0NDE3ZThjMzVjZDhkMDliYTEyZDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQxOTNkYWVkYjQ1ZDIxNGFkZTZjZTYzYmM3OTM1ZDhjNWQ4YjcyNjI2ODExMDdhN2ViNDdlOWY0OGMwYTFlZjUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJjNTAzMjUwOGNhZjFhNTRlMDYzNDkzOWQyMDNjMDc3NmQ1MWI4MTgwYzA2NWYzNzQ2MTEzYzIwNmM0OTRiMGYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_348ed21a9ea549768f5314bd13fe920b",
+      "statement": "The Terraform provider lives in the separate private repository stowhouse/terraform-provider-stowhouse, uses only the documented /api/v1 through a hand-written client, maps If-Match to plan and apply, and its acceptance tests (TF-3) are blocked on CI runners for that repository.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L174-L177",
+          "version": "repo-lines-v1:sha256:4ffdd28c4b79d0d1f614678ee57dd35c05e28fad0e7df7793a1126f2b1b40f7e:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzQ3NDlhYTkwY2IzYWJjODI2YzY4N2M1OGFmODkzMTc4ZDg5MWVkYWNiNDY4YWQ1OWQyMjg0NTE0ZWE3NGExZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRkZTBhOTNiMjJlYzNmNTE3NTA1NjQyNWM1MGJiM2EyY2U4YjhhYzA1MjViMGUxZjZmZDRlZDg5Y2YyMWU5YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWZiMmRiMDA1MTFlYmNkNDk3ZjYzMzMzZGMxNzVlMWY5Zjg2ZjdkZTA2YWU0ZTQwZTgwMWRlYWY3ODM1NDEyNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTRiZjNjMGZhMzFhN2QxOTYzYTU1NzgyMDE3YzUyYzlhMzYyYmUzOTc5NzFmNmE3OTNjMGFiNzgxYTA2Yjc0ZiJ9"
+        },
+        {
+          "resource": "repo://docs/adr/0046-admin-api-contract.md#L187-L197",
+          "version": "repo-lines-v1:sha256:f87d32357f58932c231eec773289b10d58c7fd35904433ad4b8cbf1166203a8f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijc2MWQ5ZmY2NjM3ZjFkYmExNjllOTY3NmU3NzUzNzQ2N2UxNjYxZmRmODI1NWFkMDgyMDQ0YTFhMmU4NGJhMmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJkODVmYzhhOTA1YmE0ZTFjMzhlYzgyNGYxMGJjMjMzYmFiZDU1OWUwMWI0MTE4ZThjOTdjNGEwZjViYTZkNTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzMjZlNjU0OWYwMWM3MTMyNzIzZGRkOGM2Nzc3NDQwNjhiNzcwYzM3OGRmMTdiZDQ2M2M1ZTFmYmUyOTY1YTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cbe2d59324044b4084e5ae4cdc8cbeff",
+      "statement": "The roadmap gives the Terraform provider last priority, after the core features.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L174-L177",
+          "version": "repo-lines-v1:sha256:4ffdd28c4b79d0d1f614678ee57dd35c05e28fad0e7df7793a1126f2b1b40f7e:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzQ3NDlhYTkwY2IzYWJjODI2YzY4N2M1OGFmODkzMTc4ZDg5MWVkYWNiNDY4YWQ1OWQyMjg0NTE0ZWE3NGExZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWRkZTBhOTNiMjJlYzNmNTE3NTA1NjQyNWM1MGJiM2EyY2U4YjhhYzA1MjViMGUxZjZmZDRlZDg5Y2YyMWU5YSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMWZiMmRiMDA1MTFlYmNkNDk3ZjYzMzMzZGMxNzVlMWY5Zjg2ZjdkZTA2YWU0ZTQwZTgwMWRlYWY3ODM1NDEyNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTRiZjNjMGZhMzFhN2QxOTYzYTU1NzgyMDE3YzUyYzlhMzYyYmUzOTc5NzFmNmE3OTNjMGFiNzgxYTA2Yjc0ZiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

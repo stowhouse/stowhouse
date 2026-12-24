@@ -1,0 +1,142 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "urn:uuid:a43d2749-5241-8a08-8537-e4ce45d225d4",
+  "author": "stowhouse at https://stow.example.com",
+  "timestamp": "2026-12-24T10:00:00Z",
+  "version": 1,
+  "tooling": "stowhouse",
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "CVE-2026-0001",
+        "aliases": [
+          "GHSA-aaaa-bbbb-cccc",
+          "RUSTSEC-2026-0001"
+        ]
+      },
+      "products": [
+        {
+          "@id": "pkg:npm/%40acme/app@1.0.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40acme/app@1.0.0"
+          },
+          "hashes": {
+            "sha-256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          },
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/lodash@4.17.20",
+              "identifiers": {
+                "purl": "pkg:npm/lodash@4.17.20"
+              }
+            },
+            {
+              "@id": "pkg:npm/minimist@1.2.0",
+              "identifiers": {
+                "purl": "pkg:npm/minimist@1.2.0"
+              }
+            }
+          ]
+        },
+        {
+          "@id": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp",
+          "identifiers": {
+            "purl": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp"
+          },
+          "hashes": {
+            "sha-256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          }
+        }
+      ],
+      "status": "affected",
+      "action_statement": "Risk accepted until 2027-01-31T00:00:00Z (waiver sec-1): not called"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-0002"
+      },
+      "timestamp": "2026-12-24T09:00:00Z",
+      "products": [
+        {
+          "@id": "pkg:npm/%40acme/app@1.0.0",
+          "identifiers": {
+            "purl": "pkg:npm/%40acme/app@1.0.0"
+          },
+          "hashes": {
+            "sha-256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          },
+          "subcomponents": [
+            {
+              "@id": "pkg:npm/lodash@4.17.20",
+              "identifiers": {
+                "purl": "pkg:npm/lodash@4.17.20"
+              }
+            },
+            {
+              "@id": "pkg:npm/minimist@1.2.0",
+              "identifiers": {
+                "purl": "pkg:npm/minimist@1.2.0"
+              }
+            }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_in_execute_path",
+      "impact_statement": "Never loaded"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-0003"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp",
+          "identifiers": {
+            "purl": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp"
+          },
+          "hashes": {
+            "sha-256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          }
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_cannot_be_controlled_by_adversary"
+    },
+    {
+      "vulnerability": {
+        "name": "CVE-2026-0004"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp",
+          "identifiers": {
+            "purl": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp"
+          },
+          "hashes": {
+            "sha-256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          }
+        }
+      ],
+      "status": "fixed"
+    },
+    {
+      "vulnerability": {
+        "name": "GHSA-dddd-eeee-ffff"
+      },
+      "products": [
+        {
+          "@id": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp",
+          "identifiers": {
+            "purl": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp"
+          },
+          "hashes": {
+            "sha-256": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+          }
+        }
+      ],
+      "status": "under_investigation",
+      "status_notes": "Range unreadable"
+    }
+  ]
+}

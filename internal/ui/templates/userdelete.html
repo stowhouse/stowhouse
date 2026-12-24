@@ -1,0 +1,26 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$p := .}}{{with .User}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/users">Users</a> / <a href="/ui/users/{{.ID}}">{{.ID}}</a> / delete</p>
+  <h1>Delete <bdi>{{.Label}}</bdi>{{if not .Deleted}}?{{end}}</h1></div>
+</div>
+{{if $p.Error}}<div class="alert" role="alert"><strong>Not deleted.</strong> {{$p.Error}}</div>{{end}}
+<div class="panel">
+{{if .Deleted}}<p>This user was deleted at <time datetime="{{iso .DeletedAt}}">{{when .DeletedAt}}</time>.</p>
+<p><a href="/ui/users/{{.ID}}">Back to the user</a></p>
+{{else}}
+{{if .Self}}<div class="alert" role="alert"><strong>This is your own user.</strong> You are signed out at once.</div>{{end}}
+<p>{{if .Local}}Local user <code>{{.Login}}</code>{{else}}{{if eq .Kind "LDAP"}}Directory{{else if eq .Kind "Proxy"}}Reverse proxy{{else}}Single sign-on{{end}} user with subject <code>{{.Login}}</code>{{end}}{{if .Email}}, email <bdi>{{.Email}}</bdi>{{end}}, role {{.Role}}.</p>
+<ul>
+  <li>Their sessions end, and their role bindings are deleted.</li>
+  <li>{{if .Active}}{{.Active}} active {{if eq .Active 1}}token{{else}}tokens{{end}} they own {{if eq .Active 1}}is{{else}}are{{end}} revoked, on every other replica within {{duration $p.Poll}}.{{else}}They own no active token.{{end}} Service tokens have no owner and are not affected.</li>
+  <li>The audit log keeps naming them, so their record stays, off the list.{{if .Local}} Nobody else can ever get the username.{{end}}</li>
+  <li>{{if .Local}}This cannot be undone. To keep the way back, disable them instead.{{else}}They cannot sign in again until an admin enables them, and then start with no token and no role binding.{{end}}</li>
+</ul>
+<form method="post" action="/ui/users/{{.ID}}/delete" class="confirm">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <button type="submit" class="danger">Delete user</button>
+  <a class="button secondary" href="/ui/users/{{.ID}}">Cancel</a>
+</form>
+{{end}}
+</div>
+{{end}}{{end}}{{end}}

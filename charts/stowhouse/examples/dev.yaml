@@ -1,0 +1,91 @@
+# Development install: one replica, filesystem blob store on a
+# ReadWriteOnce volume, Secrets created by the chart (secrets.create:
+# DEVELOPMENT ONLY, the values end up in the Helm release in plain text).
+#
+#   helm upgrade --install stowhouse charts/stowhouse -n stowhouse-dev \
+#     -f charts/stowhouse/examples/dev.yaml \
+#     --set-string secrets.postgresDSN='postgres://stowhouse:dev@postgres:5432/stowhouse?sslmode=disable'
+
+replicaCount: 1
+
+config:
+  version: 1
+  file_definitions_enabled: true
+  server:
+    listen: ":8080"
+    base_url: http://stowhouse.stowhouse-dev.svc.cluster.local
+    shutdown_drain_delay: 2s
+  storage:
+    blob:
+      type: fs
+      # Helm merges maps into the chart's default config, which has an s3
+      # block: null removes it.
+      s3: null
+      fs:
+        path: /var/lib/stowhouse/blobs
+    metadata:
+      type: postgres
+  repositories:
+    - name: npm
+      format: npm
+      type: proxy
+      upstream:
+        url: https://registry.npmjs.org
+      policy: [osv-malicious, min-age]
+    - name: pypi
+      format: pypi
+      type: proxy
+      upstream:
+        url: https://pypi.org
+      policy: [osv-malicious, min-age]
+    - name: go
+      format: go
+      type: proxy
+      policy: [osv-malicious, min-age]
+    - name: cargo
+      format: cargo
+      type: proxy
+      policy: [osv-malicious, min-age]
+  policy:
+    # Audit what would be refused, refuse nothing.
+    dry_run: true
+    rules:
+      - name: osv-malicious
+        type: osv-malicious
+        on_error: fail-closed
+      - name: min-age
+        type: min-age
+        min_age: 7d
+        on_error: fail-open
+  osv:
+    readiness_grace: 5m
+  auth:
+    anonymous_read: false
+    tokens_file: /etc/stowhouse/tokens/tokens.yaml
+  audit:
+    output: stderr
+
+terminationGracePeriodSeconds: 30
+
+persistence:
+  enabled: true
+  accessModes: [ReadWriteOnce]
+  size: 20Gi
+  mountPath: /var/lib/stowhouse
+
+secrets:
+  create: true
+  postgresDSN: postgres://stowhouse:dev@postgres:5432/stowhouse?sslmode=disable
+  # The digest of a token made with `stowhouse token new`.
+  tokensFile: |
+    tokens:
+      - name: dev
+        sha256: "4d1566a1d7df42a8517456d60ea06ed284e535cfe4c956aa6ee172dbcdf945f7"
+        repositories: ["*"]
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

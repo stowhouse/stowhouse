@@ -1,0 +1,187 @@
+# GoReleaser configuration. Releases run from .github/workflows/release.yml on a
+# v* tag: static binaries, deb and rpm packages, API clients, checksums signed
+# with cosign (keyless, GitHub OIDC), SPDX SBOMs, and a ko-built image on
+# ghcr.io signed the same way.
+version: 2
+
+project_name: stowhouse
+
+env:
+  - CGO_ENABLED=0
+
+builds:
+  - id: stowhouse
+    main: ./cmd/stowhouse
+    binary: stowhouse
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .Commit }}
+      - -X main.date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: tarballs
+    ids: [stowhouse]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+# deb and rpm packages of the linux binaries, with the systemd unit
+# (docs/packages.md). checksums.txt covers them, so its signature does too.
+# The configuration files are conffiles: an upgrade never overwrites an edited
+# one. preinstall.sh creates the group they belong to.
+nfpms:
+  - id: packages
+    ids: [stowhouse]
+    package_name: stowhouse
+    formats: [deb, rpm]
+    file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    vendor: stowhouse
+    maintainer: stowhouse <https://github.com/stowhouse/stowhouse/issues>
+    homepage: https://github.com/stowhouse/stowhouse
+    license: Apache-2.0
+    description: |-
+      package and artifact manager with supply-chain policy
+      Proxy, hosted and group repositories for npm, PyPI, Go, Cargo, Maven,
+      apt, rpm, conda, RubyGems, Helm charts, Terraform, Composer, Conan, apk and OCI images, with policy in the request path. Needs a
+      PostgreSQL database.
+    section: net
+    priority: optional
+    bindir: /usr/bin
+    umask: 0o022
+    mtime: "{{ .CommitDate }}"
+    dependencies: [ca-certificates]
+    contents:
+      - src: packaging/linux/stowhouse.service
+        dst: /usr/lib/systemd/system/stowhouse.service
+        file_info: {mode: 0o644, mtime: "{{ .CommitDate }}"}
+      - dst: /etc/stowhouse
+        type: dir
+        file_info: {mode: 0o750, owner: root, group: stowhouse, mtime: "{{ .CommitDate }}"}
+      - src: packaging/linux/stowhouse.yaml
+        dst: /etc/stowhouse/stowhouse.yaml
+        type: config|noreplace
+        file_info: {mode: 0o640, owner: root, group: stowhouse, mtime: "{{ .CommitDate }}"}
+      - src: packaging/linux/tokens.yaml
+        dst: /etc/stowhouse/tokens.yaml
+        type: config|noreplace
+        file_info: {mode: 0o640, owner: root, group: stowhouse, mtime: "{{ .CommitDate }}"}
+      # Secrets: only root, and systemd as root, read it.
+      - src: packaging/linux/stowhouse.env
+        dst: /etc/stowhouse/stowhouse.env
+        type: config|noreplace
+        file_info: {mode: 0o600, owner: root, group: root, mtime: "{{ .CommitDate }}"}
+      - src: examples/stowhouse.yaml
+        dst: /usr/share/doc/stowhouse/stowhouse.example.yaml
+        file_info: {mode: 0o644, mtime: "{{ .CommitDate }}"}
+      - src: LICENSE
+        dst: /usr/share/doc/stowhouse/copyright
+        file_info: {mode: 0o644, mtime: "{{ .CommitDate }}"}
+    scripts:
+      preinstall: packaging/linux/preinstall.sh
+      postinstall: packaging/linux/postinstall.sh
+      preremove: packaging/linux/preremove.sh
+      postremove: packaging/linux/postremove.sh
+    overrides:
+      deb:
+        suggests: [postgresql]
+      rpm:
+        dependencies: [ca-certificates, shadow-utils, util-linux]
+    deb:
+      # useradd, which the preinst runs before the package is configured.
+      predepends: [passwd]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+  # The API clients (ADR 0095), which `make clients` builds before GoReleaser
+  # runs. Listed here so that the signed checksums cover them, and below so
+  # that the release has them. A snapshot has none and only warns.
+  extra_files: &clients
+    - glob: clients/dist/stowhouse-client-go_*.zip
+    - glob: clients/dist/stowhouse-client-go_*.mod
+    - glob: clients/dist/stowhouse-stowhouse-client-*.tgz
+    - glob: clients/dist/stowhouse_client-*.whl
+    - glob: clients/dist/stowhouse_client-*.tar.gz
+
+sboms:
+  - id: archive-sboms
+    artifacts: archive
+  # syft lists a .deb or .rpm as one package and does not look inside, so the
+  # SBOM is made from the build directory of the binary it holds, the only
+  # code in it. A directory that does not exist fails the release.
+  - id: package-sboms
+    artifacts: package
+    args:
+      - 'dir:stowhouse_{{ .Os }}_{{ .Arch }}_{{ if eq .Arch "amd64" }}v1{{ else }}v8.0{{ end }}'
+      - "--source-name={{ .ArtifactName }}"
+      - "--source-version={{ .Version }}"
+      - "--output=spdx-json=$document"
+      - "--enrich=all"
+
+signs:
+  # cosign v3 writes a Sigstore bundle (signature + certificate + transparency
+  # log entry in one JSON file); the separate .sig/.pem outputs are deprecated.
+  - id: checksums
+    cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --yes
+      - --bundle=${signature}
+      - ${artifact}
+    artifacts: checksum
+
+kos:
+  - id: image
+    build: stowhouse
+    repositories: [ghcr.io/stowhouse/stowhouse]
+    # Pinned by the digest of the image index, built 2026-12-03, so a rebuild
+    # of a release uses the same base and nobody can swap it. Dependabot does
+    # not read this file: move the digest by hand before a release, for new CA
+    # certificates above all, to an image at least 14 days old (ADR 0006).
+    # Find it with `crane digest cgr.dev/chainguard/static:latest`, and check
+    # Chainguard's signature before using it:
+    #   cosign verify cgr.dev/chainguard/static@<digest> \
+    #     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    #     --certificate-identity https://github.com/chainguard-images/images/.github/workflows/release.yaml@refs/heads/main
+    base_image: cgr.dev/chainguard/static:latest@sha256:9616212efb30553fb3426d2ce6dc82ff0c0199b209052683a76401331b654b80
+    platforms: [linux/amd64, linux/arm64]
+    tags:
+      - "{{ .Version }}"
+      - latest
+    bare: true
+    preserve_import_paths: false
+    sbom: spdx
+    creation_time: "{{ .CommitTimestamp }}"
+    ko_data_creation_time: "{{ .CommitTimestamp }}"
+    labels:
+      org.opencontainers.image.source: https://github.com/stowhouse/stowhouse
+      org.opencontainers.image.licenses: Apache-2.0
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .Commit }}"
+
+docker_signs:
+  - id: image
+    cmd: cosign
+    artifacts: all
+    args:
+      - sign
+      - --yes
+      - ${artifact}@${digest}
+
+changelog:
+  use: git
+  sort: asc
+
+release:
+  github:
+    owner: stowhouse
+    name: stowhouse
+  prerelease: auto
+  extra_files: *clients
+  mode: replace

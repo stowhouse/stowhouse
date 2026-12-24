@@ -1,0 +1,321 @@
+{{- include "stowhouse.validate" . -}}
+{{- $blobTypes := include "stowhouse.blobTypes" . | fromJsonArray -}}
+{{- $s3 := include "stowhouse.blobBlock" (list . "s3") | fromJson -}}
+{{- $azure := include "stowhouse.blobBlock" (list . "azure") | fromJson -}}
+{{- $tokensFile := include "stowhouse.tokensFile" . -}}
+{{- $upstreamCredentials := .Values.upstreamCredentials.existingSecret -}}
+{{- $gcsKeyFile := include "stowhouse.gcsKeyFile" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "stowhouse.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "stowhouse.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      {{- include "stowhouse.selectorLabels" . | nindent 6 }}
+  strategy:
+    {{- if include "stowhouse.fsOnRWO" . }}
+    # A ReadWriteOnce volume cannot be shared by the old and new pod.
+    type: Recreate
+    {{- else if .Values.strategy }}
+    {{- toYaml .Values.strategy | nindent 4 }}
+    {{- else }}
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+    {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "stowhouse.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        # Roll the pods when the configuration changes. The tokens file, the
+        # upstream credentials and the TLS certificate are re-read live and
+        # need no roll.
+        checksum/config: {{ include "stowhouse.config" . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "stowhouse.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.initContainers }}
+      initContainers:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: stowhouse
+          image: {{ include "stowhouse.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [serve, -config, /etc/stowhouse/config/stowhouse.yaml]
+          ports:
+            - name: http
+              containerPort: {{ include "stowhouse.listenPort" . }}
+              protocol: TCP
+          env:
+            - name: TMPDIR
+              value: /tmp
+            - name: {{ include "stowhouse.dsnEnv" . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.postgresSecretName" . }}
+                  key: {{ .Values.postgres.key }}
+            {{- if include "stowhouse.s3StaticCredentials" . }}
+            - name: {{ dig "access_key_id_env" "AWS_ACCESS_KEY_ID" $s3 }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.s3SecretName" . }}
+                  key: {{ .Values.s3.accessKeyIDKey }}
+            - name: {{ dig "secret_access_key_env" "AWS_SECRET_ACCESS_KEY" $s3 }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.s3SecretName" . }}
+                  key: {{ .Values.s3.secretAccessKeyKey }}
+            {{- with .Values.s3.sessionTokenKey }}
+            - name: {{ dig "session_token_env" "AWS_SESSION_TOKEN" $s3 }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.s3SecretName" $ }}
+                  key: {{ . }}
+                  optional: true
+            {{- end }}
+            {{- end }}
+            {{- if include "stowhouse.azureSharedKey" . }}
+            - name: {{ dig "account_key_env" "AZURE_STORAGE_KEY" $azure }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.azureSecretName" . }}
+                  key: {{ .Values.azure.accountKeyKey }}
+            {{- end }}
+            {{- range (include "stowhouse.oidcSecrets" . | fromJson).secrets }}
+            - name: {{ .env }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.oidcSecretName" $ }}
+                  key: {{ .key }}
+            {{- end }}
+            {{- with include "stowhouse.ldapSecretEnv" . }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.ldapSecretName" $ }}
+                  key: {{ $.Values.ldap.key }}
+            {{- end }}
+            {{- with include "stowhouse.proxySignInSecretEnv" . }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.proxySignInSecretName" $ }}
+                  key: {{ $.Values.proxySignIn.key }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.startupProbe }}
+          startupProbe:
+            {{- include "stowhouse.probe" (list $ .) | nindent 12 }}
+          {{- end }}
+          {{- with .Values.livenessProbe }}
+          livenessProbe:
+            {{- include "stowhouse.probe" (list $ .) | nindent 12 }}
+          {{- end }}
+          {{- with .Values.readinessProbe }}
+          readinessProbe:
+            {{- include "stowhouse.probe" (list $ .) | nindent 12 }}
+          {{- end }}
+          {{- with .Values.preStopSleepSeconds }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ . }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/stowhouse/config
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- if $tokensFile }}
+            # A directory mount, not subPath, so Secret updates reach the pod.
+            - name: tokens
+              mountPath: {{ dir $tokensFile }}
+              readOnly: true
+            {{- end }}
+            {{- if $upstreamCredentials }}
+            # A directory mount, not subPath, so Secret updates reach the pod.
+            - name: upstream-credentials
+              mountPath: {{ include "stowhouse.upstreamCredentialsDir" . }}
+              readOnly: true
+            {{- end }}
+            {{- if $gcsKeyFile }}
+            - name: gcs-key
+              mountPath: {{ dir $gcsKeyFile }}
+              readOnly: true
+            {{- end }}
+            {{- if .Values.tls.existingSecret }}
+            # A directory mount, not subPath, so a renewed certificate reaches
+            # the pod.
+            - name: tls
+              mountPath: {{ dir .Values.config.server.tls.cert_file }}
+              readOnly: true
+            {{- end }}
+            {{- if has "fs" $blobTypes }}
+            - name: data
+              mountPath: {{ .Values.persistence.mountPath }}
+            {{- end }}
+            {{- if .Values.kubernetesIssuer.enabled }}
+            - name: kubernetes-issuer
+              mountPath: {{ .Values.kubernetesIssuer.mountPath }}
+              readOnly: true
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "stowhouse.fullname" . }}
+        - name: tmp
+          emptyDir:
+            {{- with .Values.tmp.medium }}
+            medium: {{ . }}
+            {{- end }}
+            sizeLimit: {{ .Values.tmp.sizeLimit }}
+        {{- if $tokensFile }}
+        - name: tokens
+          secret:
+            secretName: {{ include "stowhouse.tokensSecretName" . }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.tokens.key }}
+                path: {{ base $tokensFile }}
+        {{- end }}
+        {{- if $upstreamCredentials }}
+        - name: upstream-credentials
+          secret:
+            secretName: {{ $upstreamCredentials }}
+            defaultMode: 0440
+        {{- end }}
+        {{- if $gcsKeyFile }}
+        - name: gcs-key
+          secret:
+            secretName: {{ include "stowhouse.gcsSecretName" . }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.gcs.keyFileKey }}
+                path: {{ base $gcsKeyFile }}
+        {{- end }}
+        {{- if .Values.tls.existingSecret }}
+        - name: tls
+          secret:
+            secretName: {{ .Values.tls.existingSecret }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.tls.certKey }}
+                path: {{ base .Values.config.server.tls.cert_file }}
+              - key: {{ .Values.tls.keyKey }}
+                path: {{ base .Values.config.server.tls.key_file }}
+        {{- end }}
+        {{- if has "fs" $blobTypes }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default (include "stowhouse.fullname" .) .Values.persistence.existingClaim }}
+        {{- end }}
+        {{- if .Values.kubernetesIssuer.enabled }}
+        # The API server's keys, for workload identity (ADR 0023): a token
+        # for the API server's own audience, and the cluster CA.
+        - name: kubernetes-issuer
+          projected:
+            defaultMode: 0440
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: {{ .Values.kubernetesIssuer.expirationSeconds }}
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- if .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        {{- if .Values.topologySpreadConstraints }}
+        {{- range .Values.topologySpreadConstraints }}
+        - {{- toYaml (merge (dict) . (dict "labelSelector" (dict "matchLabels" (include "stowhouse.selectorLabels" $ | fromYaml)))) | nindent 10 }}
+        {{- end }}
+        {{- else }}
+        {{- range list "kubernetes.io/hostname" "topology.kubernetes.io/zone" }}
+        - maxSkew: 1
+          topologyKey: {{ . }}
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "stowhouse.selectorLabels" $ | nindent 14 }}
+        {{- end }}
+        {{- end }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if .Values.affinity }}
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}
+      {{- else if eq .Values.podAntiAffinity "hard" }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector:
+                matchLabels:
+                  {{- include "stowhouse.selectorLabels" . | nindent 18 }}
+      {{- else if eq .Values.podAntiAffinity "soft" }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "stowhouse.selectorLabels" . | nindent 20 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

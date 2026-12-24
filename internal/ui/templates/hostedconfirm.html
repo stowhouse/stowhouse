@@ -1,0 +1,25 @@
+{{define "content"}}{{with .Page}}{{$name := .Repo.Name}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/repositories/{{$name}}">{{$name}}</a> / <a href="{{.CrumbPath}}">{{.Crumb}}</a> /</p>
+  <h1 class="pkg">{{.Heading}}</h1></div>
+</div>
+<div class="panel">
+{{if .Blocked}}
+<div class="alert" role="alert"><strong>Not deleted here.</strong> {{.Blocked}}</div>
+<p><a href="{{.BlockedPath}}">{{.BlockedLink}}</a></p>
+{{else}}
+<p>{{.Text}}</p>
+{{if .Files}}<div class="table-wrap"><table>
+  <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Digest</th></tr></thead>
+  <tbody>
+  {{range .Files}}<tr><th scope="row" class="pkg"><span class="filename">{{.Path}}</span></th><td class="num">{{size .Size}}</td><td><code title="{{.Digest}}">{{digest .Digest}}</code></td></tr>{{end}}
+  </tbody>
+</table></div>{{end}}
+<form method="post" action="{{.Action}}" class="confirm">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  <button type="submit" class="danger">{{.Button}}</button>
+  <a href="{{.Cancel}}">Cancel</a>
+</form>
+{{end}}
+</div>
+{{end}}{{end}}

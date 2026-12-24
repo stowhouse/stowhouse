@@ -1,0 +1,15 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{with .Page}}
+<div class="heading">
+  <h1>Your sessions</h1>
+  {{if or .Sessions.Others .Sessions.Capped}}<div class="actions"><form method="post" action="/ui/sessions/end-others"><input type="hidden" name="csrf" value="{{$csrf}}"><button type="submit" class="danger">End all other sessions</button></form></div>{{end}}
+</div>
+<section aria-label="Sessions">
+<p>Where you are signed in to this web UI. A session you end is signed out at its next request. Your tokens are not sessions: see <a href="/ui/tokens">Robot tokens</a>.</p>
+{{template "sessiontable" .Sessions}}
+</section>
+<section aria-labelledby="unknown-h">
+<h2 id="unknown-h">A session you do not know?</h2>
+{{if .Local}}<p>End it and <a href="/ui/auth/password">change your password</a>, which also ends every other session: whoever signed in knows the one you have. <a href="/ui/auth/mfa">Two-step sign-in</a> makes a password alone useless to them.</p>
+{{else}}<p>End it and change your password with your identity provider or in your directory: whoever signed in can do so again until then. Tell an administrator.</p>{{end}}
+</section>
+{{end}}{{end}}

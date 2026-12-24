@@ -1,0 +1,29 @@
+{{define "content"}}{{with .Page}}{{$d := .Delivery}}
+<div class="heading">
+  <div class="title"><h1>Delivery {{$d.ID}}</h1>
+    <p class="lede"><a href="/ui/webhooks?webhook={{$d.Webhook}}">{{$d.Webhook}}</a>: {{$d.Event}}</p></div>
+</div>
+<section class="panel" aria-labelledby="state-h">
+  <h2 id="state-h">Delivery</h2>
+  <dl class="settings">
+    <dt>State</dt><dd>{{$d.State}}</dd>
+    <dt>Event ID</dt><dd><code>{{$d.EventID}}</code></dd>
+    <dt>Attempts</dt><dd>{{$d.Attempts}}</dd>
+    <dt>Created</dt><dd><time datetime="{{iso $d.CreatedAt}}">{{when $d.CreatedAt}}</time></dd>
+    {{if not $d.AttemptedAt.IsZero}}<dt>Last attempt</dt><dd><time datetime="{{iso $d.AttemptedAt}}">{{when $d.AttemptedAt}}</time></dd>{{end}}
+    {{if eq $d.State "pending"}}<dt>Next attempt</dt><dd>{{if $d.Sending}}being sent now{{else}}<time datetime="{{iso $d.NextAttemptAt}}">{{when $d.NextAttemptAt}}</time>{{end}}</dd>{{end}}
+    {{if $d.StatusCode}}<dt>Last status</dt><dd>{{$d.StatusCode}}</dd>{{end}}
+    {{if $d.Error}}<dt>Last error</dt><dd>{{$d.Error}}</dd>{{end}}
+  </dl>
+  {{if and .CanSend (ne $d.State "pending")}}
+  <form method="post" action="/ui/webhooks/deliveries/{{$d.ID}}/redeliver">
+    <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+    <div class="buttons"><button type="submit">Send again</button></div>
+  </form>
+  {{end}}
+</section>
+<section class="panel" aria-labelledby="body-h">
+  <h2 id="body-h">Body</h2>
+  <pre class="yaml" tabindex="0" aria-label="The JSON body sent">{{.Body}}</pre>
+</section>
+{{end}}{{end}}

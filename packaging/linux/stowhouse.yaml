@@ -1,0 +1,43 @@
+# stowhouse configuration of the deb and rpm packages (schema version 1).
+#
+# This file is yours: an upgrade never overwrites an edited copy. Every
+# setting and its default is in /usr/share/doc/stowhouse/stowhouse.example.yaml.
+# Validate a change with
+#   sudo -u stowhouse stowhouse check-config -config /etc/stowhouse/stowhouse.yaml
+#
+# No secret belongs here. Secrets are named by environment variable and set
+# in /etc/stowhouse/stowhouse.env.
+version: 1
+
+server:
+  # Loopback only. Put a TLS reverse proxy in front, or change this to serve
+  # the network, and set base_url to the URL clients use.
+  listen: "127.0.0.1:8080"
+  # base_url: "https://stowhouse.example.com"
+
+storage:
+  blob:
+    type: fs
+    fs:
+      path: /var/lib/stowhouse/blobs
+  metadata:
+    type: postgres
+    postgres:
+      dsn_env: STOWHOUSE_POSTGRES_DSN
+
+auth:
+  # Closed until you add a token to this file.
+  tokens_file: /etc/stowhouse/tokens.yaml
+
+# Two proxies to start from; edit or replace them. Repositories can also be
+# made in the web UI, the admin API or Terraform (docs/ui.md in the source
+# repository: ui.enabled and runtime_repositories.enabled).
+file_definitions_enabled: true
+repositories:
+  - {name: npm, format: npm, type: proxy, upstream: {url: "https://registry.npmjs.org"}, policy: [osv-malicious, min-age]}
+  - {name: pypi, format: pypi, type: proxy, upstream: {url: "https://pypi.org"}, policy: [osv-malicious, min-age]}
+
+policy:
+  rules:
+    - {name: osv-malicious, type: osv-malicious, on_error: fail-closed}
+    - {name: min-age, type: min-age, min_age: 7d, on_error: fail-open}

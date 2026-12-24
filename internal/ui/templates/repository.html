@@ -1,0 +1,274 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$limited := .Limited}}{{$now := .Now}}{{with .Page}}{{$name := .Repo.Name}}{{$type := .Repo.Config.Type}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / {{.Repo.Name}}</p>
+  <h1>{{template "plate" .Repo.Config.Format}}{{.Repo.Name}}</h1></div>
+  <div class="actions">
+    <a class="button secondary" href="/ui/cli-setup?repo={{.Repo.Name}}">CLI setup</a>
+    {{if eq $type "hosted"}}<a class="button secondary" href="/ui/hosted/{{pathseg .Repo.Name}}">Browse files and claims</a>{{end}}
+    {{if .UploadPath}}<a class="button secondary" href="{{.UploadPath}}">Upload files</a>{{end}}
+    {{if .AuditLog}}<a class="button secondary" href="/ui/audit?repo={{.Repo.Name}}">Audit log</a>{{end}}
+    {{if eq .Repo.Source "file"}}<p class="managed">Managed in the configuration file</p>
+    {{else if .Repo.Replicated}}<p class="managed">Managed in the installation it is replicated from</p>
+    {{else if and $canWrite .Writable}}
+    <a class="button" href="/ui/repositories/{{.Repo.Name}}/edit{{if and (ne $type "proxy") (ne $type "")}}/json{{end}}">Edit</a>
+    <button type="button" class="danger" popovertarget="confirm-delete">Delete repository</button>
+    {{end}}
+  </div>
+</div>
+{{if and (ne .Repo.Source "file") $canWrite .Writable}}
+<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
+  <h2 id="confirm-delete-h">Delete {{.Repo.Name}}?</h2>
+  <p>Clients using <code>{{.Repo.Name}}</code> get 404 from every replica once it is deleted. Its cached packages and its history stay in the stores, and a repository created again under this name finds them.{{with .Bound}}{{template "bindinggoing" .}}{{end}}</p>
+  <form method="post" action="/ui/repositories/{{.Repo.Name}}/delete" class="confirm">
+    <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+    <input type="hidden" name="version" value="{{.Repo.Version}}">
+    <button type="submit" class="danger">Delete repository</button>
+    <button type="button" class="secondary" popovertarget="confirm-delete" popovertargetaction="hide">Cancel</button>
+  </form>
+  <p class="hint">Or review it on the <a href="/ui/repositories/{{.Repo.Name}}/delete">confirmation page</a>.</p>
+</div>
+{{end}}
+
+{{if .Repo.Problem}}<div class="alert" role="alert"><strong>Not served.</strong> The stored settings do not validate against the current configuration file: {{.Repo.Problem}}</div>{{end}}
+{{if and .Repo.CredentialProblem (not $limited)}}<div class="alert" role="alert"><strong>Upstream not contacted.</strong> Only what is cached is served, because this server cannot use the repository's upstream credential: {{.Repo.CredentialProblem}}</div>{{end}}
+
+<section aria-labelledby="settings-h">
+  <h2 id="settings-h">{{if $limited}}About{{else}}Settings{{end}}</h2>
+  <dl class="settings">
+    {{if not $limited}}<dt>Source</dt><dd>{{template "source" .Repo.Source}}{{if .Repo.Replicated}} <span class="badge muted" title="Taken from another installation and changed there (replication.config).">replicated</span>{{end}}{{if .Repo.Version}} version {{.Repo.Version}}{{end}}</dd>
+    {{if .Repo.CreatedBy}}<dt>Created</dt><dd><time datetime="{{iso .Repo.CreatedAt}}">{{when .Repo.CreatedAt}}</time> by {{.Repo.CreatedBy}}</dd>
+    <dt>Last changed</dt><dd><time datetime="{{iso .Repo.UpdatedAt}}">{{when .Repo.UpdatedAt}}</time> by {{.Repo.UpdatedBy}}</dd>{{end}}{{end}}
+    <dt>Format</dt><dd>{{.Repo.Config.Format}}</dd>
+    <dt>Type</dt><dd>{{$type}}</dd>
+    <dt>Client URL</dt><dd class="url"><code>{{.Endpoint}}</code></dd>
+    {{if $limited}}{{else if eq $type "group"}}{{with .Repo.Config.Group}}{{$writable := .WritableMember}}
+    <dt>Members</dt><dd><ol class="rules">{{range .Members}}<li><a href="/ui/repositories/{{.}}">{{.}}</a>{{if eq . $writable}} <span class="badge accent">writable</span>{{end}}</li>{{end}}</ol>
+      <span class="muted">Asked in this order. A package a hosted member holds is never taken from a proxy member.</span></dd>
+    <dt>Publishing</dt><dd>{{if .WritableMember}}to <a href="/ui/repositories/{{.WritableMember}}">{{.WritableMember}}</a>{{else}}<span class="muted">none: the group is read-only</span>{{end}}</dd>{{end}}
+    {{else if eq $type "hosted"}}{{with .Repo.Config.Hosted}}
+    <dt>Deployment</dt><dd>{{if eq .Deployment "allow_redeploy"}}a version or file may be published again{{else if eq .Deployment "read_only"}}read-only: nothing may be published{{else}}a version or file is published once{{end}} <span class="muted">({{.Deployment}})</span></dd>
+    <dt>Upload limit</dt><dd>{{size .MaxUploadBytes}} per file</dd>{{end}}
+    {{else}}
+    <dt>Upstream</dt><dd class="url"><code>{{.Repo.Config.Upstream.URL}}</code>{{if .Repo.Config.Upstream.Offline}} <span class="badge warn">offline</span> <span class="muted">serves only what is cached, of any age, and never contacts the upstream; retention and eviction delete nothing</span>{{end}}</dd>
+    {{with .Repo.Config.Upstream}}{{if .ProxyURL}}<dt>HTTP proxy</dt><dd class="url"><code>{{.ProxyURL}}</code>{{if .ProxyUsernameEnv}} <span class="muted">with credentials from the environment</span>{{end}}</dd>{{end}}
+    {{if .CAFile}}<dt>CA bundle</dt><dd><code>{{.CAFile}}</code> <span class="muted">trusted besides the system's roots</span></dd>{{end}}
+    {{if .ClientCertFile}}<dt>Client certificate</dt><dd><code>{{.ClientCertFile}}</code> <span class="muted">presented to the upstream's own origin only</span></dd>{{end}}{{end}}
+    {{with .Repo.Config.Upstream.CredentialName}}<dt>Upstream credential</dt><dd><code>{{.}}</code> <span class="muted">from the server's credentials directory</span></dd>{{end}}
+    <dt>Artifact hosts</dt><dd>{{range $i, $h := .Repo.Config.Upstream.ArtifactHosts}}{{if $i}}, {{end}}<code>{{$h}}</code>{{else}}<span class="muted">only the upstream host</span>{{end}}</dd>
+    {{end}}
+    {{if not $limited}}<dt>Policy rules</dt><dd>{{if .Rules}}<ol class="rules">{{range .Rules}}<li>{{if .Missing}}<span class="rule">{{.Name}}</span>{{else}}<a class="rule" href="/ui/rules/{{.Name}}">{{.Name}}</a> {{template "source" .Source}}{{end}}
+      {{if .Missing}}<span class="badge bad">not declared</span>{{else}}<span class="muted">{{.Type}}{{if .MinAge}} {{duration .MinAge}}{{end}}, {{.OnError}}{{with rulescope .Rule}}, {{.}}{{end}}</span>{{if .DryRun}} <span class="badge warn">rule dry-run</span>{{end}}{{end}}</li>{{end}}</ol>
+      {{else if eq $type "group"}}<span class="muted">none of its own: each member applies its rules</span>{{else if and (eq .Repo.Config.Format "generic") (eq $type "proxy")}}<span class="muted">none: rules do not apply to a generic proxy, whose files have no version</span>{{else}}<span class="muted">none: every version is allowed</span>{{end}}</dd>{{end}}
+    {{with .Usage}}<dt>Storage</dt><dd>{{size .Bytes}} in {{.Files}} {{if eq .Files 1}}file{{else}}files{{end}}{{if .LimitBytes}} of {{size .LimitBytes}} ({{$.Page.UsagePercent}}%){{if eq .LimitKind "quota"}} <span class="muted">quota.max_bytes: publishes over it are refused</span>{{else}} <span class="muted">cache.max_bytes: retention evicts the least recently used content down to 90% of it</span>{{end}}{{if ge $.Page.UsagePercent 100}} <span class="badge {{if eq .LimitKind "quota"}}bad{{else}}warn{{end}}">over</span>{{end}}{{end}}{{if not $limited}} <a href="/ui/storage">Usage of every repository</a>{{end}}</dd>{{end}}
+    {{if not $limited}}<dt>Policy mode</dt><dd>{{template "dryrun" .Repo.DryRun}} <span class="muted">{{if .DryRunInherited}}inherited from policy.dry_run{{else}}set on this repository{{end}}</span></dd>{{end}}
+    {{if not $limited}}<dt>Anonymous read</dt><dd>{{if .Repo.AnonymousRead}}<span class="badge warn">open</span> readable without a token{{else}}<span class="badge good">closed</span> every read needs a token{{end}} <span class="muted">{{if .AnonymousByMember}}a member is closed, so the group is too{{else if .AnonymousInherited}}inherited from auth.anonymous_read{{else}}set on this repository{{end}}</span></dd>{{end}}
+    {{if and (ne $type "group") (ne $type "hosted") (not $limited)}}
+    <dt>Upstream timeout</dt><dd>{{duration .Repo.Config.Upstream.Timeout}}</dd>
+    <dt>Metadata TTL</dt><dd>{{duration .Repo.Config.Upstream.MetadataTTL}}, served stale up to {{duration .Repo.Config.Upstream.MaxStale}} more when upstream fails</dd>
+    <dt>Negative cache</dt><dd>{{duration .Repo.Config.Upstream.NegativeTTL}}</dd>
+    <dt>Circuit breaker</dt><dd>opens after {{.Repo.Config.Upstream.Breaker.FailureThreshold}} failures for {{duration .Repo.Config.Upstream.Breaker.OpenFor}}</dd>
+    <dt>Size limits</dt><dd>metadata {{if .Repo.Config.Upstream.MaxMetadataBytes}}{{size .Repo.Config.Upstream.MaxMetadataBytes}}{{else}}unlimited{{end}}, artifacts {{if .Repo.Config.Upstream.MaxArtifactBytes}}{{size .Repo.Config.Upstream.MaxArtifactBytes}}{{else}}unlimited{{end}}</dd>
+    {{with .Repo.Config.Go}}<dt>Checksum database</dt><dd><code>{{.SumDB.Name}}</code> at <code>{{.SumDB.URL}}</code></dd>
+    {{if .PrivatePatterns}}<dt>Private modules</dt><dd>{{range $i, $p := .PrivatePatterns}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}</dd>{{end}}{{end}}
+    {{with .Repo.Config.Generic}}{{if .Immutable}}<dt>Immutable paths</dt><dd>{{range $i, $p := .Immutable}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}} <span class="muted">cached for good, never revalidated</span></dd>{{end}}
+    {{if .Checksums}}<dt>Pinned files</dt><dd>{{len .Checksums}} <span class="muted">served only with the SHA-256 in generic.checksums</span></dd>{{end}}{{end}}
+    {{end}}
+  </dl>
+</section>
+
+{{if .Namespaces}}
+<section aria-labelledby="namespaces-h" id="namespaces">
+  <h2 id="namespaces-h">Namespaces</h2>
+  <p class="muted">What each namespace of {{.Repo.Name}} stores: {{if eq .Repo.Config.Format "npm"}}an npm scope{{else if eq .Repo.Config.Format "oci"}}the first segment of an image name{{else if eq .Repo.Config.Format "maven"}}a groupId{{else}}a file's first directory{{end}}. A namespace with a limit (<code>quota.namespaces</code>) refuses publishes that would take it over.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Namespace</th><th scope="col" class="num">Stored</th><th scope="col" class="num">Files</th><th scope="col">Limit</th></tr></thead>
+    <tbody>
+    {{range .Namespaces}}<tr>
+      <th scope="row"><code>{{.Namespace}}</code></th>
+      <td class="num">{{size .Bytes}}</td>
+      <td class="num">{{.Files}}</td>
+      <td>{{if .LimitBytes}}<meter min="0" max="{{.LimitBytes}}" high="{{.High}}" optimum="0" value="{{.Bytes}}">{{.Percent}}%</meter>
+        {{.Percent}}% of {{size .LimitBytes}}
+        {{- if .Over}} <span class="badge bad">over</span>{{end}}
+        {{- else}}<span class="muted">no limit</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .NamespacesMore}}<p class="hint">{{.NamespacesMore}} more {{if eq .NamespacesMore 1}}namespace is{{else}}namespaces are{{end}} not shown: these are the ones with a limit, then the largest. <code>GET /api/v1/repositories/{{.Repo.Name}}/usage</code> lists them all.</p>{{end}}
+</section>
+{{end}}
+
+{{with .Replication}}
+<section aria-labelledby="replication-h" id="replication">
+  <h2 id="replication-h">Replication</h2>
+  {{with .Target}}
+  <p class="muted">This repository is a read-only replica: it pulls the change feed of <code>{{.SourceRepo}}</code> from its source every {{duration .Config.Interval}} and holds what the source holds.</p>
+  <dl class="settings">
+    <dt>Source</dt><dd class="url"><code>{{.Config.SourceURL}}</code> repository <code>{{.SourceRepo}}</code></dd>
+    <dt>Status</dt><dd>
+      {{if not .Found}}<span class="badge muted">no state</span> <span class="muted">no round has reached the source yet</span>
+      {{else if eq .Reason "reseed_required"}}<span class="badge bad">re-seed required</span> The source pruned deletes this replica has not applied (its cursor is below the source's re-seed horizon). Nothing is applied until it is re-seeded; waiting does not help.
+      {{else if eq .Reason "not_empty"}}<span class="badge bad">not started: holds content</span> The repository held content before its first pull, so it would keep what the source does not hold. Nothing is applied until it is re-seeded or given the cursor of the bundle it was imported from.
+      {{else if eq .Reason "source_changed"}}<span class="badge bad">source changed</span> The source answers as another installation than the one the cursor belongs to, or the configuration names another source. Nothing is applied until it is re-seeded.
+      {{else if .Reason}}<span class="badge warn">last round failed</span> <span class="muted">retried every {{duration .Config.Interval}}</span>
+      {{else}}<span class="badge good">replicating</span>{{end}}
+    </dd>
+    {{if or (eq .Reason "reseed_required") (eq .Reason "not_empty") (eq .Reason "source_changed")}}<dt>To fix</dt><dd><code>stowhouse replication reseed -config FILE {{$name}}</code> lists what it would delete; with <code>-apply</code> it makes this repository its source's copy in place.{{if eq .Reason "not_empty"}} After importing a bundle of the source, <code>stowhouse replication seed -config FILE {{$name}} BUNDLE_ID</code> starts from the bundle's cursor instead.{{end}}</dd>{{end}}
+    {{if .Found}}
+    {{if .State.Started}}<dt>Cursor</dt><dd>{{.State.Cursor}} <span class="muted">the source's sequence number applied up to{{if .State.BootstrapHorizon}}; the initial sync started under horizon {{.State.BootstrapHorizon}}{{end}}</span></dd>
+    <dt>Source installation</dt><dd><code>{{.State.SourceInstallID}}</code></dd>{{end}}
+    <dt>Last success</dt><dd>{{if .State.LastSuccess.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .State.LastSuccess}}" title="{{when .State.LastSuccess}}">{{ago $now .State.LastSuccess}}</time>{{end}}</dd>
+    {{if and .State.LastError $canWrite}}<dt>Last error</dt><dd><time datetime="{{iso .State.UpdatedAt}}" title="{{when .State.UpdatedAt}}">{{ago $now .State.UpdatedAt}}</time>: {{.State.LastError}}</dd>{{end}}
+    <dt>Refused records</dt><dd>{{.Refusals}} <span class="muted">the source's records this repository's policy or quota refuses; retried every round</span></dd>
+    {{end}}
+  </dl>
+  {{end}}
+  {{with .Source}}
+  <p class="muted">This installation is a replication source: targets with the replicate scope pull this repository's change feed.</p>
+  <dl class="settings">
+    <dt>Tombstones</dt><dd>{{if .Retention}}pruned {{duration .Retention}} after the delete <span class="muted">(replication.tombstone_retention)</span>{{else}}kept forever <span class="muted">(replication.tombstone_retention is not set)</span>{{end}}</dd>
+    <dt>Re-seed horizon</dt><dd>{{if .Horizon.Horizon}}{{.Horizon.Horizon}}, last pruned <time datetime="{{iso .Horizon.PrunedAt}}" title="{{when .Horizon.PrunedAt}}">{{ago $now .Horizon.PrunedAt}}</time> <span class="muted">a target whose cursor is below it is refused (reseed_required) and must be re-seeded</span>{{else}}<span class="muted">none: no delete of this repository has been pruned from the feed</span>{{end}}</dd>
+  </dl>
+  {{end}}
+</section>
+{{end}}
+
+{{if eq $type "group"}}
+<section aria-labelledby="packages-h" id="packages">
+  <h2 id="packages-h">Packages</h2>
+  <p class="muted">A group stores nothing of its own: its members hold the packages it serves.{{if $limited}} <a href="/ui/search?repo={{.Repo.Name}}">Search them</a>.{{end}}</p>
+</section>
+{{else}}
+<section aria-labelledby="packages-h" id="packages">
+  <h2 id="packages-h">{{if eq $type "hosted"}}Published packages{{else}}Cached packages{{end}}</h2>
+  <div class="panel">
+  <form method="get" action="/ui/repositories/{{.Repo.Name}}#packages" class="filters">
+    <div class="field">
+      <label for="prefix">Name starts with</label>
+      <input id="prefix" name="prefix" type="search" value="{{.Prefix}}" autocomplete="off">
+    </div>
+    <div class="field submit"><button type="submit">Filter</button>{{if .Prefix}} <a href="/ui/repositories/{{.Repo.Name}}#packages">Clear</a>{{end}}</div>
+  </form>
+  {{if .Packages.Packages}}
+  <ul class="packages">
+    {{range .Packages.Packages}}<li>{{if eq $type "hosted"}}<a href="/ui/hosted/{{pathseg $name}}/packages/{{pathseg .}}">{{.}}</a>{{else}}<a href="/ui/repositories/{{$name}}/versions?package={{.}}">{{.}}</a>{{end}}</li>{{end}}
+  </ul>
+  {{else if .After}}<p class="muted">No more packages.</p>
+  {{else if .Prefix}}<div class="empty"><p>No package name starts with that. <a href="/ui/repositories/{{.Repo.Name}}#packages">Clear the filter</a> to see them all.</p></div>
+  {{else if eq $type "hosted"}}<div class="empty"><p>Nothing published yet. Publish with your package manager to <code>{{.Endpoint}}</code>, using a robot token with the write scope.</p></div>
+  {{else}}<div class="empty"><p>Nothing cached yet. Point a client at <code>{{.Endpoint}}</code>; packages appear here once it fetches them.</p></div>{{end}}
+  <nav class="pager" aria-label="Package pages">
+    {{if .After}}<a href="/ui/repositories/{{.Repo.Name}}?prefix={{.Prefix}}#packages">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Next page</a>{{end}}
+  </nav>
+  </div>
+</section>
+{{if and .PromoteTargets (eq .Repo.Config.Format "generic")}}
+<section aria-labelledby="promote-h" id="promote">
+  <h2 id="promote-h">Promote files</h2>
+  <p class="muted">Copies a file, or every file below a folder, from {{.Repo.Name}} into another hosted repository, which judges each with its own policy rules first. The bytes are not copied{{if .CanMove}}; a move also removes the files from {{.Repo.Name}}{{end}}.</p>
+  <form method="post" action="/ui/repositories/{{.Repo.Name}}/promote" class="edit">
+    <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+    <div class="field"><label for="promote-path">File or folder</label><input id="promote-path" name="path" value="{{.PromoteFile}}" required autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="promote-path-hint"><p class="hint" id="promote-path-hint">Its path; end a folder's with <code>/</code>.</p></div>
+    <div class="field"><label for="promote-to">Into</label><select id="promote-to" name="to">{{range .PromoteTargets}}<option>{{.}}</option>{{end}}</select></div>
+    <div class="field"><label for="promote-to-path">New path (optional)</label><input id="promote-to-path" name="to_path" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="promote-to-path-hint"><p class="hint" id="promote-to-path-hint">Empty keeps the path. A path that ends with <code>/</code> is the folder it goes into.</p></div>
+    {{if .CanMove}}<div class="check"><input type="checkbox" id="promote-move" name="move"><label for="promote-move">Move: remove the files from {{.Repo.Name}}</label></div>{{end}}
+    <div class="buttons"><button type="submit">Promote files</button></div>
+  </form>
+</section>
+{{else if .PromoteTargets}}
+<section aria-labelledby="promote-h" id="promote">
+  <h2 id="promote-h">Promote a version</h2>
+  {{if eq .Repo.Config.Format "oci"}}<p class="muted">Copies an image from {{.Repo.Name}} into another hosted repository, which judges it with its own policy rules first: the manifest a tag or a <code>sha256:</code> digest names, with its index children, referrers, signatures and attestations. The bytes are not copied, and the image stays in {{.Repo.Name}}.</p>
+  {{else}}<p class="muted">Copies a version and its files from {{.Repo.Name}} into another hosted repository, which judges it with its own policy rules first. The bytes are not copied{{if .CanMove}}; a move also removes it from {{.Repo.Name}}{{end}}.</p>{{end}}
+  <form method="post" action="/ui/repositories/{{.Repo.Name}}/promote" class="edit">
+    <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+    <div class="field"><label for="promote-package">{{if eq .Repo.Config.Format "oci"}}Image{{else}}Package{{end}}</label><input id="promote-package" name="package" value="{{.PromotePackage}}" required autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="promote-version">{{if eq .Repo.Config.Format "oci"}}Tag or digest{{else}}Version{{end}}</label><input id="promote-version" name="version" value="{{.PromoteVersion}}" required autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="promote-to">Into</label><select id="promote-to" name="to">{{range .PromoteTargets}}<option>{{.}}</option>{{end}}</select></div>
+    {{if and .CanMove (ne .Repo.Config.Format "oci")}}<div class="check"><input type="checkbox" id="promote-move" name="move"><label for="promote-move">Move: remove it from {{.Repo.Name}}</label></div>{{end}}
+    <div class="buttons"><button type="submit">{{if eq .Repo.Config.Format "oci"}}Promote image{{else}}Promote version{{end}}</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
+
+{{with .Retention}}
+<section aria-labelledby="retention-h" id="retention">
+  <h2 id="retention-h">Retention</h2>
+  <p class="muted">Retention deletes the versions, files and tags this block selects; garbage collection then frees the bytes nothing else references. <a href="/ui/retention">All retention runs</a></p>
+  {{if .Block}}<pre class="yaml"><code>{{.Block}}</code></pre>{{else}}<p>No retention block: runs only evict this proxy's least recently used content down to its cache budget.</p>{{end}}
+  {{if .Found}}{{$s := .Summary}}
+  <dl class="settings">
+    <dt>Arming</dt><dd>{{if $s.Armed}}armed since <time datetime="{{iso $s.ArmedSince}}">{{when $s.ArmedSince}}</time>{{else}}<span class="badge warn">not armed</span> <span class="muted">this block has been in force since <time datetime="{{iso $s.ArmedSince}}">{{when $s.ArmedSince}}</time>; delete runs only report on it until it has been unchanged for retention.arm_after</span>{{end}}</dd>
+    <dt>Last report</dt><dd><a href="/ui/retention/{{.Run.ID}}">run #{{.Run.ID}}</a>, <time datetime="{{iso .Run.StartedAt}}" title="{{when .Run.StartedAt}}">{{ago $now .Run.StartedAt}}</time>, {{.Run.Mode}}{{if $s.DryRun}} <span class="badge warn">reported only</span>{{end}}</dd>
+    <dt>Summary</dt><dd>{{$s.Considered}} considered, {{$s.Delete}} {{if $s.DryRun}}would be deleted{{else}}nominated{{end}}, {{$s.Deleted}} deleted ({{size $s.Bytes}} released), {{$s.Protected}} protected, {{$s.KeptOnRecheck}} kept on recheck</dd>
+    {{if $s.Brake}}<dt>Brake</dt><dd><span class="badge bad">braked</span> {{$s.Brake}}</dd>{{end}}
+    {{if $s.Error}}<dt>Error</dt><dd>{{$s.Error}}</dd>{{end}}
+  </dl>
+  {{if .Items}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Unit</th><th scope="col">Kind</th><th scope="col">Action</th><th scope="col">Reason</th></tr></thead>
+    <tbody>
+    {{range .Items}}<tr><th scope="row">{{.Name}}{{if .Version}} {{.Version}}{{end}}</th><td>{{.Kind}}</td><td>{{.Action}}</td><td>{{.Reason}}</td></tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .More}}<p class="muted">More items: <a href="/api/v1/retention/runs/{{.Run.ID}}/items?repo={{$name}}">all of this run's items as JSON</a>.</p>{{end}}
+  {{end}}
+  {{else}}<p class="muted">No retention run has reported on this repository yet.</p>{{end}}
+  {{if .Scheduled}}
+  <h3 id="eviction-h">Eviction on its own schedule</h3>
+  <p class="muted">This proxy sets cache.evict_interval: eviction runs evict it when it is over its cache budget. They are armed on their own, apart from the retention block above.</p>
+  {{if .EvictFound}}{{$e := .EvictSummary}}
+  <dl class="settings">
+    <dt>Eviction arming</dt><dd>{{if $e.Armed}}armed since <time datetime="{{iso $e.ArmedSince}}">{{when $e.ArmedSince}}</time>{{else}}<span class="badge warn">not armed</span> <span class="muted">this budget has been in force since <time datetime="{{iso $e.ArmedSince}}">{{when $e.ArmedSince}}</time>; eviction runs only report until it has been unchanged for retention.arm_after</span>{{end}}</dd>
+    <dt>Last eviction run</dt><dd><a href="/ui/retention/{{.EvictRun.ID}}">run #{{.EvictRun.ID}}</a>, <time datetime="{{iso .EvictRun.StartedAt}}" title="{{when .EvictRun.StartedAt}}">{{ago $now .EvictRun.StartedAt}}</time>, trigger {{.EvictRun.Trigger}}{{if $e.DryRun}} <span class="badge warn">reported only</span>{{end}}</dd>
+    <dt>Eviction summary</dt><dd>{{$e.Considered}} considered, {{$e.Delete}} {{if $e.DryRun}}would be evicted{{else}}nominated{{end}}, {{$e.Deleted}} evicted ({{size $e.Bytes}} released), {{$e.KeptOnRecheck}} kept on recheck</dd>
+    {{if $e.Brake}}<dt>Eviction brake</dt><dd><span class="badge bad">braked</span> {{$e.Brake}}</dd>{{end}}
+  </dl>
+  {{else}}<p class="muted">No eviction run has reported on this proxy yet: none has found it over its budget.</p>{{end}}
+  {{end}}
+</section>
+{{end}}
+
+{{with .Bound}}
+<section aria-labelledby="bindings-h" id="role-bindings">
+  <h2 id="bindings-h">Role bindings</h2>
+  <p class="muted">Who has a role on this repository beside the global admins and viewers.{{if eq $type "group"}} A reader of this group reads every member through it; publishing through it needs a role on the writable member.{{end}}{{if not .Enabled}} Roles on repositories are off (<code>auth.repository_roles.enabled</code>).{{end}}</p>
+  {{if .Bindings}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Who</th><th scope="col">Role</th><th scope="col">Effect</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+    <tbody>
+    {{range .Bindings}}<tr>
+      <th scope="row">{{template "bindingsubject" .}}</th><td>{{.Role}}</td><td>{{template "bindingeffect" .}}</td>
+      <td><a href="/ui/role-bindings/{{.ID}}" aria-label="Change or delete role binding {{.ID}}">Change</a></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p>None.</p>{{end}}
+  <p>{{if .Enabled}}<a href="/ui/role-bindings/new?repository={{.Name}}">Give someone a role</a>{{end}}{{if .More}} · <a href="/ui/role-bindings?repository={{.Name}}">All role bindings of this repository</a>{{end}}</p>
+</section>
+{{end}}
+
+{{if eq .Repo.Source "runtime"}}
+<section aria-labelledby="history-h">
+  <h2 id="history-h">History</h2>
+  {{if .History}}
+  <p class="muted">Every change, newest first. Open one to see what it changed{{if and $canWrite .Writable}} or to restore it{{end}}.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Change</th><th scope="col">When</th><th scope="col">Action</th><th scope="col">By</th><th scope="col">Upstream after</th>{{if and $canWrite .Writable}}<th scope="col"><span class="visually-hidden">Restore</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{$writable := .Writable}}{{range .History}}<tr>
+      <th scope="row"><a href="/ui/repositories/{{$name}}/history/{{.ID}}">#{{.ID}}</a></th>
+      <td><time datetime="{{iso .Time}}" title="{{when .Time}}">{{ago $now .Time}}</time></td>
+      <td>{{template "changeaction" .Action}}{{if .RestoredFrom}} from <a href="/ui/repositories/{{$name}}/history/{{.RestoredFrom}}">#{{.RestoredFrom}}</a>{{end}}</td>
+      <td>{{.Actor}}</td>
+      <td class="url">{{.Config.Upstream.URL}}</td>
+      {{if and $canWrite $writable}}<td><a href="/ui/repositories/{{$name}}/history/{{.ID}}#restore">Restore</a></td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No changes recorded.</p>{{end}}
+</section>
+{{end}}
+{{end}}{{end}}

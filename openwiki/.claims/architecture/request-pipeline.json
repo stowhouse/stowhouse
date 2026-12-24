@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:b94cd4662f3fd1a87f608c2909ca9983a70928b81ddae3d7506d234e709f349e",
+  "claims": [
+    {
+      "id": "claim_2868e9c9c7124aa2ada28b306da22115",
+      "statement": "Every package format shares one request path: client -> format handler -> policy engine -> content-addressed cache (filesystem or S3) -> upstream client, with the Postgres metadata store, audit log and metrics beside it.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md",
+          "version": "repo-file-v1:sha256:7951a990e38342fa76242182e7704017fdb4869e22da9dbbeeaf76d6ef0bf3bf"
+        },
+        {
+          "resource": "repo://internal/format/format.go",
+          "version": "repo-file-v1:sha256:e4a932b3d0fd6b1e67fd68a1e810b7987fe138f7cbcfbdd5c0980fb395f7c4f2"
+        }
+      ]
+    },
+    {
+      "id": "claim_3aa9372cfdd5412c88f672d2a142860b",
+      "statement": "format.Format exposes Name() and NewHandler(repo, deps); HostedFormat and GroupFormat add NewHostedHandler and NewGroupHandler and are discovered by type assertion, so a format gains hosted or group repositories by implementing them.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/format.go",
+          "version": "repo-file-v1:sha256:e4a932b3d0fd6b1e67fd68a1e810b7987fe138f7cbcfbdd5c0980fb395f7c4f2"
+        }
+      ]
+    },
+    {
+      "id": "claim_f3076ccab39849e2953dc172ccd36ec9",
+      "statement": "Policy verdicts are allow, deny and hold, combined with Deny over Hold over Allow; hold is reserved for quarantine and manual approval and format handlers treat it like deny.",
+      "evidence": [
+        {
+          "resource": "repo://internal/policy/policy.go",
+          "version": "repo-file-v1:sha256:cf49335384bca1e1e893987ca999678a8c5763894af0b7dc1a0f530fb087b52d"
+        }
+      ]
+    },
+    {
+      "id": "claim_5c095b94fd904aa185e75d950248638b",
+      "statement": "Format handlers map requests to ecosystem-neutral coordinates (ecosystem, name, version); the policy engine, cache, audit log and metrics only see coordinates, so one rule applies to npm, PyPI, Go and Cargo alike.",
+      "evidence": [
+        {
+          "resource": "repo://internal/coord/coord.go",
+          "version": "repo-file-v1:sha256:2960d6a0a7369196f242172ac72e6d83940eeb5d3489602555c8c1b0094b577a"
+        }
+      ]
+    },
+    {
+      "id": "claim_452c9fd2fa4b4355a9a7239d5c18a330",
+      "statement": "The upstream client caches metadata for metadata_ttl and revalidates conditionally, serves a cached document up to max_stale past its TTL when upstream fails, caches 404s for negative_ttl, and has a circuit breaker per client.",
+      "evidence": [
+        {
+          "resource": "repo://internal/upstream/upstream.go",
+          "version": "repo-file-v1:sha256:a5512f14be0a86fc7a80c285f3d106be9f9fb52be53b197045c7aa77bd4786a0"
+        }
+      ]
+    },
+    {
+      "id": "claim_3c38451959ce47faa841358fa8115ee7",
+      "statement": "The router dispatches /repository/<name>/ through a name-to-route map replaced whole through an atomic pointer, so in-flight requests finish on the old handler and file and runtime repositories share one path.",
+      "evidence": [
+        {
+          "resource": "repo://internal/server/router.go",
+          "version": "repo-file-v1:sha256:a63df7aecd91dd5847d1677f9b69ffc9e41a79341e27ff567cc43e121c05be80"
+        }
+      ]
+    },
+    {
+      "id": "claim_b08fa4d36203491b8bcd0e3d8a6c2d48",
+      "statement": "Server.mount wraps proxy handlers in auth Middleware, hosted handlers in WritableMiddleware and group handlers in GroupMiddleware, inside per-repository HTTP metrics.",
+      "evidence": [
+        {
+          "resource": "repo://internal/server/server.go",
+          "version": "repo-file-v1:sha256:c7534bbf3d747e41f407ac7dab450f2c63daf6c405010c567796b4a931ba202f"
+        }
+      ]
+    },
+    {
+      "id": "claim_b745f1c26d164d85a7ad620bec5aade0",
+      "statement": "Format handlers answer upstream failures with nothing cached as 502 or 503, never 500, and refused versions as 403 with the reason in the body.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/format.go",
+          "version": "repo-file-v1:sha256:e4a932b3d0fd6b1e67fd68a1e810b7987fe138f7cbcfbdd5c0980fb395f7c4f2"
+        }
+      ]
+    },
+    {
+      "id": "claim_7da4d3b86edd42b6a45702691b9ef33d",
+      "statement": "A hosted publish asks the policy rules (CheckPublish) before metadata is written, and the storage quota is checked early before the body is read and again inside the publish transaction, each refusal answering 403 with a message naming the cause.",
+      "evidence": [
+        {
+          "resource": "repo://internal/hosted/hosted.go#L1-L30",
+          "version": "repo-lines-v1:sha256:f522cf6c6a6d6ee3e7d8240cdd7868a8406080e499db91c21518fefa2b979077:eyJzZWxlY3RlZExpbmVDb3VudCI6MzAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdiMGNmYjViMjlhNzRkOTNhZTNkMDkxMjFhNjliNTdkNzA1NDg2Y2YxYzBhMjllODkyNmM1NDUwNmJkODhlNDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImM0Mzk2OTAzNmQzYzM4NmZhZDE2NjZjMGJhZWE3ZmUzMGYxMjYyYThkNzM5OGU0OGI0YjJmNjc1NDkzYjMzMmYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMyYzk0ZDZlYzk0NjYxYzY2NjU2OWZiZjMyYzExN2JkMWVlMDY1NTE0YmY1MjdiZjRjNzlmZTljNjdiNjhkZjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6931db65aaa247ba8c832aeb7fbca1d8",
+      "statement": "Package search indexes stored proxy documents in the background with at most four indexers; a document skipped while all slots are busy is kept (up to 1024, oldest evicted) and indexed when upstream next revalidates it with a 304 or at its next refresh.",
+      "evidence": [
+        {
+          "resource": "repo://internal/server/search.go#L15-L80",
+          "version": "repo-lines-v1:sha256:b2b3c738e09d952e2ebf04997551d18951f53fa8cf94fc807be59e2671beb4ae:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJiNzk3YmJhMGE1MTNhY2JiMjQ1YjNhNzA1OGUzNzNkZDlmYmIzMTMwOWE5ZmI3ODgyNDI2OThhNjNhYjYyMjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1N2Q2YTdhMWFkZmNkZDM0ZDU5NzVkYTJmOTBhNTJiNDA2ZmRlMmZlNGE3MzkxMmE5ZTI0NDhlNWRlZWZhNDciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA1ZmY2NzFhODE0YTMzNDllZmFjYzcxZmM3OTc3ODc2OGM4Y2E0ODlhMGFlMjQ5Y2MwMDVhMjZjMWZhYWYzN2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdkNDcyZDI0NjhiMjFhOGI4ZDg4OWMzMGJjYmQ5ZjM4ODYxZGUzMjU4OTBlMTVjMjQzYjEyMmE0Mjg1ZjdkZTcifQ"
+        },
+        {
+          "resource": "repo://internal/server/search.go#L248-L260",
+          "version": "repo-lines-v1:sha256:75f3a38f7cafd36d0b86fe39c77b1912f1c044459201469470aefbd14aef47fd:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE2YTA2NTE1Y2E1OTViYmQ3MGM1ZWYxNWYxNmUzODc0NmM4NDY5YjQyYTA2YTc2NDU2OWUxZTAwZjk3ODI4ZDIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcwYzA5NzE0NWYwM2QyYzU4NTE1NjdlMTNjM2VkMGUzNmY1MGZmZDZjMGU2MWIyOGQwZTgyMGU4NjYzZTViY2MifQ"
+        },
+        {
+          "resource": "repo://internal/upstream/document.go#L266-L272",
+          "version": "repo-lines-v1:sha256:f2f4a1799eb5e285c00ff94e28807fb2939d04dff1490f86bfb1f13a69c17324:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGY4MjgwOTU4YTVmN2M0NTdiNmNlZDhjZjM5MTk2NDkzZGRjMjY0MzA0OGRhZjY1NDQ0ODc5N2Y0OWZkZWE5NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjgwMWFiMTU1Zjg5YzEwZGE1NGI4ZTg2MjE4M2NkMjJlYmM4NjkwNGI2NzMyNGU4ZDYzZmRkNDdjNDMzY2Y2OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODM5NjA2Zjk2ODY2YmIyNmYxNDg5MjBmNjJlNzhiZGY3YWYzMWRmMTE4NTNlZmM0ZTljZmIxMTcwNzViNmRkZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMGI0OTI0NmVkYjExYzlhOThiNjc5ODg1NmY5ODc2NzMxZGRmZmY5ZmFkNmI4N2M3MmZiOTM1NDJmZjIxYTYwYiJ9"
+        },
+        {
+          "resource": "repo://internal/upstream/upstream.go#L168-L177",
+          "version": "repo-lines-v1:sha256:abf77056aaf55f617455baf3d1cb0ac8088d56ec087cc6e2d86ebb4b4ceadc9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1ODZjMmI4MzYwMjQyN2FkMDRkYTcxNTUyMGMwMDQ0OTg3NTczODI4MDNjNjExMmI3NGZiYzZlMzQ1ODllY2UiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiM2JlOWVjOGQxYTNkZWUzMjNmYjI5Y2JkNzg1NGMwNzUxNTk3N2RhMWRhOWJhZDc3Nzc5NjAyNGNkODM1YzciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ0MTgyYjIwMzRjNDdjZGY0OTI1ZjNmYTBkMGVjZGMwYmI1N2M4ZmU2OWQ2NGM0MDdmYTNkNzQ2NzIwMmY1Y2UiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNlODE1OTdhMDllNjdhNmUyNGU4ZTlkNWJhNmEyNWU5ODEzMDU5YTNmMjA5YTEwZDExNWU0NDk0ZDY5NWMyNTgifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

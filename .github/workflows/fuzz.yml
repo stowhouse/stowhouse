@@ -1,0 +1,62 @@
+# Fuzzing: every fuzz target in the module for a few minutes each (`make fuzz`).
+# It runs weekly, at night (Sunday 01:23 UTC), and on demand. It is not a pull
+# request gate: ~70 targets at 3 minutes each take about 3.5 hours. Plain `go
+# test` in ci.yml still replays each target's seeds and saved testdata/fuzz
+# cases on every pull request.
+#
+# When a target finds a failing input, `go test -fuzz` writes it under the
+# package's testdata/fuzz/<Target>/. The last step prints those files, so the
+# input is in the job log: commit it as a regression seed with the fix.
+# `make fuzz` stops at the first failing target; fix it and run this workflow
+# again (workflow_dispatch) to reach the rest.
+#
+# Only GitHub-owned actions are used, pinned by commit SHA to releases at least
+# two weeks old (ADR 0006). Runs on a GitHub-hosted runner, like ci.yml. It
+# needs no Postgres and no network beyond the Go module proxy.
+name: Fuzz
+
+on:
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: Time per fuzz target (a Go duration)
+        default: 3m
+        type: string
+  schedule:
+    - cron: "23 1 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    name: Fuzz every target
+    runs-on: ubuntu-24.04
+    # Only schedule and workflow_dispatch trigger this; the guard keeps fork
+    # pull requests out should a trigger be added.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      - run: make fuzz FUZZTIME="${FUZZTIME}"
+        env:
+          FUZZTIME: ${{ inputs.fuzztime || '3m' }}
+      - name: Print the failing inputs
+        if: failure()
+        run: |
+          git ls-files --others --exclude-standard -- '*/testdata/fuzz/*' | while read -r f; do
+            echo "::group::$f"
+            cat "$f"
+            echo "::endgroup::"
+          done

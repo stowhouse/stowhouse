@@ -1,0 +1,30 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Users</h1>
+    <p class="lede">People who sign in to this UI, with a local password, through single sign-on or with a directory account.</p></div>
+  {{if .Local}}<div class="actions"><a class="button" href="/ui/users/new">New local user</a></div>{{end}}
+</div>
+<p>A single sign-on or directory user appears here after their first sign-in, with the role of their latest one. Email and name are for display only: a local and a single sign-on user with the same email are two separate users. A disabled user stays listed. {{if .Deleted}}Deleted users are listed too; <a href="/ui/users">leave them out</a>.{{else}}A deleted one is not; <a href="/ui/users?deleted=true">show deleted users</a>.{{end}}</p>
+{{if .Users}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Username or subject</th><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">State</th><th scope="col">Last sign-in</th><th scope="col">Tokens</th></tr></thead>
+  <tbody>
+  {{range .Users}}<tr>
+    <th scope="row" class="pkg"><a href="/ui/users/{{.ID}}"><bdi>{{.Login}}</bdi></a>{{if .Self}} <span class="muted">(you)</span>{{end}}</th>
+    <td>{{template "userkind" .}}</td>
+    <td>{{template "usertext" .Name}}</td>
+    <td>{{template "usertext" .Email}}</td>
+    <td>{{.Role}}</td>
+    <td>{{template "userstate" .}}</td>
+    <td>{{if .LastSignInAt.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .LastSignInAt}}" title="{{when .LastSignInAt}}">{{ago $now .LastSignInAt}}</time>{{end}}</td>
+    <td>{{if .Tokens}}{{.Active}}&nbsp;active{{if ne .Active .Tokens}} <span class="muted">of&nbsp;{{.Tokens}}</span>{{end}}{{else}}<span class="muted">none</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else if .Paged}}<p class="muted">No users on this page.</p>
+{{else}}<div class="empty"><p>No users yet. A person is listed here after their first sign-in.</p></div>{{end}}
+{{if or .Paged .NextURL}}<nav class="pager" aria-label="User pages">
+  {{if .Paged}}<a href="/ui/users{{if .Deleted}}?deleted=true{{end}}">First page</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More users</a>{{end}}
+</nav>{{end}}
+{{end}}{{end}}

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": "v6.0.2",
+  "from": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.0.2_2026-11-20T01:31:45Z_1732066305.tar.zst",
+  "built": "2026-11-20T01:31:45Z",
+  "path": "/home/stowhouse/.cache/grype/db/6/vulnerability.db",
+  "valid": true
+}

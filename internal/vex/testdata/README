@@ -1,0 +1,9 @@
+openvex.json and cyclonedx.json are what TestMarshalGolden expects
+(go test ./internal/vex -run Golden -update writes them). Both are valid
+against the published schemas, which the test does not fetch:
+
+  https://github.com/openvex/spec/blob/main/openvex_json_schema.json
+  https://github.com/CycloneDX/specification/blob/master/schema/bom-1.6.schema.json
+  (with spdx.schema.json and jsf-0.82.schema.json beside it)
+
+Check them again with any JSON Schema validator after a change.

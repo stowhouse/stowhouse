@@ -1,0 +1,49 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$p := .}}{{with .Binding}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/role-bindings">Role bindings</a> / {{.ID}}</p>
+  <h1>{{.Role}} on {{.Repository}}</h1></div>
+  <div class="actions"><button type="button" class="danger" popovertarget="confirm-delete">Delete role binding</button></div>
+</div>
+{{template "rolesoff" $p}}
+<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
+  <h2 id="confirm-delete-h">Delete this role binding?</h2>
+  {{template "bindingdeleteeffect" .}}
+  <form method="post" action="/ui/role-bindings/{{.ID}}/delete" class="confirm">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <button type="submit" class="danger">Delete role binding</button>
+    <button type="button" class="secondary" popovertarget="confirm-delete" popovertargetaction="hide">Cancel</button>
+  </form>
+  <p class="hint">Or review it on the <a href="/ui/role-bindings/{{.ID}}/delete">confirmation page</a>.</p>
+</div>
+<section aria-labelledby="binding-h">
+  <h2 id="binding-h">Binding</h2>
+  <dl class="settings">
+    <dt>Who</dt><dd>{{template "bindingsubject" .}}</dd>
+    {{if .Subject.Issuer}}<dt>Issuer</dt><dd><code>{{.Subject.Issuer}}</code></dd>{{end}}
+    <dt>Repository</dt><dd>{{template "bindingrepo" .}} {{template "source" (print .Source)}}</dd>
+    <dt>Role</dt><dd>{{.Role}}</dd>
+    <dt>Effect</dt><dd>{{template "bindingeffect" .}}</dd>
+    <dt>Created</dt><dd><time datetime="{{iso .CreatedAt}}">{{when .CreatedAt}}</time> by {{.CreatedBy}}</dd>
+  </dl>
+</section>
+{{end}}
+<section aria-labelledby="change-h">
+  <h2 id="change-h">Change the role</h2>
+  {{if .Error}}<div class="alert" role="alert"><strong>Not changed.</strong> {{.Error}}</div>{{end}}
+  {{if .Roles}}
+  <form method="post" action="/ui/role-bindings/{{.Binding.ID}}" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="role">Role</label>
+      <select id="role" name="role" aria-describedby="role-hint">
+        {{range .Roles}}<option value="{{.Role}}"{{if eq .Role $p.Role}} selected{{end}}>{{.Role}}: {{.May}}</option>{{end}}
+      </select>
+      <p class="hint" id="role-hint">{{if .Group}}This is a group repository, which takes only reader. To let someone publish through it, bind them to its writable member.{{else}}The new role holds from the next request, in open sessions too.{{end}} For another repository or person, create another binding.</p>
+    </div>
+    <div class="buttons"><button type="submit">Save role</button></div>
+  </form>
+  {{else if not .Enabled}}<p class="muted">Not while roles on repositories are off. The binding can be deleted.</p>
+  {{else}}<p class="muted">The repository it was made for is not there now, so the role cannot change. The binding can be deleted.</p>{{end}}
+</section>
+<p class="muted">Creating, changing and deleting a role binding are recorded in the <a href="/ui/audit?package={{.Binding.Repository}}">audit log</a>.</p>
+{{end}}{{end}}

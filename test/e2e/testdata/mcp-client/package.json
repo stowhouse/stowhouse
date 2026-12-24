@@ -1,0 +1,10 @@
+{
+  "name": "stowhouse-e2e-mcp-client",
+  "description": "The MCP clients test/e2e/mcp_test.go drives (ADR 0133)",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2"
+  }
+}

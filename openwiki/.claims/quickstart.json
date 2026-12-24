@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:0e2f68b30b784e485ba0ed6b6b481ceccdb4d72d5404fd641bcbda0e924289d0",
+  "claims": [
+    {
+      "id": "claim_d86c860fd09b40c7abf85cdbd0edd4c2",
+      "statement": "stowhouse is described as an open-source package and artifact manager offering proxy, hosted and group repositories with supply-chain policy in the request path.",
+      "evidence": [
+        {
+          "resource": "repo://README.md#L1-L316",
+          "version": "repo-lines-v1:sha256:3042ba8590963b4e53fc267f446b16fdcd9e4e9c9117ba8950650ce227ef90b9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzE2LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJjNTdkZTY0MDZmYjlhNTlmNDU0ZTJkYWQ5MzU2ZDBhM2FiZDA1YTkyMjMxZTFmZjkxNGY5MTBjM2Y1MWVhM2FlIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiIwNTFiOGFkNDIzMDZhYWI2ZjQ1ZmE4OTc4MzU2ZTdhOGE2NGEwMWY1OWI4MjE3YjA2NmFjZjgwOWY0OTk0OTQxIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MCwicHJlY2VkaW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MCwiZm9sbG93aW5nQ29udGV4dEhhc2giOiJlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_37c5fd7e3bac455b85382ae601fdbfa7",
+      "statement": "The project is licensed under the Apache License, Version 2.0.",
+      "evidence": [
+        {
+          "resource": "repo://LICENSE#L1-L3",
+          "version": "repo-lines-v1:sha256:eff0486b58cfb202c0f43ab9cf51701280d6ff313fdf51d0dc0c342efcdebe84:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGRlM2M0YWYwZjY3OGI4NjZkMzRkNzFhM2MwYmEzNmIzZDJjYjUyMTIzOWI1MWZjNTdhODA4OWQ2MTZmNTg1NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOWY4ZDdiYTk4MzIyNTk0NWU1MGRjNTBiMmQwMWI2Mzk2NzhlZTljN2M2YWY1MDI5Nzk3MDczMzE4MGY0MDUzMSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjAsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMWVmNjg5ZWU3ZjMxZjlmZjcwMjBhMWVlNDM5MjdhMGJhNTQ4M2JjYjQ4ZTRkNzZjNDhlMTIzYTg0NzI3OTIzMSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_d514eaf1fe4d4314b12c48e52a4300dc",
+      "statement": "stowhouse proxies npm, PyPI, Go, Cargo, Maven, apt, rpm and OCI registries, hosts npm, PyPI, generic, Maven, apt, rpm and OCI repositories, groups hosted and proxy repositories, and optionally serves a web UI and admin API with OIDC sign-in.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:3042ba8590963b4e53fc267f446b16fdcd9e4e9c9117ba8950650ce227ef90b9"
+        },
+        {
+          "resource": "repo://internal/config/validate.go#L297-L310",
+          "version": "repo-lines-v1:sha256:8c8456a694d605ab28a93d48fd52369e809edd3b96122640a86e0e21412372b1:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQwMGY1Y2NkYTdhNzk3YjVhNDljYWZmNmEzZjIwOWM2YWY4MmE0ZDM1OGRhYTc0NzNkZWM0MmJkOTI2MGRmNjYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQxMGRjNDllMTViYmMyYjVkMTk3NTQzMWJkZTUzYzk1MmY1ZDZkYWU2NTI3ZTU1ZmU5NWVmMDc4MTcxMjA3YzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4ODBmZjYyZTY2YjM1NDgwMTQ5ZDhkOTU1ZWM1ODA0ZGI3Y2E3NTFlY2FiMTNkZTJmYzQxMzc1ZGRmMzgzMzciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1NWI3Y2U3ZTcyYjg1MjZkOWE1NTU1ZDdkMGM4M2IxMWI3YjZkODk4OTI1Y2M1ZjBmM2E4ZDFlYTgzYTZjMTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9314344798594e0995313881834120e6",
+      "statement": "Running locally needs PostgreSQL with the DSN in STOWHOUSE_POSTGRES_DSN, a token generated with stowhouse token new because the server is closed by default, and stowhouse serve -config FILE.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:3042ba8590963b4e53fc267f446b16fdcd9e4e9c9117ba8950650ce227ef90b9"
+        },
+        {
+          "resource": "repo://cmd/stowhouse/main.go",
+          "version": "repo-file-v1:sha256:df3823966a522ea77bca46e88a56234036b06cb7991aae1e2babd8684103a4f9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b54134a79ddf4c17979108db64cf6678",
+      "statement": "M0, M1, M3 and M4 are done, M2 is code complete and dogfooded instead of soaked, and both halves of the M5 exit test pass while M5 keeps open items: the Terraform provider, real mvn and dnf in CI, and apt/rpm groups and Maven/apt/rpm promotion.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L162-L184",
+          "version": "repo-lines-v1:sha256:45cd8bb9a29a80fdb8d87a52ba20b346c64bce832a2c087da61fbeaab6c60636:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0NDA5MmY4MDUzNTRlZGRhMmIwNGQ2NDMwNGNlNDkyYzBlNTAwN2Y2ZWYxYTM3YmY5ZGNlZmFlMjcyYmY2MWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwNGIxNzAzNmFkODM5N2UwNzZiMGQyODRhZjlmYmVmZWIyZjM5MGYzNGI5M2JmMDhlZjk1ODQ2MDhmNjlkNDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjOWMwY2I4NTU4OTgxOGFkZDc0NjNmYWI0N2U2NmUwZTQ0Yjc1MDdlNTE2Mzk4YmVmNDMyZmEwYzllM2MzZDMifQ"
+        },
+        {
+          "resource": "repo://docs/ROADMAP.md#L42-L60",
+          "version": "repo-lines-v1:sha256:73f3a950b01c03ce16b523e6a9825f8d94e1d92e07703342e316cfc355456ce8:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxMjNlZDBiNzYwNTUzZTRkNWE0ODVmM2RmZTUzNDljMjRjOTBjOTcxYTc3NzY4YjU3MTIzYWM0Y2FmOGVhNzEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkYWE2NDYzNjk2OTJhY2E2OGE2MjEzNGQxZmFhODc5ZmUxODBhZGUyZGUxNDY0NTM0YzllNmViMDkzOWZkYzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBkZTQ4NGE4OTY1MjhmYTNjMzc4NDg3ZmUxZDA0MzI4NDAxMjU0YzViOGUyZTQ4ZTZiYzgxMThkY2FmNzAyNjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkNGJhNGU1ODg0ZTc4MWE1NTYxZDEzOTBlMDE2ZWQxOGVjYmQ0Yjg3ZmE2ODQ0ZGIwZGU2NGU2Njg2MzQ0OTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b6dfaf6337f9450a98717ce45e49f421",
+      "statement": "The README quickstart's configuration sets file_definitions_enabled: true because repositories and rules in the file are opt-in.",
+      "evidence": [
+        {
+          "resource": "repo://README.md",
+          "version": "repo-file-v1:sha256:3042ba8590963b4e53fc267f446b16fdcd9e4e9c9117ba8950650ce227ef90b9"
+        },
+        {
+          "resource": "repo://internal/config/config.go#L1063-L1070",
+          "version": "repo-lines-v1:sha256:f46f8eb695a7b392de65e2d30a539068c920a9c37101f7195bc09199a4c2998c:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI1OGU5ZjM1ZmVlY2E5N2QyNzdlYzdiNmM2ZTEzNjUyZjU5ZGYwMjkyZWYzYzcwZDdiYTFlYjliNGExZDhjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODZkMzA1YmE2MTExZWJjYmU1MDgyNGNmZDk2NzM4MjM2NmM4ZjQ5YWQxMDVmZDI0NzcwZTE2N2EzOTEwZGI1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2I0NjkxNTJhNmM2NjQ0ZDI1YTY1NWYwMDMxMGUzNzFmZTBhZDc4NjEwMzgxNzM2ZDAwOWY0ZTRjMjllZjU4ZiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

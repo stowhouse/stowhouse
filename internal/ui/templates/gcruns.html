@@ -1,0 +1,60 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><h1>Garbage collection</h1>
+    <p class="lede">Each run finds the blobs that no package, file or image links any more, and deletes them once they are old enough, or in a dry run counts them.</p></div>
+</div>
+{{if not .Enabled}}
+<div class="empty"><p>Garbage collection is not enabled on this server.</p></div>
+{{else}}
+{{with .Alert}}<div class="alert" role="alert"><strong>Not started.</strong> {{.}}</div>{{end}}
+{{if $canWrite}}
+<section class="panel" aria-labelledby="start-h">
+  <h2 id="start-h">Start garbage collection</h2>
+  {{if $errs}}<div class="alert" role="alert"><strong>Not started.</strong> Correct the fields marked below.</div>{{end}}
+  <form method="post" action="/ui/gc" class="edit" novalidate>
+    <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+    <fieldset class="field{{if index $errs "mode"}} invalid{{end}}">
+      <legend>Mode</legend>
+      <div class="check"><input type="radio" id="mode-dry-run" name="mode" value="dry-run"{{if ne $f.Mode "delete"}} checked{{end}}>
+        <label for="mode-dry-run">Dry run: count what is eligible, delete nothing</label></div>
+      <div class="check"><input type="radio" id="mode-delete" name="mode" value="delete"{{if eq $f.Mode "delete"}} checked{{end}}>
+        <label for="mode-delete">Delete: delete the eligible blobs</label></div>
+      {{with index $errs "mode"}}<p class="field-error" id="mode-error">{{.}}</p>{{end}}
+    </fieldset>
+    <div class="field{{if index $errs "force"}} invalid{{end}}">
+      <label for="force">Force</label>
+      <input id="force" name="force" inputmode="numeric" value="{{$f.Force}}" autocomplete="off" aria-describedby="force-hint{{if index $errs "force"}} force-error{{end}}"{{if index $errs "force"}} aria-invalid="true"{{end}}>
+      {{with index $errs "force"}}<p class="field-error" id="force-error">{{.}}</p>{{end}}
+      <p class="hint" id="force-hint">Only with Delete, and usually empty. The brake refuses a run that would delete more than gc.max_delete_fraction of the blobs; to go past it, enter the eligible count a dry run just reported. The run deletes only if exactly that many blobs are eligible when it sweeps, so a count from an old dry run is refused.</p>
+    </div>
+    <div class="buttons"><button type="submit">Start garbage collection</button></div>
+  </form>
+</section>
+{{end}}
+{{if not .Runs}}
+<div class="empty"><p>No garbage collection runs yet.{{if $canWrite}} Start a dry run to see how much could be freed.{{else}} Scheduled runs and runs an admin starts appear here.{{end}}</p></div>
+{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Run</th><th scope="col">Mode</th><th scope="col">Outcome</th><th scope="col">Started</th><th scope="col">Finished</th><th scope="col">By</th><th scope="col" class="num">Listed</th><th scope="col" class="num">Eligible</th><th scope="col" class="num">Deleted</th><th scope="col" class="num">Freed</th></tr></thead>
+  <tbody>
+  {{range .Runs}}<tr>
+    <th scope="row"><a href="/ui/gc/{{.ID}}">#{{.ID}}</a></th>
+    <td>{{template "runmode" .Mode}}{{if .Forced}} <span class="badge bad">forced</span>{{end}}</td>
+    <td>{{template "gcoutcome" .}}</td>
+    <td><time datetime="{{iso .StartedAt}}" title="{{when .StartedAt}}">{{ago $now .StartedAt}}</time></td>
+    <td>{{if .FinishedAt.IsZero}}<span class="muted">running</span>{{else}}<time datetime="{{iso .FinishedAt}}" title="{{when .FinishedAt}}">{{ago $now .FinishedAt}}</time>{{end}}</td>
+    <td>{{.Principal}} <span class="muted">{{.Trigger}}</span></td>
+    <td class="num">{{.Listed}}</td>
+    <td class="num">{{.Eligible}}</td>
+    <td class="num">{{.Deleted}}</td>
+    <td class="num">{{size .DeletedBytes}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}
+{{end}}{{end}}
+
+{{define "runmode"}}{{if eq . "delete"}}<span class="badge warn">delete</span>{{else}}<span class="badge muted">dry run</span>{{end}}{{end}}
+
+{{define "gcoutcome"}}{{if .Error}}<span class="badge bad">failed</span>{{else if .FinishedAt.IsZero}}<span class="badge accent">running</span>{{else}}<span class="badge good">done</span>{{end}}{{end}}

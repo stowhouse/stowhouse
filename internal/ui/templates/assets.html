@@ -1,0 +1,78 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>File search</h1>
+    <p class="lede">Which stored files have a checksum, a name, a version or a property, in the repositories you can read.</p></div>
+  <div class="actions"><a class="button secondary" href="/ui/search">Search packages</a></div>
+</div>
+<div class="panel">
+<form method="get" action="/ui/search/assets" class="filters" role="search" aria-label="Search files">
+  <div class="field">
+    <label for="checksum">Checksum</label>
+    <input id="checksum" name="checksum" value="{{.Checksum}}" placeholder="SHA-256 or SHA-1" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="field">
+    <label for="name">Name</label>
+    <input id="name" name="name" value="{{.Query.Name}}" placeholder="log4j-core or log4j*" autocomplete="off" spellcheck="false" aria-describedby="assets-hint">
+  </div>
+  <div class="field">
+    <label for="group">Group</label>
+    <input id="group" name="group" value="{{.Query.Group}}" placeholder="org.apache.* or @acme" autocomplete="off" spellcheck="false" aria-describedby="assets-hint">
+  </div>
+  <div class="field">
+    <label for="version">Version</label>
+    <input id="version" name="version" value="{{.Query.Version}}" placeholder="any" autocomplete="off" spellcheck="false" aria-describedby="assets-hint">
+  </div>
+  {{range $i, $v := .PropertyFields}}<div class="field">
+    <label for="property-{{$i}}">Property</label>
+    <input id="property-{{$i}}" name="property" value="{{$v}}" placeholder="build=1234" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="assets-hint">
+  </div>{{end}}
+  <div class="field">
+    <label for="format">Format</label>
+    <select id="format" name="format">
+      <option value="">any</option>
+      {{$f := .Query.Format}}{{range .Formats}}<option value="{{.}}"{{if eq . $f}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="repo">Repository</label>
+    <select id="repo" name="repo">
+      <option value="">any</option>
+      {{$r := .Query.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="sort">Order</label>
+    <select id="sort" name="sort">
+      {{$s := .Query.Sort}}{{range .Sorts}}<option value="{{.Value}}"{{if eq .Value $s}} selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field submit"><button type="submit">Search</button>{{if .Searched}} <a href="/ui/search/assets">Clear</a>{{end}}</div>
+</form>
+<p class="hint" id="assets-hint">Give a checksum, a name, a group or a property. Each is matched whole; end a name, group or version with <code>*</code> to match how it starts. The group is what comes before a name's last <code>/</code> or <code>:</code>, such as an npm scope or a Maven group. A property is <code>key=value</code>, as set on a hosted version, in the case it was written.</p>
+</div>
+{{if .Searched}}
+<section aria-labelledby="files-h">
+  <h2 id="files-h">Files</h2>
+  {{if .Assets}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Package</th><th scope="col">Repository</th><th scope="col">Version</th><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col">Stored</th></tr></thead>
+    <tbody>
+    {{range .Assets}}<tr>
+      <th scope="row" class="pkg">{{if .PackageURL}}<a href="{{.PackageURL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</th>
+      <td>{{template "plate" .Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
+      <td>{{if .Image}}<span class="muted">by digest</span>{{else if .Version}}{{.Version}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td><span class="filename">{{.Path}}</span></td>
+      <td class="num">{{size .Size}}</td>
+      <td><code title="{{.Digest}}{{if .SHA1.Hex}}, SHA-1 {{.SHA1.Hex}}{{end}}">{{digest .Digest}}</code></td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No file{{if .Query.Repo}} in {{.Query.Repo}}{{end}} matches{{if .Query.After}} past this point{{end}}. Search finds what hosted repositories store and what proxies have cached, not everything upstream has{{if .Query.SHA1}}, and the SHA-1 of images and of files cached before stowhouse recorded it is not known: try the SHA-256{{end}}.</p></div>{{end}}
+  <nav class="pager" aria-label="File pages">
+    {{if .FirstURL}}<a href="{{.FirstURL}}">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More files</a>{{end}}
+  </nav>
+</section>
+{{end}}
+{{end}}{{end}}

@@ -1,0 +1,34 @@
+{{define "content"}}{{$manage := .Page.CanManage}}{{$audit := .Page.CanAudit}}{{$now := .Now}}{{with .Page}}{{$poll := .Poll}}{{$rotate := .CanRotate}}{{$max := .MaxLifetime}}{{with .Token}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/tokens">Robot tokens</a> / {{.Name}}</p>
+  <h1>{{.Name}}</h1></div>
+  {{if and $manage (ne .State "revoked")}}<div class="actions">{{if $rotate}}<a class="button secondary" href="/ui/tokens/{{.Name}}/rotate">Rotate token</a> {{end}}<button type="button" class="danger" popovertarget="confirm-revoke">Revoke token</button></div>{{end}}
+</div>
+{{if and $manage (ne .State "revoked")}}
+<div id="confirm-revoke" popover role="dialog" aria-labelledby="confirm-revoke-h">
+  <h2 id="confirm-revoke-h">Revoke {{.Name}}?</h2>
+  <p>This replica refuses <code>{{.Name}}</code> as soon as it is revoked, and every other replica within {{duration $poll}}. Automation using it fails from then on. A revoke cannot be undone.</p>
+  <form method="post" action="/ui/tokens/{{.Name}}/revoke" class="confirm">
+    <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+    <button type="submit" class="danger">Revoke token</button>
+    <button type="button" class="secondary" popovertarget="confirm-revoke" popovertargetaction="hide">Cancel</button>
+  </form>
+  <p class="hint">Or review it on the <a href="/ui/tokens/{{.Name}}/revoke">confirmation page</a>.</p>
+</div>
+{{end}}
+{{if .Overlapping}}<div class="alert" role="status"><strong>Two secrets work.</strong> The one of before the last rotation still works until <time datetime="{{iso .PreviousExpiresAt}}">{{when .PreviousExpiresAt}}</time>. To end it now, rotate the token again with an overlap of 0.</div>{{end}}
+{{if .OverMax}}<div class="alert" role="status"><strong>Longer than allowed.</strong> No token may be given more than {{lifetime $max}} to live now. This one is older than that rule and keeps working; rotating it brings it within.</div>{{end}}
+<section aria-labelledby="grants-h">
+  <h2 id="grants-h">Grants</h2>
+  <dl class="settings">
+    <dt>State</dt><dd>{{template "tokenstate" .State}}</dd>
+    <dt>Owner</dt><dd>{{template "tokenowner" .}}</dd>
+    {{template "tokengrants" .}}
+    <dt>Created</dt><dd><time datetime="{{iso .CreatedAt}}">{{when .CreatedAt}}</time> by {{.CreatedBy}}</dd>
+    {{if not .RotatedAt.IsZero}}<dt>Rotated</dt><dd><time datetime="{{iso .RotatedAt}}">{{when .RotatedAt}}</time></dd>{{end}}
+    {{if not .RevokedAt.IsZero}}<dt>Revoked</dt><dd><time datetime="{{iso .RevokedAt}}">{{when .RevokedAt}}</time></dd>{{end}}
+    <dt>Last used</dt><dd>{{if .LastUsedAt.IsZero}}never{{else}}<time datetime="{{iso .LastUsedAt}}" title="{{when .LastUsedAt}}">{{ago $now .LastUsedAt}}</time>{{end}} <span class="muted">(recorded at most once a minute)</span></dd>
+  </dl>
+</section>
+<p class="muted">A token's grants cannot change: to change them, create a new token and revoke this one. Creates, rotations and revokes are recorded in the {{if $audit}}<a href="/ui/audit">audit log</a>{{else}}audit log{{end}}.</p>
+{{end}}{{end}}{{end}}

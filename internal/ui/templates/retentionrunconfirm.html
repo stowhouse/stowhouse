@@ -1,0 +1,19 @@
+{{define "content"}}{{with .Page}}{{with .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/retention">Retention runs</a> /</p>
+    <h1>Start a deleting retention run?</h1></div>
+</div>
+<div class="panel">
+<p>This run deletes what the retention blocks of {{if .Repo}}<code>{{.Repo}}</code>{{else}}every repository{{end}} no longer keep. Deleted versions and files cannot be restored; publish or fetch them again if you need them back.</p>
+{{if .Force}}<p><strong>Force is on:</strong> the run deletes even where the brake would refuse, and applies blocks that are not armed yet, without the day's wait after their dry run. Read a recent dry run's report before you go on.</p>
+{{else}}<p>A repository whose block changed recently, or where the plan would delete more than the brake allows, is only reported on, as in a dry run.</p>{{end}}
+<form method="post" action="/ui/retention" class="confirm">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="confirm" value="yes">
+  {{if .Force}}<input type="hidden" name="force" value="on">{{end}}
+  <input type="hidden" name="repo" value="{{.Repo}}">
+  <button type="submit" class="danger">Start deleting run</button>
+  <a href="/ui/retention">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}{{end}}

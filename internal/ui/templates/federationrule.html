@@ -1,0 +1,65 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{with .Page}}{{$name := .Rule.Name}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/federation">Workload identity</a> /</p>
+  <h1>{{.Rule.Name}}</h1>
+  <p class="lede">Workloads whose token matches this rule sign in as <code>oidc:{{.Rule.Name}}:&lt;sub&gt;</code>.</p></div>
+  <div class="actions">
+    {{if eq .Rule.Source "file"}}<p class="managed">Managed in the configuration file</p>
+    {{else if and $canWrite .Writable}}
+    <a class="button" href="/ui/federation/{{pathseg .Rule.Name}}/edit">Edit</a>
+    <button type="button" class="danger" popovertarget="delete-rule">Delete</button>
+    {{end}}
+  </div>
+</div>
+
+{{if and $canWrite .Writable}}<div id="delete-rule" popover>
+  <h2>Delete {{.Rule.Name}}?</h2>
+  <p>This replica refuses the workloads this rule admits as soon as it is deleted, and every other replica shortly after. Its history stays.</p>
+  <form method="post" action="/ui/federation/{{pathseg .Rule.Name}}/delete" class="confirm">
+    <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+    <input type="hidden" name="version" value="{{.Rule.Version}}">
+    <button type="submit" class="danger">Delete {{.Rule.Name}}</button>
+    <a href="/ui/federation/{{pathseg .Rule.Name}}/delete">Open the confirmation page</a>
+  </form>
+</div>{{end}}
+
+{{if .Rule.Problem}}<div class="alert" role="alert"><strong>Not applied.</strong> The stored rule does not validate against the current configuration file, so no workload signs in with it: {{.Rule.Problem}}</div>{{end}}
+{{with .Shadowed}}<div class="alert" role="alert"><strong>A stored runtime rule has this name too.</strong> The configuration file's rule wins, so the stored one (version {{.Version}}) is not applied. Delete it so that it does not come back if the file rule is removed.{{if $canWrite}} <a href="/ui/federation/{{pathseg .Name}}/delete">Delete the stored rule</a>{{end}}</div>{{end}}
+
+<section class="panel" aria-labelledby="settings-h">
+  <h2 id="settings-h">Settings</h2>
+  <dl class="settings">
+    <dt>Source</dt><dd>{{template "source" .Rule.Source}}{{if .Rule.Version}} version {{.Rule.Version}}{{end}}</dd>
+    {{if .Rule.CreatedBy}}<dt>Created</dt><dd><time datetime="{{iso .Rule.CreatedAt}}">{{when .Rule.CreatedAt}}</time> by {{.Rule.CreatedBy}}</dd>
+    <dt>Last changed</dt><dd><time datetime="{{iso .Rule.UpdatedAt}}">{{when .Rule.UpdatedAt}}</time> by {{.Rule.UpdatedBy}}</dd>{{end}}
+    {{with .Rule.Config}}
+    <dt>Issuer</dt><dd>{{if .Issuer}}<code>{{.Issuer}}</code>{{else}}<span class="muted">none</span>{{end}}</dd>
+    <dt>Audience</dt><dd>{{if .Audience}}<code>{{.Audience}}</code>{{else}}<span class="muted">none</span>{{end}}</dd>
+    <dt>Signing keys</dt><dd>{{if .JWKSURL}}from <code>{{.JWKSURL}}</code>{{else if .JWKSFile}}from the file <code>{{.JWKSFile}}</code>{{else}}found through the issuer's discovery document{{end}}</dd>
+    {{if .CAFile}}<dt>Trusted CA</dt><dd><code>{{.CAFile}}</code></dd>{{end}}
+    {{if .BearerTokenFile}}<dt>Key fetch token</dt><dd><code>{{.BearerTokenFile}}</code></dd>{{end}}
+    <dt>Longest token</dt><dd>{{if .MaxTokenLifetime}}{{duration .MaxTokenLifetime}}{{else}}<span class="muted">default</span>{{end}}</dd>
+    <dt>Claims</dt><dd>{{range $k, $v := .Claims}}<div><code>{{$k}}</code> matches {{template "list" $v}}</div>{{else}}<span class="muted">none</span>{{end}}</dd>
+    <dt>Repositories</dt><dd>{{if .Repositories}}{{template "list" .Repositories}}{{else}}<span class="muted">none</span>{{end}}</dd>
+    <dt>Scopes</dt><dd>{{if .Scopes}}{{template "list" .Scopes}}{{else}}<span class="muted">none</span>{{end}}</dd>
+    <dt>Paths</dt><dd>{{if .Paths}}{{template "list" .Paths}}{{else}}<span class="muted">every package</span>{{end}}</dd>
+    <dt>Accepted from</dt><dd>{{if .AllowedCIDRs}}{{template "list" .AllowedCIDRs}}{{else}}<span class="muted">every address</span>{{end}}</dd>
+    {{end}}
+  </dl>
+</section>
+
+{{if or (eq .Rule.Source "runtime") .History}}
+<section class="panel" aria-labelledby="history-h">
+  <h2 id="history-h">History</h2>
+  {{if .History}}
+  <p class="muted">Every change, newest first.</p>
+  <ol>
+  {{range .History}}<li>
+    <p>{{template "changeaction" .Action}} by {{.Actor}} <time datetime="{{iso .Time}}" title="{{when .Time}}">{{ago $now .Time}}</time></p>
+    {{if .JSON}}<details><summary>{{if eq .Action "delete"}}Rule as deleted{{else}}Rule after this change{{end}}</summary><pre class="json">{{.JSON}}</pre></details>{{else}}<p class="muted">The stored rule of this change could not be read.</p>{{end}}
+  </li>{{end}}
+  </ol>
+  {{else}}<p class="muted">No changes recorded.</p>{{end}}
+</section>
+{{end}}
+{{end}}{{end}}

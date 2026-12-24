@@ -1,0 +1,108 @@
+merge {Name:week Type:min-age MinAge:168h0m0s OnError: DryRun:false}
+   json: {"dry_run":false,"min_age":"168h0m0s","name":"week","on_error":"fail-closed","type":"min-age"}
+   yaml:
+policy:
+  rules:
+    - name: week
+      type: min-age
+      min_age: 168h0m0s
+      on_error: fail-closed
+      dry_run: false
+merge {Name:osv2 Type:osv-malicious MinAge:0s OnError:fail-open DryRun:true}
+   json: {"dry_run":true,"name":"osv2","on_error":"fail-open","type":"osv-malicious"}
+   yaml:
+policy:
+  rules:
+    - name: osv2
+      type: osv-malicious
+      on_error: fail-open
+      dry_run: true
+merge {Name:osv Type:osv-malicious MinAge:0s OnError: DryRun:false}
+   error: config: name: "osv" is a rule in the configuration file; choose another name
+merge {Name:cargo-checksum Type:osv-malicious MinAge:0s OnError: DryRun:false}
+   error: config: name: "cargo-checksum" is reserved: format handlers audit their built-in integrity checks under it
+merge {Name:Bad Name Type:osv-malicious MinAge:0s OnError: DryRun:false}
+   error: config: name: "Bad Name" must be lowercase letters, digits, '.', '_' and '-', starting with a letter or digit
+merge {Name:x Type: MinAge:0s OnError: DryRun:false}
+   error: config: type: required; one of osv-malicious, min-age
+merge {Name:x Type:vibes MinAge:0s OnError: DryRun:false}
+   error: config: type: must be osv-malicious or min-age, got "vibes"
+merge {Name:x Type:min-age MinAge:0s OnError: DryRun:false}
+   error: config: min_age: must be positive for type min-age
+merge {Name:x Type:min-age MinAge:-1h0m0s OnError: DryRun:false}
+   error: config: min_age: must be positive for type min-age
+merge {Name:x Type:osv-malicious MinAge:1h0m0s OnError: DryRun:false}
+   error: config: min_age: set only for type min-age
+merge {Name:x Type:osv-malicious MinAge:0s OnError:maybe DryRun:false}
+   error: config: on_error: must be fail-open or fail-closed, got "maybe"
+merge {Name: Type: MinAge:1h0m0s OnError:maybe DryRun:false}
+   error: config: name: required
+   error: config: type: required; one of osv-malicious, min-age
+   error: config: on_error: must be fail-open or fail-closed, got "maybe"
+parse {"name": "week", "type": "min-age", "min_age": "7d"}
+   rule: {Name:week Type:min-age MinAge:168h0m0s OnError: DryRun:false}
+   error: <nil>
+parse {"name": "a", "nope": 1}
+   rule: {Name: Type: MinAge:0s OnError: DryRun:false}
+   error: invalid configuration: rule: yaml: unmarshal errors:
+  line 1: field nope not found in type config.Rule
+parse {"name": "a", "name": "b"}
+   rule: {Name: Type: MinAge:0s OnError: DryRun:false}
+   error: invalid configuration: rule: yaml: unmarshal errors:
+  line 1: mapping key "name" already defined at line 1
+parse {"min_age": "soon"}
+   rule: {Name: Type: MinAge:0s OnError: DryRun:false}
+   error: invalid configuration: rule: line 1: invalid duration "soon": time: invalid duration "soon"
+parse {"dry_run": "yes please"}
+   rule: {Name: Type: MinAge:0s OnError: DryRun:false}
+   error: invalid configuration: rule: yaml: unmarshal errors:
+  line 1: cannot unmarshal !!str `yes please` into bool
+parse []
+   rule: {Name: Type: MinAge:0s OnError: DryRun:false}
+   error: invalid configuration: rule is not a JSON object
+parse {"name": "a", "type": "osv-malicious", "on_error": "fail-open", "dry_run": true}
+   rule: {Name:a Type:osv-malicious MinAge:0s OnError:fail-open DryRun:true}
+   error: <nil>
+file error: config: policy.rules[0].min_age: must be positive for type min-age
+file error: config: policy.rules[1].name: "a" is already used by policy.rules[0]
+file error: config: policy.rules[1].min_age: set only for type min-age
+file error: config: policy.rules[2].type: required; one of osv-malicious, min-age
+file error: config: policy.rules[3].type: must be osv-malicious or min-age, got "what"
+file error: config: policy.rules[3].on_error: must be fail-open or fail-closed, got "no"
+file:
+    - name: a
+      type: min-age
+      min_age: 1h
+      surprise: 1
+   error: config: yaml: unmarshal errors:
+  line 17: field surprise not found in type config.Rule
+file:
+    - name: a
+      type: min-age
+      min_age: [1h]
+      dry_run: maybe
+   error: config: line 16: duration must be a string such as "30s" or "7d"
+file:
+    - [a, b]
+   error: config: yaml: unmarshal errors:
+  line 14: cannot unmarshal !!seq into config.Rule
+file:
+    - &base {name: a, type: min-age, min_age: 1h}
+    - <<: *base
+      name: b
+   rule: {Name:a Type:min-age MinAge:1h0m0s OnError:fail-closed DryRun:false}
+   rule: {Name:b Type:min-age MinAge:1h0m0s OnError:fail-closed DryRun:false}
+file:
+    - &base {name: a, type: min-age, min_age: 1h, oops: 2}
+    - <<: *base
+      name: b
+   error: config: yaml: unmarshal errors:
+  line 14: field oops not found in type config.Rule
+  line 14: field oops not found in type config.Rule
+file:
+    - name: a
+      type: min-age
+      min_age: 1h
+      name: b
+   error: config: yaml: unmarshal errors:
+  line 17: mapping key "name" already defined at line 14

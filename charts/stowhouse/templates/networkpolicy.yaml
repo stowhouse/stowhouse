@@ -1,0 +1,130 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{- $np := .Values.networkPolicy -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "stowhouse.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "stowhouse.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "stowhouse.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- if or $np.ingress.namespaces $np.ingress.from }}
+      from:
+        {{- range $np.ingress.namespaces }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+        {{- with $np.ingress.from }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+  egress:
+    {{- if $np.egress.dns.enabled }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.egress.dns.namespace }}
+          {{- with $np.egress.dns.podLabels }}
+          podSelector:
+            matchLabels:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- end }}
+    - ports:
+        - port: {{ $np.egress.postgres.port }}
+          protocol: TCP
+      {{- if or $np.egress.postgres.cidrs $np.egress.postgres.to }}
+      to:
+        {{- range $np.egress.postgres.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+        {{- with $np.egress.postgres.to }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    {{- if without (include "stowhouse.blobTypes" . | fromJsonArray) "fs" "" }}
+    - ports:
+        {{- range $np.egress.s3.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      {{- if or $np.egress.s3.cidrs $np.egress.s3.to }}
+      to:
+        {{- range $np.egress.s3.cidrs }}
+        - ipBlock:
+            cidr: {{ . }}
+        {{- end }}
+        {{- with $np.egress.s3.to }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- with (include "stowhouse.upstreamPeers" . | fromJsonArray) }}
+    - ports:
+        {{- range $np.egress.upstream.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      to:
+        {{- range . }}
+        - ipBlock:
+            cidr: {{ .cidr | quote }}
+            {{- with .except }}
+            except:
+              {{- range . }}
+              - {{ . | quote }}
+              {{- end }}
+            {{- end }}
+        {{- end }}
+    {{- end }}
+    {{- if and (include "stowhouse.oidcEnabled" .) (or $np.egress.oidc.cidrs $np.egress.oidc.to) }}
+    # The OIDC issuer (discovery and token endpoint).
+    - ports:
+        {{- range $np.egress.oidc.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      to:
+        {{- range $np.egress.oidc.cidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+        {{- with $np.egress.oidc.to }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    {{- end }}
+    {{- if and (include "stowhouse.ldapEnabled" .) (or $np.egress.ldap.cidrs $np.egress.ldap.to) }}
+    # The servers of config.ui.ldap.
+    - ports:
+        {{- range $np.egress.ldap.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      to:
+        {{- range $np.egress.ldap.cidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+        {{- with $np.egress.ldap.to }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    {{- end }}
+    {{- with $np.egress.extra }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+{{- end }}

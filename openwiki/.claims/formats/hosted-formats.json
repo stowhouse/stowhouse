@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:4bd1b03f93d645563df8717ad5fcff6ef36fb07f28c7fdf2081c9fe7ce93d34f",
+  "claims": [
+    {
+      "id": "claim_13f9f5df6038494ba64880bae78b536c",
+      "statement": "An apt, rpm or Maven upload is a PUT whose file name gives the package name before the body is read, so authorization, deployment policy, size limit, quota and an existing file are checked first, and the control file or header must then agree with the file name.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0048-apt-hosted.md#L48-L70",
+          "version": "repo-lines-v1:sha256:df0b95261affea3095a6ea70eafc635f78ef3f24710b448cc1a04b211f3e7239:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNkZGYwMTY2NGRhM2VmNjQ3YmZiNjlhYjJkYWVmODE4MjM2MTBiZmU4NWZhMGY4OGYzZmFmYzZhNTczY2U1ZDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwMmI5ZWRmYzhlYTEzNTc5NzE4NTVhOThmNGJmNTZhZTRjZjEzZmIxN2IyZmYyMGI4N2VmNDZmMzZjNjg1YjkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJlY2RiMTA4ZDg0MTdlODVlMDBlM2VjNDhiNWE3NGY1ZWJhMDI2OGJjZjhiMDIwN2E1ZGY1YjIzNjc3YzlhZmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNkM2JlZGNlMTY2NWMwNTc5MWFhZTQ2NDJhYTk5MjEzNzUxMTI2NzgyYjA1NzE1MGNhNDYyZjVlYTQzMTQ4M2EifQ"
+        },
+        {
+          "resource": "repo://docs/adr/0050-rpm-hosted.md#L40-L50",
+          "version": "repo-lines-v1:sha256:93638c23e6266448b0d48ad79641510d9160f054a49a041a0fc5f3bdbcb35eac:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImYwNDJkZTI1MjljZTFhZjk4OWZmNjM5ZjU1MzE5NjA1MWJkZmQ3NGUzZjFmOWU4NjhiYmRkOGM0NTA3ODU2ZTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU3MDM1OGNjZTNmOGZkYmJjZDU5MzA0NDQ5NzQxYTI4OWE0MjU3OTk1YTMyODg1MzZiYzNjOTc0ZDk3M2ZlMDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYxNjRjZDdmZWQyZTQ2ZmQwYWNhOWM5ZjFiNmM4YmM1YjZhZjIwMmFiODJkODM4Nzk5M2Q5NjQxNGQzMmVlM2IiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5MzVmYWIwODc5MTA1YmRmNTAzNDFhOWMwMmIwY2NlODMwNWQ2ZGE2NmZmNDc2ZjViNTgwYzJlYzBkNWQ2NGMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8a257d1445a747b292af2b8d6bb2b162",
+      "statement": "Hosted apt generates Packages and Release indexes from the uploaded .debs and signs them (InRelease and Release.gpg) with an OpenPGP key read from the environment variable named by apt.signing_key_env, serving only the public key.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/apt.go#L60-L70",
+          "version": "repo-lines-v1:sha256:3a4339376ad228575e4371fd6fc62a53740edb6add882e85bb4e60362abea3f9:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFhMjMzNDljNjJiMWEyODllZTU5MDQ4YzZmODY4ZTNjNzcwNDVhZTFiYTBhYTFhNDc1OTVjYmQ1YmMxZGMzOGYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI0YmU1MTJmOTUzMTg3Yzc5NDVhOWNlODYzMTFiOGVhM2JkYmZhNWQ3ZWM4MTBmYTNiNDIwOTdlZWRlZWM4MGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3MjZkNDU1OWI3YmZhNTM1Nzc1M2JhOWEwODVkZTcxNjAxY2I5NmMwMmZhOTllYWQ3MDRhMDMxYTk5OWE0YTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjYzdlMTMxNWNlMzkxN2UzMWE2OGQ5ZGMxYTc0NjQ1NjFlYWMwNWUxY2FlZTlmZTI3NTM2NDE3OGQwZWZmNDUifQ"
+        },
+        {
+          "resource": "repo://internal/format/apt/hosted.go#L50-L70",
+          "version": "repo-lines-v1:sha256:0661d9ddc49d969f5e6f406f73e90792ef4ffb5e81d20185896b6a19ef30d23a:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhNTdjODk1Zjg0NDc0YzUzNDlmZjc0ZDJmZTg2YjcwOGE3MzVkYjZmYjc1MmJhMGIxMjViYTNjMGUzMDkzYzgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0NWRlNTliODgzZDcyZGU4ODk4NzdlYjQwNmU3MDE5ZDhlMzc5YWFmZDU5MzhmOGZjY2Q4MDI0ZTQyOTU5NGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZlY2ZkODJiODYzMzhhMzE0ZmViOGVlNTBkMmExYjNhZDI3MzQzMzk4MjU2ZDE2NGI4NDE4ODQzNmMzNWNmNTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjYzY2M3MzIzMjA0M2UzNjkyYjQ2NGU5MTMwYmQ3MzUyZGVhY2MyYmJmNmUyNjg4NzgzMTY3MmE3NDdlNTE4OTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7006a03319bb4b69aa6644f2a37e14eb",
+      "statement": "Hosted rpm generates repomd.xml with primary, filelists and other gzip metadata and a detached repomd.xml.asc signed with the key named by rpm.signing_key_env, which is required for hosted rpm and refused on proxies and in runtime repositories.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/rpm.go#L50-L60",
+          "version": "repo-lines-v1:sha256:7100cc3e4229e8a75eb01ff63116ff3adbab39893372f77f73e10d6dd66ee291:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRlNWI2MTkzOTc5YjhlODY4MGY0YTBjNmQ3ODQ2NmMwOGE3NGE3YjFlZGJmM2Q2YTc0YWFkNjc1MzUzODQyMjUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg3ZmZjMDdkM2MwYTBkMjgzY2E3MWFiMjkxYmM4YzYwMjJlODgwMWEyN2U4OWI0ODY4ZjE4NjExNzRjZTYzODkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijg1ZTg0MjI3OTZhYjNiNzE2ZjM5ODMwNzhmMTViOWM3YzgxZWY5MmViZjBhMzJmYmIxNDlhYmM0YTg3MGQxOTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImRkMzYxOTVmMjVjOWNkZWM0YWFmYWJkMDA2MWFjY2U5YTAxMjIyODMwOTFiMWQ0YjdiNGE2Mzg0Y2I0MWQ2OTkifQ"
+        },
+        {
+          "resource": "repo://internal/format/rpm/hosted.go#L36-L72",
+          "version": "repo-lines-v1:sha256:77744283ab6f87e0bdccd38bf8c450b68bd811446f68ed180309a404ee7fabf0:eyJzZWxlY3RlZExpbmVDb3VudCI6MzcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRhYTBiZmVlZGZlMmQ3MGFlNzFhMDMzYzkyMzQ4NDA4Y2E3M2Q3NjA3NTcxZjA5MmU5OGUzOTQ4M2U3NWUxZTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM4MWQzZGI4ZGI1ZDlhYTAzMWU0MGNjMmNhODRiNTk0NzVmYTQ4MzhhNTVkYzc1YWI4MDMxODEzZDhkZTY5YmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyZmFkMjYwM2YwYjdmNTQ0NDdhOTVkNThhY2QwMjQyMzU2ZTA0YzU4YTNlOWFhNTY1YTg1YjY5NDFhZjQ4OWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7d62cae4bb4f4b68acb1fc51d746f578",
+      "statement": "The rpm header parser reads only the lead and the two headers, caps strings by kind, gives each package a 16 MiB budget for everything it keeps so tags sharing one string cannot multiply memory, refuses more than 100000 files, and reads the data store as it arrives rather than allocating the size the header claims.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/rpm/header.go#L236-L260",
+          "version": "repo-lines-v1:sha256:a8a977cd5baae4ecfb8e06f229fdd3cd34b8039b91a7d74a54a612713c10afe2:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkwZjk0OTdlZjlkMWMyYTIyOWQwMDZlYjUzNjFiZTQzNGZmNjA5MDU4OWU3YzFjYmIwN2NmY2VjNTI2ZTFiZGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUxODI2ZDc3OTE3ZTRjYzQ0Y2MzMmNjMDQzZDhjNjFlMmQ3NzQwZGIxNWI5ZDBmZDY2OTE3MjgwMjhiNjY3N2EiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjliZjgyM2M1OWViNzA4ZmQ1NGFmODEyYmMwOGFkMzVhOTg2ZDI4YTFmNjYzM2U1MTNkOTVlMzk5NDQ4OTNhYjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijc3YzI3M2Y5NTg2MjMzY2FjNTBkY2YxZjJhOGZlMmZhZDVhZjc3OTk4YzFiMjMyNTA0Mjk5NWM5NWQ3MmNiMWMifQ"
+        },
+        {
+          "resource": "repo://internal/format/rpm/header.go#L40-L60",
+          "version": "repo-lines-v1:sha256:ce0e6dd08ba8a0dd8cd34ff63180591d5e7402875d592bcd715e84b6b46cd63f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0OTQwY2FjNjgxMzU0OWM0MmVhNjAyZTgwZGFlZDUwNmY3MDQ2NDFkZmNlMDYxNDUyZDI3OGQxMzNjNzg3MGUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFmYjc4NmZjZjk1MDAyN2NiM2I3ODQ2ZjFkMWVhYmQ1Y2Q4YmQ2MjlmMDU4MTM0MTc3YjdlMWFkMTY0YjJkODEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdjYmE2OTE5N2Q3NzZhMDI0MTY1NzYxNzQ4ZDY5N2M1ODA3ZWQ4ZTFkMjBjM2FhZDdlYWJmNDU4YzExODMyOTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMxM2ViNzVkNzA4YTJjODk1MzhjNDM1MDNlNWEzYzI2YmU1OWIzNTYxNDcxYWJiNGNkZTZjNzhmOGMyZGVlYTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a2fedfe3ba564086af76ee0de509daa1",
+      "statement": "Hosted Maven never stores a client's maven-metadata.xml or checksum files: it discards them and renders the metadata from stored rows alone, so every replica serves identical bytes, and it verifies a client's file checksum against the stored digest before discarding it.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0049-maven-hosted-and-group.md#L38-L75",
+          "version": "repo-lines-v1:sha256:5e410a4fbac6c3f20336f54c233353ad1fa6f27c1846dfcb8b2069722382cd32:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkM2RiYzRlN2U3Y2JlNWRkYzg5MWIwODA3MTJmNjM1MWM5NGI3MjhlYzhiZDg1NTZmNDYxMmIwNzBkMjdiNDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ0ZmFlMmRhNDNiZmY1Nzg3NTc1NDFlMzJiZGM3YTEwZjBhYTlkNjE5ZDFhNDQzZmJmNGY3YmFkMDYwZjM5NzUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhiOWU4NDVjZTJjOTIyYmVmY2IyMjUwMzQ1ZmJiZjRlZGVmYTgyNDAxZWE2ODc5MTA5ZDQyZGIzMDk4ZThjZDciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4MWJjYjJhNmI0MDAxZjI0N2UzN2VjM2M5ZjA4NmIzMzAyYzgyODZhOTY1ZTlkOTJjYjVhNDM1MDc0OThiOGIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6ecf0d889fd74bd1aff6610a2fa0385f",
+      "statement": "Generated apt and rpm metadata is cached by the set of stored files, built detached from the request, and a transient blob read failure answers 5xx and caches nothing, so no replica serves an index missing a package.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/apt/hosted.go",
+          "version": "repo-file-v1:sha256:7cbedc4f024bbbdb2844f2212f5cbc5c4364864df56e0b8d324a9820f2a3cd5b"
+        },
+        {
+          "resource": "repo://internal/format/rpm/hosted.go",
+          "version": "repo-file-v1:sha256:09a2c394b542bf5af9e068ea6570b75c6d54e6036ac478172737099b3f479188"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

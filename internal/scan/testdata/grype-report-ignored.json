@@ -1,0 +1,34 @@
+{
+  "matches": [
+    {
+      "vulnerability": {
+        "id": "CVE-2023-4911",
+        "namespace": "debian:distro:debian:12",
+        "severity": "Critical",
+        "fix": {"versions": [], "state": "not-fixed"}
+      },
+      "relatedVulnerabilities": [],
+      "matchDetails": [],
+      "artifact": {"name": "libc6", "version": "2.36-9", "type": "deb"}
+    }
+  ],
+  "ignoredMatches": [
+    {
+      "vulnerability": {
+        "id": "CVE-2024-26581",
+        "namespace": "debian:distro:debian:12",
+        "severity": "High",
+        "fix": {"versions": ["6.1.85-1"], "state": "fixed"}
+      },
+      "relatedVulnerabilities": [],
+      "matchDetails": [
+        {"type": "exact-indirect-match", "matcher": "dpkg-matcher", "searchedBy": {"package": {"name": "linux"}}, "found": {"vulnerabilityID": "CVE-2024-26581"}}
+      ],
+      "artifact": {"name": "linux-headers-amd64", "version": "6.1.76-1", "type": "deb"},
+      "appliedIgnoreRules": [
+        {"namespace": "", "fix-state": "", "package": {"name": "linux-headers-.*", "type": "deb", "upstream-name": "linux"}, "match-type": "exact-indirect-match", "reason": "Kernel headers are not exploitable"}
+      ]
+    }
+  ],
+  "descriptor": {"name": "grype", "version": "0.86.1"}
+}

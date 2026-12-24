@@ -1,0 +1,11 @@
+{{- include "stowhouse.validate" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "stowhouse.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "stowhouse.labels" . | nindent 4 }}
+data:
+  stowhouse.yaml: |
+    {{- include "stowhouse.config" . | nindent 4 }}

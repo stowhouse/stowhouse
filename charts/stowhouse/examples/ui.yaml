@@ -1,0 +1,62 @@
+# The admin API and web UI with Microsoft Entra ID sign-in, and runtime
+# repositories, on top of production.yaml (docs/ui.md). Register the
+# redirect URI https://stowhouse.example.com/ui/auth/callback in the app
+# registration, then create the client secret's Secret first:
+#
+#   kubectl -n stowhouse create secret generic stowhouse-oidc \
+#     --from-literal=client-secret='<client secret value>'
+#   helm upgrade --install stowhouse charts/stowhouse -n stowhouse \
+#     -f charts/stowhouse/examples/production.yaml \
+#     -f charts/stowhouse/examples/ui.yaml
+
+config:
+  # Helm merges these blocks into production.yaml's config, whose
+  # server.base_url (https, required with the UI) they rely on.
+  ui:
+    enabled: true
+    session_ttl: 8h
+    session_idle_timeout: 1h
+    oidc:
+      # Entra ID v2.0 endpoint of one tenant: the issuer is exactly the
+      # "issuer" of its discovery document.
+      issuer: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/v2.0
+      # The app registration's Application (client) ID.
+      client_id: 11111111-1111-1111-1111-111111111111
+      client_secret_env: STOWHOUSE_OIDC_CLIENT_SECRET
+      # App roles, not groups: the roles claim has no overage limit.
+      groups_claim: roles
+      admin_groups: [stowhouse.admin]
+      viewer_groups: [stowhouse.viewer]
+  runtime_repositories:
+    enabled: true
+    poll_interval: 5s
+    # Upstreams on private addresses stay refused.
+    allow_private_upstreams: false
+
+oidc:
+  existingSecret: stowhouse-oidc
+  key: client-secret
+
+# production.yaml's prefixes plus the web UI (/ui, sign-in under
+# /ui/auth) and "/", which redirects to /ui/. A list replaces the one in
+# production.yaml, so all of them are repeated here; /metrics stays off
+# the Gateway.
+httpRoute:
+  matches:
+    - path: {type: PathPrefix, value: /repository}
+    - path: {type: PathPrefix, value: /v2}
+    - path: {type: PathPrefix, value: /api/v1}
+    - path: {type: PathPrefix, value: /ui}
+    - path: {type: Exact, value: /}
+
+# login.microsoftonline.com is public, so production.yaml's NetworkPolicy
+# (upstream: 443 to the internet outside private ranges) already reaches
+# it. An issuer on a private address would need:
+# networkPolicy:
+#   egress:
+#     oidc:
+#       to:
+#         - namespaceSelector:
+#             matchLabels:
+#               kubernetes.io/metadata.name: keycloak
+#       ports: [8443]

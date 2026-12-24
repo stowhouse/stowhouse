@@ -1,0 +1,174 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5eabdf08f75aa5e27271557c3be9eb616f79471f441bbbfef0152556129c3a8b",
+  "claims": [
+    {
+      "id": "claim_93b12584af284fafbb2cf671bb5b27ec",
+      "statement": "Proxy upstream defaults are metadata_ttl 5m, max_stale 24h, negative_ttl 5m, timeout 60s and a breaker opening for 30s after 5 consecutive failures.",
+      "evidence": [
+        {
+          "resource": "repo://examples/stowhouse.yaml",
+          "version": "repo-file-v1:sha256:51fd17823c4dadfbcb92f5e0d9676405d1a94b89e0850d2eb1c0ecd655c00c18"
+        }
+      ]
+    },
+    {
+      "id": "claim_848b42ad580f44d1a170196146dc34e1",
+      "statement": "Concurrent upstream fetches of the same key are coalesced into one execution that runs with a context detached from each caller's cancellation, without depending on golang.org/x/sync/singleflight.",
+      "evidence": [
+        {
+          "resource": "repo://internal/upstream/flight.go",
+          "version": "repo-file-v1:sha256:7941b5684e7bac0a1275fdc3f9da3a8ff09f25ac7ba3790812f5af09eb4a8410"
+        }
+      ]
+    },
+    {
+      "id": "claim_a0339f9d19494bb590fae1fa933310dc",
+      "statement": "urlguard allows fetches only from the upstream URL's own origin or over https on port 443 to hosts in upstream.artifact_hosts, applied to every redirect hop; defaults are files.pythonhosted.org for PyPI and static.crates.io for Cargo.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/urlguard/urlguard.go",
+          "version": "repo-file-v1:sha256:d1b399739b14d70ab8ee1e1c38df8b895c65133ed2d8af381bbbc5dd5638fc2e"
+        }
+      ]
+    },
+    {
+      "id": "claim_4b014d81d8d74542bf066c5863181ab1",
+      "statement": "The npm handler rewrites packuments in two streaming passes over the cached document, holding one version manifest at a time, and derives abbreviated packuments from the cached full packument.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/npm/npm.go",
+          "version": "repo-file-v1:sha256:21b8d18dca606de111508d28ef4aacd7049278758e75072d8f8346cf02e0df40"
+        }
+      ]
+    },
+    {
+      "id": "claim_69871b472e574b49be3d022555541875",
+      "statement": "The PyPI handler fetches only PEP 691 JSON from upstream and renders HTML from it; a version's publish time is the earliest file upload-time, and each file is also judged by its own upload-time.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/pypi/pypi.go",
+          "version": "repo-file-v1:sha256:95009c46af0bafcb03a30a3ac158c81dd0d99c2eaa4aa7043a66ce5818dee679"
+        }
+      ]
+    },
+    {
+      "id": "claim_0e8c82cbd088417c828adb8f9e1476ed",
+      "statement": "The Go proxy verifies every module zip and go.mod against the configured checksum database before caching; a mismatch, unverifiable answer or unknown version is 502, never cached and audited as a deny by go-checksum-database.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0011-go-proxy-verifies-against-the-checksum-database.md",
+          "version": "repo-file-v1:sha256:dde386f104868938f8636a6ad68bb735c3e8d8672d6839b6c10e49dfa1cba4e2"
+        },
+        {
+          "resource": "repo://internal/format/goproxy/goproxy.go",
+          "version": "repo-file-v1:sha256:09b11c84249639ae57dbe109f2f8a1f3a86bfc79643b75b05b0884132a001d3d"
+        }
+      ]
+    },
+    {
+      "id": "claim_5b9e6c451ffb438ba2d9bb262cc62f40",
+      "statement": "The Go proxy also proxies the checksum database at /repository/<repo>/sumdb/<name>/ so clients keep GOSUMDB on, and modules matching go.private_patterns are never fetched or looked up (404).",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0011-go-proxy-verifies-against-the-checksum-database.md",
+          "version": "repo-file-v1:sha256:dde386f104868938f8636a6ad68bb735c3e8d8672d6839b6c10e49dfa1cba4e2"
+        },
+        {
+          "resource": "repo://internal/format/goproxy/goproxy.go",
+          "version": "repo-file-v1:sha256:09b11c84249639ae57dbe109f2f8a1f3a86bfc79643b75b05b0884132a001d3d"
+        }
+      ]
+    },
+    {
+      "id": "claim_6fb3ce6461184f4297b4b3217c4d08dd",
+      "statement": "Go clients must list stowhouse alone in GOPROXY, because the go command treats a 404 as permission to try the next proxy.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/format/goproxy/goproxy.go",
+          "version": "repo-file-v1:sha256:09b11c84249639ae57dbe109f2f8a1f3a86bfc79643b75b05b0884132a001d3d"
+        }
+      ]
+    },
+    {
+      "id": "claim_5fca6f95a4be4ef0b483eb8b6375839b",
+      "statement": "The Cargo handler serves the sparse index read-only, dropping index lines of refused versions, serves its own config.json without an api key (no publish, search, yank or login), and checks each crate's SHA-256 against the index cksum (cargo-checksum).",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/format/cargo/cargo.go",
+          "version": "repo-file-v1:sha256:f4195e46dadf588cc44713211bd7fee1d0428f6c1aa4017e8ba8f793ff57bbf2"
+        }
+      ]
+    },
+    {
+      "id": "claim_ea0bf99549eb431db38655130d2c6752",
+      "statement": "A Maven proxy parses and re-renders maven-metadata.xml rather than passing it through, leaving refused versions out, recomputing latest and release in Maven's version order, answering 403 when every version is refused and 502 when a document names a different groupId or artifactId than its path.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0027-maven-proxy.md#L20-L50",
+          "version": "repo-lines-v1:sha256:ad7241a659d02681510735d1febd1c082b3f5bda05be72c22fc7ebf8ec83c7c9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg5MjE4ZDNhYjNhNTkxNTAzMmYxMjU0NTY0YzAwYzVjMWU2MDc1NjNiNDA0OWNlZjhlYjljZjAyMWJiYjllZGQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRlM2FiZDAxZWY2ZjcwNTM0OGM0YWNmYThhNTk0YjUwYzk1M2JlM2U2Y2U5ZDRjMDhlYTEzODg1YmRkOTA3ODAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA0MjUzOGI1OWFjMzc3ZjM0YTk2Zjg1NmRmODQ2OGVkNWJjOWQyYmQwMWE4NzdjMjBhOGQ1NzU0OWZlZTBmYzEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcyZjcyODNhZDQ1MzhkYzRjYTlkODU1MTAwMmQyZTFjNTZiZTY5YWY4NzFiYTE1ZmY5MjY1NzdlYWRiYzQ1YjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_65db3e362098486bae1452fd61a5e91f",
+      "statement": "The apt proxy serves only dists/<configured distribution>/ and pool/, verifies the archive's InRelease or Release.gpg against configured keys through internal/pgp, which rejects SHA-1, MD5, DSA and RSA below 2048 bits, then checks indexes and each .deb against the signed hashes.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0037-apt-proxy.md#L20-L50",
+          "version": "repo-lines-v1:sha256:9c1095922e472f8f31d2e822921a9f80100c91144ae337f75537341a7c33f90c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhhMTNiZTdhNTI2OThiOTM3ZDJjNDVkNGIzNjkzNDI4OGYyNzEwY2FjODdiMDAxMmYzZTg2ZTM0OWI2MjdlM2IiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY5Y2U0NDhlOTA5MjVhOGJkNzRmODNiODc0Nzk0ZDkzY2U1OGNhZTkxMjI2OTllOTc1MDhiMTY3ZmQzMjk1ODMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUxMGU1NmU4OTY5ZjEzNDI0MjBjZTU2YzU1N2EwNzUwNGUxNDFjNGQ2YzRiMjEzZDExYTJjOGUxNTRjZGJmYTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk1NDVlNmY5ZmU0OWY4MTQ1N2M2ZTAzNzEzZTFlNjU5NjE2ZTI1Y2IxYjU0YmUyNjE5ZjUwYmJkNGRjNTM3YTkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8705ff094d0348e29278b5d38e7e2ca9",
+      "statement": "The rpm proxy serves repomd.xml only after repomd.xml.asc verifies with the configured keyring, answering 502 and counting an integrity failure otherwise, and a repository can skip this only with verify_repomd false and an https upstream.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0047-rpm-proxy.md#L20-L50",
+          "version": "repo-lines-v1:sha256:4f29c6bb8e4e284449295771c693843552d5122d0df80ec4aa9f8e002328ddcd:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZhMmY2YjIwMzA5NTJlY2Q2ZGNiNjcwODY2NmU0NzE3YzI5OTQxZGMzMTUwODIxZWE0MjYzMzI5ZmU2NjExMDYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjFmNjEyODJkNjVlYmFlMGQwZmY3ZTdiNThlMzYwY2EzM2UyMzc5ZmY5OGI4NDkwYTRiNzZjODkxMmI5N2RkMjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNhM2JkZmJjZmZmMGNmMzYzYjBjMDJlMzgyMjg3MzkxYThmM2VmNjdlYjg5ZjU1NGFmYjA4Y2E2YzJkMzFiMDIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b285af5d2bea4b66be648ca4d0d913bd",
+      "statement": "The shared decompress package caps zstd windows and memory at 64 MiB and checks an xz stream's block and LZMA2 chunk headers to refuse a dictionary above 64 MiB before decoding, and every apt and rpm call site uses these constructors.",
+      "evidence": [
+        {
+          "resource": "repo://internal/decompress/xz.go",
+          "version": "repo-file-v1:sha256:cc51042f402f5efe5984596270210c3a1a4fa91d46e2aace6a60e1d4ba6b6c0d"
+        },
+        {
+          "resource": "repo://internal/decompress/zstd.go",
+          "version": "repo-file-v1:sha256:8780cb0f87076ac5c375cc327475ba30fa1512dd97b9e8761630fed00ff2a2cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_b3f1bbfc85ba4f05a5f8c7c620b08b4b",
+      "statement": "The npm proxy serves GET /-/npm/v1/keys from the upstream registry's keys document, bounded to 1 MiB and re-encoded after parsing, answering 502 when upstream's document is malformed.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/npm/keys.go#L15-L80",
+          "version": "repo-lines-v1:sha256:32d17016e9a4bb20bb07200323e0a814935a22e609d6123eea1b7712de545a32:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4YWM4M2M5NTk3NjA2YjA3NWZlYjNlMjc0MmRkN2UxNTg1MzQ5N2JmMzM5ODIwMGNlY2I0NjZhZWE2MzEwMjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1NmU3MTI5OGU1YmM5MzJhMTEwNzRjMTMyMjQwOGVlOGNjOThiMzY0NDczODA5MWYwMzE1MTVmNzg5NmJjNWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyZmIzYzJhZjNiMTNiMTA3YjVhMTFjZTRiODNmMmM4YzVmM2YyZjU5NDViMWIxOGQ1YjgwZTk5MzFlZDY0ZDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ0NjU4YzM2NGQ1MDI2MGI0ZjAwNzdlOTc3NDBmZmU1N2Y0NTZlZDExNDcxODA1MjQ3MDM3NGQ4MDkxNGMxNWUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

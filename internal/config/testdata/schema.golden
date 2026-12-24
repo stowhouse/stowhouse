@@ -1,0 +1,749 @@
+default access.enabled = true
+default access.flush_interval = 30s
+default access.max_pending = 100000
+default access.resolution = 1h0m0s
+default audit.output = stderr
+default auth.agent_runs.default_lifetime = 1h0m0s
+default auth.agent_runs.max_active = 100
+default auth.agent_runs.max_lifetime = 24h0m0s
+default auth.anonymous_read = true
+default auth.token_exchange.token_lifetime = 15m0s
+default auth.tokens_file_check_interval = 30s
+default exploit_feeds.epss.max_download_bytes = 268435456
+default exploit_feeds.epss.sync_interval = 6h0m0s
+default exploit_feeds.epss.timeout = 5m0s
+default exploit_feeds.epss.url = https://epss.empiricalsecurity.com/epss_scores-current.csv.gz
+default exploit_feeds.kev.max_download_bytes = 268435456
+default exploit_feeds.kev.sync_interval = 1h0m0s
+default exploit_feeds.kev.timeout = 5m0s
+default exploit_feeds.kev.url = https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+default file_definitions_enabled = true
+default gc.batch = 500
+default gc.brake_window = 168h0m0s
+default gc.delete_fence = 1h0m0s
+default gc.enforce_drain_timeout = 2m0s
+default gc.fence_margin = 10m0s
+default gc.history = 720h0m0s
+default gc.interval = 24h0m0s
+default gc.max_delete_fraction = 0.25
+default gc.max_window_fraction = 0.4
+default gc.min_age = 24h0m0s
+default gc.mode = dry-run
+default gc.pin_ttl = 24h0m0s
+default gc.scrub.bytes_per_second = 10485760
+default gc.scrub.interval = 720h0m0s
+default gc.sweep_delay = 168h0m0s
+default log.level = info
+default metrics.enabled = true
+default metrics.path = /metrics
+default osv.ecosystems[0] = Maven
+default osv.ecosystems[0] = npm
+default osv.ecosystems[1] = npm
+default osv.enabled = true
+default osv.max_download_bytes = 4294967296
+default osv.sync_interval = 1h0m0s
+default osv.timeout = 10m0s
+default osv.url = https://osv-vulnerabilities.storage.googleapis.com
+default policy.decision_cache_ttl = 1h0m0s
+default policy.gc_interval = 15m0s
+default repositories[0].hosted.deployment = disable_redeploy
+default repositories[0].hosted.max_upload_bytes = 536870912
+default repositories[0].upstream.breaker.failure_threshold = 5
+default repositories[0].upstream.breaker.open_for = 30s
+default repositories[0].upstream.max_stale = 24h0m0s
+default repositories[0].upstream.metadata_ttl = 5m0s
+default repositories[0].upstream.negative_ttl = 5m0s
+default repositories[0].upstream.timeout = 1m0s
+default repositories[1].hosted.deployment = disable_redeploy
+default repositories[1].hosted.max_upload_bytes = 536870912
+default retention.arm_after = 24h0m0s
+default retention.batch = 200
+default retention.facts_grace = 24h0m0s
+default retention.history = 720h0m0s
+default retention.interval = 24h0m0s
+default retention.max_delete_fraction = 0.5
+default retention.min_age = 24h0m0s
+default retention.mode = dry-run
+default runtime_repositories.poll_interval = 5s
+default scan.concurrency = 2
+default scan.interval = 24h0m0s
+default scan.max_output_bytes = 67108864
+default scan.poll_interval = 1m0s
+default scan.sandbox = auto
+default scan.sandbox_allow_connect_ports[0] = 443
+default scan.timeout = 10m0s
+default server.access_log = true
+default server.decompress_memory = 268435456
+default server.group_merge_memory = 1073741824
+default server.listen = :8080
+default server.shutdown_drain_delay = 5s
+default storage.blob.type = fs
+default storage.metadata.postgres.conn_max_lifetime = 1h0m0s
+default storage.metadata.postgres.dsn_env = STOWHOUSE_POSTGRES_DSN
+default storage.metadata.postgres.max_conns = 16
+default storage.metadata.postgres.schema = public
+default storage.metadata.type = postgres
+default supply_chain.sigstore.tuf_refresh_interval = 24h0m0s
+default supply_chain.sigstore.tuf_url = https://tuf-repo-cdn.sigstore.dev
+default ui.local_users.bootstrap_admin_env = STOWHOUSE_BOOTSTRAP_ADMIN
+default ui.local_users.max_concurrent_hashes = 2
+default ui.local_users.mfa.required_for = none
+default ui.session_idle_timeout = 1h0m0s
+default ui.session_ttl = 12h0m0s
+default upstream_credentials.check_interval = 30s
+default usage.reconcile_interval = 24h0m0s
+default version = 1
+default webhooks.refusal_window = 1h0m0s
+default webhooks.retention = 168h0m0s
+key access block
+key access.enabled bool
+key access.flush_interval duration
+key access.max_pending int
+key access.resolution duration
+key audit block
+key audit.forward list of struct
+key audit.forward[].allow_private_addresses bool
+key audit.forward[].authorization_env string
+key audit.forward[].ca_file string
+key audit.forward[].name string
+key audit.forward[].timeout duration
+key audit.forward[].url string
+key audit.output string
+key audit.retention duration
+key auth block
+key auth.agent_runs block
+key auth.agent_runs.default_lifetime duration
+key auth.agent_runs.enabled bool
+key auth.agent_runs.max_active int
+key auth.agent_runs.max_lifetime duration
+key auth.anonymous_read bool
+key auth.default_token_lifetime duration
+key auth.download_links block
+key auth.download_links.key_file string
+key auth.federation list of struct
+key auth.federation[].allowed_cidrs list of string
+key auth.federation[].audience string
+key auth.federation[].bearer_token_file string
+key auth.federation[].ca_file string
+key auth.federation[].claims map string to config.ClaimPatterns
+key auth.federation[].claims{} list of string
+key auth.federation[].issuer string
+key auth.federation[].jwks_file string
+key auth.federation[].jwks_url string
+key auth.federation[].max_token_lifetime duration
+key auth.federation[].name string
+key auth.federation[].paths list of string
+key auth.federation[].repositories list of string
+key auth.federation[].scopes list of string
+key auth.max_token_lifetime duration
+key auth.personal_token_owner_idle_timeout duration
+key auth.repository_roles block
+key auth.repository_roles.enabled bool
+key auth.token_exchange block
+key auth.token_exchange.key_file string
+key auth.token_exchange.token_lifetime duration
+key auth.tokens list of struct
+key auth.tokens[].allowed_cidrs list of string
+key auth.tokens[].name string
+key auth.tokens[].paths list of string
+key auth.tokens[].repositories list of string
+key auth.tokens[].scopes list of string
+key auth.tokens[].sha256 string
+key auth.tokens_file string
+key auth.tokens_file_check_interval duration
+key exploit_feeds block
+key exploit_feeds.epss block
+key exploit_feeds.epss.enabled bool
+key exploit_feeds.epss.max_download_bytes int64
+key exploit_feeds.epss.sync_interval duration
+key exploit_feeds.epss.timeout duration
+key exploit_feeds.epss.url string
+key exploit_feeds.kev block
+key exploit_feeds.kev.enabled bool
+key exploit_feeds.kev.max_download_bytes int64
+key exploit_feeds.kev.sync_interval duration
+key exploit_feeds.kev.timeout duration
+key exploit_feeds.kev.url string
+key exploit_feeds.readiness_grace duration
+key file_definitions_enabled bool
+key gc block
+key gc.batch int
+key gc.brake_window duration
+key gc.delete_fence duration
+key gc.enabled bool
+key gc.enforce_drain_timeout duration
+key gc.fence_margin duration
+key gc.history duration
+key gc.interval duration
+key gc.max_delete_bytes int64
+key gc.max_delete_fraction float64
+key gc.max_window_fraction float64
+key gc.min_age duration
+key gc.mode string
+key gc.pin_ttl duration
+key gc.scrub block
+key gc.scrub.bytes_per_second int64
+key gc.scrub.enabled bool
+key gc.scrub.interval duration
+key gc.sweep_delay duration
+key log block
+key log.level string
+key mcp block
+key mcp.enabled bool
+key metrics block
+key metrics.enabled bool
+key metrics.path string
+key metrics.require_token bool
+key osv block
+key osv.ecosystems list of string
+key osv.enabled bool
+key osv.max_download_bytes int64
+key osv.readiness_grace duration
+key osv.sync_interval duration
+key osv.timeout duration
+key osv.url string
+key osv.vulnerabilities bool
+key policy block
+key policy.approvals list of struct
+key policy.approvals[].advisory string
+key policy.approvals[].ecosystem string
+key policy.approvals[].expires block
+key policy.approvals[].id string
+key policy.approvals[].known_exploited bool
+key policy.approvals[].package string
+key policy.approvals[].reason string
+key policy.approvals[].repository string
+key policy.approvals[].rules list of string
+key policy.approvals[].versions list of string
+key policy.decision_cache_ttl duration
+key policy.dry_run bool
+key policy.gc_interval duration
+key policy.rules list of struct
+key policy.rules[].dry_run bool
+key policy.rules[].min_age duration
+key policy.rules[].name string
+key policy.rules[].on_error string
+key policy.rules[].packages list of string
+key policy.rules[].stages list of string
+key policy.rules[].type string
+key profiles list of struct
+key profiles[].name string
+key profiles[].repositories map string to string
+key profiling block
+key profiling.listen string
+key releases block
+key releases.signing_key_envs list of string
+key replication block
+key replication.accept_access bool
+key replication.config block
+key replication.config.allow list of string
+key replication.config.interval duration
+key replication.config.repositories list of string
+key replication.config.required_policy list of string
+key replication.config.rules list of string
+key replication.config.source_url string
+key replication.config.token_env string
+key replication.config.token_file string
+key replication.config.trusted_keys list of string
+key replication.config.upstream_hosts list of string
+key replication.serve_config bool
+key replication.signing_key_envs list of string
+key replication.source bool
+key replication.tombstone_retention duration
+key repositories list of struct
+key repositories[].anonymous_read bool
+key repositories[].apk block
+key repositories[].apk.filter_index bool
+key repositories[].apk.key_files list of string
+key repositories[].apk.keys list of string
+key repositories[].apk.signing_key string
+key repositories[].apk.signing_key_env string
+key repositories[].apk.signing_key_envs list of string
+key repositories[].apt block
+key repositories[].apt.architectures list of string
+key repositories[].apt.check_valid_until bool
+key repositories[].apt.component string
+key repositories[].apt.components list of string
+key repositories[].apt.contents bool
+key repositories[].apt.distributions list of string
+key repositories[].apt.flat list of string
+key repositories[].apt.keyring_files list of string
+key repositories[].apt.keys list of string
+key repositories[].apt.signing_key string
+key repositories[].apt.signing_key_env string
+key repositories[].apt.signing_key_envs list of string
+key repositories[].apt.valid_until duration
+key repositories[].cache block
+key repositories[].cache.evict_interval duration
+key repositories[].cache.max_bytes int64
+key repositories[].dry_run bool
+key repositories[].format string
+key repositories[].generic block
+key repositories[].generic.checksums map string to string
+key repositories[].generic.immutable list of string
+key repositories[].go block
+key repositories[].go.private_patterns list of string
+key repositories[].go.sumdb block
+key repositories[].go.sumdb.name string
+key repositories[].go.sumdb.public_key string
+key repositories[].go.sumdb.url string
+key repositories[].group block
+key repositories[].group.exclusive list of string
+key repositories[].group.members list of string
+key repositories[].group.writable_member string
+key repositories[].hosted block
+key repositories[].hosted.deployment string
+key repositories[].hosted.max_upload_bytes int64
+key repositories[].maven block
+key repositories[].maven.require_checksums bool
+key repositories[].maven.version_policy string
+key repositories[].name string
+key repositories[].oci block
+key repositories[].oci.immutable_tags list of string
+key repositories[].oci.index_upstream_sboms bool
+key repositories[].oci.redirect_downloads bool
+key repositories[].policy list of string
+key repositories[].pypi block
+key repositories[].pypi.project_list bool
+key repositories[].quota block
+key repositories[].quota.max_bytes int64
+key repositories[].quota.namespaces map string to int64
+key repositories[].replication block
+key repositories[].replication.interval duration
+key repositories[].replication.page_size int
+key repositories[].replication.report_access bool
+key repositories[].replication.skip_publish_policy bool
+key repositories[].replication.source_repo string
+key repositories[].replication.source_url string
+key repositories[].replication.token_env string
+key repositories[].replication.token_file string
+key repositories[].replication.trusted_keys list of string
+key repositories[].retention block
+key repositories[].retention.audit string
+key repositories[].retention.dry_run bool
+key repositories[].retention.keep_last int
+key repositories[].retention.keep_last_tags int
+key repositories[].retention.keep_snapshot_builds int
+key repositories[].retention.older_than duration
+key repositories[].retention.order string
+key repositories[].retention.packages list of string
+key repositories[].retention.protect block
+key repositories[].retention.protect.builds int
+key repositories[].retention.protect.digests list of string
+key repositories[].retention.protect.dist_tags block
+key repositories[].retention.protect.dist_tags.all bool
+key repositories[].retention.protect.dist_tags.tags list of string
+key repositories[].retention.protect.packages list of string
+key repositories[].retention.protect.promoted bool
+key repositories[].retention.protect.tags list of string
+key repositories[].retention.protect.versions list of string
+key repositories[].retention.release_type string
+key repositories[].retention.untagged_after duration
+key repositories[].retention.unused_for duration
+key repositories[].retention.versions list of string
+key repositories[].rpm block
+key repositories[].rpm.allow_sha1 bool
+key repositories[].rpm.filter_metadata bool
+key repositories[].rpm.keyring_files list of string
+key repositories[].rpm.keys list of string
+key repositories[].rpm.paths list of string
+key repositories[].rpm.signing_key string
+key repositories[].rpm.signing_key_env string
+key repositories[].rpm.signing_key_envs list of string
+key repositories[].rpm.verify_repomd bool
+key repositories[].terraform block
+key repositories[].terraform.hostname string
+key repositories[].terraform.signing_key_env string
+key repositories[].type string
+key repositories[].upstream block
+key repositories[].upstream.artifact_hosts list of string
+key repositories[].upstream.breaker block
+key repositories[].upstream.breaker.failure_threshold int
+key repositories[].upstream.breaker.open_for duration
+key repositories[].upstream.ca_file string
+key repositories[].upstream.client_cert_file string
+key repositories[].upstream.client_key_file string
+key repositories[].upstream.credentials block
+key repositories[].upstream.credentials.aws_ecr block
+key repositories[].upstream.credentials.aws_ecr.access_key_id_env string
+key repositories[].upstream.credentials.aws_ecr.instance_metadata block
+key repositories[].upstream.credentials.aws_ecr.instance_metadata.endpoint string
+key repositories[].upstream.credentials.aws_ecr.pod_identity block
+key repositories[].upstream.credentials.aws_ecr.pod_identity.credentials_url string
+key repositories[].upstream.credentials.aws_ecr.pod_identity.token_file string
+key repositories[].upstream.credentials.aws_ecr.secret_access_key_env string
+key repositories[].upstream.credentials.aws_ecr.session_token_env string
+key repositories[].upstream.credentials.aws_ecr.source string
+key repositories[].upstream.credentials.aws_ecr.web_identity block
+key repositories[].upstream.credentials.aws_ecr.web_identity.role_arn string
+key repositories[].upstream.credentials.aws_ecr.web_identity.session_name string
+key repositories[].upstream.credentials.aws_ecr.web_identity.sts_endpoint string
+key repositories[].upstream.credentials.aws_ecr.web_identity.token_file string
+key repositories[].upstream.credentials.azure_acr block
+key repositories[].upstream.credentials.azure_acr.client_id string
+key repositories[].upstream.credentials.azure_acr.metadata_endpoint string
+key repositories[].upstream.credentials.azure_acr.source string
+key repositories[].upstream.credentials.azure_acr.tenant_id string
+key repositories[].upstream.credentials.azure_acr.token_file string
+key repositories[].upstream.credentials.google_artifact_registry block
+key repositories[].upstream.credentials.google_artifact_registry.metadata_endpoint string
+key repositories[].upstream.credentials.name string
+key repositories[].upstream.credentials.password_env string
+key repositories[].upstream.credentials.token_env string
+key repositories[].upstream.credentials.username_env string
+key repositories[].upstream.exclude list of string
+key repositories[].upstream.forward_traceparent bool
+key repositories[].upstream.include list of string
+key repositories[].upstream.max_artifact_bytes int64
+key repositories[].upstream.max_metadata_bytes int64
+key repositories[].upstream.max_stale duration
+key repositories[].upstream.metadata_ttl duration
+key repositories[].upstream.negative_ttl duration
+key repositories[].upstream.offline bool
+key repositories[].upstream.proxy_password_env string
+key repositories[].upstream.proxy_url string
+key repositories[].upstream.proxy_username_env string
+key repositories[].upstream.timeout duration
+key repositories[].upstream.token_realm_hosts list of string
+key repositories[].upstream.url string
+key retention block
+key retention.arm_after duration
+key retention.batch int
+key retention.enabled bool
+key retention.facts_grace duration
+key retention.history duration
+key retention.interval duration
+key retention.max_delete_fraction float64
+key retention.max_delete_units int64
+key retention.min_age duration
+key retention.mode string
+key runtime_repositories block
+key runtime_repositories.allow_private_upstreams bool
+key runtime_repositories.credential_env list of string
+key runtime_repositories.enabled bool
+key runtime_repositories.poll_interval duration
+key scan block
+key scan.concurrency int
+key scan.enabled bool
+key scan.interval duration
+key scan.max_output_bytes int64
+key scan.poll_interval duration
+key scan.sandbox string
+key scan.sandbox_allow_connect_ports list of int
+key scan.sandbox_allow_read list of string
+key scan.sandbox_allow_write list of string
+key scan.scanners list of struct
+key scan.scanners[].args list of string
+key scan.scanners[].driver string
+key scan.scanners[].env list of string
+key scan.scanners[].name string
+key scan.scanners[].path string
+key scan.temp_dir string
+key scan.timeout duration
+key server block
+key server.access_log bool
+key server.access_log_probes bool
+key server.base_url string
+key server.decompress_memory int64
+key server.group_merge_memory int64
+key server.listen string
+key server.rate_limits block
+key server.rate_limits.anonymous block
+key server.rate_limits.anonymous.burst int
+key server.rate_limits.anonymous.requests_per_second float64
+key server.rate_limits.overrides list of struct
+key server.rate_limits.overrides[].burst int
+key server.rate_limits.overrides[].principals list of string
+key server.rate_limits.overrides[].requests_per_second float64
+key server.rate_limits.overrides[].unlimited bool
+key server.rate_limits.per_agent_run block
+key server.rate_limits.per_agent_run.burst int
+key server.rate_limits.per_agent_run.requests_per_second float64
+key server.rate_limits.per_principal block
+key server.rate_limits.per_principal.burst int
+key server.rate_limits.per_principal.requests_per_second float64
+key server.shutdown_drain_delay duration
+key server.terraform_repository string
+key server.tls block
+key server.tls.cert_file string
+key server.tls.key_file string
+key server.trusted_proxies list of string
+key signing_keys list of struct
+key signing_keys[].key_envs list of string
+key signing_keys[].name string
+key signing_keys[].repositories list of string
+key storage block
+key storage.blob block
+key storage.blob.azure block
+key storage.blob.azure.account string
+key storage.blob.azure.account_key_env string
+key storage.blob.azure.client_id string
+key storage.blob.azure.cloud string
+key storage.blob.azure.container string
+key storage.blob.azure.credentials string
+key storage.blob.azure.endpoint string
+key storage.blob.azure.metadata_endpoint string
+key storage.blob.azure.path_style bool
+key storage.blob.azure.prefix string
+key storage.blob.azure.temp_dir string
+key storage.blob.azure.tenant_id string
+key storage.blob.azure.token_file string
+key storage.blob.fs block
+key storage.blob.fs.path string
+key storage.blob.gcs block
+key storage.blob.gcs.bucket string
+key storage.blob.gcs.credentials string
+key storage.blob.gcs.endpoint string
+key storage.blob.gcs.key_file string
+key storage.blob.gcs.metadata_endpoint string
+key storage.blob.gcs.prefix string
+key storage.blob.gcs.temp_dir string
+key storage.blob.s3 block
+key storage.blob.s3.access_key_id_env string
+key storage.blob.s3.bucket string
+key storage.blob.s3.credentials string
+key storage.blob.s3.endpoint string
+key storage.blob.s3.instance_metadata block
+key storage.blob.s3.instance_metadata.endpoint string
+key storage.blob.s3.path_style bool
+key storage.blob.s3.pod_identity block
+key storage.blob.s3.pod_identity.credentials_url string
+key storage.blob.s3.pod_identity.token_file string
+key storage.blob.s3.prefix string
+key storage.blob.s3.region string
+key storage.blob.s3.secret_access_key_env string
+key storage.blob.s3.session_token_env string
+key storage.blob.s3.sse block
+key storage.blob.s3.sse.bucket_key bool
+key storage.blob.s3.sse.kms_key_id string
+key storage.blob.s3.sse.type string
+key storage.blob.s3.temp_dir string
+key storage.blob.s3.web_identity block
+key storage.blob.s3.web_identity.role_arn string
+key storage.blob.s3.web_identity.session_name string
+key storage.blob.s3.web_identity.sts_endpoint string
+key storage.blob.s3.web_identity.token_file string
+key storage.blob.signed_urls block
+key storage.blob.signed_urls.endpoint string
+key storage.blob.signed_urls.lifetime duration
+key storage.blob.signed_urls.min_size int64
+key storage.blob.type string
+key storage.blob_move block
+key storage.blob_move.from block
+key storage.blob_move.from.azure block
+key storage.blob_move.from.azure.account string
+key storage.blob_move.from.azure.account_key_env string
+key storage.blob_move.from.azure.client_id string
+key storage.blob_move.from.azure.cloud string
+key storage.blob_move.from.azure.container string
+key storage.blob_move.from.azure.credentials string
+key storage.blob_move.from.azure.endpoint string
+key storage.blob_move.from.azure.metadata_endpoint string
+key storage.blob_move.from.azure.path_style bool
+key storage.blob_move.from.azure.prefix string
+key storage.blob_move.from.azure.temp_dir string
+key storage.blob_move.from.azure.tenant_id string
+key storage.blob_move.from.azure.token_file string
+key storage.blob_move.from.fs block
+key storage.blob_move.from.fs.path string
+key storage.blob_move.from.gcs block
+key storage.blob_move.from.gcs.bucket string
+key storage.blob_move.from.gcs.credentials string
+key storage.blob_move.from.gcs.endpoint string
+key storage.blob_move.from.gcs.key_file string
+key storage.blob_move.from.gcs.metadata_endpoint string
+key storage.blob_move.from.gcs.prefix string
+key storage.blob_move.from.gcs.temp_dir string
+key storage.blob_move.from.s3 block
+key storage.blob_move.from.s3.access_key_id_env string
+key storage.blob_move.from.s3.bucket string
+key storage.blob_move.from.s3.credentials string
+key storage.blob_move.from.s3.endpoint string
+key storage.blob_move.from.s3.instance_metadata block
+key storage.blob_move.from.s3.instance_metadata.endpoint string
+key storage.blob_move.from.s3.path_style bool
+key storage.blob_move.from.s3.pod_identity block
+key storage.blob_move.from.s3.pod_identity.credentials_url string
+key storage.blob_move.from.s3.pod_identity.token_file string
+key storage.blob_move.from.s3.prefix string
+key storage.blob_move.from.s3.region string
+key storage.blob_move.from.s3.secret_access_key_env string
+key storage.blob_move.from.s3.session_token_env string
+key storage.blob_move.from.s3.sse block
+key storage.blob_move.from.s3.sse.bucket_key bool
+key storage.blob_move.from.s3.sse.kms_key_id string
+key storage.blob_move.from.s3.sse.type string
+key storage.blob_move.from.s3.temp_dir string
+key storage.blob_move.from.s3.web_identity block
+key storage.blob_move.from.s3.web_identity.role_arn string
+key storage.blob_move.from.s3.web_identity.session_name string
+key storage.blob_move.from.s3.web_identity.sts_endpoint string
+key storage.blob_move.from.s3.web_identity.token_file string
+key storage.blob_move.from.signed_urls block
+key storage.blob_move.from.signed_urls.endpoint string
+key storage.blob_move.from.signed_urls.lifetime duration
+key storage.blob_move.from.signed_urls.min_size int64
+key storage.blob_move.from.type string
+key storage.blob_move.to block
+key storage.blob_move.to.azure block
+key storage.blob_move.to.azure.account string
+key storage.blob_move.to.azure.account_key_env string
+key storage.blob_move.to.azure.client_id string
+key storage.blob_move.to.azure.cloud string
+key storage.blob_move.to.azure.container string
+key storage.blob_move.to.azure.credentials string
+key storage.blob_move.to.azure.endpoint string
+key storage.blob_move.to.azure.metadata_endpoint string
+key storage.blob_move.to.azure.path_style bool
+key storage.blob_move.to.azure.prefix string
+key storage.blob_move.to.azure.temp_dir string
+key storage.blob_move.to.azure.tenant_id string
+key storage.blob_move.to.azure.token_file string
+key storage.blob_move.to.fs block
+key storage.blob_move.to.fs.path string
+key storage.blob_move.to.gcs block
+key storage.blob_move.to.gcs.bucket string
+key storage.blob_move.to.gcs.credentials string
+key storage.blob_move.to.gcs.endpoint string
+key storage.blob_move.to.gcs.key_file string
+key storage.blob_move.to.gcs.metadata_endpoint string
+key storage.blob_move.to.gcs.prefix string
+key storage.blob_move.to.gcs.temp_dir string
+key storage.blob_move.to.s3 block
+key storage.blob_move.to.s3.access_key_id_env string
+key storage.blob_move.to.s3.bucket string
+key storage.blob_move.to.s3.credentials string
+key storage.blob_move.to.s3.endpoint string
+key storage.blob_move.to.s3.instance_metadata block
+key storage.blob_move.to.s3.instance_metadata.endpoint string
+key storage.blob_move.to.s3.path_style bool
+key storage.blob_move.to.s3.pod_identity block
+key storage.blob_move.to.s3.pod_identity.credentials_url string
+key storage.blob_move.to.s3.pod_identity.token_file string
+key storage.blob_move.to.s3.prefix string
+key storage.blob_move.to.s3.region string
+key storage.blob_move.to.s3.secret_access_key_env string
+key storage.blob_move.to.s3.session_token_env string
+key storage.blob_move.to.s3.sse block
+key storage.blob_move.to.s3.sse.bucket_key bool
+key storage.blob_move.to.s3.sse.kms_key_id string
+key storage.blob_move.to.s3.sse.type string
+key storage.blob_move.to.s3.temp_dir string
+key storage.blob_move.to.s3.web_identity block
+key storage.blob_move.to.s3.web_identity.role_arn string
+key storage.blob_move.to.s3.web_identity.session_name string
+key storage.blob_move.to.s3.web_identity.sts_endpoint string
+key storage.blob_move.to.s3.web_identity.token_file string
+key storage.blob_move.to.signed_urls block
+key storage.blob_move.to.signed_urls.endpoint string
+key storage.blob_move.to.signed_urls.lifetime duration
+key storage.blob_move.to.signed_urls.min_size int64
+key storage.blob_move.to.type string
+key storage.metadata block
+key storage.metadata.postgres block
+key storage.metadata.postgres.conn_max_lifetime duration
+key storage.metadata.postgres.dsn_env string
+key storage.metadata.postgres.max_conns int
+key storage.metadata.postgres.min_conns int
+key storage.metadata.postgres.schema string
+key storage.metadata.type string
+key supply_chain block
+key supply_chain.sigstore block
+key supply_chain.sigstore.trusted_root_file string
+key supply_chain.sigstore.tuf_refresh bool
+key supply_chain.sigstore.tuf_refresh_interval duration
+key supply_chain.sigstore.tuf_root_file string
+key supply_chain.sigstore.tuf_url string
+key ui block
+key ui.banner block
+key ui.banner.level config.BannerLevel
+key ui.banner.text string
+key ui.banner.url string
+key ui.enabled bool
+key ui.ldap block
+key ui.ldap.admin_groups list of string
+key ui.ldap.bind_dn string
+key ui.ldap.bind_password_env string
+key ui.ldap.bind_password_file string
+key ui.ldap.ca_file string
+key ui.ldap.email_attribute string
+key ui.ldap.failure_window duration
+key ui.ldap.group_attribute string
+key ui.ldap.group_base_dn string
+key ui.ldap.group_filter string
+key ui.ldap.id_attribute string
+key ui.ldap.insecure_plaintext bool
+key ui.ldap.max_failures int
+key ui.ldap.name string
+key ui.ldap.name_attribute string
+key ui.ldap.timeout duration
+key ui.ldap.urls list of string
+key ui.ldap.user_base_dn string
+key ui.ldap.user_filter string
+key ui.ldap.username_attribute string
+key ui.ldap.viewer_groups list of string
+key ui.local_users block
+key ui.local_users.bootstrap_admin_env string
+key ui.local_users.enabled bool
+key ui.local_users.max_concurrent_hashes int
+key ui.local_users.mfa block
+key ui.local_users.mfa.key_envs list of string
+key ui.local_users.mfa.required_for string
+key ui.local_users.password_max_age duration
+key ui.oidc block
+key ui.oidc.admin_groups list of string
+key ui.oidc.client_id string
+key ui.oidc.client_secret_env string
+key ui.oidc.display_name string
+key ui.oidc.groups_claim string
+key ui.oidc.issuer string
+key ui.oidc.scopes list of string
+key ui.oidc.viewer_groups list of string
+key ui.oidc_providers list of struct
+key ui.oidc_providers[].admin_groups list of string
+key ui.oidc_providers[].client_id string
+key ui.oidc_providers[].client_secret_env string
+key ui.oidc_providers[].display_name string
+key ui.oidc_providers[].groups_claim string
+key ui.oidc_providers[].issuer string
+key ui.oidc_providers[].name string
+key ui.oidc_providers[].scopes list of string
+key ui.oidc_providers[].viewer_groups list of string
+key ui.proxy_sign_in block
+key ui.proxy_sign_in.admin_groups list of string
+key ui.proxy_sign_in.allowed_peers list of string
+key ui.proxy_sign_in.display_name string
+key ui.proxy_sign_in.email_header string
+key ui.proxy_sign_in.groups_header string
+key ui.proxy_sign_in.groups_separator string
+key ui.proxy_sign_in.name string
+key ui.proxy_sign_in.name_header string
+key ui.proxy_sign_in.secret_env string
+key ui.proxy_sign_in.secret_header string
+key ui.proxy_sign_in.sign_out_url string
+key ui.proxy_sign_in.user_header string
+key ui.proxy_sign_in.viewer_groups list of string
+key ui.session_idle_timeout duration
+key ui.session_ttl duration
+key ui.title string
+key upstream_credentials block
+key upstream_credentials.check_interval duration
+key upstream_credentials.dir string
+key usage block
+key usage.reconcile_interval duration
+key version int
+key webhooks block
+key webhooks.endpoints list of struct
+key webhooks.endpoints[].allow_private_addresses bool
+key webhooks.endpoints[].events list of string
+key webhooks.endpoints[].max_attempts int
+key webhooks.endpoints[].max_pending int
+key webhooks.endpoints[].min_severity string
+key webhooks.endpoints[].name string
+key webhooks.endpoints[].repositories list of string
+key webhooks.endpoints[].secret_env string
+key webhooks.endpoints[].secret_file string
+key webhooks.endpoints[].timeout duration
+key webhooks.endpoints[].url string
+key webhooks.refusal_window duration
+key webhooks.retention duration

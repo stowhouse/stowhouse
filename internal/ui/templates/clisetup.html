@@ -1,0 +1,42 @@
+{{define "content"}}{{with .Page}}
+<div class="heading" id="cli-setup">
+  <div class="title"><h1>CLI setup</h1>
+    <p class="lede">Client configuration to paste, for one repository. A token is never shown here: put your own where the placeholder stands.</p></div>
+</div>
+<div class="panel">
+<form method="get" action="/ui/cli-setup" class="filters" aria-label="Choose a repository">
+  <div class="field">
+    <label for="setup-repo">Repository</label>
+    <select id="setup-repo" name="repo" required>
+      {{$chosen := ""}}{{with .Repo}}{{$chosen = .Name}}{{else}}<option value="" selected>choose a repository</option>{{end}}
+      {{range .Repos}}<option value="{{.Name}}"{{if eq .Name $chosen}} selected{{end}}>{{.Name}} ({{.Config.Format}})</option>{{end}}
+    </select>
+  </div>
+  <div class="field submit"><button type="submit">Show configuration</button></div>
+</form>
+</div>
+
+{{if .Repo}}
+<section aria-labelledby="setup-h">
+  <h2 id="setup-h">{{template "plate" .Repo.Config.Format}} <a href="/ui/repositories/{{pathseg .Repo.Name}}">{{.Repo.Name}}</a></h2>
+  <dl class="settings">
+    <dt>Client URL</dt><dd class="url"><code>{{.Config.URL}}</code></dd>
+    <dt>Token</dt><dd>{{if .Config.AnonymousRead}}Reading needs no token here (<code>anonymous_read</code>): leave the credential lines or blocks out to read, and keep the lines that name this repository; in a curl command, remove the <code>printf … |</code> in front of <code>curl</code> and the <code>-H @-</code> argument.{{if .Config.Publishes}} Publishing needs one.{{end}}{{else}}Every request needs a token that covers this repository.{{end}}
+      {{with .Config.PublishTo}}Publishing through this group is authorized against its writable member, <a href="/ui/cli-setup?repo={{.}}">{{.}}</a>: a publishing token must cover that repository too, with the read and write scopes.{{end}}
+      Set <code>STOWHOUSE_TOKEN</code> in your environment, or replace <code>&lt;YOUR_TOKEN&gt;</code>, with {{if $.Limited}}a token of your own or one{{else}}a token{{end}} an administrator gave you; a <a href="/ui/tokens">robot token</a> is shown once, when it is created.</dd>
+  </dl>
+  {{if .Repo.Problem}}<div class="alert" role="alert"><strong>Not served.</strong> This repository's stored settings do not validate, so clients get 404 until it is fixed.</div>{{end}}
+  {{range .Config.Snippets}}
+  <div class="snippet">
+    <h3 id="snippet-{{.ID}}-h">{{.Title}}</h3>
+    <p class="snippet-where"><code>{{.Where}}</code> <button type="button" class="secondary copy" data-copy="snippet-{{.ID}}" aria-label="Copy {{.Title}}" hidden>Copy</button> <span class="copy-status" role="status"></span></p>
+    <pre class="yaml" id="snippet-{{.ID}}" tabindex="0" aria-labelledby="snippet-{{.ID}}-h">{{.Text}}</pre>
+    {{if .Note}}<p class="hint">{{.Note}}</p>{{end}}
+  </div>
+  {{else}}<p class="empty">There is no ready configuration for the {{.Repo.Config.Format}} format yet. Point the client at the URL above.</p>
+  {{end}}
+</section>
+<script src="/ui/static/copy.js" defer></script>
+{{else if not .Repos}}<p class="empty">There are no repositories yet.</p>
+{{end}}
+{{end}}{{end}}

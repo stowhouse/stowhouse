@@ -1,0 +1,10 @@
+# What oapi-codegen is told apart from the document. A YAML answer (the
+# exports and the document itself) is text for the caller: the generated code
+# would parse it into a string and fail. Its bytes are in the result's Body.
+overlay: 1.0.0
+info:
+  title: stowhouse Go client
+  version: 1.0.0
+actions:
+  - target: $..content['application/yaml']
+    remove: true

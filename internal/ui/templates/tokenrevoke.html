@@ -1,0 +1,19 @@
+{{define "content"}}{{with .Page}}{{$poll := .Poll}}{{with .Token}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/tokens">Robot tokens</a> / <a href="/ui/tokens/{{.Name}}">{{.Name}}</a> / revoke</p>
+  <h1>Revoke {{.Name}}?</h1></div>
+</div>
+<div class="panel">
+{{if eq .State "revoked"}}
+<p><code>{{.Name}}</code> was revoked at <time datetime="{{iso .RevokedAt}}">{{when .RevokedAt}}</time>; there is nothing more to do.</p>
+<p><a href="/ui/tokens/{{.Name}}">Back to the token</a></p>
+{{else}}
+<p>This replica refuses <code>{{.Name}}</code> as soon as it is revoked, and every other replica within {{duration $poll}}. Automation using it fails from then on. A revoke cannot be undone: the token stays listed and its name is never used again.</p>
+<form method="post" action="/ui/tokens/{{.Name}}/revoke" class="confirm">
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <button type="submit" class="danger">Revoke token</button>
+  <a class="button secondary" href="/ui/tokens/{{.Name}}">Cancel</a>
+</form>
+{{end}}
+</div>
+{{end}}{{end}}{{end}}

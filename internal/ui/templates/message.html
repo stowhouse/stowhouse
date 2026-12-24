@@ -1,0 +1,33 @@
+{{define "content"}}{{with .Page}}
+<section class="message panel">
+  <h1>{{.Title}}</h1>
+  <p>{{.Message}}</p>
+  {{if .Items}}<ul>{{range .Items}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{if .SignIn}}<p><a class="button" href="/ui/auth/login">Sign in</a></p>{{end}}
+  {{range .Choices}}<p><a class="button" href="{{.Href}}">{{.Text}}</a></p>{{end}}
+  {{if .Back}}<p><a href="{{.Back}}">{{.BackText}}</a></p>{{end}}
+  {{with .Authenticator}}<div class="authenticator">
+    {{if .QR}}<svg class="qr" viewBox="0 0 {{.QRSize}} {{.QRSize}}" role="img" aria-label="QR code of the key"><rect width="{{.QRSize}}" height="{{.QRSize}}" fill="#fff"/><path d="{{.QR}}" fill="#000"/></svg>{{end}}
+    <dl>
+      <dt>Key</dt><dd><code>{{.Key}}</code></dd>
+      <dt>Type</dt><dd>time-based, 6 digits, 30 seconds</dd>
+      <dt>Address</dt><dd><a href="{{.URI}}">Open in an app on this device</a><br><code>{{.URI}}</code></dd>
+    </dl>
+    <p class="hint">The key is shown only while you set it up. Do not share it: whoever has it can make your codes.</p>
+  </div>{{end}}
+  {{if .RecoveryCodes}}<ul class="recovery-codes" aria-label="Recovery codes">{{range .RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}
+  {{with .Next}}<p><a class="button" href="{{.Href}}">{{.Text}}</a></p>{{end}}
+  {{with .Form}}<form method="post" action="{{.Action}}" class="edit">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    {{range $f := .Fields}}<div class="field">
+      <label for="{{.Name}}">{{.Label}}</label>
+      <input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" autocomplete="{{.Autocomplete}}"{{with .InputMode}} inputmode="{{.}}"{{end}}{{if .Hint}} aria-describedby="{{.Name}}-hint"{{end}} autocapitalize="none" spellcheck="false" required>
+      {{with .Hint}}<p class="hint" id="{{$f.Name}}-hint">{{.}}</p>{{end}}
+    </div>{{end}}
+    <div class="buttons"><button type="submit"{{if .Secondary}} class="secondary"{{end}}>{{.Submit}}</button></div>
+  </form>
+  {{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}{{end}}
+  {{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}
+</section>
+{{end}}{{end}}

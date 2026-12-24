@@ -1,0 +1,33 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Builds</h1>
+  <p class="lede">What each run of a CI job published to the hosted repositories, the latest first.</p></div>
+</div>
+{{if .Of}}<p>Builds that published {{with .Of}}{{if .Path}}<span class="filename">{{.Path}}</span>{{else}}{{.Package}} {{.Version}}{{end}} of {{.Repository}}{{end}}, or the same content under that name elsewhere. <a href="/ui/builds">All builds</a></p>
+{{else}}<form class="filters" method="get" action="/ui/builds" role="search" aria-label="Filter the builds">
+  <div class="field"><label for="build-name">Build name</label>
+    <input id="build-name" type="search" name="name" value="{{.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+  <div class="field submit"><button type="submit">Filter</button>{{if .Name}} <a href="/ui/builds">Clear</a>{{end}}</div>
+</form>{{end}}
+{{if .Builds}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Build</th><th scope="col">Published</th><th scope="col">Revision</th><th scope="col">Recorded</th></tr></thead>
+  <tbody>
+  {{range .Builds}}<tr>
+    <th scope="row"><a href="{{.Path}}">{{.Name}} {{.Number}}</a></th>
+    <td>{{len .Artifacts}} artifact{{if ne (len .Artifacts) 1}}s{{end}}{{if .Hidden}} <span class="muted">and {{.Hidden}} you may not read</span>{{end}}</td>
+    <td>{{if .Revision}}<code>{{.Revision}}</code>{{else}}<span class="muted">not stated</span>{{end}}</td>
+    <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time>{{if .CreatedBy}} <span class="muted">{{.CreatedBy}}</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else if .NextURL}}<p class="empty">None on this page that you may read; there are older builds.</p>
+{{else if .FirstURL}}<p class="muted">No older builds.</p>
+{{else if .Of}}<p class="empty">No build recorded it.</p>
+{{else if .Name}}<p class="empty">No build of this name that you may read. <a href="/ui/builds">Clear the filter</a> to see them all.</p>
+{{else}}<div class="empty"><p>No builds yet. A CI job records what it published with <code>PUT /api/v1/builds/&lt;name&gt;/&lt;number&gt;</code>; you then see here what a build produced and which build a version came from.</p></div>{{end}}
+{{if or .FirstURL .NextURL}}<nav class="pager" aria-label="Build pages">
+  {{if .FirstURL}}<a href="{{.FirstURL}}">Latest</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Older builds</a>{{end}}
+</nav>{{end}}
+{{end}}{{end}}

@@ -1,0 +1,795 @@
+== none / evaluate
+npm:evil@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+== none / evaluate-many
+npm:evil@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+== none / nil-provider
+npm:evil@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed: no policy rules" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   again: cached=true verdict=allow
+== none / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== none / upload b.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== none / upload c.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== osv / evaluate
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:weird@nonsemver: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   again: cached=false verdict=deny
+pypi:x@1.0: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   again: cached=false verdict=deny
+generic:f@1: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   again: cached=false verdict=deny
+== osv / evaluate-many
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:weird@nonsemver: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   again: cached=false verdict=deny
+pypi:x@1.0: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   again: cached=false verdict=deny
+generic:f@1: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   again: cached=false verdict=deny
+== osv / nil-provider
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:weird@nonsemver: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   again: cached=false verdict=deny
+pypi:x@1.0: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   again: cached=false verdict=deny
+generic:f@1: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   again: cached=false verdict=deny
+== osv / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== osv / upload b.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== osv / upload c.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== osv fail-open / evaluate
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): policy: OSV feed has never synced: PyPI"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): osv: unsupported: OSV has no ecosystem for \"generic\""
+   again: cached=false verdict=allow
+== osv fail-open / evaluate-many
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): policy: OSV feed has never synced: PyPI"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): osv: unsupported: OSV has no ecosystem for \"generic\""
+   again: cached=false verdict=allow
+== osv fail-open / nil-provider
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   again: cached=true verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): policy: OSV feed has never synced: PyPI"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; rule osv could not decide, allowed (fail-open): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=true until=- reason="rule osv could not decide, allowed (fail-open): osv: unsupported: OSV has no ecosystem for \"generic\""
+   again: cached=false verdict=allow
+== osv fail-open / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== osv fail-open / upload b.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== osv fail-open / upload c.whl
+pypi:x@1.0: allow rule="" reason="allowed: no min-age rule" findings=[] cached=false expires=-
+== min-age / evaluate
+npm:evil@1.0.0: allow rule="" reason="allowed; age: published 2026-10-10T20:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+== min-age / evaluate-many
+npm:evil@1.0.0: allow rule="" reason="allowed; age: published 2026-10-10T20:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+== min-age / nil-provider
+npm:evil@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:old@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:young@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:future@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+pypi:x@1.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+generic:f@1: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+== min-age / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed; age: file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d"
+== min-age / upload b.whl
+pypi:x@1.0: deny rule="age" reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+== min-age / upload c.whl
+pypi:x@1.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0"
+== min-age fail-open / evaluate
+npm:evil@1.0.0: allow rule="" reason="allowed; age: published 2026-10-10T20:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+== min-age fail-open / evaluate-many
+npm:evil@1.0.0: allow rule="" reason="allowed; age: published 2026-10-10T20:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+== min-age fail-open / nil-provider
+npm:evil@1.0.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:future@1.0.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:nopub@1.0.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+== min-age fail-open / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed; age: file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d"
+== min-age fail-open / upload b.whl
+pypi:x@1.0: deny rule="age" reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+== min-age fail-open / upload c.whl
+pypi:x@1.0: allow rule="" reason="allowed; rule age could not decide, allowed (fail-open): policy: publish time unknown for file c.whl of pypi:x@1.0" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=true until=- reason="rule age could not decide, allowed (fail-open): policy: publish time unknown for file c.whl of pypi:x@1.0"
+== min-age dry-run / evaluate
+npm:evil@1.0.0: allow rule="" reason="allowed; age: published 2026-10-10T20:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+== min-age dry-run / evaluate-many
+npm:evil@1.0.0: allow rule="" reason="allowed; age: published 2026-10-10T20:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+generic:f@1: allow rule="" reason="allowed; age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+== min-age dry-run / nil-provider
+npm:evil@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+== min-age dry-run / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed; age: file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d"
+== min-age dry-run / upload b.whl
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule age would deny: file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T11:00:00Z reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+== min-age dry-run / upload c.whl
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0"
+== osv then min-age / evaluate
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z); age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=deny
+pypi:x@1.0: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=deny
+generic:f@1: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=deny
+== osv then min-age / evaluate-many
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=deny
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z); age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=deny
+pypi:x@1.0: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=deny
+generic:f@1: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=deny
+== osv then min-age / nil-provider
+npm:evil@1.0.0: deny rule="osv" reason="malicious package: MAL-1 (Malicious code in evil)" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:old@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:young@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:future@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=false err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+pypi:x@1.0: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+generic:f@1: deny rule="osv" reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=deny dry=false err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+== osv then min-age / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed; age: file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d"
+== osv then min-age / upload b.whl
+pypi:x@1.0: deny rule="age" reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+== osv then min-age / upload c.whl
+pypi:x@1.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0"
+== dry osv then min-age / evaluate
+npm:evil@1.0.0: allow rule="" reason="allowed; dry-run rule osv would deny: malicious package: MAL-1 (Malicious code in evil)" findings=["osv"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z); age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+== dry osv then min-age / evaluate-many
+npm:evil@1.0.0: allow rule="" reason="allowed; dry-run rule osv would deny: malicious package: MAL-1 (Malicious code in evil)" findings=["osv"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z); age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: deny rule="age" reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=deny
+npm:future@1.0.0: deny rule="age" reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+== dry osv then min-age / nil-provider
+npm:evil@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:old@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:young@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:future@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:nopub@1.0.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=[] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=deny
+npm:weird@nonsemver: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+pypi:x@1.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+generic:f@1: deny rule="age" reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+== dry osv then min-age / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed; age: file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=false err=false until=- reason="file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d"
+== dry osv then min-age / upload b.whl
+pypi:x@1.0: deny rule="age" reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=false until=2026-11-24T11:00:00Z reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+== dry osv then min-age / upload c.whl
+pypi:x@1.0: deny rule="age" reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0" findings=[] cached=false expires=-
+   age(min-age): outcome=deny verdict=deny dry=false err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0"
+== repository dry-run / evaluate
+npm:evil@1.0.0: allow rule="" reason="allowed; dry-run rule osv would deny: malicious package: MAL-1 (Malicious code in evil)" findings=["osv"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z); age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=["age"] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+== repository dry-run / evaluate-many
+npm:evil@1.0.0: allow rule="" reason="allowed; dry-run rule osv would deny: malicious package: MAL-1 (Malicious code in evil)" findings=["osv"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-10-10T20:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; osv: no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z); age: published 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=true verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T11:00:00Z reason="published 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+   again: cached=true verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z" findings=["age"] cached=false expires=2026-11-21T13:00:00Z
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T13:00:00Z reason="published 2026-11-21T13:00:00Z, -1h ago, under the minimum age 3d; allowed from 2026-11-24T13:00:00Z"
+   again: cached=true verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0" findings=["age"] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for npm:nopub@1.0.0"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"" findings=["osv"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="published 2026-11-17T08:00:00Z, at least the minimum age 3d"
+   again: cached=false verdict=allow
+== repository dry-run / nil-provider
+npm:evil@1.0.0: allow rule="" reason="allowed; dry-run rule osv would deny: malicious package: MAL-1 (Malicious code in evil); dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv" "age"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=false until=- reason="malicious package: MAL-1 (Malicious code in evil)"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:old@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:young@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:future@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:nopub@1.0.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["age"] cached=false expires=-
+   osv(osv-malicious): outcome=allow verdict=allow dry=true err=false until=- reason="no OSV malicious-package advisory (npm feed synced 2026-11-21T11:00:00Z)"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+npm:weird@nonsemver: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv" "age"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): cannot match npm:weird@nonsemver against OSV advisories: MAL-2: osv: compare \"nonsemver\" with introduced \"1.0.0\": invalid version: semver \"nonsemver\": want MAJOR.MINOR.PATCH"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv" "age"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): policy: OSV feed has never synced: PyPI"
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+generic:f@1: allow rule="" reason="allowed; dry-run rule osv would deny: rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\"; dry-run rule age would deny: rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider" findings=["osv" "age"] cached=false expires=-
+   osv(osv-malicious): outcome=deny verdict=allow dry=true err=true until=- reason="rule osv could not decide, denied (fail-closed): osv: unsupported: OSV has no ecosystem for \"generic\""
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): version facts: policy: no version facts provider"
+   again: cached=false verdict=allow
+== repository dry-run / upload a.whl
+pypi:x@1.0: allow rule="" reason="allowed; age: file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d" findings=[] cached=false expires=-
+   age(min-age): outcome=allow verdict=allow dry=true err=false until=- reason="file a.whl uploaded 2026-11-17T08:00:00Z, at least the minimum age 3d"
+== repository dry-run / upload b.whl
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule age would deny: file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=false until=2026-11-24T11:00:00Z reason="file b.whl uploaded 2026-11-21T11:00:00Z, 1h ago, under the minimum age 3d; allowed from 2026-11-24T11:00:00Z"
+== repository dry-run / upload c.whl
+pypi:x@1.0: allow rule="" reason="allowed; dry-run rule age would deny: rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0" findings=["age"] cached=false expires=-
+   age(min-age): outcome=deny verdict=allow dry=true err=true until=- reason="rule age could not decide, denied (fail-closed): policy: publish time unknown for file c.whl of pypi:x@1.0"

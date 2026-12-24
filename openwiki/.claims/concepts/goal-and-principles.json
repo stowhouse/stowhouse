@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:8e06df28bafe1786aa5c590da7152a148ff4cec5b1f957b1e6f1b2a39dc79695",
+  "claims": [
+    {
+      "id": "claim_b3f6cf2d03784ff4a13dc1990cef6244",
+      "statement": "stowhouse's stated goal is a single Go binary that is a limit-free open-source alternative to Nexus and Artifactory, offering proxy, hosted and group repositories with supply-chain policy built into the request path.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L8-L10",
+          "version": "repo-lines-v1:sha256:605aa612862b4d564d888032dc35ea0cc023e252b18fb0d9923e7582fbb8a377:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMmFkYzllNzUxMTlhNmEwM2IyOTIzNjAzMTBkM2Q0MGYyY2E0NTg4MTU2ZWQ4MzRjZTRjZDQzM2I1ZTcxZGJkMiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiOGRjZWIwNGFmODIzYWRmMmNkMGU4NmQxZmQ4NGE2ODYyNTI1MzRhNjZhOGRjYTQxNWQwNDM0NGNhYTQxM2M4ZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWEwYTk0MzVmMmYzODljMzcwNWJiYTg5N2RlN2U2ZTNiMjNmZjZhNGU4NTQ4YTc1MmM2NzU2ZmRjZmY1NDIyOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDFiYzVhY2MxMjk2MDA1MzllODJmMTIzYWYyZWJjOGU5MjE4Y2NmMDAyZTZjOWVhZDkzM2Q4ZTcwZDc1ZTAwZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_67accaf27fce4b6c9b6fbea52f87b3bb",
+      "statement": "Nodes are stateless: blobs are content-addressed on a filesystem or S3 and metadata is in PostgreSQL only; ADR 0009 removed the SQLite option ADR 0004 had allowed.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md",
+          "version": "repo-file-v1:sha256:7951a990e38342fa76242182e7704017fdb4869e22da9dbbeeaf76d6ef0bf3bf"
+        },
+        {
+          "resource": "repo://docs/adr/0009-postgres-metadata-store.md",
+          "version": "repo-file-v1:sha256:2160146315d1bc82edbdf34fe88b69f75e429b65be7cc13cc1677e1115fd01e3"
+        }
+      ]
+    },
+    {
+      "id": "claim_d990de62c5a9419bb8a50fb358b96b49",
+      "statement": "A package format may ship only with tests that drive the real clients (npm, pip, uv, go, cargo, docker) against recorded upstream fixtures, and the OCI implementation must pass the conformance suite.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L18-L19",
+          "version": "repo-lines-v1:sha256:849398648dc3329a5761909cecc2fceb2fed42872c51c25af311ef87e39f9465:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTZhMWYwZDI0NzAzMjg0NzJmNjIwZTg3ZWEyMjMwYWI2YmYxZmZlZjlkNWYxZjAzNjhiNGMyNjQ3MTFmZjM0NSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNzQ2MjkwMmY3ZTFmYWVlNjg1MThmMjc2MDAyZTM4ZGRjNTVjYmEwMDBiM2NhODczNDAyYmIyYzQ0NWIyNzY1NSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDE3MTY2MTFkYjBhOGI2ODkyMDc2N2Q0OGVlNTdjYjZlMmM0OGU3NzVhODRjZjg4M2ZjYzA4Yzk3ZDdmMzViMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNzk5ODNjOWI0YWI0MDg1MzExOTliNzJjNTYxMWQxNTVjN2JkYjAxOWIyMDFhZGMyMDc3MWJmMTgyNWFjYzYzZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_34afa9c559724682a1f34b39bca2f61d",
+      "statement": "The codebase must be pure Go without cgo, standard-library first, with each dependency at least two weeks old, and the project applies supply-chain controls to itself: signed releases, SLSA provenance and fuzzed parsers from M1.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L20-L22",
+          "version": "repo-lines-v1:sha256:79983c9b4ab408531199b72c5611d155c7bdb019b201adc20771bf1825acc63f:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMWI1M2ZkNmI5MDM1NjQzYmNlNTIyMDM1OGIxY2YxNjA2MjZjNGY3OTgzN2NhNTM5OGM1NTQ4NDJiODkxNjg2MCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDViNDlkYTMzZDRjZDAzODQ2OWYwYTA2YzIzMjRhMWJjOWU0NTdlZGJiN2I2YTgzNDIwOWI5Mzk0NjEzNTQwYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTBkZTRiMDQwM2YyNzMzZjA3NDEzMjI0ZWVmNGM2ZTYwNWE1NDU3NDM1ZDZmNWNkMjE0YTkyNzU2ZDY2NzkxZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTAwZThhNGY0YTFjMDM4M2JlNzFhODA5NjE4MjMzMzE4MDRkMjY1YjNkNDM5ZmU3NThiMDU1MDY2ZDYyYWFkMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_46f1bcc0013d4ab5a03e58ac7d25f0b0",
+      "statement": "Configuration is declarative: one YAML file, then an API, the web UI and a Terraform provider on the same schema; runtime repositories, rules and tokens are versioned, audited state that exports back to the file, and file-defined repositories are read-only in the UI.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md",
+          "version": "repo-file-v1:sha256:7951a990e38342fa76242182e7704017fdb4869e22da9dbbeeaf76d6ef0bf3bf"
+        },
+        {
+          "resource": "repo://docs/adr/0007-declarative-configuration.md",
+          "version": "repo-file-v1:sha256:84674df4c4127a1e3accb05e25edf9e8292f18c8e9b3a8b15c3835f7e4019e80"
+        },
+        {
+          "resource": "repo://docs/adr/0014-runtime-repositories.md",
+          "version": "repo-file-v1:sha256:45eacde5fdf9b3b21b3eecf5eceb9eb7f2fed8380c69521f8b1894dad9e91952"
+        }
+      ]
+    },
+    {
+      "id": "claim_9e90a320537f404ea1a166feadb84053",
+      "statement": "The project commits to no artificial limits on components, requests or repositories.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L27-L27",
+          "version": "repo-lines-v1:sha256:dab8c64191d752c389f5c8fbaf81a908efc13ee92b78da2e39f0100b76a3ecc9:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiOGM2NDE5MWQ3NTJjMzg5ZjVjOGZiYWY4MWE5MDhlZmMxM2VlOTJiNzhkYTJlMzlmMDEwMGI3NmEzZWNjOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZGFiOGM2NDE5MWQ3NTJjMzg5ZjVjOGZiYWY4MWE5MDhlZmMxM2VlOTJiNzhkYTJlMzlmMDEwMGI3NmEzZWNjOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2U5ZjFlNmM3MTBhMDhlMGZhODI2ZjdlMDRjMGQ2YjU2YzRmN2JhZWI2NDk3MTkzMWFhOGQ2MjUwYzI3ZmFkOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDllM2QzMWM4ZWQ0MmFmOTczMDIzMzVjNWM0MjkyMTdiMzdlZGIwOGEyYzMxYmNkNjVjYjJiZDEzMDhiNmM4NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_ced091a973d747f5a9ddfffe7eae8f2d",
+      "statement": "The module's core direct dependencies are jackc/pgx/v5, go.yaml.in/yaml/v3 and golang.org/x/mod, joined by libraries for signature verification (sigstore, TUF, Rekor, certificate transparency), OpenPGP signing, WASM plugins (wazero), xz and zstd decompression, and OpenAPI contract tests.",
+      "evidence": [
+        {
+          "resource": "repo://go.mod#L1-L31",
+          "version": "repo-lines-v1:sha256:616d3bc3418fa0ec66a4c22555e7ecc456f772ad91e3d6c48d9c822f6fd079c1:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE1ZTQ2OGZiZjI0ZWIyYmM1ZGQ3ZTRkNThlYTQ4MTEwMmZlM2E5YzgwMGFhN2E2NTJkY2JmMmU5MGQwM2ZjNWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU4MmVjY2QxMmVmZGUwMzg1YjNkY2YxOTQzNTAzYzU0ZDJiODdmMjFmOWM2NzAyNTExOGFlYTY5NjI4OWUwZGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJjNjVmZjU4Y2I0MzYzYWRkZjFmM2RkM2RjMWNhMzdkY2RlN2JjOWRhNDUwMmY4NDY4Y2NhNzRhMTE4MjgzNzQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b3e33eedbd5340e3994fb8642f321b67",
+      "statement": "ADRs live in docs/adr, numbered 0001 to 0050 with 0029 and 0043 absent, and are never edited after acceptance except to change their status or record amendments; the index lists which ADRs amend which.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/README.md#L1-L12",
+          "version": "repo-lines-v1:sha256:4fd95713a3d4d69e21ac877b95d6b19693d8b7f13e15939ee6d2b58d0a69eff7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2MDZmNDYxNDdkNWVhNDJkYjdjYjFjODY3ZTM0YmRhYzM1MDJhZjUyYzQxNjcxOWFkZmViMTAwM2RkMzE2NjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmYjdiNDM0NGM0OTM1NWVjNTEyNGIyNjZlZTg3ZmI3YzdjNGZiZWUwMWMyNjRhZDFiMGY0ZmMyNzcwNzBmNGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIyZmI4ODk4MDliNzkyMGZhNjI2MjdiNDllNjhkMjFlNDI3ZmVkOWY2ODZjMjg1ZGZlMGNhMTJlZDZkNzE2M2MifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_41df5b8f6aa0442d8c135f9fe8822835",
+      "statement": "ADR 0002 chose Go with a weighted score of 4.25, ahead of Rust (3.90) and Java/Kotlin (3.80).",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0002-implement-in-go.md",
+          "version": "repo-file-v1:sha256:bfed4b6f0d5b2a9836ff82061a5b55df226aa0e859d1ecb04781c533fc49e762"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

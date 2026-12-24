@@ -1,0 +1,29 @@
+{{define "content"}}{{with .Page}}{{$c := .Event.Coordinates}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/refused?repo={{.Event.Repo}}">Refused versions</a> / {{.Event.Repo}}</p>
+  <h1>{{$c.Name}} {{$c.Version}}</h1></div>
+  <div class="actions"><a class="button secondary" href="{{.AuditURL}}">Audit log</a></div>
+</div>
+<div class="panel">
+<h2>What was refused</h2>
+<p class="decision">{{template "decision" .Event}}{{template "refused-cause" .Cause}}</p>
+<p class="muted"><time datetime="{{iso .Event.Time}}">{{when .Event.Time}}</time>, {{if eq .Event.Asked "version"}}for a request of this version{{else if eq .Event.Asked "listing"}}in a listing of the package's versions: the client did not ask for this one{{else}}not recorded whether for a request of this version or in a listing{{end}}.</p>
+</div>
+<div class="panel">
+<h2>What policy says now</h2>
+<p class="decision">{{if eq .Now.Outcome "refused"}}<span class="badge bad">still refused</span>{{else if eq .Now.Outcome "allowed"}}<span class="badge good">allowed</span>{{else}}<span class="badge muted">{{if eq .Now.Outcome "unknown"}}not known{{else}}{{.Now.Outcome}}{{end}}</span>{{end}}
+  <span class="reason">{{if .Now.Rule}}<span class="rule">{{.Now.Rule}}</span>: {{end}}{{.Now.Reason}}{{if .Now.Missing}} ({{join .Now.Missing ", "}}){{end}}</span></p>
+{{if gt (len .Now.Refusing) 1}}<p>Every rule that refuses it:</p><ul>{{range .Now.Refusing}}<li><strong>{{.Name}}</strong>: {{.Reason}}</li>{{end}}</ul>{{end}}
+<p class="muted">Evaluated for this page from what is cached, without asking the upstream.</p>
+</div>
+<div class="panel">
+<h2>What would let it through</h2>
+{{with .Note}}<p>{{.}}</p>{{end}}
+{{if .HeldURL}}<p><a class="button" href="{{.HeldURL}}">Held names</a></p>{{end}}
+{{range .Actions}}
+<p>{{if eq .Kind "waiver"}}<strong>Waive {{.Approval.Advisory}}</strong> for this version: every other rule and advisory still counts.{{if .Approval.KnownExploited}} The advisory is known to be exploited: the waiver holds only if you also accept that on the form.{{end}}
+{{else}}<strong>Approve this version</strong> past {{join .Approval.Rules ", "}}, whatever {{if gt (len .Approval.Rules) 1}}they find{{else}}it finds{{end}}.{{end}}</p>
+<p><a class="button" href="{{.URL}}">{{if eq .Kind "waiver"}}New waiver…{{else}}New approval…{{end}}</a></p>
+{{else}}{{if .Proposals}}<p>An admin can approve this version{{if gt (len .Proposals) 1}}, or waive the advisory{{end}}.</p>{{end}}{{end}}
+</div>
+{{end}}{{end}}

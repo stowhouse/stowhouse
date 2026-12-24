@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:ab85af3b02e28a3da0d481aa7a83ec4917ccbdd9c6d27bbdd32b7cfc0191d4d9",
+  "claims": [
+    {
+      "id": "claim_7b5705fd122047dfb975a1ab15008eca",
+      "statement": "Every milestone ends with an exit test that acts as its acceptance criterion, and the roadmap sets no dates until M1 gives a measured pace.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L42-L44",
+          "version": "repo-lines-v1:sha256:7b2d5ae6cc4b65d926e52be90510391c991bd1bc6847f4813e1220986b620a30:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDEyM2VkMGI3NjA1NTNlNGQ1YTQ4NWYzZGZlNTM0OWMyNGM5MGM5NzFhNzc3NjhiNTcxMjNhYzRjYWY4ZWE3MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMDFiYTQ3MTljODBiNmZlOTExYjA5MWE3YzA1MTI0YjY0ZWVlY2U5NjRlMDljMDU4ZWY4Zjk4MDVkYWNhNTQ2YiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGRlNDg0YTg5NjUyOGZhM2MzNzg0ODdmZTFkMDQzMjg0MDEyNTRjNWI4ZTJlNDhlNmJjODExOGRjYWY3MDI2OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZDViMjk3NzFmNWYwMTk2NDZhZWNlYzg3ZTBjOWMzZjJhMzgxZDE2MWY3MzA5OTc5MWZmYmVhMWNhM2U3NGMxMCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_172cb893adcb4ec2a3f4121a9a0af145",
+      "statement": "M0 (Skeleton) covers CI with lint, test and fuzz smoke, a goreleaser plus cosign release pipeline, and ADRs, and exits when CI produces a signed v0.0.1 binary and image.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L187-L187",
+          "version": "repo-lines-v1:sha256:8813a8b68d39f99d7d23b1b8acb592d707702a8b51936458d168c1e9699a8ffe:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODgxM2E4YjY4ZDM5Zjk5ZDdkMjNiMWI4YWNiNTkyZDcwNzcwMmE4YjUxOTM2NDU4ZDE2OGMxZTk2OTlhOGZmZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODgxM2E4YjY4ZDM5Zjk5ZDdkMjNiMWI4YWNiNTkyZDcwNzcwMmE4YjUxOTM2NDU4ZDE2OGMxZTk2OTlhOGZmZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTliNTM1ODgzNDcwOTZmMjBkYmNiMmViMmI1YWRkZTNlOTY2MzRkMmMwMDk3ZGM1MGIyYmE3OTAwNTljMjUxZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTk2MDJhOWRkMGIyZWQzYWIzYmZlY2Q0NzFjOTBiNWRjY2M4YjVlODRhN2Y1OGZkODAwOTdhMmM3MmQxNTE4YyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5174d959408b4673ade54ffa9e70f31c",
+      "statement": "M1 (Proxy core) delivers the CAS blob store, metadata store, resilient upstream client, npm and PyPI proxy, OSV malicious-block and minimum-release-age rules, audit log and Prometheus metrics, and exits when a mid-size app installs via npm and uv while a known-malicious package and a too-new version are both refused with the reason logged.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L188-L188",
+          "version": "repo-lines-v1:sha256:b891d10e9806532db897bff383784ae095d7fc318929583d7d02fa4e0591c8c8:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjg5MWQxMGU5ODA2NTMyZGI4OTdiZmYzODM3ODRhZTA5NWQ3ZmMzMTg5Mjk1ODNkN2QwMmZhNGUwNTkxYzhjOCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjg5MWQxMGU5ODA2NTMyZGI4OTdiZmYzODM3ODRhZTA5NWQ3ZmMzMTg5Mjk1ODNkN2QwMmZhNGUwNTkxYzhjOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2M5YzBjYjg1NTg5ODE4YWRkNzQ2M2ZhYjQ3ZTY2ZTBlNDRiNzUwN2U1MTYzOThiZWY0MzJmYTBjOWUzYzNkMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2M1Yzg5NmUzYzlhOGU1ZDEzMmYyYzQ4ODNlMDVhOTY5ZDkxNDVkNDFkZmViNzAxYjI5MGVmM2VhOGExZTA3ZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_36937136679e4a03a3513dad83f56dd9",
+      "statement": "M2 (Dogfood) adds the Go and Cargo proxy with sum.golang.org passthrough, anonymous read plus static tokens, a Helm chart and policy dry-run mode; its exit is daily dogfooding with no formal soak and no release until it is stable.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L189-L189",
+          "version": "repo-lines-v1:sha256:6315d3cbdb3550a6c31ac05a2c4355d0f287ca2a0d0bd8f7d942454c76688279:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjMxNWQzY2JkYjM1NTBhNmMzMWFjMDVhMmM0MzU1ZDBmMjg3Y2EyYTBkMGJkOGY3ZDk0MjQ1NGM3NjY4ODI3OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjMxNWQzY2JkYjM1NTBhNmMzMWFjMDVhMmM0MzU1ZDBmMjg3Y2EyYTBkMGJkOGY3ZDk0MjQ1NGM3NjY4ODI3OSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzJlMzY2NWIwOGE0YWQ4NDJmNzI4MWNkMTY2MDk1NDVlZmYwYWY1ZGVmYjExNGIwNTM1NTY1NTM5MGI0MzM2OCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiM2QzMGQxMmE1MjY1YjhhOTE5YTQzODIxMzgyZjM4ODJjYmMzYTA4ODY4OTQ1NWUzMmY5YzI2ZGZjMGFiZjY0OCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6eb78669b2784e259054f1cb8082c8f5",
+      "statement": "M3 (Hosted + OCI + UI) covers hosted npm/PyPI/generic, an OCI registry, group repositories, OIDC login, workload identity, scoped robot tokens, RBAC per repository and path, and an admin API and web UI managing runtime repositories; it exits when CI publishes a package and an image with OIDC only, OCI conformance passes, and an npm remote added in the UI serves installs on every replica within a minute while a read-only user cannot change it.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md",
+          "version": "repo-file-v1:sha256:7951a990e38342fa76242182e7704017fdb4869e22da9dbbeeaf76d6ef0bf3bf"
+        }
+      ]
+    },
+    {
+      "id": "claim_c17d5edf580e45c2aac46f37e0c23770",
+      "statement": "M4 (Supply chain) adds signature, provenance and attestation verification, SBOM storage, Trivy/Grype rescans, licence and dependency-confusion rules, WASM policy plugins and promotion between repositories, and exits when a policy that only provenance-verified packages reach prod holds end to end.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L191-L191",
+          "version": "repo-lines-v1:sha256:cc7b5a37abe6636ae039b285f4b3dd0d75f52cfcb5977fcac546d03736e821fd:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2M3YjVhMzdhYmU2NjM2YWUwMzliMjg1ZjRiM2RkMGQ3NWY1MmNmY2I1OTc3ZmNhYzU0NmQwMzczNmU4MjFmZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2M3YjVhMzdhYmU2NjM2YWUwMzliMjg1ZjRiM2RkMGQ3NWY1MmNmY2I1OTc3ZmNhYzU0NmQwMzczNmU4MjFmZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYTk2MDJhOWRkMGIyZWQzYWIzYmZlY2Q0NzFjOTBiNWRjY2M4YjVlODRhN2Y1OGZkODAwOTdhMmM3MmQxNTE4YyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmUxNzAzMDM4OThlMDYwNGQzNGJhMmRlMmYwNDdkNjExNjJkM2ViNGUwYjAwOWE3NDUwY2Y0Y2JhZGU4NjY1YiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_5b388a73b8f74b8b9625d8d657251929",
+      "statement": "M5 (Scale + ops) covers HA hardening, retention and online GC, quotas, replication, air-gap export/import, a Terraform provider, full-text package search and apt/rpm/Maven, and exits when three replicas survive a node loss under load and an air-gap bundle restores on a clean install.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md",
+          "version": "repo-file-v1:sha256:7951a990e38342fa76242182e7704017fdb4869e22da9dbbeeaf76d6ef0bf3bf"
+        }
+      ]
+    },
+    {
+      "id": "claim_73daf37034db4c539aac0134981d0ecf",
+      "statement": "v1.0 is defined as M0 through M3 stable with the configuration schema frozen and an upgrade path tested from the previous two minor releases, so M4 and M5 are post-1.0 work.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L194-L195",
+          "version": "repo-lines-v1:sha256:d892757591f01e05a47cb7db63778c4209511daeb5923cbbfcfab4638765839d:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzZhYzhmMmNhODYwMjc4OGQzZWVmOTY1YjJkNWJkMDMyZjAxZDJmOTdkZmJhYmY5YTE1YmNjZTBiMzY2MDY1ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2IyZDNhYTVhMGEyYWMyYmUzOGMzYTViYWJiMDNiMzEzZTQwNGMxMWNmZjI1NTI5ZTgyYjM0ZGJlNGY5ZmQ1YyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTliMTc5ZDlhOTM1YWUwZDdkMGE4NzUzZDg5MGZhYWVkOWRhOTk0MmJkNDBjZDgxYjQ5ZTE0YTUxMDhlNWM1ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNDdlNTg1NTY2MmViMTZlZDUxZDgxMTNkMWM1NmVhNWZjYmZhNTE3YzU3ZDcyZmZhMDVkMGU4YTJlNzViNDgwNyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_4d30528102ab4f8694c961c11082dff4",
+      "statement": "The risk register pairs each named risk with a control: format sprawl is limited to four language formats until M2 exits plus the real-client test rule; protocol quirks are handled with recorded fixtures and streaming rewrite; few maintainers with a small core, ADRs and a stable Format interface; a policy bug with dry-run, per-rule metrics, serve-stale and per-rule fail-open/closed; and project compromise with signed commits and releases, pinned actions, no install scripts and fuzzing.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L197-L204",
+          "version": "repo-lines-v1:sha256:4afe23853c0ede763d7a81cf3dab6b3118d5385e1eae65ebf33ba38348c94e6f:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOGVhNmEwY2QxZWY0MmQ5YTFmMmZjNjc2ZWI3ZGFjZmE5MGEyZjNlNWI4MjUyN2U4M2M0YWE3MjNkYzU1YmNhYSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZDEzOTkyMDI2NWVkYTI5MjI3ZjM4OGM2MGZjYjhjNDU5NWE1NWUxYjE3MTA0MzkxNDk3MTFjMDVmNjNmOWUxYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjZkMzY0ZWFiMjc3YTY2YjI3ODQ3N2UxODgwMjdiOGMyZDk4ZjUyYzU1OThkZTNjMzA4NGFhMDY2NzcyM2ExZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1edf999aaa524906901f37d918c24c8f",
+      "statement": "The roadmap's risk register also covers the web UI's attack surface and JavaScript supply chain, and drift of runtime configuration from the YAML file.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md",
+          "version": "repo-file-v1:sha256:7951a990e38342fa76242182e7704017fdb4869e22da9dbbeeaf76d6ef0bf3bf"
+        }
+      ]
+    },
+    {
+      "id": "claim_504445dcc6ab4ebb898be3685a80e7e1",
+      "statement": "M4 is done and its exit test, test/e2e/supplychain_test.go, passes: only provenance-verified npm and PyPI versions are promoted to prod, OCI images are served from prod only when signed and attested, and every refusal names its rule and reason in the audit log.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L79-L122",
+          "version": "repo-lines-v1:sha256:d93fbe6416705de85dd4c54c5586ddff8049708f36c726568e2a648771cb3efa:eyJzZWxlY3RlZExpbmVDb3VudCI6NDQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzNjlhNDZiYjAzOGI1YjkzZTE0ODNmNWNlODNjZGE1YTY3M2ZmYmY2OWRlODM0ODkwZGUxZmE2NTA3M2Y4OGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJmYTU3NmJiMWRhMzU0MWEzYzRlYzc4MjQ4NWVlYjUxNGMxODYwNmNmNDJmZDc5YjViNzBlODA0MzkyYzU4ZWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjBmNzgzNzFmZDcxMzgyNWRkYzc0ZjZjYjMyNjE2ZjBmMTFkNDA2NzczNTViYzYwZTRiMDYwMjA0OWRmOTVjNmEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_dba03f1d59754b889ab96ce9b9c4604f",
+      "statement": "Both halves of the M5 exit test are met, the air-gap test in test/e2e/airgap_test.go and the three-replica node-loss test in test/e2e/ha_test.go, but M5 is not complete because the Terraform provider's acceptance tests are blocked on CI runners, the real mvn and dnf client steps skip in the runner image, and apt and rpm groups and Maven, apt and rpm promotion are not built.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L162-L184",
+          "version": "repo-lines-v1:sha256:45cd8bb9a29a80fdb8d87a52ba20b346c64bce832a2c087da61fbeaab6c60636:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0NDA5MmY4MDUzNTRlZGRhMmIwNGQ2NDMwNGNlNDkyYzBlNTAwN2Y2ZWYxYTM3YmY5ZGNlZmFlMjcyYmY2MWQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYwNGIxNzAzNmFkODM5N2UwNzZiMGQyODRhZjlmYmVmZWIyZjM5MGYzNGI5M2JmMDhlZjk1ODQ2MDhmNjlkNDUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjOWMwY2I4NTU4OTgxOGFkZDc0NjNmYWI0N2U2NmUwZTQ0Yjc1MDdlNTE2Mzk4YmVmNDMyZmEwYzllM2MzZDMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_9a9a4658f66e4e27bf87d04bcf865ce4",
+      "statement": "docs/follow-ups-plan.md orders all open work: 24 slices tracked as GitHub issues #114 to #137 in waves 0 to 4, the unsliced follow-ups #139 to #170 placed in waves, a wave 5 for the v1.0 freeze, the Terraform provider last, and deferred issues unscheduled.",
+      "evidence": [
+        {
+          "resource": "repo://docs/follow-ups-plan.md#L1-L35",
+          "version": "repo-lines-v1:sha256:05348b2ede86baf6a819656e64f3a0bc61cb5001fc76c908be70bf7740f94aa4:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjRiZmU4NDQ0ODU3OTQ4ODE4MmJlYmU3Mzg4MTg0NmI3Yjg3ZjZkOGU5MWUzMWRiMTM3MTBiMzEyY2VkZGViZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjdmM2EyYjIyYTgyYmVkZDU1MWViNTlkZWRhNGNkMDUyNjM2NjM5MWZlMDEyM2ZlY2M4NTFlOGUxOTUyZjA5YjMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

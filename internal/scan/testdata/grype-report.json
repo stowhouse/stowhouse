@@ -1,0 +1,71 @@
+{
+  "matches": [
+    {
+      "vulnerability": {
+        "id": "GHSA-35jh-r3h4-6jhm",
+        "dataSource": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+        "namespace": "github:language:javascript",
+        "severity": "High",
+        "urls": ["https://github.com/advisories/GHSA-35jh-r3h4-6jhm"],
+        "description": "Command Injection in lodash",
+        "cvss": [
+          {"version": "3.1", "vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H", "metrics": {"baseScore": 7.2}, "vendorMetadata": {}}
+        ],
+        "fix": {"versions": ["4.17.21"], "state": "fixed"},
+        "advisories": []
+      },
+      "relatedVulnerabilities": [
+        {"id": "CVE-2021-23337", "dataSource": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337", "namespace": "nvd:cpe", "severity": "High"}
+      ],
+      "matchDetails": [
+        {"type": "exact-direct-match", "matcher": "javascript-matcher", "searchedBy": {"language": "javascript", "namespace": "github:language:javascript", "package": {"name": "lodash", "version": "4.17.20"}}, "found": {"versionConstraint": "<4.17.21 (unknown)", "vulnerabilityID": "GHSA-35jh-r3h4-6jhm"}}
+      ],
+      "artifact": {
+        "id": "a1b2c3d4e5f60718",
+        "name": "lodash",
+        "version": "4.17.20",
+        "type": "npm",
+        "locations": [],
+        "language": "javascript",
+        "licenses": ["MIT"],
+        "cpes": ["cpe:2.3:a:lodash:lodash:4.17.20:*:*:*:*:*:*:*"],
+        "purl": "pkg:npm/lodash@4.17.20",
+        "upstreams": []
+      }
+    },
+    {
+      "vulnerability": {
+        "id": "CVE-2023-4911",
+        "severity": "Critical",
+        "fix": {"versions": [], "state": "not-fixed"}
+      },
+      "relatedVulnerabilities": [],
+      "artifact": {"name": "libc6", "version": "2.36-9", "purl": "pkg:deb/debian/libc6@2.36-9?arch=amd64&distro=debian-12"}
+    },
+    {
+      "vulnerability": {
+        "id": "CVE-2005-2541",
+        "severity": "Negligible",
+        "fix": {"versions": ["9.9"], "state": "wont-fix"}
+      },
+      "artifact": {"name": "tar", "version": "1.34+dfsg-1.2"}
+    }
+  ],
+  "source": {"type": "sbom", "target": {"name": "acme-app", "version": "1.0.0"}},
+  "distro": {"name": "debian", "version": "12", "idLike": []},
+  "descriptor": {
+    "name": "grype",
+    "version": "0.86.1",
+    "configuration": {"output": ["json"], "fail-on-severity": "", "db": {"cache-dir": "/home/stowhouse/.cache/grype/db"}},
+    "db": {
+      "status": {
+        "schemaVersion": "v6.0.2",
+        "from": "https://grype.anchore.io/databases/v6/vulnerability-db_v6.0.2_2026-11-20T01:31:45Z_1732066305.tar.zst",
+        "built": "2026-11-20T01:31:45Z",
+        "path": "/home/stowhouse/.cache/grype/db/6/vulnerability.db",
+        "valid": true
+      }
+    },
+    "timestamp": "2026-11-20T09:15:02.123456789Z"
+  }
+}

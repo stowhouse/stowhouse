@@ -1,0 +1,12 @@
+{
+    "version": "0.5",
+    "requires": [
+        "acmelib2/1.2@acme/stable#2fa9cfac3aa3c2a6a2e20eddc1cf4d93%1798078872.3286827",
+        "acmelib/1.0#2fa9cfac3aa3c2a6a2e20eddc1cf4d93%1798078864.8647559"
+    ],
+    "build_requires": [
+        "acmetool/2.1#2fa9cfac3aa3c2a6a2e20eddc1cf4d93%1798078865.0994718"
+    ],
+    "python_requires": [],
+    "config_requires": []
+}

@@ -1,0 +1,69 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/new">new</a> / hosted</p>
+  <h1>New hosted repository</h1></div>
+</div>
+<ul class="modes" aria-label="Editor">
+  <li><a href="{{.Action}}" aria-current="page">Form</a></li>
+  <li><a href="{{.JSONLink}}">JSON</a></li>
+</ul>
+<p>A hosted repository stores the packages you publish to it. It is stored in the database and served by every replica within a few seconds, without a restart. Settings this form does not show (a maven or oci block, retention, a quota) are set in JSON mode.</p>
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="{{.Action}}" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <div class="field{{if index $errs "format"}} invalid{{end}}">
+    <label for="format">Format</label>
+    <select id="format" name="format" aria-describedby="format-hint{{if index $errs "format"}} format-error{{end}}">
+      {{range .Formats}}<option value="{{.}}"{{if eq . $f.Format}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    {{with index $errs "format"}}<p class="field-error" id="format-error">{{.}}</p>{{end}}
+    <p class="hint" id="format-hint">The format cannot change later.</p>
+  </div>
+  {{template "field" field "name" "Name" $f.Name "Lowercase letters, digits, '.', '_' and '-'; clients use it in the URL /repository/<name>/." $errs}}
+
+  {{template "signing" .}}
+  {{template "field" field "architectures" "Architectures (apt)" $f.Architectures "The architectures a hosted apt repository indexes, separated by spaces. Leave empty for amd64." $errs}}
+
+  <fieldset class="field{{if index $errs "deployment"}} invalid{{end}}">
+    <legend>Deployment policy</legend>
+    {{range .Deployments}}<div class="check"><input type="radio" id="deployment-{{.Value}}" name="deployment" value="{{.Value}}"{{if eq .Value $f.Deployment}} checked{{end}}>
+      <label for="deployment-{{.Value}}">{{.Label}}</label></div>
+    {{end}}
+    {{with index $errs "deployment"}}<p class="field-error">{{.}}</p>{{end}}
+  </fieldset>
+  {{template "field" field "max_upload_bytes" "Upload limit (bytes)" $f.MaxUploadBytes "The largest file one upload may store (for oci, one blob). Leave empty for the default: 536870912 (512 MiB), or 10737418240 (10 GiB) for oci." $errs}}
+
+  <fieldset class="field{{if index $errs "policy"}} invalid{{end}}" aria-describedby="policy-hint{{if index $errs "policy"}} policy-error{{end}}">
+    <legend>Policy rules</legend>
+    {{if .Rules}}{{range .Rules}}
+    <div class="check">
+      <input type="checkbox" id="rule-{{.Name}}" name="policy" value="{{.Name}}"{{if .Checked}} checked{{end}}>
+      <label for="rule-{{.Name}}"><span class="rule">{{.Name}}</span> {{template "source" .Source}} <span class="muted">{{.Type}}{{if .MinAge}} {{duration .MinAge}}{{end}}, {{.OnError}}{{with rulescope .Rule}}, {{.}}{{end}}{{if .DryRun}}, rule dry-run{{end}}</span>{{if .Problem}} <span class="badge bad" title="{{.Problem}}">not applied</span>{{end}}</label>
+    </div>{{end}}
+    {{else}}<p class="muted">There are no rules yet: the configuration file declares none (policy.rules) and no runtime rule has been created on the <a href="/ui/policies">Policies</a> page.</p>{{end}}
+    {{with index $errs "policy"}}<p class="field-error" id="policy-error">{{.}}</p>{{end}}
+    <p class="hint" id="policy-hint">Rules run in the order the configuration declares them. A hosted repository's rules see an upload's time as its publish time.</p>
+  </fieldset>
+
+  <fieldset class="field{{if index $errs "dry_run"}} invalid{{end}}">
+    <legend>Policy mode</legend>
+    <div class="check"><input type="radio" id="dry-inherit" name="dry_run" value="inherit"{{if or (eq $f.DryRun "inherit") (eq $f.DryRun "")}} checked{{end}}>
+      <label for="dry-inherit">Inherit policy.dry_run (now {{if .PolicyDryRun}}dry-run{{else}}enforcing{{end}})</label></div>
+    <div class="check"><input type="radio" id="dry-on" name="dry_run" value="on"{{if eq $f.DryRun "on"}} checked{{end}}>
+      <label for="dry-on">Dry-run: evaluate and audit every rule, refuse nothing</label></div>
+    <div class="check"><input type="radio" id="dry-off" name="dry_run" value="off"{{if eq $f.DryRun "off"}} checked{{end}}>
+      <label for="dry-off">Enforce: refuse what the rules refuse</label></div>
+    {{with index $errs "dry_run"}}<p class="field-error">{{.}}</p>{{end}}
+  </fieldset>
+
+  {{template "anon" anon $f.AnonymousRead .AnonymousRead false $errs}}
+
+  <div class="buttons">
+    <button type="submit">Create hosted repository</button>
+    <a class="button secondary" href="/ui/repositories">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

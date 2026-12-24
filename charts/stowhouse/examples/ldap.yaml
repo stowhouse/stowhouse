@@ -1,0 +1,55 @@
+# The web UI with sign-in through Active Directory, on top of production.yaml
+# (docs/ui.md, "LDAP and Active Directory"). Create the service account's
+# Secret first:
+#
+#   kubectl -n stowhouse create secret generic stowhouse-ldap \
+#     --from-literal=bind-password='<service account password>'
+#   helm upgrade --install stowhouse charts/stowhouse -n stowhouse \
+#     -f charts/stowhouse/examples/production.yaml \
+#     -f charts/stowhouse/examples/ldap.yaml
+
+config:
+  ui:
+    enabled: true
+    # A local admin gets in while the directory is down.
+    local_users:
+      enabled: true
+    ldap:
+      name: corp
+      urls: [ldaps://dc1.corp.example.com, ldaps://dc2.corp.example.com]
+      # A private CA: uncomment with extraVolumes below.
+      # ca_file: /etc/stowhouse/ldap/ca.crt
+      bind_dn: CN=stowhouse,OU=Service Accounts,DC=corp,DC=example,DC=com
+      user_base_dn: DC=corp,DC=example,DC=com
+      user_filter: (&(objectCategory=person)(objectClass=user)(sAMAccountName={username}))
+      id_attribute: objectGUID
+      username_attribute: sAMAccountName
+      name_attribute: displayName
+      admin_groups: ["CN=Stowhouse Admins,OU=Groups,DC=corp,DC=example,DC=com"]
+      viewer_groups: ["CN=Developers,OU=Groups,DC=corp,DC=example,DC=com"]
+
+ldap:
+  existingSecret: stowhouse-ldap
+  key: bind-password
+
+# extraVolumes:
+#   - name: ldap-ca
+#     configMap: {name: corp-ca}
+# extraVolumeMounts:
+#   - {name: ldap-ca, mountPath: /etc/stowhouse/ldap, readOnly: true}
+
+# As in ui.yaml: production.yaml's prefixes plus the web UI.
+httpRoute:
+  matches:
+    - path: {type: PathPrefix, value: /repository}
+    - path: {type: PathPrefix, value: /v2}
+    - path: {type: PathPrefix, value: /api/v1}
+    - path: {type: PathPrefix, value: /ui}
+    - path: {type: Exact, value: /}
+
+# The domain controllers.
+networkPolicy:
+  egress:
+    ldap:
+      cidrs: [10.20.0.10/32, 10.20.0.11/32]
+      ports: [636]

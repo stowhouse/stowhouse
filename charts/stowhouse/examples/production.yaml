@@ -1,0 +1,205 @@
+# Production install: 3 replicas on PostgreSQL and S3, tokens from a
+# Secret, exposed through a Gateway API HTTPRoute (Envoy Gateway), scraped
+# by prometheus-operator. Create the four Secrets first (docs/helm.md).
+#
+#   helm upgrade --install stowhouse charts/stowhouse -n stowhouse \
+#     -f charts/stowhouse/examples/production.yaml
+
+# Three replicas, spread over nodes and zones (the chart's default
+# topologySpreadConstraints and soft anti-affinity), with the PDB keeping
+# two serving through a node drain. docs/operations.md, "High availability".
+replicaCount: 3
+
+image:
+  # Pinned to the appVersion release (0.6.0). When you move tag or
+  # appVersion, take the new digest from the release and cosign verify it
+  # first (docs/helm.md, "Image digest"). requireDigest makes the chart
+  # refuse an install that drops the digest.
+  tag: "0.6.0"
+  digest: sha256:186d9e050d3398198dedf9a92e8e47da954d4353f13c784f6b2d207f82c692c3
+  requireDigest: true
+
+config:
+  version: 1
+  file_definitions_enabled: true
+  server:
+    listen: ":8080"
+    # Required in production (shared-cache safety, docs/operations.md).
+    base_url: https://stowhouse.example.com
+    # Replace with the addresses your gateway's pods connect from, and no
+    # more: 192.0.2.0/24 is a documentation range, so nothing is trusted yet.
+    # Audit logs and the limit on failed sign-ins then see the real client.
+    # Whoever connects from a trusted range chooses the address they are
+    # logged and limited under, so never list one that also holds clients.
+    trusted_proxies: [192.0.2.0/24]
+    shutdown_drain_delay: 10s
+  storage:
+    blob:
+      type: s3
+      s3:
+        endpoint: https://minio.example.com
+        region: us-east-1
+        bucket: stowhouse-blobs
+        prefix: prod/
+        path_style: true
+        temp_dir: /tmp
+    metadata:
+      type: postgres
+      postgres:
+        dsn_env: STOWHOUSE_POSTGRES_DSN
+        # Postgres max_connections >= replicas (or maxReplicas) x max_conns, plus a few per replica for held cluster locks.
+        max_conns: 16
+  repositories:
+    - name: npm
+      format: npm
+      type: proxy
+      upstream:
+        url: https://registry.npmjs.org
+      policy: [osv-malicious, min-age]
+    - name: pypi
+      format: pypi
+      type: proxy
+      upstream:
+        url: https://pypi.org
+        max_stale: 72h
+      policy: [osv-malicious, min-age]
+    - name: go
+      format: go
+      type: proxy
+      upstream:
+        url: https://proxy.golang.org
+      go:
+        private_patterns: ["*.corp.example.com"]
+      policy: [osv-malicious, min-age]
+    - name: cargo
+      format: cargo
+      type: proxy
+      upstream:
+        url: https://index.crates.io
+      policy: [osv-malicious, min-age]
+  policy:
+    rules:
+      - name: osv-malicious
+        type: osv-malicious
+        on_error: fail-closed
+      - name: min-age
+        type: min-age
+        min_age: 7d
+        on_error: fail-open
+  osv:
+    ecosystems: [npm, PyPI, Go, crates.io]
+    max_download_bytes: 4294967296
+  auth:
+    anonymous_read: false
+    tokens_file: /etc/stowhouse/tokens/tokens.yaml
+    tokens_file_check_interval: 30s
+  metrics:
+    enabled: true
+    path: /metrics
+    # Only a token with repositories ["*"] may scrape: the ServiceMonitor
+    # below sends one from the stowhouse-metrics-token Secret (docs/helm.md,
+    # "Metrics"). The HTTPRoute does not route /metrics either.
+    require_token: true
+  audit:
+    output: stderr
+
+# Drain 10s + 25s, with margin.
+terminationGracePeriodSeconds: 45
+
+postgres:
+  existingSecret: stowhouse-postgres
+  key: dsn
+s3:
+  existingSecret: stowhouse-s3
+tokens:
+  existingSecret: stowhouse-tokens
+  key: tokens.yaml
+
+tmp:
+  sizeLimit: 8Gi
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
+
+httpRoute:
+  enabled: true
+  parentRefs:
+    - name: public
+      namespace: envoy-gateway-system
+      sectionName: https
+  hostnames: [stowhouse.example.com]
+  # The client-facing prefixes only, so the Gateway never routes /metrics,
+  # /healthz, /readyz or /version (the kubelet and Prometheus reach the pods
+  # directly). /repository: the package repositories; /v2: OCI
+  # repositories; /api/v1: SBOM and attestation uploads, promotions and the
+  # replication feed (and the admin API with the UI). examples/ui.yaml adds
+  # the web UI's paths. With auth.token_exchange.key_file, also add
+  #   - path: {type: Exact, value: /auth/workload-token}
+  matches:
+    - path: {type: PathPrefix, value: /repository}
+    - path: {type: PathPrefix, value: /v2}
+    - path: {type: PathPrefix, value: /api/v1}
+  # Large artifacts stream for as long as they take.
+  timeouts:
+    request: 0s
+
+serviceMonitor:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+  # A token with repositories ["*"] and the default read scope, for
+  # config.metrics.require_token. The scrape is plain http on the pod
+  # network, so the token crosses it unencrypted.
+  authorization:
+    secretName: stowhouse-metrics-token
+    key: token
+
+prometheusRule:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+# On in production: without it the pods have unrestricted ingress and egress
+# unless the cluster applies another policy. Set false only on a CNI that
+# cannot enforce NetworkPolicy. Replace the example namespaces, labels and
+# CIDR with your own; docs/helm.md, "NetworkPolicy", explains each rule.
+networkPolicy:
+  enabled: true
+  ingress:
+    # Only the Gateway's and Prometheus's namespaces reach the HTTP port.
+    namespaces: [envoy-gateway-system, monitoring]
+  egress:
+    # DNS to the cluster resolver's pods only (these are the chart defaults).
+    dns:
+      enabled: true
+      namespace: kube-system
+      podLabels:
+        k8s-app: kube-dns
+    # PostgreSQL: the database's pods, not its whole namespace.
+    postgres:
+      to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: databases
+          podSelector:
+            matchLabels:
+              cnpg.io/cluster: stowhouse
+      port: 5432
+    # S3: the object store's address only.
+    s3:
+      cidrs: [10.10.80.0/24]
+      ports: [443]
+    # The registries: the internet on 443 minus private, link-local and
+    # cloud-metadata ranges (the chart default, made explicit).
+    upstream:
+      cidrs: [0.0.0.0/0, "::/0"]
+      except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, fc00::/7, fe80::/10]
+      ports: [443]

@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:c9736bfbfd68817ddda43b0820a4f598681487787da48c833e2f703ed9c7bb2a",
+  "claims": [
+    {
+      "id": "claim_7971edd7de764b5298ed9c17af1de625",
+      "statement": "The stowhouse CLI has serve, check-config, token (new and hash), gc, export, bundle, import, retention and version commands; check-config prints the effective configuration and whether each secret environment variable is set, never its value.",
+      "evidence": [
+        {
+          "resource": "repo://cmd/stowhouse/main.go#L44-L110",
+          "version": "repo-lines-v1:sha256:4914232b2b449762b59470ca31a53bac309970b96a1a664d428031ce51a3013e:eyJzZWxlY3RlZExpbmVDb3VudCI6NjcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFjOTIyZGUxNmE5YTU1ZDgwNmNlMDc4NWQ2ODY2MjU2ZWIxZDk1NzAxYmU5NmNkNDBkMWMzYzYyZDdjZjI4ZTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjllMmQ1YzU5ZDg3ZTU4ZWZkOTUzOTZiNDlhYjFiZTQ1ZTI1MGZkODdjZTc3M2Q1MjkxNzBkYWQyNDZjMzY5NmMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcxZGY3YzlmNjc0MmFjZDkyYzUxNGRmZjkwYzJlYmQxNTMyM2QyNmY3YTI4ODE5MjA0ODNlZDEzMTE4NjQ4N2QifQ"
+        },
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_5dcd445043cf4d0aa3cb398406ad279e",
+      "statement": "/healthz checks only that the process serves HTTP, while /readyz checks the metadata store, the blob store's readiness probe blob and the first OSV sync for enforcing fail-closed rules, never the upstream registries.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/server/ready.go",
+          "version": "repo-file-v1:sha256:9f12f29083bde697a0c3e482e583360312e0a600c3735ba94c959ff5f51160be"
+        }
+      ]
+    },
+    {
+      "id": "claim_90cd6fa666374ee396edfdcf4fab61f5",
+      "statement": "The HTTP server has no read or write timeout because artifacts stream without limits; headers must arrive within 10 s and idle connections close after 120 s.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        },
+        {
+          "resource": "repo://internal/server/server.go",
+          "version": "repo-file-v1:sha256:c7534bbf3d747e41f407ac7dab450f2c63daf6c405010c567796b4a931ba202f"
+        }
+      ]
+    },
+    {
+      "id": "claim_561b1bcb3f694b4bbd0f2b0c41434014",
+      "statement": "On SIGTERM a node turns /readyz to 503 and keeps serving for server.shutdown_drain_delay (default 5s), then gives in-flight requests 10 s, flushes the audit queue and closes the stores; the termination grace period must be at least the drain delay plus 25 s.",
+      "evidence": [
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        },
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_844e6d563c0c4620b185cb77bb0a693d",
+      "statement": "Without server.base_url, rewritten metadata takes its links from the Host header and metadata responses vary on Host and are no-cache; forwarded headers are believed only from server.trusted_proxies.",
+      "evidence": [
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_bfd1c3bf90da40f1997a84141f19e385",
+      "statement": "Metric label values come only from configuration and small fixed sets, and each metric family has a series cap with overflow counted in stowhouse_metrics_series_overflow_total.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0010-hand-written-sigv4-and-prometheus-exposition.md",
+          "version": "repo-file-v1:sha256:3b81a8687ce00d9b26d216f3af2d36a2da5395c590d586ea41263d9bff075937"
+        },
+        {
+          "resource": "repo://docs/operations.md",
+          "version": "repo-file-v1:sha256:28d0cdb3e124c5be63edbc7bc5caad5ea77f3c4d4cdc131ac07e5b4643c291cb"
+        }
+      ]
+    },
+    {
+      "id": "claim_1307eb680acc410dbd3faa6fa73a0009",
+      "statement": "The Helm chart runs pods as UID/GID 65532 with a read-only root filesystem, all capabilities dropped, RuntimeDefault seccomp and no ServiceAccount token, and defaults to 2 replicas.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/values.yaml",
+          "version": "repo-file-v1:sha256:3f20bf893860f5cc6db654235b6539cbcc22b68fd46e6a148f9a74a8f07fea15"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    },
+    {
+      "id": "claim_f5a423a28547425597e35f46a2aeed4e",
+      "statement": "The chart refuses to render when the termination grace period is below the preStop sleep plus the drain delay plus 25 s, when fs blobs lack suitable persistence, or when the UI is enabled without base_url, an OIDC block, an OIDC client secret or a NetworkPolicy egress rule that could reach the issuer.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/templates/_helpers.tpl#L240-L265",
+          "version": "repo-lines-v1:sha256:7b7365defbbeeb55312a87eff0aed7cdf4137234fd599750954e1596dc3c0400:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjA1YmU1M2NjYThjOGY3MTM2YjM1ZWEwMDhhNzBhMzJkZmUxMjhhOTdkMTgwM2NhZWQwYmE5ZGY0MDQ2ZTM1ODYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRjZjUxOTUzYjgzYjNlMzI2MzY3YmUzNDcwZDM3OTc0ZTNmZDAxOGZhNTkyMzlmOGE0MWQ1MzRmZjVhYTAyNDMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhNmJlOGFkODFkYTNmYmQ3ZGRiODU1YTQ5MjMzYTQxNjAxZTRiY2M4NTE1M2MwNDQ2ODE2MjZlNmI5MTRiODMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjM4ZTY5MmFhOWUyZGU5NzU2NDE1NDFhZTczYmQyNGQ2NzI0OWI1MjAyZjVmNzI2OTM0Y2EwZjkyMDY2ZjBlOTQifQ"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    },
+    {
+      "id": "claim_f4da8521fd144555bf7bb5979f8fd5ad",
+      "statement": "The chart mounts the tokens Secret as a directory without subPath so updates reach the pod and are reloaded without a restart, while configuration changes roll the pods through a checksum annotation.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/templates/deployment.yaml",
+          "version": "repo-file-v1:sha256:57d15d92e4396dab07bc173485f2352af08299c7936bc456609bd8ed55c38493"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    },
+    {
+      "id": "claim_14cb7082d2aa4356abf74c2783f98906",
+      "statement": "The chart enables a PodDisruptionBudget (minAvailable 1 by default), topology spread constraints on hostname and zone, soft pod anti-affinity and an optional preStop sleep, to support replicas surviving node loss.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/values.yaml#L217-L237",
+          "version": "repo-lines-v1:sha256:0ce68a22cb3178d75678fa37565714db532dee5570f40d105ccc12b085e94b52:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU5MDg1ZTUwMTM1OGQ0ZWQ4NmJlYjhhNWUwMDRkNjZmZTJhZjBlZGQyYWI3MTMzZjg0MmQ5NTdlZTYwNDNkNDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUyYWExMjQxMmI1YWMxNWJmMDlmOTExMzQzYzVjYmY0Y2YzMGI4YWU0YTVjZWE3NjllNWNkODI5MGM3NDBkMjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZlNTgxNmMxNjkyMmNlY2I5MzNmMzMzN2U3MTVmYjY2NTZhY2UxYzg0ZTc3MTlhNTg2NTZjNWZlNTZhNmY3YzIifQ"
+        },
+        {
+          "resource": "repo://charts/stowhouse/values.yaml#L317-L347",
+          "version": "repo-lines-v1:sha256:5b3d3e9f897b1ddb6eec0bce1e67dfc2ac6fa8f15d8882c884ec03b485d8c092:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUxNzc2YTE1ZjM1ZDc2YTJiM2M2YWU2OGE2OGFjOGU5Y2QxZGQxYjkwMDhkNWRkY2VhODUzZGFmYTk3N2NjZmMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlmNTY1ZWRlYmM5ZjgxNTBlMzEwZjAwMjkxMjdiZDYxZjY3NmZjZTgzZTI4MGU4NmM1MzUyYmQ3YjhjNGI5YjciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjIyMWVmZjVmMGQ3NWJiM2Q1OTIwYzQ3MDVjMzAyMTk0YmE2YjIzNWI3YjA2YzI2Yjg0OTAxMjZhMzk0ODQ0MzgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE1NGI4Y2RmZGVmOGVhNmE5YjhlNWUxZWJlYzNlZTcxY2IwMjc4NzlhZTgwMmY3MjFiMjNkZThhZWFmNDhjNWEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_261c9ee7fe2046a7a99da96250adf30e",
+      "statement": "Helm defaults to four file-defined proxies and two policy rules. Omitted file-definition flags preserve those resources on upgrade. With a compatible image and the admin API enabled, the Terraform overlay clears the file definitions and enables runtime management.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/examples/terraform.yaml",
+          "version": "repo-file-v1:sha256:c617b125382df789b3c8ac196b8cb9e4aead6d1c3b8a39603e88b43c86ca8fbd"
+        },
+        {
+          "resource": "repo://charts/stowhouse/templates/_helpers.tpl",
+          "version": "repo-file-v1:sha256:41b2a804653610456be914ec9d8ef628e6b0330b3dc34aabd0f589272fabccab"
+        },
+        {
+          "resource": "repo://charts/stowhouse/values.yaml",
+          "version": "repo-file-v1:sha256:3f20bf893860f5cc6db654235b6539cbcc22b68fd46e6a148f9a74a8f07fea15"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    },
+    {
+      "id": "claim_0c3b964806f64e2b8480cfd3c14105c4",
+      "statement": "image.requireDigest fails the chart render when image.digest is empty, and the production example sets it with the release tag and digest pinned together.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/examples/production.yaml",
+          "version": "repo-file-v1:sha256:8779a00eb9a6d84d05d684d581860fd5d17fd7eb30742570c496d5b56b872d59"
+        },
+        {
+          "resource": "repo://charts/stowhouse/templates/_helpers.tpl",
+          "version": "repo-file-v1:sha256:41b2a804653610456be914ec9d8ef628e6b0330b3dc34aabd0f589272fabccab"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    },
+    {
+      "id": "claim_e86c26ffd8e0405fad0aacd508dd686a",
+      "statement": "The chart infers the config schema from the image reference: a release tag of 0.6.0 or older is legacy and omits file_definitions_enabled, any other tag or a bare digest is current, and image.configSchema overrides it.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/templates/_helpers.tpl",
+          "version": "repo-file-v1:sha256:41b2a804653610456be914ec9d8ef628e6b0330b3dc34aabd0f589272fabccab"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    },
+    {
+      "id": "claim_d14e58a74c5a4f9a97a92f48271458a7",
+      "statement": "The NetworkPolicy is off by chart default and on in the production example; each upstream except entry is rendered only under the same-family cidrs blocks that strictly contain it.",
+      "evidence": [
+        {
+          "resource": "repo://charts/stowhouse/templates/networkpolicy.yaml",
+          "version": "repo-file-v1:sha256:c30109c1f87b347cf3ce08f95f7568986be91ec20809dd4c6dc0be40a5c65ea1"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

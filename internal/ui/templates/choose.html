@@ -1,0 +1,18 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / new</p>
+  <h1>Create repository</h1>
+  <p class="lede">Choose the type of repository. It is stored in the database and served by every replica within a few seconds, without a restart.</p></div>
+</div>
+<ul class="choices">
+  <li><h2>Remote (proxy)</h2>
+    <p>Fetches from an upstream registry, caches what it serves and applies the policy rules you choose.</p>
+    <a class="button" href="{{.RemotePath}}">Create a remote</a></li>
+  <li><h2>Hosted</h2>
+    <p>Stores the packages you publish to it, under a deployment policy and an upload limit.</p>
+    <a class="button" href="{{.HostedPath}}">Create a hosted repository</a></li>
+  <li><h2>Group</h2>
+    <p>Serves several repositories of one format under one URL, asking its members in order.</p>
+    <a class="button" href="{{.GroupPath}}">Create a group</a></li>
+</ul>
+{{end}}{{end}}

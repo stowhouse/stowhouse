@@ -1,0 +1,34 @@
+{
+  "name": "@stowhouse/stowhouse-client",
+  "version": "0.0.0-dev.0",
+  "description": "Client of the stowhouse admin API, typed from its OpenAPI document",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/stowhouse/stowhouse",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stowhouse/stowhouse.git",
+    "directory": "clients/typescript"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "schema.d.ts"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}

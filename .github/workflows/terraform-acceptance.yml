@@ -1,0 +1,103 @@
+# TF-3, the Terraform provider's acceptance tests against a live stowhouse
+# (ADR 0046 as amended; `make e2e-terraform`, test/e2e/terraform_test.go).
+# The provider lives in stowhouse/terraform-provider-stowhouse, which has no
+# runners of its own, so the tests run here: this job checks that repository
+# out beside stowhouse, builds the provider from it, and has the pinned
+# terraform CLI apply examples/terraform/main.tf to a stowhouse built from
+# this commit (apply, plan with a viewer token, drift, import, destroy); then
+# it runs the provider's own acceptance tests (TF_ACC=1) against a second
+# node. So one run answers for both repositories: the provider works against
+# this server, and this server has not broken the provider.
+#
+# It is not a pull-request gate and no required check: it needs a secret and
+# a second repository, and a provider change must not block a server pull
+# request. It runs weekly, and on demand for any ref of the provider (run it
+# on the provider's release candidate before tagging it).
+#
+# What it needs:
+#   - the repository secret TERRAFORM_PROVIDER_READ_TOKEN: a fine-grained
+#     token (or a GitHub App installation token) with read-only Contents
+#     access to stowhouse/terraform-provider-stowhouse and nothing else (needed
+#     only while the provider repository is private). Without it the job fails
+#     at its first step and says so; it never skips, so a green run always
+#     means the tests ran.
+#
+# Only GitHub-owned actions are used, pinned by commit SHA to releases at least
+# two weeks old (ADR 0006). Runs on a GitHub-hosted runner (`ubuntu-24.04`)
+# with a Postgres service container on 127.0.0.1:5432, like ci.yml.
+name: Terraform acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider_ref:
+        description: Branch, tag or commit of stowhouse/terraform-provider-stowhouse to test
+        default: main
+        type: string
+  schedule:
+    - cron: "41 4 * * 3"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-acceptance-${{ github.ref }}-${{ inputs.provider_ref || 'main' }}
+  cancel-in-progress: false
+
+jobs:
+  terraform-acceptance:
+    name: Terraform provider against this server
+    runs-on: ubuntu-24.04
+    # Only schedule and workflow_dispatch trigger this; the guard keeps fork
+    # pull requests out should a trigger be added.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    timeout-minutes: 45
+    services:
+      postgres:
+        # postgres:18.6, as examples/docker-compose.yaml pins it. Bump both.
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: stowhouse
+          POSTGRES_PASSWORD: stowhouse
+          POSTGRES_DB: stowhouse
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U stowhouse -d stowhouse"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # A throwaway CI database, not a secret.
+      STOWHOUSE_TEST_POSTGRES_DSN: postgres://stowhouse:stowhouse@127.0.0.1:5432/stowhouse?sslmode=disable
+    steps:
+      - name: Require the provider read token
+        env:
+          HAVE_TOKEN: ${{ secrets.TERRAFORM_PROVIDER_READ_TOKEN != '' }}
+        run: |
+          if [ "$HAVE_TOKEN" != "true" ]; then
+            echo "::error::The secret TERRAFORM_PROVIDER_READ_TOKEN is not set, so stowhouse/terraform-provider-stowhouse cannot be checked out and the Terraform acceptance tests did not run (see the notes at the top of terraform-acceptance.yml)."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out the provider
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: stowhouse/terraform-provider-stowhouse
+          ref: ${{ inputs.provider_ref || 'main' }}
+          token: ${{ secrets.TERRAFORM_PROVIDER_READ_TOKEN }}
+          path: terraform-provider-stowhouse
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      - name: Provider commit under test
+        run: git -C terraform-provider-stowhouse log -1 --format='provider %H %cI %s'
+      # Installs the pinned terraform into ./bin, then runs the test with
+      # STOWHOUSE_REQUIRE_TERRAFORM=1, so a missing terraform or provider
+      # fails it rather than skipping.
+      - run: make e2e-terraform TERRAFORM_PROVIDER_DIR=terraform-provider-stowhouse

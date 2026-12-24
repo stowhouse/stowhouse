@@ -1,0 +1,9 @@
+# Layer after production.yaml and ui.yaml. Use an image built from a
+# Stowhouse version that supports file_definitions_enabled.
+config:
+  file_definitions_enabled: false
+  repositories: []
+  policy:
+    rules: []
+  runtime_repositories:
+    enabled: true

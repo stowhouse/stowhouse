@@ -1,0 +1,175 @@
+{
+  "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "serialNumber": "urn:uuid:a43d2749-5241-8a08-8537-e4ce45d225d4",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-24T10:00:00Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "stowhouse"
+        }
+      ]
+    },
+    "authors": [
+      {
+        "name": "stowhouse at https://stow.example.com"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/%40acme/app@1.0.0#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "group": "@acme",
+      "name": "app",
+      "version": "1.0.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        }
+      ],
+      "purl": "pkg:npm/%40acme/app@1.0.0",
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/%40acme/app@1.0.0#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|pkg:npm/lodash@4.17.20",
+          "name": "lodash",
+          "version": "4.17.20",
+          "purl": "pkg:npm/lodash@4.17.20"
+        },
+        {
+          "type": "library",
+          "bom-ref": "pkg:npm/%40acme/app@1.0.0#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|pkg:npm/minimist@1.2.0",
+          "name": "minimist",
+          "version": "1.2.0",
+          "purl": "pkg:npm/minimist@1.2.0"
+        }
+      ]
+    },
+    {
+      "type": "container",
+      "bom-ref": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "name": "app",
+      "version": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        }
+      ],
+      "purl": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp"
+    }
+  ],
+  "vulnerabilities": [
+    {
+      "id": "CVE-2026-0001",
+      "source": {
+        "name": "NVD",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-0001"
+      },
+      "references": [
+        {
+          "id": "GHSA-aaaa-bbbb-cccc",
+          "source": {
+            "name": "GitHub Advisories",
+            "url": "https://github.com/advisories/GHSA-aaaa-bbbb-cccc"
+          }
+        },
+        {
+          "id": "RUSTSEC-2026-0001",
+          "source": {
+            "name": "RUSTSEC"
+          }
+        }
+      ],
+      "analysis": {
+        "state": "exploitable",
+        "detail": "Risk accepted until 2027-01-31T00:00:00Z (waiver sec-1): not called"
+      },
+      "affects": [
+        {
+          "ref": "pkg:npm/%40acme/app@1.0.0#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|pkg:npm/lodash@4.17.20"
+        },
+        {
+          "ref": "pkg:npm/%40acme/app@1.0.0#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|pkg:npm/minimist@1.2.0"
+        },
+        {
+          "ref": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-0002",
+      "source": {
+        "name": "NVD",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-0002"
+      },
+      "analysis": {
+        "state": "not_affected",
+        "justification": "code_not_reachable",
+        "detail": "Never loaded",
+        "lastUpdated": "2026-12-24T09:00:00Z"
+      },
+      "affects": [
+        {
+          "ref": "pkg:npm/%40acme/app@1.0.0#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|pkg:npm/lodash@4.17.20"
+        },
+        {
+          "ref": "pkg:npm/%40acme/app@1.0.0#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad|pkg:npm/minimist@1.2.0"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-0003",
+      "source": {
+        "name": "NVD",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-0003"
+      },
+      "analysis": {
+        "state": "not_affected",
+        "detail": "vulnerable_code_cannot_be_controlled_by_adversary"
+      },
+      "affects": [
+        {
+          "ref": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        }
+      ]
+    },
+    {
+      "id": "CVE-2026-0004",
+      "source": {
+        "name": "NVD",
+        "url": "https://nvd.nist.gov/vuln/detail/CVE-2026-0004"
+      },
+      "analysis": {
+        "state": "resolved"
+      },
+      "affects": [
+        {
+          "ref": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        }
+      ]
+    },
+    {
+      "id": "GHSA-dddd-eeee-ffff",
+      "source": {
+        "name": "GitHub Advisories",
+        "url": "https://github.com/advisories/GHSA-dddd-eeee-ffff"
+      },
+      "analysis": {
+        "state": "in_triage",
+        "detail": "Range unreadable"
+      },
+      "affects": [
+        {
+          "ref": "pkg:oci/app@sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad?repository_url=stow.example.com%2Fimages%2Fapp#sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        }
+      ]
+    }
+  ]
+}

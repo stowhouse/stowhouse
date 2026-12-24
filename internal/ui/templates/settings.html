@@ -1,0 +1,48 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{with .Page}}{{$tab := .Tab}}
+<div class="heading">
+  <div class="title"><h1>Global settings</h1>
+    <p class="lede">The effective configuration of this server: what its configuration file sets outside the repositories, with defaults applied. Read-only: change the file and restart to change a setting.</p></div>
+</div>
+<ul class="modes" aria-label="Settings">
+  {{range .Tabs}}<li><a href="/ui/settings?tab={{.ID}}"{{if eq .ID $tab}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+</ul>
+{{with .Takes}}
+<section aria-labelledby="takes-h" id="replicated-configuration">
+  <h2 id="takes-h">Configuration taken from another installation</h2>
+  <dl class="settings">
+    <dt>From</dt><dd class="url"><code>{{.SourceURL}}</code></dd>
+    <dt>Status</dt><dd>{{if not .Found}}<span class="badge muted">no state</span> <span class="muted">no round has run yet</span>
+      {{- else if .State.LastError}}<span class="badge warn">last round failed</span> <span class="muted">what is here stays as it is</span>
+      {{- else}}<span class="badge good">replicating</span>{{end}}</dd>
+    {{if .Found}}<dt>Last success</dt><dd>{{if .State.LastSuccess.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .State.LastSuccess}}" title="{{when .State.LastSuccess}}">{{ago $now .State.LastSuccess}}</time>{{end}}</dd>
+    {{if and .State.LastError $canWrite}}<dt>Last error</dt><dd>{{.State.LastError}}</dd>{{end}}{{end}}
+  </dl>
+  {{if .State.Refusals}}
+  <h3>Not taken</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Reason</th><th scope="col">Why</th><th scope="col">Since</th></tr></thead>
+    <tbody>
+    {{range .State.Refusals}}<tr><td>{{.Kind}}</td><th scope="row">{{.Name}}</th><td><code>{{.Reason}}</code></td><td>{{.Message}}</td><td><time datetime="{{iso .Since}}" title="{{when .Since}}">{{ago $now .Since}}</time></td></tr>{{end}}
+    </tbody>
+  </table></div>{{end}}
+</section>
+{{end}}
+{{range .Groups}}
+<section aria-labelledby="settings-{{.Section}}">
+  <h2 id="settings-{{.Section}}"><code>{{.Section}}</code></h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Key</th><th scope="col">Value</th><th scope="col">Source</th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <th scope="row"><code>{{.Key}}</code></th>
+      <td>{{if .Redacted}}<span class="badge muted" title="Secrets and the names of the environment variables that hold them are never shown.">redacted</span>
+        {{- else if .Unset}}<span class="muted">not set</span>
+        {{- else}}{{if .Link}}<a href="{{.Link}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{if .Partial}} <span class="badge muted" title="The credentials and query of a URL are never shown.">partly redacted</span>{{end}}{{end}}</td>
+      <td>{{if eq .Source "flag"}}<span class="badge accent" title="Set by a command-line flag, which replaces the file's value: changing the file does not change it while the flag is given.">flag</span>{{else}}{{template "source" .Source}}{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+</section>
+{{else}}<div class="empty"><p>No settings.</p></div>{{end}}
+<p class="hint">Repositories, policy rules, robot tokens and workload identity rules have pages of their own. Static tokens are counted, never listed.</p>
+{{end}}{{end}}

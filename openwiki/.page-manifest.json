@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/openwiki/architecture/replication-and-ha.md": {
+      "pageVersion": "sha256:657b8cf7f90132aa8a98733a43518a237d6b2ee70e85114eb1b608a3aeeb6361",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/architecture/request-pipeline.md": {
+      "pageVersion": "sha256:b94cd4662f3fd1a87f608c2909ca9983a70928b81ddae3d7506d234e709f349e",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/architecture/runtime-config-admin-api-and-ui.md": {
+      "pageVersion": "sha256:209ea7de16fd9080321fe8611a7e5a381355c6880e3d9ff037a0df2f74194ecf",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/architecture/storage-and-metadata.md": {
+      "pageVersion": "sha256:19eaa46cfbefa76d7844f8bbadd6d6bd30706694cb3bb4f22afd93923e730d7f",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/concepts/authentication-and-authorization.md": {
+      "pageVersion": "sha256:62c2eaedcf9f42088676f7d52a1669135c02ed71b28a82ce2af97b7339a5ffc3",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/concepts/goal-and-principles.md": {
+      "pageVersion": "sha256:8e06df28bafe1786aa5c590da7152a148ff4cec5b1f957b1e6f1b2a39dc79695",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/concepts/hosted-and-group-repositories.md": {
+      "pageVersion": "sha256:edcec200b6a72800849bfc917fdf5065bfbbdf0f1b8ee299f8f114187f94da25",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/concepts/policy-and-osv.md": {
+      "pageVersion": "sha256:7bffbf046ddf1c03b4cf8c5f6d0ece17dca61d996005e22cc21e1dfb422e074b",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/concepts/supply-chain-controls.md": {
+      "pageVersion": "sha256:732099ac68e55daeea9a8647990eeb593ea1b4cfcd5508390422a8056dd6b899",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/development/admin-api-contract-and-terraform-provider.md": {
+      "pageVersion": "sha256:f82bf04d446ddc017497d2cf552e3578c2417a1a931e4bdfaef4ebd1d301c9fe",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/development/build-test-and-release.md": {
+      "pageVersion": "sha256:26ba59f2a5ce986504ef6f78362a4acc3ff23d75bf9809215f53b62673619ade",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/formats/hosted-formats.md": {
+      "pageVersion": "sha256:4bd1b03f93d645563df8717ad5fcff6ef36fb07f28c7fdf2081c9fe7ce93d34f",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/formats/oci-registry.md": {
+      "pageVersion": "sha256:5cb4bb041058087ac394128849bd7c384866c9bd0f91306b5be6f446217aa615",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/formats/proxy-formats.md": {
+      "pageVersion": "sha256:5eabdf08f75aa5e27271557c3be9eb616f79471f441bbbfef0152556129c3a8b",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/operations/deployment-and-helm.md": {
+      "pageVersion": "sha256:c9736bfbfd68817ddda43b0820a4f598681487787da48c833e2f703ed9c7bb2a",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/operations/lifecycle-gc-retention-quotas-bundles.md": {
+      "pageVersion": "sha256:c3af81d0bb093fe37f4a66f69f4f10e2c6d6ccaddcef01a738c6c395b60d122f",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/quickstart.md": {
+      "pageVersion": "sha256:0e2f68b30b784e485ba0ed6b6b481ceccdb4d72d5404fd641bcbda0e924289d0",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    },
+    "/openwiki/roadmap/milestones-and-risks.md": {
+      "pageVersion": "sha256:ab85af3b02e28a3da0d481aa7a83ec4917ccbdd9c6d27bbdd32b7cfc0191d4d9",
+      "completedBy": "claude-code",
+      "completedRunId": "ba16b025-cfcd-448f-bec8-fd055c43bb9b",
+      "gitHead": "5e2beba617e062c6b0f2476e0452890326809746",
+      "sourceFingerprint": "sha256:0c91fad9043b7733e92edbdb6793c89e79ca5f8bbddca127e7f3ecd3811eb95f"
+    }
+  }
+}

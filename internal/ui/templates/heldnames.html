@@ -1,0 +1,42 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$state := .State}}
+<div class="heading">
+  <div class="title"><h1>Held names</h1>
+    <p class="lede">Public packages a dependency-confusion rule held because their name is one edit from an internal name.</p></div>
+</div>
+<ul class="modes" aria-label="Approvals">
+  <li><a href="/ui/held-names" aria-current="page">Held names</a></li>
+  <li><a href="/ui/approvals">Policy approvals</a></li>
+</ul>
+<p>A held name is refused until an admin decides. Approve a name that is a real public package to serve it through the rule that held it; refuse a typosquat to deny it for good. A decision changes only the look-alike check: internal names and hosted claims stay refused. This replica applies a decision at once, every other replica within {{duration .Poll}}. For a whole pattern of names, use the rule's <code>allow_similar</code>.</p>
+<form method="get" action="/ui/held-names" class="filters">
+  <label for="held-state">State</label>
+  <select id="held-state" name="state">{{range .States}}<option value="{{.}}"{{if eq . $state}} selected{{end}}>{{.}}</option>{{end}}</select>
+  <label for="held-rule">Rule</label>
+  <input id="held-rule" name="rule" value="{{.Rule}}">
+  <button type="submit" class="secondary">Show</button>
+</form>
+{{if not .Names}}<div class="empty"><p>No {{if ne $state "all"}}{{$state}} {{end}}held names.</p></div>{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Resembles</th><th scope="col">Rule</th><th scope="col">Repository</th><th scope="col">Last held</th><th scope="col">State</th>{{if $canWrite}}<th scope="col">Decide</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Names}}<tr>
+    <th scope="row"><code>{{.Name}}</code> <span class="muted">{{.Ecosystem}}</span></th>
+    <td><code>{{.SimilarTo}}</code></td>
+    <td><a href="/ui/rules/{{.Rule}}">{{.Rule}}</a></td>
+    <td><a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
+    <td><time datetime="{{iso .LastHeldAt}}" title="{{when .LastHeldAt}}">{{ago $now .LastHeldAt}}</time></td>
+    <td>{{.State}}{{if .DecidedBy}} by {{.DecidedBy}} <time datetime="{{iso .DecidedAt}}" title="{{when .DecidedAt}}">{{ago $now .DecidedAt}}</time>{{end}}{{if .Note}}<br><span class="muted">{{.Note}}</span>{{end}}</td>
+    {{if $canWrite}}<td>
+      <form method="post" action="/ui/held-names/{{.ID}}/approve" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <input name="note" aria-label="Note for {{.Name}}" placeholder="note (optional)">
+        {{if ne .State "approved"}}<button type="submit">Approve</button>{{end}}
+        {{if ne .State "refused"}}<button type="submit" class="danger" formaction="/ui/held-names/{{.ID}}/refuse">Refuse</button>{{end}}
+      </form>
+    </td>{{end}}
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{if .Next}}<p><a href="{{.Next}}">Older held names</a></p>{{end}}
+{{end}}
+{{end}}{{end}}

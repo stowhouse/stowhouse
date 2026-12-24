@@ -1,0 +1,29 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}{{$kind := .Kind}}
+<div class="heading">
+  <div class="title"><h1>Changes</h1>
+    <p class="lede">Every change to runtime repositories and rules, newest first. Open a change to see what it changed; an admin can restore it from there, also for a repository or rule that was deleted since.</p></div>
+</div>
+<ul class="modes" aria-label="Kind of change">
+  {{range .Kinds}}<li><a href="{{.Path}}"{{if eq .Kind $kind}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+</ul>
+{{if .Changes}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Change</th><th scope="col">When</th><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Action</th><th scope="col">By</th></tr></thead>
+  <tbody>
+  {{range .Changes}}<tr>
+    <th scope="row"><a href="{{.Path}}">#{{.ID}}</a></th>
+    <td><time datetime="{{iso .Time}}" title="{{when .Time}}">{{ago $now .Time}}</time></td>
+    <td>{{.Label}}</td>
+    <td>{{.Name}}</td>
+    <td>{{template "changeaction" .Action}}{{if .FromPath}} from <a href="{{.FromPath}}">#{{.RestoredFrom}}</a>{{end}}</td>
+    <td>{{.Actor}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else if .Paged}}<p class="muted">No changes on this page.</p>
+{{else}}<div class="empty"><p>No changes. Creating, editing or deleting a runtime repository or rule records one here.</p></div>{{end}}
+<nav class="pager" aria-label="Change pages">
+  {{if .Paged}}<a href="{{.NewestPath}}">Newest</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Older changes</a>{{end}}
+</nav>
+{{end}}{{end}}

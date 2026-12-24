@@ -1,0 +1,52 @@
+# TLS in the pods (ADR 0093), on top of production.yaml: no proxy in between,
+# but a load balancer that passes connections on. docs/helm.md, "TLS in the
+# pods". It needs an image newer than 0.11.0. With cert-manager, create the
+# certificate first:
+#
+#   apiVersion: cert-manager.io/v1
+#   kind: Certificate
+#   metadata: {name: stowhouse-tls, namespace: stowhouse}
+#   spec:
+#     secretName: stowhouse-tls
+#     dnsNames: [stowhouse.example.com, stowhouse.stowhouse.svc.cluster.local]
+#     issuerRef: {kind: ClusterIssuer, name: corp-ca}
+#
+#   helm upgrade --install stowhouse charts/stowhouse -n stowhouse \
+#     -f charts/stowhouse/examples/production.yaml \
+#     -f charts/stowhouse/examples/tls.yaml \
+#     --set image.tag=<newer than 0.11.0> --set image.digest=sha256:<its digest>
+
+config:
+  server:
+    base_url: https://stowhouse.example.com
+    tls:
+      cert_file: /etc/stowhouse/tls/tls.crt
+      key_file: /etc/stowhouse/tls/tls.key
+    # A load balancer that passes connections on sends no X-Forwarded-For.
+    trusted_proxies: []
+
+tls:
+  existingSecret: stowhouse-tls
+
+service:
+  type: LoadBalancer
+  port: 443
+  # Keeps the clients' addresses, for the networkPolicy below and the audit
+  # log. With the default the pods see a node's address in their place.
+  externalTrafficPolicy: Local
+
+httpRoute:
+  enabled: false
+
+serviceMonitor:
+  tlsConfig:
+    serverName: stowhouse.example.com
+    # For a private CA. cert-manager writes it beside the certificate.
+    ca:
+      secret: {name: stowhouse-tls, key: ca.crt}
+
+# The clients connect to the pods themselves: set the networks they come from.
+networkPolicy:
+  ingress:
+    from:
+      - ipBlock: {cidr: 203.0.113.0/24}

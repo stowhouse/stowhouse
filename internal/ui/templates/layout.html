@@ -1,0 +1,249 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>{{.Title}} · {{or .Site.Title "stowhouse"}}</title>
+<link rel="stylesheet" href="/ui/static/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>{{template "sitebanner" .Site}}
+<header class="dock">
+  <a class="brand" href="/ui/"><span class="mark" aria-hidden="true"></span>{{with .Site.Title}}<span class="brand-name"><bdi>{{.}}</bdi></span>{{else}}stowhouse{{end}}</a>
+  {{if .SignedIn}}
+  <form class="jump" method="get" action="/ui/search" role="search">
+    <label class="visually-hidden" for="jump-q">Search packages</label>
+    <svg class="jump-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg>
+    <input id="jump-q" name="q" type="search" placeholder="Search packages in {{if .Limited}}your repositories{{else}}every repository{{end}}" autocomplete="off" spellcheck="false">
+    <kbd class="jump-key" aria-hidden="true" hidden></kbd>
+    <script src="/ui/static/shortcut.js" defer></script>
+  </form>
+  <div class="account">
+    <a class="button secondary cli-setup" href="/ui/cli-setup">CLI setup</a>
+    {{if .CanCreate}}<a class="button create" href="/ui/new">Create repository</a>{{end}}
+    <p class="principal" title="{{.ID.Principal}}">{{if .LocalUser}}<a href="/ui/auth/mfa">{{or .ID.Name .ID.Email .ID.Principal}}<span class="visually-hidden">: password, two-step sign-in and sessions</span></a>{{else if .SignOut}}<a href="/ui/sessions">{{or .ID.Name .ID.Email .ID.Principal}}<span class="visually-hidden">: your sessions</span></a>{{else}}{{or .ID.Name .ID.Email .ID.Principal}}{{end}}</p>
+    <p class="role">{{.ID.Role}}</p>
+    {{if .SignOut}}
+    <form method="post" action="/ui/auth/logout" class="signout">
+      <input type="hidden" name="{{.CSRFField}}" value="{{.ID.CSRFToken}}">
+      <button type="submit" class="quiet">Sign out</button>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+</header>
+<div class="shell">
+  {{if .SignedIn}}
+  <nav class="mainnav" aria-label="Main">
+    <details open>
+    <summary><h2 id="nav-inventory">Inventory</h2></summary>
+    <ul aria-labelledby="nav-inventory">
+      <li><a href="/ui/"{{if eq .Nav "overview"}} aria-current="page"{{end}}>Overview<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg></a></li>
+      <li><a href="/ui/repositories"{{if eq .Nav "repositories"}} aria-current="page"{{end}}>Repositories<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-5 9 5-9 5z M3 7v10l9 5 9-5V7 M12 12v10"/></svg></a></li>
+      <li><a href="/ui/search"{{if eq .Nav "search"}} aria-current="page"{{end}}>Search<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg></a></li>
+      <li><a href="/ui/promotions"{{if eq .Nav "promotions"}} aria-current="page"{{end}}>Promotions<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17h9a4 4 0 0 0 4-4V4 M11 9l5-5 5 5"/></svg></a></li>
+      <li><a href="/ui/builds"{{if eq .Nav "builds"}} aria-current="page"{{end}}>Builds<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5"/></svg></a></li>
+      <li><a href="/ui/releases"{{if eq .Nav "releases"}} aria-current="page"{{end}}>Releases<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z M7.5 8.5h.01"/></svg></a></li>
+    </ul>
+    </details>
+    <details open>
+    <summary><h2 id="nav-security">Security</h2></summary>
+    <ul aria-labelledby="nav-security">
+      <li><a href="/ui/vulnerabilities"{{if eq .Nav "vulnerabilities"}} aria-current="page"{{end}}>Vulnerabilities<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M12 8v5 M12 16h.01"/></svg></a></li>
+      {{if not .Limited}}<li><a href="/ui/policies"{{if eq .Nav "policies"}} aria-current="page"{{end}}>Policies<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5z M8 11l3 3 5-6"/></svg></a></li>{{end}}
+      {{if not .Limited}}<li><a href="/ui/held-names"{{if eq .Nav "held-names"}} aria-current="page"{{end}}>Approvals<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4 M12 17h.01 M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></a></li>{{end}}
+      {{if not .Limited}}<li><a href="/ui/refused"{{if eq .Nav "refused"}} aria-current="page"{{end}}>Refused versions<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M5.6 5.6l12.8 12.8"/></svg></a></li>{{end}}
+      <li><a href="/ui/sboms"{{if eq .Nav "sboms"}} aria-current="page"{{end}}>SBOMs<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z M14 3v6h6 M8 13h8 M8 17h5"/></svg></a></li>
+      <li><a href="/ui/licences"{{if eq .Nav "licences"}} aria-current="page"{{end}}>Licences<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18 M7 21h10 M4 7l8-2 8 2 M4 7l-2.5 7a3 3 0 0 0 5 0z M20 7l-2.5 7a3 3 0 0 0 5 0z"/></svg></a></li>
+    </ul>
+    </details>
+    <details open>
+    <summary><h2 id="nav-access">Access</h2></summary>
+    <ul aria-labelledby="nav-access">
+      <li><a href="/ui/tokens"{{if eq .Nav "tokens"}} aria-current="page"{{end}}>Robot tokens<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4a5 5 0 1 1 0 9L6 21H3v-4l8-8a5 5 0 0 1 3-5z"/></svg></a></li>
+      {{if not .Limited}}<li><a href="/ui/federation"{{if eq .Nav "federation"}} aria-current="page"{{end}}>Workload identity<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6H4v5h5z M20 6h-5v5h5z M14 16H9v5h5z M6 11v3h11v-3 M12 14v2"/></svg></a></li>{{end}}
+      {{if .CanWrite}}<li><a href="/ui/users"{{if eq .Nav "users"}} aria-current="page"{{end}}>Users<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 8 0 0 1 16 0"/></svg></a></li>
+      <li><a href="/ui/role-bindings"{{if eq .Nav "role-bindings"}} aria-current="page"{{end}}>Role bindings<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M1 20a6 6 0 0 1 12 0 M15 12h7 M19 9l3 3-3 3"/></svg></a></li>{{end}}
+    </ul>
+    </details>
+    {{if not .Limited}}
+    <details open>
+    <summary><h2 id="nav-ledger">History</h2></summary>
+    <ul aria-labelledby="nav-ledger">
+      <li><a href="/ui/changes"{{if eq .Nav "changes"}} aria-current="page"{{end}}>Changes<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13l-4-4 M21 17H8l4 4"/></svg></a></li>
+      <li><a href="/ui/audit"{{if eq .Nav "audit"}} aria-current="page"{{end}}>Audit log<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5"/></svg></a></li>
+    </ul>
+    </details>
+    {{end}}
+    {{if not .Limited}}
+    <details open>
+    <summary><h2 id="nav-ops">Storage</h2></summary>
+    <ul aria-labelledby="nav-ops">
+      <li><a href="/ui/storage"{{if eq .Nav "storage"}} aria-current="page"{{end}}>Usage<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18 M5 16v-5 M11 16V4 M17 16V8"/></svg></a></li>
+      <li><a href="/ui/retention"{{if eq .Nav "retention"}} aria-current="page"{{end}}>Retention runs<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 2 7 M3 4v7h7 M12 7v6l4 2"/></svg></a></li>
+      <li><a href="/ui/gc"{{if eq .Nav "gc"}} aria-current="page"{{end}}>Garbage collection<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18 M6 6l1 15h10l1-15 M9 6V3h6v3"/></svg></a></li>
+      <li><a href="/ui/jobs"{{if eq .Nav "jobs"}} aria-current="page"{{end}}>Background jobs<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 M12 7v5l3 3"/></svg></a></li>
+      <li><a href="/ui/webhooks"{{if eq .Nav "webhooks"}} aria-current="page"{{end}}>Webhooks<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h12 M11 6l6 6-6 6 M20 5v14"/></svg></a></li>
+      {{if .CanWrite}}<li><a href="/ui/export"{{if eq .Nav "export"}} aria-current="page"{{end}}>Export<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3 M7 8l5-5 5 5 M4 15v6h16v-6"/></svg></a></li>{{end}}
+      <li><a href="/ui/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>Global settings<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10 M18 6h2 M4 12h2 M10 12h10 M4 18h10 M18 18h2 M16 4v4 M8 10v4 M16 16v4"/></svg></a></li>
+    </ul>
+    </details>
+    {{end}}
+  </nav>
+  {{end}}
+  <div class="workspace">
+    <main id="main" tabindex="-1">
+      {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+      {{template "content" .}}
+    </main>
+    {{if .SignedIn}}{{with .Status}}
+    <footer class="statusbar" aria-label="Status">
+      <p class="status-ready {{if not .Known}}unknown{{else if .Ready}}good{{else}}bad{{end}}"><span class="status-dot" aria-hidden="true"></span>
+        {{- if not .Known}}Readiness unknown{{else}}{{if .Ready}}Ready{{else}}Not ready{{end}} <span class="status-note">checked <time datetime="{{iso .CheckedAt}}">{{when .CheckedAt}}</time></span>{{end}}
+        <a href="/ui/">Details</a></p>
+      {{if .BuildInfo}}<p class="status-version">{{.BuildInfo}}</p>{{end}}
+    </footer>
+    {{end}}{{end}}
+  </div>
+</div>
+</body>
+</html>
+{{end}}
+
+{{define "sitebanner"}}{{if .Banner}}
+<section class="site-banner{{if .Warning}} warning{{end}}" aria-label="Notice">
+  <svg class="site-banner-icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="{{if .Warning}}M12 9v4 M12 17h.01 M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z{{else}}M12 11v5 M12 8h.01 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0{{end}}"/></svg>
+  <p>{{if .Warning}}<span class="visually-hidden">Warning: </span>{{end}}<bdi>{{.Banner.Text}}</bdi>{{with .Banner.URL}} <a href="{{.}}">More information</a>{{end}}</p>
+</section>{{end}}{{end}}
+
+{{define "downloads"}}{{if .Text}}<span title="{{.Title}}">{{.Text}}</span>{{else}}<span class="muted">not counted</span>{{end}}{{end}}
+{{define "decision"}}{{if not .}}<span class="badge muted">no decision recorded</span>{{else}}
+  {{- if eq .Decision "deny"}}<span class="badge bad">refused</span>
+  {{- else if eq .Decision "allow"}}<span class="badge good">allowed</span>
+  {{- else if eq .Decision "hold"}}<span class="badge warn">held</span>
+  {{- else if .Decision}}<span class="badge muted">{{.Decision}}</span>
+  {{- else}}<span class="badge muted">no policy</span>{{end}}
+  {{- if .DryRun}} <span class="badge warn" title="A rule in dry-run mode would have refused this version; it was not enforced.">dry-run finding</span>{{end}}
+  {{- if or .Rule .Reason}}
+  <span class="reason">{{if .Rule}}<span class="rule">{{.Rule}}</span>{{end}}{{if and .Rule .Reason}}: {{end}}{{.Reason}}</span>
+  {{- end}}
+{{- end}}{{end}}
+
+{{define "refused-cause"}}
+  {{- if eq . "error"}} <span class="badge warn" title="A rule could not decide, and its on_error refuses.">rule error</span>
+  {{- else if eq . "held_name"}} <span class="badge warn" title="The held names queue decides on this name.">held name</span>
+  {{- else if eq . "built_in"}} <span class="badge muted" title="A check of stowhouse's own, which no approval bypasses.">built-in check</span>{{end}}
+{{- end}}
+
+{{define "plate"}}<span class="plate" title="{{.}} format">{{.}}</span>{{end}}
+
+{{define "licence"}}{{if .Name}}{{.Name}}{{if eq .Status "unrecognised"}} <span class="reason"><span class="badge warn" title="Not an SPDX licence expression, or not all of it: a licence rule takes the licence as unknown.">not an SPDX expression</span></span>{{end}}{{else if eq .Status "none"}}<span class="muted">none declared</span>{{else}}<span class="muted" title="The version was cached before stowhouse recorded declared licences. It does at the next download.">not recorded yet</span>{{end}}{{end}}
+
+{{define "source"}}{{if eq . "runtime"}}<span class="badge accent">runtime</span>{{else}}<span class="badge muted">file</span>{{end}}{{end}}
+
+{{define "changeaction"}}{{if eq . "restore"}}restored{{else if eq . "create"}}created{{else if eq . "update"}}updated{{else if eq . "delete"}}deleted{{else}}{{.}}{{end}}{{end}}
+
+{{define "tokenstate"}}{{if eq . "active"}}<span class="badge good">active</span>{{else if eq . "expired"}}<span class="badge warn">expired</span>{{else}}<span class="badge bad">revoked</span>{{end}}{{end}}
+
+{{define "tokenowner"}}{{if not .OwnerUserID}}<span class="muted">service token</span>{{else if .Owner}}{{with .Owner}}<a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> <span class="muted">{{.Kind}}</span>{{if .Disabled}} <span class="badge warn">disabled</span>{{end}}{{end}}{{else if .Mine}}you{{else}}user {{.OwnerUserID}}{{end}}{{end}}
+
+{{define "userkind"}}{{if .Local}}<span class="badge accent">local</span>{{else}}<span class="badge muted">{{.Kind}}</span>{{end}}{{end}}
+
+{{define "userstate"}}{{if .Deleted}}<span class="badge bad">deleted</span>{{else if .Disabled}}<span class="badge bad">disabled</span>{{else}}<span class="badge good">enabled</span>{{end}}{{end}}
+
+{{define "usertext"}}{{if .}}<bdi>{{.}}</bdi>{{else}}<span class="muted">none</span>{{end}}{{end}}
+
+{{define "sessiontable"}}{{$t := .}}
+  <div class="table-wrap sessions"><table>
+    <thead><tr><th scope="col">Signed in</th><th scope="col">Last seen</th><th scope="col">From</th><th scope="col"><span class="visually-hidden">End</span></th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <th scope="row"><time datetime="{{iso .CreatedAt}}">{{when .CreatedAt}}</time>{{if .Current}} <span class="badge good">this session</span>{{end}}{{if $t.Factors}} <span class="factor">{{with .Factor}}with {{.}}{{else}}password only{{end}}</span>{{end}}</th>
+      <td><time datetime="{{iso .LastSeen}}" title="{{when .LastSeen}}">{{ago $t.Now .LastSeen}}</time></td>
+      <td>{{if or .Browser .ClientIP}}{{.Browser}} {{with .ClientIP}}<code>{{.}}</code>{{end}}{{else}}<span class="muted">not recorded</span>{{end}}</td>
+      <td><form method="post" action="{{if .Current}}/ui/auth/logout{{else}}{{$t.Path}}/{{.ID}}/end{{end}}"><input type="hidden" name="csrf" value="{{$t.CSRF}}"><button type="submit" class="secondary"{{if not .Current}} aria-label="End the session signed in {{when .CreatedAt}}"{{end}}>{{if .Current}}Sign out{{else}}End{{end}}</button></form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .Capped}}<p>These are the {{len .Rows}} last seen; there may be more.</p>{{end}}
+  <p class="muted">The browser and address are those of the sign-in, so they do not show a session that somebody took over later. Last seen is up to a minute behind.</p>{{end}}
+
+{{define "disableeffect"}}{{if .Self}}<div class="alert" role="alert"><strong>This is your own user.</strong> You are signed out at once and cannot sign in with it again until another admin enables it. Make sure that another admin can sign in.</div>{{end}}
+  <p>{{if not .Self}}Their sessions end at once and they cannot sign in until an admin enables them again. {{end}}Enabling a user later does not bring back revoked tokens.</p>{{end}}
+
+{{define "newpassword"}}<div class="field{{if .}} invalid{{end}}">
+    <label for="password">One-time password</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" aria-describedby="password-hint{{if .}} password-error{{end}}"{{if .}} aria-invalid="true"{{end}}>
+    {{with .}}<p class="field-error" id="password-error">{{.}}</p>{{end}}
+    <p class="hint" id="password-hint">At least 12 characters. Give it to them over a channel you trust; they must change it when they sign in.</p>
+  </div>
+  <div class="field">
+    <label for="confirm_password">One-time password again</label>
+    <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password">
+  </div>{{end}}
+
+{{define "revokechoice"}}<input type="hidden" name="revoke_tokens" value="false">
+    <div class="check"><input type="checkbox" id="revoke-tokens" name="revoke_tokens" value="true" checked aria-describedby="revoke-tokens-hint">
+      <label for="revoke-tokens">Revoke their tokens ({{if .User.Active}}{{.User.Active}} active{{else}}none active now{{end}})</label></div>
+    <p class="hint" id="revoke-tokens-hint">This replica refuses a revoked token at once, and every other replica within {{duration .Poll}}. A revoke cannot be undone. Left unchecked, the tokens keep working. Service tokens have no owner and are not affected.</p>{{end}}
+
+{{define "rolesoff"}}{{if not .Enabled}}<div class="alert" role="note"><strong>Roles on repositories are off.</strong> No binding grants anything, and none can be created or changed, until <code>auth.repository_roles.enabled</code> is true. Set it once every replica runs a release that knows the key. Bindings can be deleted.</div>{{end}}{{end}}
+
+{{define "bindingsubject"}}{{with .User}}<a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> <span class="muted">{{.Kind}} user</span>{{else}}{{if .Subject.UserID}}user {{.Subject.UserID}}{{else}}<code>{{.Subject.ClaimValue}}</code> <span class="muted">group or app role</span>{{end}}{{end}}{{end}}
+
+{{define "bindingrepo"}}{{if .Linked}}<a href="/ui/repositories/{{pathseg .Repository}}">{{.Repository}}</a>{{else}}{{.Repository}}{{end}}{{end}}
+
+{{define "bindingeffect"}}{{if .Problem}}<span class="badge warn">grants nothing</span> <span class="muted">{{.Problem}}</span>
+  {{- else if .Note}}<span class="badge warn">no new sign-in</span> <span class="muted">{{.Note}}</span>
+  {{- else if not .Adds}}<span class="badge muted">adds nothing</span> <span class="muted">their global role gives it already</span>
+  {{- else if .Outranked}}<span class="badge muted">adds nothing</span> <span class="muted">another binding gives them a higher role</span>
+  {{- else}}<span class="badge good">in effect</span>{{end}}{{end}}
+
+{{define "bindingdeleteeffect"}}<p>The role ends at the next request, in open sessions too{{if .User}}, and for the tokens the user owns{{else}}, for everyone who has it from this group or app role, and for their tokens{{end}}. Someone left with no role at all is signed out. What another binding or a global role gives stays.</p>{{end}}
+
+{{define "bindinggoing"}}{{if .Going}} <strong>{{.Going}} role {{if eq .Going 1}}binding goes{{else}}bindings go{{end}} with it</strong>: a repository created or restored under this name starts with none.{{end}}{{end}}
+
+{{define "list"}}{{range $i, $x := .}}{{if $i}}, {{end}}<code>{{$x}}</code>{{end}}{{end}}
+
+{{define "scopes"}}{{range $i, $s := .}}{{if $i}}, {{end}}{{$s}}{{end}}{{end}}
+
+{{define "grants"}}{{range $i, $g := .}}{{if $i}}<br>{{end}}{{template "list" $g.Repositories}}: {{template "scopes" $g.Scopes}}{{end}}{{end}}
+
+{{define "tokengrants"}}{{if .Grants}}<dt>May do</dt><dd>{{template "grants" .Grants}}</dd>
+    {{else}}<dt>Repositories</dt><dd>{{template "list" .Repositories}}</dd>
+    <dt>Scopes</dt><dd>{{template "scopes" .Scopes}}</dd>{{end}}
+    <dt>Paths</dt><dd>{{if .Paths}}{{template "list" .Paths}}{{else}}<span class="muted">every path</span>{{end}}</dd>
+    <dt>Accepted from</dt><dd>{{if .AllowedCIDRs}}{{template "list" .AllowedCIDRs}}{{else}}<span class="muted">every address</span>{{end}}</dd>
+    <dt>Expires</dt><dd>{{if .ExpiresAt.IsZero}}never{{else}}<time datetime="{{iso .ExpiresAt}}">{{when .ExpiresAt}}</time>{{end}}</dd>{{end}}
+
+{{define "dryrun"}}{{if .}}<span class="badge warn">dry-run</span>{{else}}<span class="badge good">enforcing</span>{{end}}{{end}}
+
+{{define "field"}}<div class="field{{if .Error}} invalid{{end}}">
+  <label for="{{.Key}}">{{.Label}}</label>
+  <input id="{{.Key}}" name="{{.Key}}" value="{{.Value}}" autocomplete="off" spellcheck="false"
+    {{- if .Error}} aria-invalid="true"{{end}} aria-describedby="{{.Key}}-hint{{if .Error}} {{.Key}}-error{{end}}">
+  {{if .Error}}<p class="field-error" id="{{.Key}}-error">{{.Error}}</p>{{end}}
+  <p class="hint" id="{{.Key}}-hint">{{.Hint}}</p>
+</div>{{end}}
+{{define "signing"}}{{$errs := .Errors}}{{$f := .Form}}<div class="field{{if index $errs "signing_key"}} invalid{{end}}">
+    <label for="signing_key">Signing key (apt, rpm and apk)</label>
+    <select id="signing_key" name="signing_key" aria-describedby="signing_key-hint{{if index $errs "signing_key"}} signing_key-error{{end}}"{{if index $errs "signing_key"}} aria-invalid="true"{{end}}>
+      <option value="">none</option>
+      {{range .SigningKeys}}<option value="{{.Name}}"{{if eq .Name $f.SigningKey}} selected{{end}}>{{.Name}} (for {{range $i, $r := .Repositories}}{{if $i}}, {{end}}{{if eq $r "*"}}every repository{{else}}{{$r}}{{end}}{{end}}{{if eq .Kind "rsa"}}; an RSA key, for apk{{end}}){{if .Problem}}, cannot be used{{end}}</option>{{end}}
+    </select>
+    {{with index $errs "signing_key"}}<p class="field-error" id="signing_key-error">{{.}}</p>{{end}}
+    <p class="hint" id="signing_key-hint">{{if .SigningKeys}}The key the repository signs its indexes with, from the configuration file's <code>signing_keys</code>, which says which repositories may use each. The key itself is never shown.{{else}}An apt, rpm or apk repository signs its indexes, and this server has no key for one: an operator adds it to <code>signing_keys</code> in the configuration file.{{end}}</p>
+  </div>
+  {{template "field" field "distributions" "Distributions (apt)" $f.Distributions "The distributions (suites) an apt repository serves, separated by spaces, for example: stable." $errs}}{{end}}
+{{define "anon"}}<fieldset class="field{{if .Error}} invalid{{end}}">
+    <legend>Anonymous read</legend>
+    <div class="check"><input type="radio" id="anon-inherit" name="anonymous_read" value="inherit"{{if or (eq .Value "inherit") (eq .Value "")}} checked{{end}}>
+      <label for="anon-inherit">Inherit auth.anonymous_read (now {{if .Global}}open{{else}}closed{{end}})</label></div>
+    <div class="check"><input type="radio" id="anon-on" name="anonymous_read" value="on"{{if eq .Value "on"}} checked{{end}}>
+      <label for="anon-on">Open: anyone who can reach this server may read it without a token</label></div>
+    <div class="check"><input type="radio" id="anon-off" name="anonymous_read" value="off"{{if eq .Value "off"}} checked{{end}}>
+      <label for="anon-off">Closed: every read needs a token</label></div>
+    {{if .Error}}<p class="field-error">{{.Error}}</p>{{end}}
+    <p class="hint">Publishing and deleting always need a token.{{if .Group}} A group is open only while every member is open too.{{end}}</p>
+  </fieldset>{{end}}

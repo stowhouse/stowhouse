@@ -1,0 +1,126 @@
+# M1/M2 exit test, online variant: proxies registry.npmjs.org, pypi.org,
+# proxy.golang.org (verified against sum.golang.org), index.crates.io and
+# the live OSV feed with the projects under test/e2e/npm-app and
+# test/e2e/uv-app, a small Go module graph (cobra) and a small crate graph
+# (serde_json), and checks a real MAL- package is refused. It also runs the
+# online variant of the M3 workload identity exit test: npm publishes and
+# installs with this job's real GitHub Actions ID token (hence id-token:
+# write below), which stowhouse verifies against
+# token.actions.githubusercontent.com's keys, and the npm provenance checks
+# (npm audit signatures and npm publish --provenance-file against the
+# public-good sigstore root), and the scan test: the real Trivy and Grype
+# (pinned in the Makefile, installed by make tools-scan) download their
+# databases and rescan stored SBOMs under a vulnerability rule. It depends on the public
+# registries, so it is not a pull-request gate (the offline variant in ci.yml
+# is); it runs weekly and on demand.
+#
+# Only GitHub-owned actions are used, pinned by commit SHA to releases at least
+# two weeks old (ADR 0006).
+#
+# Runs on a GitHub-hosted runner (`ubuntu-24.04`) with a Postgres service
+# container on 127.0.0.1:5432, like ci.yml. It reaches public registries
+# (registry.npmjs.org, pypi.org, files.pythonhosted.org, proxy.golang.org,
+# sum.golang.org, index.crates.io, static.crates.io,
+# osv-vulnerabilities.storage.googleapis.com, token.actions.githubusercontent.com,
+# tuf-repo-cdn.sigstore.dev, registry-1.docker.io, auth.docker.io,
+# production.cloudfront.docker.com, ghcr.io, pkg-containers.githubusercontent.com,
+# repo.maven.apache.org, repo1.maven.org, dl.rockylinux.org, grype.anchore.io,
+# and builds.dotnet.microsoft.com).
+name: E2E (online)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-online
+  cancel-in-progress: false
+
+jobs:
+  e2e-online:
+    name: Exit test against public registries
+    runs-on: ubuntu-24.04
+    # Only schedule and workflow_dispatch trigger this; the guard keeps fork
+    # pull requests out should a trigger be added.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # The Trivy and Grype builds and their database downloads add to the
+    # rest of the run.
+    timeout-minutes: 60
+    services:
+      postgres:
+        # postgres:18.6, as examples/docker-compose.yaml pins it. Bump both.
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: stowhouse
+          POSTGRES_PASSWORD: stowhouse
+          POSTGRES_DB: stowhouse
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U stowhouse -d stowhouse"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    # id-token: write lets the workload identity test ask the Actions
+    # runtime for an ID token (audience stowhouse-e2e); nothing else does.
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # A throwaway CI database, not a secret.
+      STOWHOUSE_TEST_POSTGRES_DSN: postgres://stowhouse:stowhouse@127.0.0.1:5432/stowhouse?sslmode=disable
+      STOWHOUSE_REQUIRE_CLIENTS: "1"
+      # As in ci.yml: a missing mvn or dnf fails the job.
+      STOWHOUSE_REQUIRE_MAVEN: "1"
+      STOWHOUSE_REQUIRE_DNF: "1"
+      STOWHOUSE_E2E_ONLINE: "1"
+      # Adds the report-only conformance run at the spec's main branch
+      # (version: dev, ADR 0021); its FAILs are logged, not failed on.
+      STOWHOUSE_OCI_CONFORMANCE_DEV: "1"
+      STOWHOUSE_OCI_CONFORMANCE_REPORT_DIR: ${{ github.workspace }}/dist/oci-conformance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --no-deps -r .github/requirements-uv.txt
+      # cargo comes with GitHub's image, as in ci.yml.
+      - run: cargo --version && rustc --version
+      # As in ci.yml. What GitHub's image lacks: dnf (and the plugin with its
+      # download command), rpm, and pg_dump and pg_restore of the service's
+      # major version, from PostgreSQL's own apt repository (the setup script
+      # is part of Ubuntu's postgresql-common).
+      - name: Install dnf, rpm and the PostgreSQL 18 client
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends dnf dnf-plugins-core rpm postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      # trivy and grype for the scan test; with STOWHOUSE_REQUIRE_CLIENTS=1
+      # a missing one fails it.
+      - run: make tools-scan tools-clients
+      # For TestAPIClients, as in ci.yml.
+      - run: make clients
+      # dotnet for the NuGet tests, as in ci.yml.
+      - run: make tools-dotnet
+      - run: make e2e
+      - name: Keep the conformance reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oci-conformance
+          path: dist/oci-conformance
+          if-no-files-found: warn

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:732099ac68e55daeea9a8647990eeb593ea1b4cfcd5508390422a8056dd6b899",
+  "claims": [
+    {
+      "id": "claim_1a701a8e99af4d79978d33bc096609b4",
+      "statement": "Signature and attestation verification is done by sigstore-go behind the internal/sigstore adapter, using by default the sigstore public-good trusted root embedded in the binary (replaceable by a file, with an opt-in runtime TUF refresh), so verification needs no network at request time.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0025-sigstore-verification-and-attestations.md#L30-L75",
+          "version": "repo-lines-v1:sha256:6b8a5b78f529b2dbe9575ccd5e64cad96446b826f1f24384017877028c841d3a:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgyZDI4OTE4ODI4OGMxMzQ1YWE0ZjVlNzI4NGJhZmRlYjljNmM4N2M1ODE0MWI3MmM3MTk5MDAyZjQ1NjZmYjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZmYzc3MDU2ZDAwMzIzNDk1MDg4NjJjNzM5OGRhNWJkNTkwZWRjM2I0MzBiZWY1ZmZkNzQ0ZGVkNjhhZTczNjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRmYTljZWM5YzllYWZjODA3M2E0MTUxMTFhNTdjZDE0NTIyYzU4OTQ0ZTc1YzZhOTMxYzQ2OGJlN2I3MjkyNmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_337d171732a7427d88950dc7ce5dda90",
+      "statement": "Provenance and signature policy rules are registered by internal/provenance; a provenance rule lists allowed identities, keys, predicate types, source repositories and builder ids with a require level of verified or present, and both rules follow on_error, dry-run and the decision cache.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0034-provenance-and-signature-rules.md#L28-L60",
+          "version": "repo-lines-v1:sha256:43fce08053884cb781aa1776f611e3671e20a43484da659f2d34348a800edad1:eyJzZWxlY3RlZExpbmVDb3VudCI6MzMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFiMTNmY2ExMTEzYWZjZmE0MzZmMDVkNDI1ZjJhYmVjZmU5ZWE2ZDg1ZmE2MzE0ZTUxZDBhMTk1NjYzNjQzOTgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImIxMzIyNDEwNDNjNTFlOTNhMDg5ZTZlYzM2MTQwNTk3NjA2ZjZmOTU4ZjJjNDIzOTU2YWQwYzQ0YjBmZWNkMTAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b5520e67d4be4837a5779cb1cbaece70",
+      "statement": "stowhouse stores SBOMs in SPDX 2.2 and 2.3 JSON and CycloneDX 1.2 to 1.7 JSON and indexes their components with hand-written streaming bounded parsers, but does not generate them.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0036-sboms.md#L20-L45",
+          "version": "repo-lines-v1:sha256:a15bec70e948b3c1c59cf99c6496ccb1c1334d41992fa4b4f111c4dca5b4e50f:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjEwNjRhODM2OGQwYTA2Y2I5ZjA4YzllNmQwYTc2YjU5Y2VjNDk5YTAwYTdhZDc3Y2E0MWU1ODA0ZWMxOWE5OTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM0ZDkxZTQ2ZWYxMTY1ZmQ4NDU4NDZjODNlMjI2YzUxZmQ5YmY0MDVmMDY4ODE3MDRmMjJhNjUyMzgwMjcyNjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjEyZjdiZGQ4Mjk4OTNiMjA4ZDQ5YjFmNmRmODIwNDhiZjg0ZTcwZTU1ZDFjZmJkN2MwOGVkMmQ1YjExNTQ0ZjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY5YTMyMGQ4OTAyMDBkOWFhODU5NDA0ODBiM2Q3YTI5MGRhY2YzMGU0OWY2MmMxNjMyZThlMmZlMGI0OGFhY2YifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_88a72ca7bf3a4ecba8d135d962e620dd",
+      "statement": "Vulnerability rescans run an operator-provided trivy or grype binary out of process on a private temporary copy of the stored SBOM and store its findings, with nothing of either scanner linked into stowhouse.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0042-vulnerability-rescans.md#L40-L73",
+          "version": "repo-lines-v1:sha256:4e3ea209a045036962172d5f382d31e2eb55f791a3aa6fd3c23e444d5b6c401b:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ5MjA4NGQxMTcxMGExYzFkMjA5NmNkY2I5ZjYxMGVjMDRjNjNmNjI4NjkxNThhNzMyYWFkMjQ1OWFjYTc2ZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJlMjRkODYzMmYxNTc5NzRkOTYwZGU1M2JjMDNlOTI5ZWI3Yjg2NmM2MmEyNTZiOWFkNjMyMGIxMmUxYTNiMDYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjUxYzY5MjRiZDA3YWE1MjFmZDkxNGY1ZmVlMWY2NTA0MDVlZTc4YzM4NDdmODI0NTdiYWU3M2YxNDA0MWIwZjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjNmODE0NjhhMDdlZjc0MmYzODYzMzNhMGQ5MzE4ZjY1N2QxNzgwODUzYTQ1MmQxMTE2ODExN2JmYWY3MzMxZTIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_14baae139bd74fd491d91f349cac00eb",
+      "statement": "The dependency-confusion rule applies to proxy repositories only, never serves names matching internal_names, can refuse names a hosted repository has claimed, and treats names one edit from an internal name as hold, deny or off.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0032-dependency-confusion-rules.md#L38-L80",
+          "version": "repo-lines-v1:sha256:f36d5455aa573de12d07e5102a72e0562c001144c22cdb7c8fe01a311a806d9f:eyJzZWxlY3RlZExpbmVDb3VudCI6NDMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4NTVlZmRjN2I5MmFiODQ4YzVkZGUwNzU2MGZhNDA2ZGVjYmFlNmJjZGZiMjcxYWM4ZThhZjVkZTE3YzcwMDUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjBhNGI3N2U4NjMyNGIwN2FkNmVkNDRhNjdiNDgwNjYwMDVlOTc2ODcyNTNhMjQ1YWUwM2VmZGNkN2ViNDQ3MjIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFlNzg0ZmU2M2Q0ODA3NmFhODg3MGY5ZjkxMmI1OWRhZjhjNDFiNzdkNjc1ODhkMmZhZDFhNzEwMTc0ZWM3NjEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_ff462de60d3f478cbc272e2536d55a24",
+      "statement": "Promotion copies one version and its files between two hosted repositories of the same format in one transaction with a promotions log row, preserving publish time and publisher, and the target's rules judge every file.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0035-promotion.md#L38-L75",
+          "version": "repo-lines-v1:sha256:2825fc552ca57a0ed4536f5500d4aec386a3f03400463638afda48138689f8d0:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjYyNWYyYWI0N2UwZmU2NzA3YWI3M2I0NzhmMmFhNTYxZjlkNDBhMzNiMTAxOTMzNjRkNTkwZjVjYzNkMTljYTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVjM2JmZThiYzNmZmE5MGQ4OGE4MTNlMWIzZjBhZjAwNWYxMDYyNjcyMDBhMjFjMGU3MThmZjJkYTViZWYyNzIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ5MTdmNzYxNjNiMmI2YTY4YzAwNjQ5N2JmY2VmNWZjNGRlMDc3OTdmOTE1OWFkYzQ0NWZhOTk2ZDY2MGI1ODgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjE0YzdmNjg0MjMxMDZjMWQ5OTYxNDBmMDJiNmJhOThhOWE0M2NkOWVhOWY3ODMxNzkzOTBlOTgwYWE4Y2ZiMTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_5a98e74b138f48ecba92bbfd02302f7e",
+      "statement": "Vulnerability scanners run with a per-run HOME and XDG directories inside the scan's private directory, so configuration in the service account's home is not read, while explicitly configured caches still apply.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0042-vulnerability-rescans.md#L49-L55",
+          "version": "repo-lines-v1:sha256:a6bbe0c0ce0a9f5c4d3228423106c6763e8d188b4615d057042f2de88443bc3b:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDhlN2E3YjA5ZGZiZDg2NGZkMWEyMTY2ZjRhZThhNzBhNWM1OTE2ZWM0OWM1MjljYmVhMDRmZjM5NzJlNmU5NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYTA2ZWQ0MGY4YTI4MjFiZDIxYTFiMjYxMzRjMzVkNzQ5YjBiYTczYzc4MDBjNzY4MTU2NzFhZWU0NjY4YjYzNiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMGE1NTVmODkyMTYwNDE5ZTI4ZDZhYjRhY2M5ODkwNzllMzkyZjQ2Mjc5MGU1ZTdjNjA1YTA5ZDM1ZmE5ZmM4ZSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYWI2YjAyYTljYjYwMDYxOGVjZGIzMjk3YzMzZDJlOGM5YWIzMDk3MTM5NmU1YTQ0OWY0ZDdjYjczNGMxNDU0NCJ9"
+        },
+        {
+          "resource": "repo://internal/scan/exec.go#L55-L85",
+          "version": "repo-lines-v1:sha256:599d5245a6761879f9f0c56c26cdec20845f1dd0b6b3c939ad979bb2a42e72df:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg1NzRiYmUxODRhYTQ3N2ExYTFmM2EyMzU1NGQ1NGNlMjdjODEyOWI0MjczZDZkMTU0Yzc4NzZiNTQxNTFlMDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5MmQxN2E3YWEzNDEyYzZmMDgzNmE5YWQwNTBjN2VhYWQ0MjQ5YmQ0ZmNjMjE0Y2VhYTMwZmQwM2U0Njc3ZGIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjdlMjRhOGFkZjQwNmE0Y2E2MWU0NjNlMzVkNWQ1YWRlMWJmZTViNTk1MDYxMWY3OGJlZWRiMDZlNDkxNjY2NjEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRiMWJmOWRhNTJhZTAxMjM0MTVkM2Y2ZDViNGI2MzMwM2Q0ODY2MTE4NTlhMDUzYjRjNjlmMjVjMTUxMDEzODQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7453657f83264abb9c8ca224d305db21",
+      "statement": "An npm proxy serves its upstream's /-/npm/v1/keys after parsing and re-encoding it, a hosted npm repository answers 404 for it, and a group therefore falls through to a proxy member's keys.",
+      "evidence": [
+        {
+          "resource": "repo://internal/format/npm/hosted.go#L164-L168",
+          "version": "repo-lines-v1:sha256:d6cb622c50a7882a5f970e73bf55900d406bec08750517dcb2ad539f9f4c2dec:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODYxMDg2YzIwMWViYzEwYzFlMzJjMmQxODgyYzYwMzUyZGMyNDg3YWE3NmRlYThhMzhkZTUyNzEyMjc0ZTRlYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzY2YTM0MjQxZGZkN2RlMjIzODY1NjdkMTVlZTE3ZGVlYjJmZjk0ZjRiMTEzNDAxZWE3NjUzMmQyYTBkOTU3ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNzZkODE4NWE4NDY2NTRkZGQ5NmEwZDQ5ZDEyNmY1ZjA3NWE0Y2FhMGFlYWI4OTdjYjQ3NDIzYzJlZDRiOTJjMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjIxNDUwNjBlMjI2YWJiMWIwZGM2ZWRmMTI1Mjk3OWZkNGE1Njg3MDU4MjZlNzM0ODAzYmVhNzViZDU2NDg4OSJ9"
+        },
+        {
+          "resource": "repo://internal/format/npm/keys.go#L15-L80",
+          "version": "repo-lines-v1:sha256:32d17016e9a4bb20bb07200323e0a814935a22e609d6123eea1b7712de545a32:eyJzZWxlY3RlZExpbmVDb3VudCI6NjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4YWM4M2M5NTk3NjA2YjA3NWZlYjNlMjc0MmRkN2UxNTg1MzQ5N2JmMzM5ODIwMGNlY2I0NjZhZWE2MzEwMjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1NmU3MTI5OGU1YmM5MzJhMTEwNzRjMTMyMjQwOGVlOGNjOThiMzY0NDczODA5MWYwMzE1MTVmNzg5NmJjNWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUyZmIzYzJhZjNiMTNiMTA3YjVhMTFjZTRiODNmMmM4YzVmM2YyZjU5NDViMWIxOGQ1YjgwZTk5MzFlZDY0ZDMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ0NjU4YzM2NGQ1MDI2MGI0ZjAwNzdlOTc3NDBmZmU1N2Y0NTZlZDExNDcxODA1MjQ3MDM3NGQ4MDkxNGMxNWUifQ"
+        },
+        {
+          "resource": "repo://internal/format/npm/npm.go#L125-L130",
+          "version": "repo-lines-v1:sha256:0970edc5407c68276f37afa569d96f4cad4b233bc86104bc4a090417f080421b:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMDZlNTU3Y2E4NWU4ZWVkNTBjNDI0MDcxNjI0NTU5Mjc1NDE3MDE3NDFmMDI0NzhkNjZmN2I5NjI4Nzk5MmVmZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDUyNmIwNGYwOGQxMzA0NzkxODllNTQ3NmRiMTdhZjliNTkyMTMyMWMzYmIzYTA1ZmYwMTk0MGYyZjBkNmU4ZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNGI5N2NlMmY5NTQ5ZWZiNzZmYmE1OTE1NmEzYWI2MDhlMTY3Njg1ZWM1NzE4NTI3ZmIzZGExMWI0OTc1ZDg5YSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

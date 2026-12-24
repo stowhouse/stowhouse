@@ -1,0 +1,66 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><h1>Retention runs</h1>
+    <p class="lede">Each run applies the repositories' retention blocks: it deletes what they no longer keep, or in a dry run reports what it would delete.</p></div>
+</div>
+{{if not .Enabled}}
+<div class="empty"><p>Retention is not enabled on this server.</p></div>
+{{else}}
+{{with .Alert}}<div class="alert" role="alert"><strong>Not started.</strong> {{.}}</div>{{end}}
+{{if $canWrite}}
+<section class="panel" aria-labelledby="start-h">
+  <h2 id="start-h">Start retention run</h2>
+  {{if $errs}}<div class="alert" role="alert"><strong>Not started.</strong> Correct the fields marked below.</div>{{end}}
+  <form method="post" action="/ui/retention" class="edit" novalidate>
+    <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+    <div class="check"><input type="checkbox" id="dry_run" name="dry_run"{{if $f.DryRun}} checked{{end}} aria-describedby="dry_run-hint">
+      <label for="dry_run">Dry run: report what would be deleted, delete nothing</label></div>
+    <p class="hint" id="dry_run-hint">Clear it to delete. A deleting run still only reports on a repository whose block changed less than a day ago (arming) or where it would delete more than the brake allows.</p>
+    <div class="field{{if index $errs "force"}} invalid{{end}}">
+      <div class="check"><input type="checkbox" id="force" name="force"{{if $f.Force}} checked{{end}} aria-describedby="force-hint{{if index $errs "force"}} force-error{{end}}"{{if index $errs "force"}} aria-invalid="true"{{end}}>
+        <label for="force">Force: override the brake and arming</label></div>
+      {{with index $errs "force"}}<p class="field-error" id="force-error">{{.}}</p>{{end}}
+      <p class="hint" id="force-hint">Only for a deleting run. It deletes even where the plan would remove more than retention.max_delete_fraction or max_delete_units allow, and applies a block without waiting retention.arm_after after its dry run. The run is audited as forced. Read a dry run's report first.</p>
+    </div>
+    <div class="field{{if index $errs "repo"}} invalid{{end}}">
+      <label for="repo">Repository</label>
+      <select id="repo" name="repo" aria-describedby="repo-hint{{if index $errs "repo"}} repo-error{{end}}"{{if index $errs "repo"}} aria-invalid="true"{{end}}>
+        <option value="">Every repository</option>
+        {{range .Repos}}<option value="{{.}}"{{if eq . $f.Repo}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+      {{with index $errs "repo"}}<p class="field-error" id="repo-error">{{.}}</p>{{end}}
+      <p class="hint" id="repo-hint">Limit the run to one repository with a retention block or a cache budget.</p>
+    </div>
+    <div class="buttons"><button type="submit">Start retention run</button></div>
+  </form>
+</section>
+{{end}}
+{{if not .Runs}}
+<div class="empty"><p>No retention runs yet.{{if $canWrite}} Start a dry run to see what would be deleted.{{else}} Scheduled runs and runs an admin starts appear here.{{end}}</p></div>
+{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Run</th><th scope="col">Mode</th><th scope="col">State</th><th scope="col">Started</th><th scope="col">Finished</th><th scope="col">By</th><th scope="col" class="num">Repositories</th><th scope="col" class="num">Considered</th><th scope="col" class="num">Nominated</th><th scope="col" class="num">Deleted</th><th scope="col" class="num">Protected</th><th scope="col" class="num">Kept on recheck</th></tr></thead>
+  <tbody>
+  {{range .Runs}}<tr>
+    <th scope="row"><a href="/ui/retention/{{.ID}}">#{{.ID}}</a></th>
+    <td>{{template "runmode" .Mode}}{{if .Forced}} <span class="badge bad">forced</span>{{end}}</td>
+    <td>{{template "retentionstate" .State}}</td>
+    <td><time datetime="{{iso .StartedAt}}" title="{{when .StartedAt}}">{{ago $now .StartedAt}}</time></td>
+    <td>{{if .FinishedAt.IsZero}}<span class="muted">running</span>{{else}}<time datetime="{{iso .FinishedAt}}" title="{{when .FinishedAt}}">{{ago $now .FinishedAt}}</time>{{end}}</td>
+    <td>{{.Principal}} <span class="muted">{{.Trigger}}</span></td>
+    <td class="num">{{.Repos}}</td>
+    <td class="num">{{.Considered}}</td>
+    <td class="num">{{.Delete}}</td>
+    <td class="num">{{.Deleted}}</td>
+    <td class="num">{{.Protected}}</td>
+    <td class="num">{{.Kept}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}
+{{end}}{{end}}
+
+{{define "runmode"}}{{if eq . "delete"}}<span class="badge warn">delete</span>{{else}}<span class="badge muted">dry run</span>{{end}}{{end}}
+
+{{define "retentionstate"}}{{if eq . "done"}}<span class="badge good">done</span>{{else if eq . "failed"}}<span class="badge bad">failed</span>{{else}}<span class="badge accent">{{.}}</span>{{end}}{{end}}

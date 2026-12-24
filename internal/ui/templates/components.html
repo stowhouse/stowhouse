@@ -1,0 +1,56 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Component search</h1>
+    <p class="lede">Which stored versions contain a component, according to their SBOMs, in the repositories you can read.</p></div>
+  <div class="actions"><a class="button secondary" href="/ui/sboms">All SBOMs</a></div>
+</div>
+<div class="panel">
+<form method="get" action="/ui/sboms/components" class="filters" aria-label="Search components">
+  <div class="field">
+    <label for="name">Component name</label>
+    <input id="name" name="name" value="{{.Query.Name}}" placeholder="log4j-core or log4j*" autocomplete="off" spellcheck="false" aria-describedby="components-hint">
+  </div>
+  <div class="field">
+    <label for="version">Component version</label>
+    <input id="version" name="version" value="{{.Query.Version}}" placeholder="any" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="field">
+    <label for="purl">Package URL</label>
+    <input id="purl" name="purl" value="{{.Query.PURL}}" placeholder="pkg:npm/%40babel/core" autocomplete="off" spellcheck="false" aria-describedby="components-hint">
+  </div>
+  <div class="field">
+    <label for="repo">Repository</label>
+    <select id="repo" name="repo">
+      <option value="">any</option>
+      {{$r := .Query.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field submit"><button type="submit">Search</button>{{if .Searched}} <a href="/ui/sboms/components">Clear</a>{{end}}</div>
+</form>
+<p class="hint" id="components-hint">Give a name or a package URL. A name is matched whole; end it with <code>*</code> to match how it starts. Some SBOMs leave the scope or group out of the name, so a package URL finds <code>@babel/core</code> or a Maven artifact more surely.</p>
+</div>
+<p class="muted">Only versions with a stored SBOM are searched, so an empty result does not prove that nothing contains the component. See <a href="{{.CoverageURL}}">how many versions have one</a>.</p>
+{{if .Searched}}
+<section aria-labelledby="matches-h">
+  <h2 id="matches-h">Versions that contain it</h2>
+  {{if .Matches}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Package</th><th scope="col">Repository</th><th scope="col">Version</th><th scope="col">Component</th><th scope="col">Component version</th></tr></thead>
+    <tbody>
+    {{range .Matches}}<tr>
+      <th scope="row" class="pkg"><a href="{{.PackageURL}}">{{.Coordinates.Name}}</a></th>
+      <td>{{template "plate" .Coordinates.Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
+      <td>{{if .Path}}{{.Coordinates.Version}} <span class="filename">{{.Path}}</span>{{else}}<code title="{{.ArtifactDigest}}">{{digest .ArtifactDigest}}</code>{{end}}</td>
+      <td class="pkg">{{.Component.Name}}{{if .Component.PURL}} <span class="reason">{{.Component.PURL}}</span>{{end}}</td>
+      <td>{{if .Component.Version}}{{.Component.Version}}{{else}}<span class="muted">not stated</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No stored SBOM{{if .Query.Repo}} in {{.Query.Repo}}{{end}} lists this component{{if .Query.Offset}} past this point{{end}}. Versions without an SBOM were not searched.</p></div>{{end}}
+  <nav class="pager" aria-label="Component pages">
+    {{if .FirstURL}}<a href="{{.FirstURL}}">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More versions</a>{{end}}
+  </nav>
+</section>
+{{end}}
+{{end}}{{end}}

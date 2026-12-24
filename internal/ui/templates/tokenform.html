@@ -1,0 +1,60 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/tokens">Robot tokens</a> / new</p>
+  <h1>New token</h1></div>
+</div>
+<p>The token is shown once, on the next page. Only its digest is stored, so it cannot be shown again: copy it into your CI's secret store then.</p>
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not created.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="/ui/robots/new" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+
+  {{template "field" field "name" "Name" $f.Name "Lowercase letters, digits, '.', '_' and '-'. It is the principal in the audit log, so it may not be a configuration token's name, nor one a robot token had before." $errs}}
+  {{if .Own}}<fieldset class="field{{if index $errs "grants"}} invalid{{end}}"{{if index $errs "grants"}} aria-describedby="grants-error"{{end}}>
+    <legend>May do</legend>
+    {{if not .Grants}}<p>You have no role on a repository now, so there is nothing a token of yours could do.</p>{{else}}
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Repository</th><th scope="col">Scopes</th></tr></thead>
+      <tbody>{{range .Grants}}{{$repo := .Repository}}<tr>
+        <th scope="row">{{if eq $repo "*"}}every repository{{else}}<code>{{$repo}}</code>{{end}}</th>
+        <td>{{range .Scopes}}<div class="check"><input type="checkbox" id="grant-{{$repo}}-{{.Name}}" name="grant" value="{{$repo}}:{{.Name}}"{{if .Checked}} checked{{end}} aria-label="{{.Name}} on {{if eq $repo "*"}}every repository{{else}}{{$repo}}{{end}}">
+          <label for="grant-{{$repo}}-{{.Name}}">{{.Name}}</label></div>{{end}}</td>
+      </tr>{{end}}</tbody>
+    </table></div>{{end}}
+    {{with index $errs "grants"}}<p class="field-error" id="grants-error">{{.}}</p>{{end}}
+    <p class="hint">What you may do yourself, and so what your token may: read lists and downloads, write publishes, delete unpublishes and deletes{{if eq (print $.ID.Role) "viewer"}}, viewer reads the admin API{{end}}. Scopes are independent: write does not imply read. npm publishing needs read as well as write. If you lose a role later, the token loses it too.</p>
+  </fieldset>
+  {{else}}  {{template "field" field "repositories" "Repositories" $f.Repositories "Repository names separated by commas or spaces, or * for every repository. A name that does not exist yet grants nothing until it does." $errs}}
+
+  <fieldset class="field{{if index $errs "scopes"}} invalid{{end}}">
+    <legend>Scopes</legend>
+    {{range .Scopes}}<div class="check"><input type="checkbox" id="scope-{{.Name}}" name="scopes" value="{{.Name}}"{{if .Checked}} checked{{end}}>
+      <label for="scope-{{.Name}}">{{if eq .Name "read"}}read: list and download{{else if eq .Name "write"}}write: publish new versions and files{{else if eq .Name "delete"}}delete: unpublish and delete versions and files{{else if eq .Name "viewer"}}viewer: read the admin API only, no repository action (repositories must be *){{else}}admin: the admin API and every repository action (repositories must be *){{end}}</label></div>{{end}}
+    {{with index $errs "scopes"}}<p class="field-error" id="scopes-error">{{.}}</p>{{end}}
+    <p class="hint">Scopes are independent: write does not imply read. npm publishing needs read as well as write.</p>
+  </fieldset>{{end}}
+
+  <div class="field{{if index $errs "paths"}} invalid{{end}}">
+    <label for="paths">Paths</label>
+    <textarea id="paths" name="paths" rows="3" spellcheck="false" aria-describedby="paths-hint{{if index $errs "paths"}} paths-error{{end}}"{{if index $errs "paths"}} aria-invalid="true"{{end}}>{{$f.Paths}}</textarea>
+    {{with index $errs "paths"}}<p class="field-error" id="paths-error">{{.}}</p>{{end}}
+    <p class="hint" id="paths-hint">Optional package path patterns, one per line, such as @acme/* or releases/**. Empty means every path.</p>
+  </div>
+
+  <div class="field{{if index $errs "allowed_cidrs"}} invalid{{end}}">
+    <label for="allowed_cidrs">Accepted from</label>
+    <textarea id="allowed_cidrs" name="allowed_cidrs" rows="2" spellcheck="false" aria-describedby="allowed_cidrs-hint{{if index $errs "allowed_cidrs"}} allowed_cidrs-error{{end}}"{{if index $errs "allowed_cidrs"}} aria-invalid="true"{{end}}>{{$f.AllowedCIDRs}}</textarea>
+    {{with index $errs "allowed_cidrs"}}<p class="field-error" id="allowed_cidrs-error">{{.}}</p>{{end}}
+    <p class="hint" id="allowed_cidrs-hint">Optional address ranges the token works from, one per line, such as 10.0.0.0/8 or 192.0.2.1/32. Empty means every address.</p>
+  </div>
+
+  {{template "field" field "expires" "Expires" $f.Expires (printf "A duration from now such as 30d or 720h, a date such as 2027-01-31 (midnight UTC), an RFC 3339 time, or never. Empty means %s." .NoExpiry) $errs}}
+
+  <div class="buttons">
+    <button type="submit">Create token</button>
+    <a class="button secondary" href="/ui/tokens">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

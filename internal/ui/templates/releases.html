@@ -1,0 +1,30 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Releases</h1>
+  <p class="lede">Named sets of versions that are promoted together, the latest first.</p></div>
+</div>
+<form class="filters" method="get" action="/ui/releases" role="search" aria-label="Filter the releases">
+  <div class="field"><label for="release-name">Release name</label>
+    <input id="release-name" type="search" name="name" value="{{.Name}}" autocomplete="off" autocapitalize="none" spellcheck="false"></div>
+  <div class="field submit"><button type="submit">Filter</button>{{if .Name}} <a href="/ui/releases">Clear</a>{{end}}</div>
+</form>
+{{if .Releases}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Release</th><th scope="col">Versions</th><th scope="col">Made</th></tr></thead>
+  <tbody>
+  {{range .Releases}}<tr>
+    <th scope="row"><a href="{{.Path}}">{{.Name}} {{.Version}}</a></th>
+    <td>{{len .Entries}}{{if .Hidden}} <span class="muted">and {{.Hidden}} you may not read</span>{{end}}</td>
+    <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time>{{if .CreatedBy}} <span class="muted">{{.CreatedBy}}</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else if .NextURL}}<p class="empty">None on this page that you may read; there are older releases.</p>
+{{else if .FirstURL}}<p class="muted">No older releases.</p>
+{{else if .Name}}<p class="empty">No release of this name that you may read. <a href="/ui/releases">Clear the filter</a> to see them all.</p>
+{{else}}<div class="empty"><p>No releases yet. Make one with <code>stowhouse release create</code> or <code>PUT /api/v1/releases/&lt;name&gt;/&lt;version&gt;</code>, naming the versions that belong together; promoting it then takes all of them, or none.</p></div>{{end}}
+{{if or .FirstURL .NextURL}}<nav class="pager" aria-label="Release pages">
+  {{if .FirstURL}}<a href="{{.FirstURL}}">Latest</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Older releases</a>{{end}}
+</nav>{{end}}
+{{end}}{{end}}

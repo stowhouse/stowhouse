@@ -1,0 +1,52 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/approvals">Policy approvals</a> / {{if .Edit}}{{.Edit}}{{else}}new{{end}}</p>
+  <h1>{{if .Edit}}Edit approval {{.Edit}}{{else}}New approval{{end}}</h1></div>
+</div>
+<p>An approval serves the versions it covers although the rules it names refuse them, until it expires. Keep it as narrow as the need: one package, the exact versions, the one rule. With an advisory instead of rules it is a waiver of that one vulnerability.</p>
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="{{.Action}}" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+
+  {{if .Edit}}<div class="field"><label for="id">ID</label>
+    <input id="id" name="id" value="{{.Edit}}" readonly aria-describedby="id-hint">
+    <p class="hint" id="id-hint">An approval's id never changes. To rename one, add a new approval and revoke this one.</p></div>
+  {{else}}{{template "field" field "id" "ID" $f.ID "Lowercase letters, digits, '.', '_' and '-', such as a ticket number. It names the approval in every decision made under it and in the audit log, and is never used again." $errs}}{{end}}
+  {{template "field" field "repository" "Repository" $f.Repository "The name of the repository whose rule refuses the version, or * for every repository." $errs}}
+
+  <div class="field{{if index $errs "ecosystem"}} invalid{{end}}">
+    <label for="ecosystem">Ecosystem</label>
+    <select id="ecosystem" name="ecosystem" aria-describedby="ecosystem-hint">{{range .Ecosystems}}<option value="{{.}}"{{if eq . $f.Ecosystem}} selected{{end}}>{{if .}}{{.}}{{else}}any{{end}}</option>{{end}}</select>
+    {{with index $errs "ecosystem"}}<p class="field-error" id="ecosystem-error">{{.}}</p>{{end}}
+    <p class="hint" id="ecosystem-hint">Limits the approval to packages of one format. It matters for an approval of every repository.</p>
+  </div>
+
+  {{template "field" field "package" "Package" $f.Package "A package name or pattern, such as left-pad, @acme/* or org.example:**. Maven names are group:artifact." $errs}}
+  {{template "field" field "versions" "Versions" $f.Versions "The exact versions, separated by spaces or commas. Empty covers every version, but then only past rules that judge age (min-age), never past osv-malicious." $errs}}
+  {{template "field" field "rules" "Rules" $f.Rules "The names of the rules to let the versions past, separated by spaces or commas. The refusal names the rule. Leave it empty for a waiver." $errs}}
+  {{template "field" field "advisory" "Advisory" $f.Advisory "Only for a waiver: the ID of one advisory or an alias of it, such as CVE-2024-1234 or GHSA-…. Every vulnerability rule then leaves that advisory out for the packages above, and no rule is bypassed. Without versions it covers every version." $errs}}
+  <div class="field check{{if index $errs "known_exploited"}} invalid{{end}}">
+    <input type="checkbox" id="known_exploited" name="known_exploited" value="true"{{if $f.KnownExploited}} checked{{end}} aria-describedby="known_exploited-hint">
+    <label for="known_exploited">Also when it is known to be exploited</label>
+    {{with index $errs "known_exploited"}}<p class="field-error" id="known_exploited-error">{{.}}</p>{{end}}
+    <p class="hint" id="known_exploited-hint">Only for a waiver. Without it, a rule with <code>kev</code> refuses again once CISA's catalog lists the vulnerability.</p>
+  </div>
+
+  <div class="field{{if index $errs "reason"}} invalid{{end}}">
+    <label for="reason">Reason</label>
+    <textarea id="reason" name="reason" rows="3" aria-describedby="reason-hint{{if index $errs "reason"}} reason-error{{end}}"{{if index $errs "reason"}} aria-invalid="true"{{end}}>{{$f.Reason}}</textarea>
+    {{with index $errs "reason"}}<p class="field-error" id="reason-error">{{.}}</p>{{end}}
+    <p class="hint" id="reason-hint">Why, for whoever reads the audit log later. It is recorded with every decision made under the approval, and in the VEX export of a waiver.</p>
+  </div>
+
+  {{template "field" field "expires" "Expires" $f.Expires "A duration from now such as 14d or 72h, a date such as 2027-01-31 (midnight UTC), or an RFC 3339 time. Required: an approval always ends." $errs}}
+
+  <div class="buttons">
+    <button type="submit">{{if .Edit}}Save approval{{else}}Add approval{{end}}</button>
+    <a class="button secondary" href="/ui/approvals">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

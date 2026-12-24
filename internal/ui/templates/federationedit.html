@@ -1,0 +1,24 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/federation">Workload identity</a> /{{if .Edit}} <a href="/ui/federation/{{pathseg .Name}}">{{.Name}}</a> /{{end}}</p>
+  <h1>{{if .Edit}}Edit {{.Name}}{{else}}New workload identity rule{{end}}</h1></div>
+</div>
+<p>The whole rule as JSON, with the configuration file's field names (<code>auth.federation</code>) and value syntax (durations such as <code>"1h"</code>). <code>issuer</code> must equal the token's <code>iss</code> exactly, <code>audience</code> should be unique to this stowhouse, and every listed claim must match; for GitHub Actions pin the owner, preferably by <code>repository_owner_id</code>. Runtime rules cannot read files on the server, so <code>jwks_file</code>, <code>ca_file</code> and <code>bearer_token_file</code> are refused. Unknown fields are refused too.{{if .Edit}} The name cannot change; create a new rule instead.{{end}}</p>
+
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not saved.</strong> Someone changed this rule after you opened this page, and saving would overwrite their change. <a href="/ui/federation/{{pathseg .Name}}/edit">Reload the editor</a> to see the current rule, then make your change again. Your text is below for reference.</div>{{end}}
+{{if .Errors}}<div class="alert" role="alert" id="spec-error"><strong>Not saved.</strong>
+  <ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+
+<form method="post" action="{{.Action}}" class="edit wide" novalidate>
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  {{if .Edit}}<input type="hidden" name="version" value="{{.Version}}">{{end}}
+  <div class="field{{if .Errors}} invalid{{end}}">
+    <label for="spec">Rule (JSON)</label>
+    <textarea id="spec" name="spec" rows="24" spellcheck="false" autocomplete="off"{{if .Errors}} aria-invalid="true" aria-describedby="spec-error"{{end}}>{{.Spec}}</textarea>
+  </div>
+  <div class="buttons">
+    <button type="submit">{{if .Edit}}Save rule{{else}}Create rule{{end}}</button>
+    <a href="{{if .Edit}}/ui/federation/{{pathseg .Name}}{{else}}/ui/federation{{end}}">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

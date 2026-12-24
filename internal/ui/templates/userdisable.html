@@ -1,0 +1,34 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$p := .}}{{with .User}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/users">Users</a> / <a href="/ui/users/{{.ID}}">{{.ID}}</a> / disable</p>
+  <h1>{{if not .Disabled}}Disable <bdi>{{.Label}}</bdi>?{{else if .Active}}Revoke the tokens of <bdi>{{.Label}}</bdi>?{{else}}Disable <bdi>{{.Label}}</bdi>{{end}}</h1></div>
+</div>
+{{if $p.Error}}<div class="alert" role="alert"><strong>Not disabled.</strong> {{$p.Error}}</div>{{end}}
+<div class="panel">
+<p>{{if .Local}}Local user <code>{{.Login}}</code>{{else}}{{if eq .Kind "LDAP"}}Directory{{else if eq .Kind "Proxy"}}Reverse proxy{{else}}Single sign-on{{end}} user with subject <code>{{.Login}}</code>{{end}}{{if .Email}}, email <bdi>{{.Email}}</bdi>{{end}}, role {{.Role}}.</p>
+{{if .Deleted}}<p>This user is deleted; there is nothing more to do.</p>
+<p><a href="/ui/users/{{.ID}}">Back to the user</a></p>
+{{else if and .Disabled (not .Active)}}
+<p>This user was disabled at <time datetime="{{iso .DisabledAt}}">{{when .DisabledAt}}</time> and owns no active token; there is nothing more to do.</p>
+<p><a href="/ui/users/{{.ID}}">Back to the user</a></p>
+{{else if .Disabled}}
+<p>This user was disabled at <time datetime="{{iso .DisabledAt}}">{{when .DisabledAt}}</time>, but {{.Active}} active {{if eq .Active 1}}token{{else}}tokens{{end}} they own still {{if eq .Active 1}}works{{else}}work{{end}}. This replica refuses a token as soon as it is revoked, and every other replica within {{duration $p.Poll}}. A revoke cannot be undone.</p>
+<form method="post" action="/ui/users/{{.ID}}/disable" class="confirm">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="hidden" name="revoke_tokens" value="true">
+  <button type="submit" class="danger">Revoke their tokens</button>
+  <a class="button secondary" href="/ui/users/{{.ID}}">Cancel</a>
+</form>
+{{else}}
+{{template "disableeffect" .}}
+<form method="post" action="/ui/users/{{.ID}}/disable">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  {{template "revokechoice" $p}}
+  <div class="confirm">
+    <button type="submit" class="danger">Disable user</button>
+    <a class="button secondary" href="/ui/users/{{.ID}}">Cancel</a>
+  </div>
+</form>
+{{end}}
+</div>
+{{end}}{{end}}{{end}}

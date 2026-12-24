@@ -1,0 +1,30 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/users">Users</a> / new</p>
+  <h1>New local user</h1></div>
+</div>
+<p>A local user signs in with a username and a password instead of single sign-on. Someone who has single sign-on needs none: they appear here after their first sign-in.</p>
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not created.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="/ui/users/new" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  {{template "field" field "username" "Username" $f.Username "Letters, digits, '.', '_' and '-'. It names them in the audit log and never changes. A username is never used again, also not a deleted user's." $errs}}
+  <div class="field{{if index $errs "role"}} invalid{{end}}">
+    <label for="role">Role</label>
+    <select id="role" name="role"{{if index $errs "role"}} aria-invalid="true" aria-describedby="role-error"{{end}}>
+      {{range .Roles}}<option value="{{.Role}}"{{if eq .Role $f.Role}} selected{{end}}>{{.Role}}: {{.May}}</option>{{end}}
+    </select>
+    {{with index $errs "role"}}<p class="field-error" id="role-error">{{.}}</p>{{end}}
+  </div>
+  {{template "newpassword" index $errs "password"}}
+  {{template "field" field "display_name" "Name" $f.DisplayName "Optional, for display only." $errs}}
+  {{template "field" field "email" "Email" $f.Email "Optional, for display only. It never links this user to a single sign-on user." $errs}}
+
+  <div class="buttons">
+    <button type="submit">Create user</button>
+    <a class="button secondary" href="/ui/users">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

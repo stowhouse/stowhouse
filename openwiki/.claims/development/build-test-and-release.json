@@ -1,0 +1,204 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:26ba59f2a5ce986504ef6f78362a4acc3ff23d75bf9809215f53b62673619ade",
+  "claims": [
+    {
+      "id": "claim_a30264c5f04b478b8b070d7f9ac7365b",
+      "statement": "make check runs vet, lint, race tests with the coverage gate and the govulncheck scan, which is what CI runs on a pull request; fuzzing is not part of it.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L185-L190",
+          "version": "repo-lines-v1:sha256:8ca20a9ba40bb34c775195872fe3669cd027e5fec5b124551004f0858a0d2e97:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjk1NjU4NjI1Y2MwNWJhMzQzN2QyZjdmNDdkYzQ2OWJlMzUxNjQwMTViYWYyMTA3YWY5YjYxNjA0Yjk2ZDUzMSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWQyNWFlMDYzNTc3MjMwYzk3YmMyMTcyM2EyY2MzZDkwOTgzZTg4NjJlMzA4NDQyYTc2NTYwNzI1YTQ2ZjI4ZCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmEzYmEzYjA2ODIzOGVhNzNmM2JlZTA3ODY1MjA2YTZjNzk2N2U1Njg5YTczMWNmYmNjNjI2MGZmZjQ0NmEwZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGU1NWQ3NmI3Y2Y0NDkyNGZkNTU4MzA1NDFhNjRjMjk4YTY2OGZlMTI2NzZmOGFlMTEwZGEyNzIxMTA5ZGFiNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_007e5c26ea4447a4bb9611a5965d6261",
+      "statement": "Third-party build tools are pinned in the Makefile and installed into ./bin with go install rather than taken from Marketplace actions.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile",
+          "version": "repo-file-v1:sha256:5b93f807ff023fd997392c920c143ca8679ccf95450b6c26e8144d3411b978aa"
+        },
+        {
+          "resource": "repo://docs/adr/0006-pure-go-no-cgo-and-dependency-age.md",
+          "version": "repo-file-v1:sha256:6d2217d52c6193f9b4b1d0474d3e211570b1048947d11275097d3d48402f9edf"
+        }
+      ]
+    },
+    {
+      "id": "claim_0caf37d522854ed3a950ea2b190d1daa",
+      "statement": "make fuzz discovers every Fuzz target in the module and runs each for FUZZTIME (default 20s).",
+      "evidence": [
+        {
+          "resource": "repo://Makefile",
+          "version": "repo-file-v1:sha256:5b93f807ff023fd997392c920c143ca8679ccf95450b6c26e8144d3411b978aa"
+        }
+      ]
+    },
+    {
+      "id": "claim_8d8c0bb2f1a54020a70a20d327892f80",
+      "statement": "The e2e tests drive real npm, uv, go and cargo through a booted server; with STOWHOUSE_TEST_POSTGRES_DSN set they build the binary and run stowhouse serve, otherwise the server runs in-process on an in-memory store.",
+      "evidence": [
+        {
+          "resource": "repo://test/e2e/doc.go",
+          "version": "repo-file-v1:sha256:c6ca5cf0e0e8ab0734b91ec6338394086e91236580ef5070acade8df4d128630"
+        }
+      ]
+    },
+    {
+      "id": "claim_3a4367ea830c466298128b3d75321283",
+      "statement": "test/e2e/ui_test.go runs two replicas on one store, signs an admin in through a fake OIDC provider, adds an npm remote in the UI on one replica and installs through the other, and checks a viewer is refused.",
+      "evidence": [
+        {
+          "resource": "repo://test/e2e/doc.go",
+          "version": "repo-file-v1:sha256:c6ca5cf0e0e8ab0734b91ec6338394086e91236580ef5070acade8df4d128630"
+        }
+      ]
+    },
+    {
+      "id": "claim_ce280e1c6928455489b25245d3a2f40d",
+      "statement": "CI runs on the self-hosted ARC runner pool arc-stowhouse-stowhouse with Postgres as a pod sidecar on 127.0.0.1:5432, and skips pull requests from forks.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:93091f580edc07a88b4d466f9c313a7f86ee87da6d68a7cf27a10ec6b3e85448"
+        }
+      ]
+    },
+    {
+      "id": "claim_b365dba73a9f40e08c0dd3308fbba8ed",
+      "statement": "The online e2e workflow proxies the real public registries and OSV feed, runs weekly and on demand, and is not a pull-request gate.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/e2e-online.yml",
+          "version": "repo-file-v1:sha256:a6076694eed1eb6a0f1640cc888849b224151d014d2cc4ef53ddf6d57cfea8fb"
+        }
+      ]
+    },
+    {
+      "id": "claim_34c71a24f3e44777bed632323d5e7e91",
+      "statement": "Releases run on v* tags with GoReleaser, building linux and darwin binaries for amd64 and arm64 with SPDX SBOMs, signed keylessly with cosign.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml",
+          "version": "repo-file-v1:sha256:4fc9d3f9b55fc9003589286a4ca1f27e2b84b4f3e8f20c7a61d61521e6629e9c"
+        },
+        {
+          "resource": "repo://.goreleaser.yaml",
+          "version": "repo-file-v1:sha256:9fced679374bd368b5740fd413d630b6189278df2979d240f02c4b1dcd7c0e17"
+        }
+      ]
+    },
+    {
+      "id": "claim_f5a4c834db974f97b8b871db574db28f",
+      "statement": "The release workflow does not publish the Helm chart. The chart is installed from a checkout, and its appVersion is updated in the release pull request.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/release.yml",
+          "version": "repo-file-v1:sha256:4fc9d3f9b55fc9003589286a4ca1f27e2b84b4f3e8f20c7a61d61521e6629e9c"
+        },
+        {
+          "resource": "repo://docs/helm.md",
+          "version": "repo-file-v1:sha256:aee2f3d5baaf9f0a462dae26e13bfdcb048d78054656ef80041f3188912e4c44"
+        }
+      ]
+    },
+    {
+      "id": "claim_1a90a4be89e742fca1bcd2cf5dab976c",
+      "statement": "The fuzz.yml workflow runs make fuzz for every fuzz target weekly on Sunday at 01:23 UTC and on demand with a chosen time per target, on the self-hosted pool, and prints failing inputs into the job log.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/fuzz.yml#L1-L62",
+          "version": "repo-lines-v1:sha256:02544b13217c46cfd09d44466f94e9204137cfb999b9a29be462fe523834e726:eyJzZWxlY3RlZExpbmVDb3VudCI6NjIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1ZTFjNzgzMzMxNmY0NDU5YmYyNmFmMzc1NGQ3Nzk4NjM0NzBmNzg0ZjQ0OWIzMGRjNTAyZDExYWFjNzhmZmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM4MTMzM2RmNjZkNTk1YzYyMjM3NDEyZTdkMTYwN2I1Y2ZiMDExNDdmMGYzYTlkYjdiN2FjNGU3MjljNDNkMjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_33f34c70a9f340acac9ef9e43d869b42",
+      "statement": "The real mvn and dnf client steps skip where the tool is missing, which is the case in the CI runner image, while the apt-get steps run.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L171-L184",
+          "version": "repo-lines-v1:sha256:14e18a6e2513954436d19a5fb3a207946bb3632cfcd256a9a613b1b7b59f6fd7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkYzY4ZjJmYjhiOTFmY2NkNDUwYTE4YzQ0YjkzMmJhNjM5MjZlZTJhYmFiZjk5NTUxYjZkNDg5NWY3ZDdmZDEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZmOWMxMDI5Y2E3MjFmZDE0MzcwNTc4MzJkNzc0NGE5ZTg0MDM0NWFmYWZkMDUzNmY4MjNhNTUwMDYwY2YwNGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImNjOWMwY2I4NTU4OTgxOGFkZDc0NjNmYWI0N2U2NmUwZTQ0Yjc1MDdlNTE2Mzk4YmVmNDMyZmEwYzllM2MzZDMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_59b3cd4e1f5649e2a10ca40ddf6f7123",
+      "statement": "CI runs vet in the checks job so it can run concurrently with the race-enabled coverage gate and offline E2E suite in the Linux test job.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:93091f580edc07a88b4d466f9c313a7f86ee87da6d68a7cf27a10ec6b3e85448"
+        }
+      ]
+    },
+    {
+      "id": "claim_b905e22b30f04024ad6eab5dcfc09578",
+      "statement": "E2E tests that launch the Stowhouse executable share a lazily built binary for the test process, with independent server configuration and storage.",
+      "evidence": [
+        {
+          "resource": "repo://test/e2e/e2e_test.go",
+          "version": "repo-file-v1:sha256:66e7bb88a1bf4dba1a228653b3b4983ec8dd7bd0da98b606231c7bd3337c4447"
+        },
+        {
+          "resource": "repo://test/e2e/ha_test.go",
+          "version": "repo-file-v1:sha256:50b19c31f0ba4f6cb6847c308251c6a12b8aeac371d927abf1991ee7cb5f7769"
+        }
+      ]
+    },
+    {
+      "id": "claim_e9b785da574a4dada865ad9b4d8653d0",
+      "statement": "make cover layers coverage-floors-postgres.txt over coverage-floors.txt when STOWHOUSE_TEST_POSTGRES_DSN is set, and fails when a package is below its floor (90% for an unlisted package).",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L113-L131",
+          "version": "repo-lines-v1:sha256:b252426ab016160e8a4fcc130df5671b1f7f2f8afa9fbe5b51cc12b8077ddca2:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkyN2NhNjg5NDMxMTZlN2QzYzNhODIyZTU5NTdkZTkzNTRiMzE4N2NlM2I5NjRjMTQ2MDc5MjM2ZjRlYTQwMmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjI2NzRmMDUzZWZjYTFmOGZhNzllNWRmMTE4NmM0NDFhM2I3YmYzY2NiMDBkNThlODA3NWMzMGMyY2FlYzA0OTkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImFlYzllNTJlZTNjOTVlOTljYjZiYWU2Nzk0MDMxYTA3YWE0NjVmYzQ2Yjc3ZmRmZmIyNDhiNWRmYzdlM2VjMWQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZlNTE4Njg0ZjdmYmFlOTJkMjIxNGMyYTUxMGVmOWE0NGRhZWY3NzIzODJmNzU4NDhhZjMwM2IxNWY0MzgwNmUifQ"
+        },
+        {
+          "resource": "repo://internal/tools/coverfloor/main.go#L1-L50",
+          "version": "repo-lines-v1:sha256:1efc03b2f2ce9d094b837b134ee3dc3d5ddc0797b697983af5201018669978d9:eyJzZWxlY3RlZExpbmVDb3VudCI6NTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImEyMTkzMzNmYzliMTI3ODNjNjAwYTdmOGJiOTM1ZDljYmEwMzMzYmM3ZTMwMDM4ZTY2Y2Q4MDQ4NGU5NmQyMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhMzY2MTNhMTZlYWIwNzYwOGVhNWRiYWNhMDY2NTRlMWExMWI4NWI5Y2YyMjAxZDY1MjAyNTUzYTFjMTNhOTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5MTEyNGRhMDEyNmIxNWIxNDU1ODA4ZDc0NGUzYzg3ZjE5MDA0OWI0ZTI0Mzc5ZWJjYTY3MDUzNTE4NzE1NDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_0f6a54cfe537423e9624a62256d38c9e",
+      "statement": "make chart-test checks the rendered chart's NetworkPolicy ipBlock rules under the e2e build tag, and CI runs it in the checks job where helm is installed.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/ci.yml",
+          "version": "repo-file-v1:sha256:93091f580edc07a88b4d466f9c313a7f86ee87da6d68a7cf27a10ec6b3e85448"
+        },
+        {
+          "resource": "repo://Makefile#L212-L222",
+          "version": "repo-lines-v1:sha256:3ef4734ae2e07ef6499afba50610fbd0efd0a1eae91b52e03eee019e39fe83c6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE5NGIyOTEzYmNmMGVjYjI2YTQxNmQyZGU4MjVjN2ZkNDE5MDE1NmQwNTg5NGE1MWY4ZDY3ZWFhM2YwMzVhMTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijc1ZDliZTQ1ZTdkMjQwZmEzNmUwMzE5NmJmYzgyYTQzODc3N2NhZWRiNTIxNDFiNjliZWNjMzlmZTg1MmNjZGYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImY3NTVhYzdkNWUyOTNlM2M5ZjdhZGU3ZDg1MDNlMGIxOGJjYzY5OGZlZGMxNzY3NWUzYTJiZWM5ZjY0ZTM2MmIifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_d1e765041afe487d91a2bbf4db457785",
+      "statement": "chart-config-check validates a legacy-image values set with a binary built from LEGACY_REF v0.6.0, the last release before file_definitions_enabled.",
+      "evidence": [
+        {
+          "resource": "repo://Makefile#L248-L264",
+          "version": "repo-lines-v1:sha256:03e4b8313d434ab265bc79c7bb6f37f5e7c109263657f2551bcc2869b6ab1ca7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI4YWYxYmJmMzdhMTBhY2E0MGQ0OGVhZTEyOGJkNmZlNWRlOGE4MWRkMTgyMmIyM2U5NDdmMzQ3ZmMzYmM1OWYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyYjA2NzYxMjAxY2VhNmFiZjQyZDNiMjhmOGIzMTZmMWQ0ZWJmZjY0OGMzMzBiY2YzYmU1ZDhjOGQ2YWUzZDIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM3NjQyZjIwYzA0NWRkNmMwMjcyYzIzOWIzODQxZTM2NzJkZmNiZTU0MTY4YzhjOTRhODBhMjcyMjQxYmE1NWUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMyMjQ4Yzk3MDE5ZjBlMzc3YjE4NDliOWNlY2MwNThjY2JkMmI5MDM0YmI2ODNlZjQwMzYwYTNiZDE2YjdmMDMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_151ffbc225c44264b843282458432b53",
+      "statement": "The verify-stowhouse project skill launches a disposable stowhouse from the checkout with its own Postgres 18, data directory and ports, and drives it with real clients through the registry HTTP surface.",
+      "evidence": [
+        {
+          "resource": "repo://.claude/skills/verify-stowhouse/SKILL.md#L1-L25",
+          "version": "repo-lines-v1:sha256:7a42c53df118a33922076e739177215fac32f84be125aa560ba124f94c6ec056:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY1MmQ3MTExMDNkNTBhNDM3ODMwYzZmYmNkMDRmYjRiYWI0OWEwZjgyZjZkMjZkMWM3OTFjNmU4NDg4ZGQwOTAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyNDliZTRiMGNlNjNlNmM1ZmJjMjM2MGIwMGFiNjY4YjU1YzFhZjFjMWIzYTNlYzU5YjFkNzQwNTBhOTJmNzkiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQxNDZkMTEwNWJjN2NmODAwMDUxYzNlOWQ0NDRiNTk0ZjRhOTQ3NjNmYWJlMjVhOGRlMGYwNGUzYWQzMmQ0MmEifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

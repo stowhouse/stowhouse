@@ -1,0 +1,94 @@
+{{define "content"}}{{$now := .Now}}{{$limited := .Limited}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Overview</h1>
+    <p class="lede">{{if $limited}}The repositories you have a role on.{{else}}Replica health, repository inventory and policy coverage.{{end}}</p></div>
+  <div class="actions"><a class="button secondary" href="/ui/search">Find a package</a></div>
+</div>
+
+<section aria-labelledby="health-title" class="readiness-hero {{if not .ReadyKnown}}health-unknown{{else if .Ready}}health-good{{else}}health-bad{{end}}">
+  <span class="health-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg></span>
+  <div class="health-copy"><h2 id="health-title">{{if not .ReadyKnown}}Readiness unknown{{else if .Ready}}Replica ready{{else}}Replica not ready{{end}}</h2>
+    <p>{{if not .ReadyKnown}}This replica has not reported its readiness.{{else if .Ready}}This replica can serve requests end to end.{{else if $limited}}An administrator can see why.{{else}}Review the reported problems below.{{end}}</p></div>
+  <span class="checked-at">Readiness · <time datetime="{{iso $now}}">{{when $now}}</time></span>
+</section>
+
+<dl class="ledger">
+  <div><dt>Repositories</dt>
+    <dd><span class="num">{{.RepositoryCount}}</span> total</dd>
+    {{if $limited}}<dd class="note">that you may use</dd></div>{{else}}<dd class="note">{{.Runtime}} runtime{{if .Broken}}, <span class="badge bad">{{.Broken}} not served</span>{{end}}</dd></div>
+  <div><dt>Default policy mode</dt>
+    <dd>{{template "dryrun" .PolicyDryRun}}</dd>
+    <dd class="note">policy.dry_run</dd></div>
+  <div><dt>OSV feeds</dt>
+    {{if not .OSV}}<dd><span class="badge muted">off</span></dd><dd class="note">osv.enabled: false</dd>
+    {{else if not .Feeds}}<dd><span class="badge muted">none</span></dd><dd class="note">No ecosystems are synced.</dd>
+    {{else if .StaleFeeds}}<dd><span class="badge warn">{{.StaleFeeds}} of {{len .Feeds}} behind</span></dd><dd class="note">Rules that need the feed may fail open or closed.</dd>
+    {{else}}<dd><span class="badge good">current</span></dd><dd class="note">{{len .Feeds}} {{if eq (len .Feeds) 1}}ecosystem{{else}}ecosystems{{end}} synced</dd>{{end}}</div>
+  {{if .ExploitFeeds}}<div><dt>Exploit feeds</dt>
+    {{if .StaleExploitFeeds}}<dd><span class="badge warn">{{.StaleExploitFeeds}} of {{len .ExploitFeeds}} behind</span></dd><dd class="note">Vulnerability rules use the last good data; without any they may fail open or closed.</dd>
+    {{else}}<dd><span class="badge good">current</span></dd><dd class="note">KEV and EPSS conditions of vulnerability rules</dd>{{end}}</div>{{end}}{{end}}
+</dl>
+
+{{if and .ReadyKnown (not .Ready) (not $limited)}}<div class="alert" role="alert"><strong>Not ready.</strong> This replica reports problems:
+  <ul class="problems">{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+
+<section class="panel" aria-labelledby="list-h">
+  <div class="panel-heading"><h2 id="list-h">Repositories</h2><a href="/ui/repositories">View all{{if gt .RepositoryCount 10}} {{.RepositoryCount}}{{end}} repositories →</a></div>
+  {{if not .Preview}}<div class="empty"><p>{{if $limited}}You have no role on any repository. Ask an administrator for one.{{else}}No repositories yet. {{if .RuntimeEnabled}}Create a remote on the <a href="/ui/repositories">Repositories</a> page, or declare one in the configuration file.{{else}}Declare one in the configuration file's <code>repositories:</code> list.{{end}}{{end}}</p></div>
+  {{else}}
+  <div class="table-wrap"><table class="dockboard">
+    <thead><tr><th scope="col">Repository</th><th scope="col">Type</th>{{if not $limited}}<th scope="col">Source</th><th scope="col">Availability</th><th scope="col">Policy mode</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Preview}}<tr>
+      <th scope="row">{{template "plate" .Config.Format}} <a href="/ui/repositories/{{.Name}}">{{.Name}}</a></th>
+      <td>{{.Config.Type}}</td>
+      {{if not $limited}}<td>{{template "source" .Source}}</td>
+      <td>{{if .Problem}}<span class="badge bad" title="{{.Problem}}">not served</span>{{else}}<span class="badge good">served</span>{{end}}</td>
+      <td>{{template "dryrun" .DryRun}}</td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{end}}
+</section>
+
+{{if not $limited}}<section class="panel" aria-labelledby="osv-h">
+  <h2 id="osv-h">OSV {{if not .VulnerabilityFeeds}}malicious-package {{end}}feeds</h2>
+  {{if not .OSV}}<p class="muted">The OSV sync is off (osv.enabled: false).</p>
+  {{else if not .Feeds}}<p class="muted">No ecosystems are synced.</p>
+  {{else}}
+  <p class="muted">Synced every {{duration .SyncInterval}}; a feed is marked stale after two intervals without a successful sync.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Ecosystem</th><th scope="col">Last success</th><th scope="col">Last attempt</th><th scope="col" class="num">Records</th><th scope="col">State</th></tr></thead>
+    <tbody>
+    {{range .Feeds}}<tr>
+      <th scope="row">{{.Ecosystem}}</th>
+      <td><time datetime="{{iso .LastSuccess}}" title="{{when .LastSuccess}}">{{ago $now .LastSuccess}}</time></td>
+      <td><time datetime="{{iso .LastAttempt}}" title="{{when .LastAttempt}}">{{ago $now .LastAttempt}}</time></td>
+      <td class="num">{{.Records}}</td>
+      <td>{{if .LastSuccess.IsZero}}<span class="badge bad">never synced</span>{{else if .Stale}}<span class="badge warn">stale</span>{{else}}<span class="badge good">current</span>{{end}}
+        {{if .LastError}}<div class="error-text">Last error: {{.LastError}}</div>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{end}}
+</section>
+{{if .ExploitFeeds}}<section class="panel" aria-labelledby="exploit-h">
+  <h2 id="exploit-h">Exploit feeds</h2>
+  <p class="muted">CISA's Known Exploited Vulnerabilities (kev) and FIRST's exploit prediction scores (epss), for the conditions of vulnerability rules. A feed is marked stale after two intervals without a successful sync.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Feed</th><th scope="col">Synced every</th><th scope="col">Last success</th><th scope="col">Last attempt</th><th scope="col" class="num">Records</th><th scope="col">State</th></tr></thead>
+    <tbody>
+    {{range .ExploitFeeds}}<tr>
+      <th scope="row">{{.Ecosystem}}</th>
+      <td>{{duration .SyncInterval}}</td>
+      <td><time datetime="{{iso .LastSuccess}}" title="{{when .LastSuccess}}">{{ago $now .LastSuccess}}</time></td>
+      <td><time datetime="{{iso .LastAttempt}}" title="{{when .LastAttempt}}">{{ago $now .LastAttempt}}</time></td>
+      <td class="num">{{.Records}}</td>
+      <td>{{if .LastSuccess.IsZero}}<span class="badge bad">never synced</span>{{else if .Stale}}<span class="badge warn">stale</span>{{else}}<span class="badge good">current</span>{{end}}
+        {{if .LastError}}<div class="error-text">Last error: {{.LastError}}</div>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+</section>{{end}}
+{{end}}
+{{end}}{{end}}

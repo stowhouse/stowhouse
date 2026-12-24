@@ -1,0 +1,49 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/builds">Builds</a> / <a href="{{.NamePath}}">{{.Name}}</a> /</p>
+  <h1>{{.Name}} {{.Number}}</h1>
+  <p class="lede">Recorded <time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time>{{if .CreatedBy}} by {{.CreatedBy}}{{end}}.</p></div>
+</div>
+{{if or .URL .Revision (not .StartedAt.IsZero)}}<dl class="ledger">
+  {{if not .StartedAt.IsZero}}<div><dt>Started</dt><dd><time datetime="{{iso .StartedAt}}">{{when .StartedAt}}</time></dd></div>{{end}}
+  {{if .Revision}}<div><dt>Revision</dt><dd><code>{{.Revision}}</code></dd></div>{{end}}
+  {{if .URL}}<div><dt>CI run</dt><dd><a href="{{.URL}}" rel="noopener noreferrer">{{.URL}}</a></dd></div>{{end}}
+</dl>{{end}}
+<section class="panel" aria-labelledby="artifacts-h">
+  <h2 id="artifacts-h">Published</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Artifact</th><th scope="col">Version</th><th scope="col">Repository</th><th scope="col">Now</th><th scope="col">Files as recorded</th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <th scope="row" class="pkg">{{template "buildartifact" .}}</th>
+      <td>{{template "buildversion" .}}</td>
+      <td><a href="/ui/repositories/{{pathseg .Repo}}">{{.Repo}}</a></td>
+      <td>{{if eq .State "present"}}<span class="badge good">present</span>{{else if eq .State "changed"}}<span class="badge warn" title="The repository holds other files or bytes than the build published.">changed</span>{{else}}<span class="badge bad" title="The repository no longer holds it.">gone</span>{{end}}</td>
+      <td>{{range .Files}}<div class="file"><span class="filename">{{.Path}}</span> <code title="{{.Digest}}">{{digest .Digest}}</code> <span class="muted">{{size .Size}}</span></div>{{else}}<span class="muted">named by its digest</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .Hidden}}<p class="muted">{{.Hidden}} more in repositories you may not read.</p>{{end}}
+</section>
+<section class="panel" aria-labelledby="compare-h">
+  <h2 id="compare-h">Compare</h2>
+  <form class="filters" method="get" action="{{.Path}}#compare-h">
+    <div class="field"><label for="compare">With build number</label>
+      <input id="compare" name="compare" value="{{.Compare}}" required autocomplete="off" spellcheck="false"></div>
+    <div class="field submit"><button type="submit" class="secondary">Compare</button></div>
+  </form>
+  {{with .Diff}}
+  <p>Since <a href="{{.FromPath}}">{{.From.Name}} {{.From.Number}}</a>{{if .From.Revision}} (<code>{{.From.Revision}}</code>){{end}}: {{len .Changed}} changed, {{len .Added}} added, {{len .Removed}} removed, {{.Unchanged}} unchanged.{{if .From.Hidden}} <span class="muted">{{.From.Hidden}} of its artifacts are in repositories you may not read.</span>{{end}}</p>
+  {{if or .Changed .Added .Removed}}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Artifact</th><th scope="col">Repository</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+    <tbody>
+    {{range .Changed}}<tr><th scope="row" class="pkg">{{template "buildartifact" .To}}</th><td>{{.To.Repo}}</td><td>{{template "buildversion" .From}}</td><td>{{template "buildversion" .To}}{{if eq .From.Version .To.Version}} <span class="badge warn">other bytes</span>{{end}}</td></tr>{{end}}
+    {{range .Added}}<tr><th scope="row" class="pkg">{{template "buildartifact" .}}</th><td>{{.Repo}}</td><td><span class="muted">none</span></td><td>{{template "buildversion" .}} <span class="badge good">added</span></td></tr>{{end}}
+    {{range .Removed}}<tr><th scope="row" class="pkg">{{template "buildartifact" .}}</th><td>{{.Repo}}</td><td>{{template "buildversion" .}}</td><td><span class="badge muted">removed</span></td></tr>{{end}}
+    </tbody>
+  </table></div>{{end}}
+  {{end}}
+</section>
+{{end}}{{end}}
+{{define "buildartifact"}}{{template "plate" .Ecosystem}} {{if .Path}}<a href="{{.Path}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}
+{{define "buildversion"}}{{if .Tag}}{{.Tag}} <code title="{{.Version}}">{{.Digest}}</code>{{else if eq .Ecosystem "oci"}}<code title="{{.Version}}">{{.Digest}}</code>{{else if .Version}}{{.Version}}{{else}}<span class="muted">file</span>{{end}}{{end}}

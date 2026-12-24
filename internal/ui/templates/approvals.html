@@ -1,0 +1,66 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$state := .State}}
+<div class="heading">
+  <div class="title"><h1>Policy approvals</h1>
+    <p class="lede">Dated exceptions that let named packages past named rules or one advisory.</p></div>
+  {{if $canWrite}}<div class="actions"><a class="button" href="/ui/approvals/new">New approval</a></div>{{end}}
+</div>
+<ul class="modes" aria-label="Approvals">
+  <li><a href="/ui/held-names">Held names</a></li>
+  <li><a href="/ui/approvals" aria-current="page">Policy approvals</a></li>
+</ul>
+<p>An approval serves a version that a rule refuses, for the packages, versions and rules it names, until it expires: the way to let one pinned version through without turning the rule off. An approval without versions covers every version, but only past rules that judge age (<code>min-age</code>); any other rule, <code>osv-malicious</code> above all, yields only to an approval that lists the exact version. Publishing and promotion are judged without approvals.</p>
+<p>An approval with an advisory is a waiver: it bypasses no rule, but the vulnerability rules leave that one advisory out for the packages it names, at every stage, a publish and a promotion included. This replica applies a change at once, every other replica within {{duration .Poll}}, and each add, change, revocation and expiry is in the <a href="/ui/audit">audit log</a>.</p>
+<form method="get" action="/ui/approvals" class="filters">
+  <div class="field"><label for="approval-state">State</label>
+  <select id="approval-state" name="state">{{range .States}}<option value="{{.}}"{{if eq . $state}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+  <div class="field submit"><button type="submit" class="secondary">Show</button></div>
+</form>
+<section aria-label="Runtime approvals">
+{{if not .Approvals}}<div class="empty"><p>No {{if ne $state "all"}}{{$state}} {{end}}approvals{{if .File}} in the database{{end}}.{{if and $canWrite (eq $state "active")}} <a href="/ui/approvals/new">Add one</a> when a rule refuses a version a build needs.{{end}}</p></div>{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Approval</th><th scope="col">Covers</th><th scope="col">Past</th><th scope="col">Reason</th><th scope="col">Expires</th><th scope="col">State</th>{{if $canWrite}}<th scope="col">Change</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Approvals}}<tr>
+    <th scope="row" class="file"><code>{{.ID}}</code><br><a href="/ui/audit?package={{.ID}}">history</a></th>
+    <td><code>{{.Package}}</code>{{if .Versions}} {{template "list" .Versions}}{{else}} <span class="muted">every version</span>{{end}}<br>
+      <span class="muted">{{if eq .Repo "*"}}every repository{{else}}in <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a>{{end}}{{if .Ecosystem}}, {{.Ecosystem}} only{{end}}</span></td>
+    <td>{{template "past" .}}</td>
+    <td>{{.Reason}}<br><span class="muted">by {{.UpdatedBy}} <time datetime="{{iso .UpdatedAt}}" title="{{when .UpdatedAt}}">{{ago $now .UpdatedAt}}</time></span></td>
+    <td><time datetime="{{iso .Expires}}">{{when .Expires}}</time></td>
+    <td>{{if eq .State "active"}}<span class="badge good">active</span>{{else if eq .State "expired"}}<span class="badge muted">expired</span>{{else}}<span class="badge warn">revoked</span> by {{.RevokedBy}} <time datetime="{{iso .RevokedAt}}" title="{{when .RevokedAt}}">{{ago $now .RevokedAt}}</time>{{if .RevokeNote}}<br><span class="muted">{{.RevokeNote}}</span>{{end}}{{end}}</td>
+    {{if $canWrite}}<td>{{if ne .State "revoked"}}
+      <a href="/ui/approvals/{{.ID}}/edit">{{if eq .State "expired"}}Extend{{else}}Edit{{end}}</a>
+      <form method="post" action="/ui/approvals/{{.ID}}/revoke" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <input name="note" aria-label="Note for revoking {{.ID}}" placeholder="note (optional)">
+        <button type="submit" class="danger">Revoke</button>
+      </form>{{end}}
+    </td>{{end}}
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{if .Next}}<p><a href="{{.Next}}">More approvals</a></p>{{end}}
+{{end}}
+</section>
+{{if .File}}
+<section aria-labelledby="file-approvals-h">
+<h2 id="file-approvals-h">From the configuration file</h2>
+<p>These are set under <code>policy.approvals</code> and change only with the file and a restart of every replica.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Approval</th><th scope="col">Covers</th><th scope="col">Past</th><th scope="col">Reason</th><th scope="col">Expires</th><th scope="col">State</th></tr></thead>
+  <tbody>
+  {{range .File}}<tr>
+    <th scope="row" class="file"><code>{{.ID}}</code></th>
+    <td><code>{{.Package}}</code>{{if .Versions}} {{template "list" .Versions}}{{else}} <span class="muted">every version</span>{{end}}<br>
+      <span class="muted">{{if eq .Repository "*"}}every repository{{else}}in <a href="/ui/repositories/{{.Repository}}">{{.Repository}}</a>{{end}}{{if .Ecosystem}}, {{.Ecosystem}} only{{end}}</span></td>
+    <td>{{template "past" .}}</td>
+    <td>{{.Reason}}</td>
+    <td><time datetime="{{iso .Expires}}">{{when .Expires}}</time></td>
+    <td>{{if eq .State "active"}}<span class="badge good">active</span>{{else}}<span class="badge muted">expired</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+</section>
+{{end}}
+{{end}}{{end}}
+{{define "past"}}{{if .Advisory}}<a class="advisory" href="/ui/vulnerabilities?advisory={{.Advisory}}">{{.Advisory}}</a><br><span class="muted">waiver{{if .KnownExploited}}, known exploited or not{{end}}</span>{{else}}{{range $i, $r := .Rules}}{{if $i}}, {{end}}<a href="/ui/rules/{{$r}}">{{$r}}</a>{{end}}{{end}}{{end}}

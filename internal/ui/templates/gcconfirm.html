@@ -1,0 +1,19 @@
+{{define "content"}}{{with .Page}}{{with .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/gc">Garbage collection</a> /</p>
+    <h1>Start a deleting garbage collection?</h1></div>
+</div>
+<div class="panel">
+<p>This run deletes, from the blob store, every blob that nothing has linked for at least gc.min_age. A deleted blob cannot be restored; content that needs it again must be published or fetched again.</p>
+{{if .Force}}<p><strong>Force {{.Force}}:</strong> the run deletes past the brake, but only if exactly {{.Force}} blobs are eligible when it sweeps; otherwise it deletes nothing and its report says why.</p>
+{{else}}<p>The brake refuses the run, deleting nothing, if it would delete more than gc.max_delete_fraction of the blobs.</p>{{end}}
+<form method="post" action="/ui/gc" class="confirm">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="confirm" value="yes">
+  <input type="hidden" name="mode" value="delete">
+  <input type="hidden" name="force" value="{{.Force}}">
+  <button type="submit" class="danger">Start deleting run</button>
+  <a href="/ui/gc">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}{{end}}

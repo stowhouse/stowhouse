@@ -1,0 +1,65 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/role-bindings">Role bindings</a> / new</p>
+  <h1>New role binding</h1></div>
+</div>
+<p>Give a group from {{if not .Directory}}the identity provider{{else if .SSO}}the identity provider or the directory{{else}}the directory{{end}}, or one user, a role on one repository. For several repositories, create several bindings.</p>
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="/ui/role-bindings/new" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <div class="field{{if index $errs "repository"}} invalid{{end}}">
+    <label for="repository">Repository</label>
+    <select id="repository" name="repository" aria-describedby="repository-hint{{if index $errs "repository"}} repository-error{{end}}"{{if index $errs "repository"}} aria-invalid="true"{{end}}>
+      <option value="">Choose a repository</option>
+      {{range .Repos}}<option value="{{.Name}}"{{if eq .Name $f.Repository}} selected{{end}}>{{.Name}} ({{.Config.Format}} {{.Config.Type}})</option>{{end}}
+    </select>
+    {{with index $errs "repository"}}<p class="field-error" id="repository-error">{{.}}</p>{{end}}
+    <p class="hint" id="repository-hint">A group repository takes only reader. Its readers read every member through it, also members added later.</p>
+  </div>
+
+  <fieldset>
+    <legend>Who (fill in one)</legend>
+    <div class="field{{if index $errs "claim_value"}} invalid{{end}}">
+      <label for="claim_value">Group or app role</label>
+      <input id="claim_value" name="claim_value" value="{{$f.ClaimValue}}" autocomplete="off" spellcheck="false" aria-describedby="claim_value-hint{{if index $errs "claim_value"}} claim_value-error{{end}}"{{if index $errs "claim_value"}} aria-invalid="true"{{end}}{{if not (or .SSO .Directory)}} disabled{{end}}>
+      {{with index $errs "claim_value"}}<p class="field-error" id="claim_value-error">{{.}}</p>{{end}}
+      <p class="hint" id="claim_value-hint">{{if .SSO}}{{if .Directory}}For the identity provider: {{end}}One value of the {{range $i, $s := .SSO}}{{if $i}}, {{end}}<code>{{$s.Claim}}</code>{{if gt (len $.Page.SSO) 1}} ({{$s.Label}}){{end}}{{end}} claim, exactly as the identity provider sends it. People who hold it have the role from their next sign-in. <strong>Whoever controls the group's name in the identity provider controls this access</strong>: use an app role or a group's object ID, not a display name.{{end}}{{if .Directory}}{{if .SSO}} For the directory: the{{else}}The{{end}} DN of a group, such as <code>cn=team,ou=groups,dc=example,dc=com</code>. Its members have the role from their next sign-in. <strong>Whoever may change the group in the directory controls this access.</strong>{{else if not .SSO}}Needs single sign-on (<code>ui.oidc</code>) or a directory (<code>ui.ldap</code>), and neither is configured.{{end}}</p>
+    </div>
+    {{if .AskIssuer}}<div class="field{{if index $errs "issuer"}} invalid{{end}}">
+      <label for="issuer">Where that group is</label>
+      <select id="issuer" name="issuer"{{if index $errs "issuer"}} aria-invalid="true" aria-describedby="issuer-error"{{end}}>
+        {{with .SSO}}{{if (index . 0).Issuer}}<option value="">Choose one, for a group</option>{{end}}{{end}}
+        {{range .SSO}}<option value="{{.Issuer}}"{{if and .Issuer (eq .Issuer $f.Issuer)}} selected{{end}}>{{.Label}}</option>{{end}}
+        {{with .Directory}}<option value="{{.}}"{{if eq . $f.Issuer}} selected{{end}}>Directory ({{.}})</option>{{end}}
+      </select>
+      {{with index $errs "issuer"}}<p class="field-error" id="issuer-error">{{.}}</p>{{end}}
+    </div>{{end}}
+    <div class="field{{if index $errs "user_id"}} invalid{{end}}">
+      <label for="user_id">User</label>
+      <select id="user_id" name="user_id" aria-describedby="user_id-hint{{if index $errs "user_id"}} user_id-error{{end}}"{{if index $errs "user_id"}} aria-invalid="true"{{end}}>
+        <option value="">No single user</option>
+        {{range .Users}}<option value="{{.ID}}"{{if eq (print .ID) $f.UserID}} selected{{end}}>{{.Label}} ({{.Kind}}, {{.Role}}{{if .Disabled}}, disabled{{end}}{{if and .Email (ne .Email .Label)}}, {{.Email}}{{end}})</option>{{end}}
+      </select>
+      {{with index $errs "user_id"}}<p class="field-error" id="user_id-error">{{.}}</p>{{end}}
+      <p class="hint" id="user_id-hint">A local user, or someone who has signed in before.{{if .MoreUsers}} Not everyone is listed: for someone else, start from their page under <a href="/ui/users">Users</a>.{{end}} An admin may do everything already.</p>
+    </div>
+  </fieldset>
+
+  <div class="field{{if index $errs "role"}} invalid{{end}}">
+    <label for="role">Role</label>
+    <select id="role" name="role" aria-describedby="role-hint{{if index $errs "role"}} role-error{{end}}"{{if index $errs "role"}} aria-invalid="true"{{end}}>
+      {{range .Roles}}<option value="{{.Role}}"{{if eq (print .Role) $f.Role}} selected{{end}}>{{.Role}}: {{.May}}</option>{{end}}
+    </select>
+    {{with index $errs "role"}}<p class="field-error" id="role-error">{{.}}</p>{{end}}
+    <p class="hint" id="role-hint">No role here changes the repository's settings or rules; that stays with admins.{{if .Anonymous}} On a repository open to anonymous reads, reader limits only the API and this UI.{{end}}</p>
+  </div>
+
+  <div class="buttons">
+    <button type="submit">Create role binding</button>
+    <a class="button secondary" href="/ui/role-bindings">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

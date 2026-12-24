@@ -1,0 +1,72 @@
+# systemd unit of the deb and rpm packages. Do not edit the installed copy: an
+# upgrade replaces it. Put changes in a drop-in (`systemctl edit stowhouse`).
+[Unit]
+Description=stowhouse package and artifact manager
+Documentation=https://github.com/stowhouse/stowhouse/blob/main/docs/packages.md
+Wants=network-online.target
+After=network-online.target postgresql.service
+
+[Service]
+Type=exec
+User=stowhouse
+Group=stowhouse
+ExecStart=/usr/bin/stowhouse serve -config /etc/stowhouse/stowhouse.yaml
+# The temporary directory: artifacts of any size are spooled there, and /tmp
+# is memory on many distributions. PrivateTmp covers /var/tmp too.
+Environment=TMPDIR=/var/tmp
+# Secrets. systemd reads the file as root, so it stays root:root 0600.
+EnvironmentFile=/etc/stowhouse/stowhouse.env
+# A database that is not up yet at boot is retried, without a start limit:
+# five starts never fit in the default 10 s window.
+Restart=on-failure
+RestartSec=5s
+# The shutdown takes at most server.shutdown_drain_delay (default 5 s) plus
+# 25 s; raise this with a drain delay above 60 s.
+TimeoutStopSec=90s
+
+# The only places the service may write, besides its private /tmp and
+# /var/tmp: blobs in /var/lib/stowhouse, a scanner's database in
+# /var/cache/stowhouse. systemd creates both; no package owns or deletes them.
+StateDirectory=stowhouse
+StateDirectoryMode=0750
+CacheDirectory=stowhouse
+CacheDirectoryMode=0750
+UMask=0027
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+KeyringMode=private
+LockPersonality=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+# The scanner sandbox (ADR 0051) needs the three landlock calls, which
+# @system-service does not hold. Without them scan.sandbox: auto would run
+# scanners unconfined and required would refuse to start. @resources (in
+# @system-service) must stay too: the sandbox sets the core file limit.
+SystemCallFilter=@system-service
+SystemCallFilter=landlock_create_ruleset landlock_add_rule landlock_restrict_self
+SystemCallErrorNumber=EPERM
+# Left out on purpose:
+#   MemoryDenyWriteExecute  WASM policy plugins (ADR 0033) are compiled to
+#                           machine code in memory.
+#   ProcSubset=pid          the listener's backlog is read from
+#                           /proc/sys/net/core/somaxconn, and scanners read /proc.
+
+[Install]
+WantedBy=multi-user.target

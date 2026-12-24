@@ -1,0 +1,43 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/releases">Releases</a> / <a href="{{.NamePath}}">{{.Name}}</a> /</p>
+  <h1>{{.Name}} {{.Version}}</h1>
+  <p class="lede">Made <time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time>{{if .CreatedBy}} by {{.CreatedBy}}{{end}}.</p></div>
+</div>
+{{if .Lost}}<p class="notice" role="note">{{.Lost}} of its versions {{if eq .Lost 1}}is{{else}}are{{end}} deleted or changed where the release was made from, so it cannot be promoted now.</p>{{end}}
+<section class="panel" aria-labelledby="entries-h">
+  <h2 id="entries-h">Versions</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Package</th><th scope="col">Version</th><th scope="col">Repository</th><th scope="col">Now</th><th scope="col">Files as pinned</th></tr></thead>
+    <tbody>
+    {{range .Rows}}<tr>
+      <th scope="row" class="pkg">{{template "buildartifact" .}}</th>
+      <td>{{template "buildversion" .}}</td>
+      <td><a href="/ui/repositories/{{pathseg .Repo}}">{{.Repo}}</a></td>
+      <td>{{if eq .State "present"}}<span class="badge good">present</span>{{else if eq .State "changed"}}<span class="badge warn" title="The repository holds other files or bytes than the release pins.">changed</span>{{else}}<span class="badge bad" title="The repository no longer holds it.">gone</span>{{end}}</td>
+      <td>{{range .Files}}<div class="file"><span class="filename">{{.Path}}</span> <code title="{{.Digest}}">{{digest .Digest}}</code> <span class="muted">{{size .Size}}</span></div>{{else}}<span class="muted">pinned by its digest</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .Hidden}}<p class="muted">{{.Hidden}} more in repositories you may not read.</p>{{end}}
+</section>
+<section class="panel" aria-labelledby="promotions-h">
+  <h2 id="promotions-h">Promotions</h2>
+  {{if .History}}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Promoted</th><th scope="col">Into</th><th scope="col">By</th></tr></thead>
+    <tbody>
+    {{range .History}}<tr>
+      <td><time datetime="{{iso .Time}}" title="{{when .Time}}">{{ago $now .Time}}</time></td>
+      <td>{{range .To}}<div><a href="/ui/repositories/{{pathseg .Repo}}">{{.Repo}}</a> <span class="muted">{{.Versions}} version{{if ne .Versions 1}}s{{end}}{{if lt .Copied .Versions}}, {{.Copied}} copied then{{end}}</span></div>{{end}}{{if .Hidden}}<span class="muted">{{.Hidden}} more in repositories you may not read</span>{{end}}</td>
+      <td>{{if .Actor}}{{.Actor}}{{else}}<span class="muted">not shown</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>{{else}}<p class="empty">Not promoted yet, or into repositories you may not read. <code>stowhouse release promote</code> copies all of its versions, or none.</p>{{end}}
+</section>
+{{if not .Hidden}}<section class="panel" aria-labelledby="manifest-h">
+  <h2 id="manifest-h">Manifest</h2>
+  <p><a href="{{.Path}}/manifest">release.json</a>{{if .Signatures}} and its signature <a href="{{.Path}}/signature">release.sig</a>, which <code>stowhouse release verify</code> checks without this server.{{else}}, not signed.{{end}}</p>
+</section>{{end}}
+{{end}}{{end}}
+{{define "buildartifact"}}{{template "plate" .Ecosystem}} {{if .Path}}<a href="{{.Path}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}{{end}}
+{{define "buildversion"}}{{if .Tag}}{{.Tag}} <code title="{{.Version}}">{{.Digest}}</code>{{else if eq .Ecosystem "oci"}}<code title="{{.Version}}">{{.Digest}}</code>{{else if .Version}}{{.Version}}{{else}}<span class="muted">file</span>{{end}}{{end}}

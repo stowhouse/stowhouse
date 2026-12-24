@@ -1,0 +1,4 @@
+# What build.sh makes and installs.
+/dist/
+/python/.venv/
+/typescript/node_modules/

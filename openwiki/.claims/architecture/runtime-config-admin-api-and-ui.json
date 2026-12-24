@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:209ea7de16fd9080321fe8611a7e5a381355c6880e3d9ff037a0df2f74194ecf",
+  "claims": [
+    {
+      "id": "claim_c92e8b10a1884e01b330492a27de26c0",
+      "statement": "ui.enabled (default false) mounts the admin API under /api/v1 and the web UI under /ui/ and redirects / to /ui/; off, both answer 404.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0015-admin-api-and-web-ui.md",
+          "version": "repo-file-v1:sha256:4cb20c01c966111525fd527764dc1bf0e64bdda91c2d7a4227ffcfc280012eef"
+        },
+        {
+          "resource": "repo://internal/server/server.go",
+          "version": "repo-file-v1:sha256:c7534bbf3d747e41f407ac7dab450f2c63daf6c405010c567796b4a931ba202f"
+        }
+      ]
+    },
+    {
+      "id": "claim_18c6b26e026c4f77b367076268af75c0",
+      "statement": "Runtime repositories and rules are stored in Postgres as JSON with the file's field names, validated merged with the file by the same code, and may not take the name of a file repository or rule.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0014-runtime-repositories.md",
+          "version": "repo-file-v1:sha256:45eacde5fdf9b3b21b3eecf5eceb9eb7f2fed8380c69521f8b1894dad9e91952"
+        },
+        {
+          "resource": "repo://docs/adr/0017-runtime-policy-rules-and-versioned-restore.md",
+          "version": "repo-file-v1:sha256:3fcc8b94d9edd75ea35bdacd243ee4803c89e74850803a822471e9d9cbfbb6ea"
+        },
+        {
+          "resource": "repo://internal/admin/admin.go",
+          "version": "repo-file-v1:sha256:a3e3cf0b29000903c3b6cf010487c88c597fd378329602746f8e1e227c93dcea"
+        }
+      ]
+    },
+    {
+      "id": "claim_2bbf42b9e7784019b1347fbf84aae22f",
+      "statement": "Each replica polls a single generation counter every runtime_repositories.poll_interval (default 5s) and, when it changed, loads repositories and rules in one snapshot, rebuilds only repositories whose stored JSON or named runtime rules changed, and swaps the router map.",
+      "evidence": [
+        {
+          "resource": "repo://internal/server/runtime.go",
+          "version": "repo-file-v1:sha256:ccbb8235c95fd553a3f9d5e85dea75168fdeb01982bd341d21c1373c32236f0c"
+        }
+      ]
+    },
+    {
+      "id": "claim_bf4122783508440ba78e0a746e7b1424",
+      "statement": "Runtime repositories and rules share one generation counter, so a version never repeats across names or kinds; replace, delete and restore over an existing object need If-Match (428 without, 412 stale) and a create of an existing name is 409.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0017-runtime-policy-rules-and-versioned-restore.md",
+          "version": "repo-file-v1:sha256:3fcc8b94d9edd75ea35bdacd243ee4803c89e74850803a822471e9d9cbfbb6ea"
+        },
+        {
+          "resource": "repo://docs/ui.md",
+          "version": "repo-file-v1:sha256:d71e086029fe94ea563062d59787de923699c4147f67be75d54c7d79ac62c50d"
+        }
+      ]
+    },
+    {
+      "id": "claim_a56be64000f247c699bfc048d5a91147",
+      "statement": "Restoring a change writes its settings back as action restore with restored_from, as an update needing If-Match when the object exists (200) or a create when it was deleted (201), validated against today's file and rules.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0017-runtime-policy-rules-and-versioned-restore.md",
+          "version": "repo-file-v1:sha256:3fcc8b94d9edd75ea35bdacd243ee4803c89e74850803a822471e9d9cbfbb6ea"
+        }
+      ]
+    },
+    {
+      "id": "claim_093869b9e74c4b87823ad6b7461f26ce",
+      "statement": "The web UI calls the api.Service in process, and every Service operation calls one Authorize before doing anything, so the UI has no path around the admin API's authorization.",
+      "evidence": [
+        {
+          "resource": "repo://internal/api/service.go",
+          "version": "repo-file-v1:sha256:ea247adb6cefb079f6e69ab326ac29016b9b32d5c5bb852dab108ae0d3ec5e86"
+        }
+      ]
+    },
+    {
+      "id": "claim_934654f00b3041e7b5b43f924ea942d4",
+      "statement": "The UI renders html/template pages with embedded assets and strict response headers. The promotions page enables same-origin scripts and connections for filtering.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ui.md#L216-L221",
+          "version": "repo-lines-v1:sha256:bd594a6ebe15704526cc395c28a5f85266976dc85f6c4877cde8576252e3a10c:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzgwZjAyZWFkNzczYmZiZWJhZDAwMTliMzJhODVlNzNiODBkODg4YWE0NWZkMGQ2YTA0OWRhZDc3ZWVhNzZmZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjM5YWViYjI3YWY2Y2M0YWRjZWYxZGViYjgwMTAzNWFkMDBkZDE2ZWU1NzY4NDQ2YTIyOThlMjdlMjkzYTFlOCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTdmMjlhZmQ3NDQ0OGUzOTgyNjZkNGZmMzEwN2ZjM2QyYzU5MTQyN2IxNThhN2RiYjFhY2Y5OTk3ODI2YzcwYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjg5NDI1OTdhNDUyYTQ5Mzk1YWI2ODAyMjMxMWQ1NzQ2YmU4M2JhMGFkMTExNzBjMmIwYWY5YzFhMzk3OWFkNCJ9"
+        },
+        {
+          "resource": "repo://internal/ui/hostedpages.go",
+          "version": "repo-file-v1:sha256:d9b9ae0a35ce7af42365fc4d7c7b436420f574e19edc1b974cc31f5d2e04799d"
+        }
+      ]
+    },
+    {
+      "id": "claim_baa4a9d6bbd44723b17bca24619b1ca7",
+      "statement": "OIDC sign-in is a hand-written authorization code flow with PKCE, state and nonce; the ID token's JWS signature is not verified because it comes straight from the token endpoint over TLS, but alg, iss, aud/azp, exp, iat and nonce are checked.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0016-oidc-sign-in-and-sessions.md",
+          "version": "repo-file-v1:sha256:5791cdda1447132249dc2ed0748eb9e7c8c9aa63363fb0a2b2540e8645c9e656"
+        },
+        {
+          "resource": "repo://internal/oidc/oidc.go",
+          "version": "repo-file-v1:sha256:57f8dcb569bb53e18a0513c2138bc20d73d6673e205e52186c01a734eb96dbf2"
+        }
+      ]
+    },
+    {
+      "id": "claim_9595cacd584e451b8d34eee0c23b6f9f",
+      "statement": "Roles come from the ID token's groups claim matched against admin_groups then viewer_groups; a person matching neither is refused with no session, and the role is derived only at sign-in.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0016-oidc-sign-in-and-sessions.md",
+          "version": "repo-file-v1:sha256:5791cdda1447132249dc2ed0748eb9e7c8c9aa63363fb0a2b2540e8645c9e656"
+        },
+        {
+          "resource": "repo://docs/ui.md",
+          "version": "repo-file-v1:sha256:d71e086029fe94ea563062d59787de923699c4147f67be75d54c7d79ac62c50d"
+        }
+      ]
+    },
+    {
+      "id": "claim_ffebad0c7a3d40afb76a3f5819d54db1",
+      "statement": "Sessions and login states live in Postgres (only SHA-256 hashes of session IDs and state), so any replica can finish a sign-in or serve a session and sign-out ends the session everywhere.",
+      "evidence": [
+        {
+          "resource": "repo://internal/session/session.go",
+          "version": "repo-file-v1:sha256:ba6df12aa96a4d34ea7e90b3e13e6abdfbf2a51e39f130d0f3279ac18439e18b"
+        }
+      ]
+    },
+    {
+      "id": "claim_5778556a281141e9a06eb026145e0b60",
+      "statement": "internal/netguard refuses runtime repository upstreams resolving to loopback, private, link-local, unique-local, unspecified, multicast or shared addresses, checked at write time and at every dial, unless runtime_repositories.allow_private_upstreams is set; file repositories are not restricted.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0014-runtime-repositories.md",
+          "version": "repo-file-v1:sha256:45eacde5fdf9b3b21b3eecf5eceb9eb7f2fed8380c69521f8b1894dad9e91952"
+        },
+        {
+          "resource": "repo://internal/netguard/netguard.go",
+          "version": "repo-file-v1:sha256:4ba2bf27e9895fbdbe43865b384d5300669d656541e8649e2acc67b76beebe68"
+        }
+      ]
+    },
+    {
+      "id": "claim_18ef2d5d35374f1bb51511284ccf8308",
+      "statement": "Robot tokens have UI pages at /ui/tokens for listing, creating (the token shown once) and revoking them, while hosted content is managed only through the admin API.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ui.md#L476-L487",
+          "version": "repo-lines-v1:sha256:8b3dedf4545065922d320476b7c29659b325f12b8f09c1fa2daf69b2df2f6a9f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0MTY0NjNjMDUxMzczMWY0MzgyNThiNzA3MzUzMzcxMDA1MmM5MDU0OTU0NDY2YWRhZWMyMTFhM2I1Y2I3YTMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1N2MyYTJhN2UxYTIwNTNmM2U1Yzc3NzljYzg1ODY5ZDgwNzZlNjk5NDNkODY0ODkzYWQxMTBmNzZjNjI3ZTIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjZlN2M3MmFhNjAwZDNjOWNkNjZjMTAxMzU3N2VhZDY5YjE1ZTg4MDBhMjZhYTM0NTRiY2ExMzBmYzg1NjNjMTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUwN2MwZjM5NWNmODE1MTVhN2QzZmIxNGZkMDk5ODVlOTEyMjU0MmNmYWRlNzYxMmZhMDY3OThiN2EzYjBkNzEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b6cc2e986ffb42558e61e851c9e96f1f",
+      "statement": "A bearer token with the admin scope or the read-only viewer scope may call the admin API, and neither scope may carry path patterns because the admin API ignores them.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/validate.go#L704-L710",
+          "version": "repo-lines-v1:sha256:6e7ec14f878b3003c73c37342cb41afafa58cb5bdf0a003742931014b789ffca:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiODY5MDQ4YTQ1OGQ0NTVkMzk1NmFjMDBjZDliYzk3NDdmODA5ZDgyMDVkMjg5YTJmODA3ZTZlZjRlODU3NWZlYiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjlkNjI0ZjUwYWNmMWE2NTk0Y2MwNWVkMjIwNjNiMDQzODM1YTUwOTFlZDYxZWUwZWRjYWI1MjQ2NTg5YTY1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNmI0OGY3MmIyZTAyMDA1MWU1YjgwYTdiZWZhM2ViZGI3OWJmMDllNmYxZmViNmNiMDRmZTk0ZjZkNjQ1ZDQ4NSJ9"
+        },
+        {
+          "resource": "repo://internal/session/session.go",
+          "version": "repo-file-v1:sha256:ba6df12aa96a4d34ea7e90b3e13e6abdfbf2a51e39f130d0f3279ac18439e18b"
+        }
+      ]
+    },
+    {
+      "id": "claim_8ddde100c0fb45b8973bcf0b87041eaf",
+      "statement": "The admin API exposes workload identity federation rules and package search across repositories, with routes registered in internal/api/http.go.",
+      "evidence": [
+        {
+          "resource": "repo://internal/api/http.go#L110-L130",
+          "version": "repo-lines-v1:sha256:0f466ef1e61afd8874bbc8ad0d4afd787be59027fd8f3be7e6ac77cb4dcc0b86:eyJzZWxlY3RlZExpbmVDb3VudCI6MjEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlhMDFjNjAzOWQ2MTcxYjQ2MGZkMGFmNTYwMTE1YzZkNzdlODkxZTE5MjBjOGRiZDg5ZWM3OTU4MGE0MDc5YjMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI5Y2JmNGMwZWQ0OTFmNmFlMjlmYTllYTdiMWIzZWJlYWQ4YWQ5NjRkMWEyNjU5YTNjNTQwMDQzODE3M2MwZTQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ4ZGVhMjUxNmQxN2M1MTBjZDM0ZGZjNmNjYjE5NjI1Mjg5YWNhOWZmYjJkYzdjYWMwMjdkZjg2ZDliZDQ5M2YiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjkzNGZmNGYzNzBkMTJlM2RhNmUzYWU0OWQ1ZTc0ZGYxNGMyM2FjODFmYzVhMThlZTA5YTkwODQ4MTdmYTM5NTMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_148ede151c2141cd8e908a37a4e55990",
+      "statement": "Stowhouse accepts file-defined repositories and policy rules only when file_definitions_enabled is true. With runtime repositories enabled, the server can start with no repository definitions and let the admin API provision them.",
+      "evidence": [
+        {
+          "resource": "repo://examples/terraform/main.tf",
+          "version": "repo-file-v1:sha256:e5a318651144616effd87a844693010bfadf7afb7db60e674d8e4c916468ed6e"
+        },
+        {
+          "resource": "repo://internal/config/config.go#L1060-L1073",
+          "version": "repo-lines-v1:sha256:2e2e5c62602c58e405f12394e160e4c46d82a67559079ce1d9a37436028e933d:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjY3Y2RhODJkYTYwNjIzOGUwNWU2MjM5OTU2OWM1ZWUwMzk5MzQxOTY0OGFlNWQ0M2EyYmY4Y2Q2MzQ3ZjgyNjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjViYWY1NmYxMTU2ZjA1OTVhZDJhYjE5ODQwMjliZjBkM2RmZTI2YmQzNDY0M2JmN2JiOTIyZDk5MjMwMTczMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU5M2VkMmE0NDEwZTc1ZDFjYjQyM2IwYzBjODEyMzg0ZDA4OWI5MTU1MWI0ODEyZmVmZThhMjM1YWU3ZTQ2NjkifQ"
+        },
+        {
+          "resource": "repo://internal/config/validate.go#L282-L285",
+          "version": "repo-lines-v1:sha256:04ae8962979f56ff65be4cc4721c3c93ffade392ad9e1982eefdd5fa82a1fe7e:eyJzZWxlY3RlZExpbmVDb3VudCI6NCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNDMzZWNmNjNmMGYwMWZhYjYzNTExYmRiYmY4OGU2NmRlOTkwMWUwZjYyZWEyNjQ1ZDM0YTkzMDFiMmUzNjc2ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZjI5NjQwNzljM2M1YzgxNTIwZWYzM2EyYjlkMmUxNWExYjg0ZDcyODBkYjg1OTBkY2Q2NTc0N2UzZTAxMmE0MCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmM4YmYyNWE2ZTA0MjI0ZDNkMzk2OGMzZTQ5YjNlYTg3Y2Q4OGJjMzIzNWFjOTNiYjJiYTdmODc0YjdlMWMwYyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_c1d7ce996a974dbf91afe510cee714d0",
+      "statement": "A configuration file that defines repositories or policy rules without file_definitions_enabled: true fails validation.",
+      "evidence": [
+        {
+          "resource": "repo://internal/config/config.go#L1063-L1070",
+          "version": "repo-lines-v1:sha256:f46f8eb695a7b392de65e2d30a539068c920a9c37101f7195bc09199a4c2998c:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNjI1OGU5ZjM1ZmVlY2E5N2QyNzdlYzdiNmM2ZTEzNjUyZjU5ZGYwMjkyZWYzYzcwZDdiYTFlYjliNGExZDhjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjdjZGE4MmRhNjA2MjM4ZTA1ZTYyMzk5NTY5YzVlZTAzOTkzNDE5NjQ4YWU1ZDQzYTJiZjhjZDYzNDdmODI2MyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiODZkMzA1YmE2MTExZWJjYmU1MDgyNGNmZDk2NzM4MjM2NmM4ZjQ5YWQxMDVmZDI0NzcwZTE2N2EzOTEwZGI1MyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2I0NjkxNTJhNmM2NjQ0ZDI1YTY1NWYwMDMxMGUzNzFmZTBhZDc4NjEwMzgxNzM2ZDAwOWY0ZTRjMjllZjU4ZiJ9"
+        },
+        {
+          "resource": "repo://internal/config/config.go#L152-L153",
+          "version": "repo-lines-v1:sha256:05bbead12558dfe3d79e54a71362d93c4ae6b8ed662886f0362ef89f7241056c:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzA4NTc5ZGUzYTU5ZjZlNDM2ZjIzZTNkYjY4ZjRmNjhkODc4NDIxNmE0MTU0MDBkMjJkODM0Y2Y3NjhlYThkYiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzU1ZmQzOTZiNjdiOGQzZjU5ODc5MjRlYmZmZWI4Y2JkNGYzM2VhMTA0ZDlkMTUzNjgzMzhkMzE2ZWVhMTkyOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZDc2ZjkyMjVkNTg3YTIxZGExMzI2ZTg5NzZkNmM3YmFhNThkYmNhMjMwZDQ0MTk2MDc2ODY5ZGU0ZjEwNjgyYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYTA3OGY2YjFmZmI3ZDcyZWE4Y2JlMjQwNzczYjNhYjk0MDM1ODZhNjE3NDgwODU4MDRhYjM0MzliZGE3NDgwOCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_b91f8b39a3ef4df591b0284b0d44864c",
+      "statement": "When runtime routes are installed, readiness gating for the OSV ecosystems they depend on is set before the router map is swapped.",
+      "evidence": [
+        {
+          "resource": "repo://internal/server/runtime.go#L206-L219",
+          "version": "repo-lines-v1:sha256:83f617ba0ad34c14cc7ba5a808e2c97b1ceaefd9e47c456f6cadc326799bc8be:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU2NjliZTEyNjI1MDNiNzlkMTAzMTRkNDc0YzY5OTU2MjJiYTYxNDQ3NmViOGQ3Y2UyZWZlMzE2Y2ZlNmNhODgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjE2MzFiNmUyY2EwN2Q4YmFmMGViNDRlNzQ5ZGJmNDkwYjM5MmUzYTUzNGVmNjEwMjI3NzExNDZjZGY5YWYxYTIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyMjRiNzU5NDY4Y2JjZjUzN2U0OGRlZDAwNDIwM2I4NzRiNzdhZDllYWU3MDU5M2JkZWRkNGY2MWZlMmU3ZDkifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_03bfaa3410584315abec6f3ec0176044",
+      "statement": "The web UI has a page for every admin API feature except the replication feed and blob reads, organised in a left navigation rail of four groups.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ui.md#L18-L62",
+          "version": "repo-lines-v1:sha256:af6ea3d7b3d7ce1ade37becb6ac65e7ee6315a73b6d150738c5fd0c2c0abe59e:eyJzZWxlY3RlZExpbmVDb3VudCI6NDUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk3MGZjYTI2NmExZmMyMzU1NzQxNmQ2NWZmOTQxYTg5ZmNiYzdkMGVkNWJkZDVjYjQwMmU0YmI0NTIzZjBiMzYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA1YmZiZDY0YWI2ZjA3M2ZkMTcxYzM2NGU1ZWI3MTc1ZWYxNzMwMjlkM2RkODZjZTVmZjFlZWIyMDViZTZhZDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjcxZWVmYzk2NmRjM2JlYmVjYjRmMWY5ZGNkNDg3NDc1ODIzMjYzZWU1NjNmYjg2NzgyNWFiZTM5OWI2ODBhYzEifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

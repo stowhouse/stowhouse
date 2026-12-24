@@ -1,0 +1,27 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Robot tokens</h1>
+    <p class="lede">Tokens that let CI and other automation pull and publish packages.</p></div>
+  {{if .CanManage}}<div class="actions"><a class="button" href="/ui/robots/new">New token</a></div>{{end}}
+</div>
+{{if .Own}}<p>These are the tokens you own. A token can do at most what you can do at the time: when a role of yours is taken away, your tokens lose it too.</p>
+{{end}}<p>Each token grants its scopes on its repositories, optionally only for the package paths its patterns match. Only a digest of each is stored, never the token, and every replica accepts a new one, or refuses a revoked one, within {{duration .Poll}}. A token created by a signed-in user belongs to that user; one with no owner is a service token, as are the tokens in the configuration file, which are not listed here.</p>
+{{if not .Tokens}}<div class="empty"><p>No robot tokens yet. {{if .CanManage}}<a href="/ui/robots/new">Create one</a>{{else}}An admin can create one{{end}} for each CI system that needs access.</p></div>{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Name</th><th scope="col">Owner</th><th scope="col">Repositories</th><th scope="col">Scopes</th><th scope="col">Paths</th><th scope="col">State</th><th scope="col">Expires</th><th scope="col">Created</th><th scope="col">Last used</th></tr></thead>
+  <tbody>
+  {{range .Tokens}}<tr>
+    <th scope="row"><a href="/ui/tokens/{{.Name}}">{{.Name}}</a></th>
+    <td>{{template "tokenowner" .}}</td>
+    {{if .Grants}}<td colspan="2">{{template "grants" .Grants}}</td>{{else}}<td>{{template "list" .Repositories}}</td>
+    <td>{{template "scopes" .Scopes}}</td>{{end}}
+    <td>{{if .Paths}}{{template "list" .Paths}}{{else}}<span class="muted">every path</span>{{end}}</td>
+    <td>{{template "tokenstate" .State}}{{if .Overlapping}} <span class="badge warn">two secrets</span>{{end}}{{if .OverMax}} <span class="badge warn">over the maximum lifetime</span>{{end}}{{if .AllowedCIDRs}} <span class="badge muted">some addresses only</span>{{end}}</td>
+    <td>{{if .ExpiresAt.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .ExpiresAt}}">{{when .ExpiresAt}}</time>{{end}}</td>
+    <td class="pkg"><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> by {{.CreatedBy}}</td>
+    <td>{{if .LastUsedAt.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .LastUsedAt}}" title="{{when .LastUsedAt}}">{{ago $now .LastUsedAt}}</time>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}{{end}}

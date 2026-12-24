@@ -1,0 +1,37 @@
+{{- if .Values.serviceMonitor.enabled -}}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "stowhouse.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "stowhouse.labels" . | nindent 4 }}
+    {{- with .Values.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "stowhouse.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: {{ include "stowhouse.metricsPath" . }}
+      {{- if include "stowhouse.tls" . }}
+      scheme: https
+      tlsConfig:
+        {{- toYaml .Values.serviceMonitor.tlsConfig | nindent 8 }}
+      {{- else }}
+      scheme: http
+      {{- end }}
+      interval: {{ .Values.serviceMonitor.interval }}
+      scrapeTimeout: {{ .Values.serviceMonitor.scrapeTimeout }}
+      {{- with .Values.serviceMonitor.authorization }}
+      {{- if .secretName }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ .secretName }}
+          key: {{ default "token" .key }}
+      {{- end }}
+      {{- end }}
+{{- end }}

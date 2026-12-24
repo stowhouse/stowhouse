@@ -1,0 +1,104 @@
+{{define "content"}}{{$now := .Now}}{{$canWrite := .CanWrite}}{{with .Page}}{{$tab := .Tab}}{{$name := .Repo.Name}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/repositories/{{$name}}">{{$name}}</a> / Content</p>
+  <h1>{{template "plate" .Repo.Config.Format}}{{$name}}</h1>
+  <p class="lede">What has been published to this hosted repository: its packages, every stored file, and the {{if eq .Repo.Config.Format "oci"}}image{{else}}package{{end}} names it has claimed.</p></div>
+  <div class="actions"><a class="button secondary" href="/ui/repositories/{{$name}}">{{if $.Limited}}Repository page{{else}}Repository settings{{end}}</a>{{if .PromotePath}} <a class="button" href="{{.PromotePath}}">{{if eq .Repo.Config.Format "generic"}}Promote files{{else}}Promote a version{{end}}</a>{{end}}{{if .UploadPath}} <a class="button" href="{{.UploadPath}}">Upload files</a>{{end}}</div>
+</div>
+<ul class="modes" aria-label="Content">
+  {{range .Tabs}}<li><a href="{{.Path}}"{{if eq .Key $tab}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}
+</ul>
+{{if and (eq $tab "files") (eq .Repo.Config.Format "oci")}}
+<p class="empty">This repository holds images, by name, tag and digest, and no files at paths, so there are no folders to browse. The image names are under <a href="/ui/hosted/{{$name}}/claims">Claims</a>.</p>
+{{else}}
+<form class="filters" method="get" action="{{.Path}}">
+  <div class="field"><label for="prefix">{{if eq $tab "files"}}Path starts with{{else}}Name starts with{{end}}</label>
+  <input id="prefix" name="prefix" value="{{.Prefix}}" autocomplete="off" spellcheck="false"></div>
+  <div class="field submit"><button type="submit">Filter</button>{{if .Prefix}} <a href="{{.Path}}">Clear</a>{{end}}</div>
+</form>
+{{if eq $tab "packages"}}
+  {{if .Packages}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Package</th></tr></thead>
+    <tbody>
+    {{range .Packages}}<tr><th scope="row" class="pkg"><a href="{{.Path}}">{{.Name}}</a></th></tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else if .After}}<p class="muted">No more packages.</p>
+  {{else if .Prefix}}<p class="empty">No package name starts with that. Clear the filter to see every package.</p>
+  {{else}}<p class="empty">Nothing published yet. Clients publish with their own tools to the repository's URL, shown on its <a href="/ui/repositories/{{$name}}">page</a>.</p>{{end}}
+{{else if .Folder}}{{template "folder" (folder $now .)}}
+{{else if eq $tab "files"}}
+  <p class="muted">Every file {{if .Prefix}}whose path starts with that{{else}}of the repository{{end}}, by path. <a href="{{.FoldersURL}}">Browse folders</a></p>
+  {{$generic := eq .Repo.Config.Format "generic"}}
+  {{if .Files}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Path</th><th scope="col">Package</th><th scope="col">Version</th><th scope="col">Size</th><th scope="col">Digest</th><th scope="col">Published</th>{{if $generic}}<th scope="col">Downloads</th>{{end}}{{if $.Page.CanDelete}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Files}}<tr>
+      <th scope="row" class="pkg"><span class="filename">{{.Path}}</span></th>
+      <td class="pkg"><a href="{{.PackagePath}}">{{.Name}}</a></td>
+      <td>{{if .Version}}{{.Version}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td class="num">{{size .Size}}</td>
+      <td><code title="{{.Digest}}">{{digest .Digest}}</code></td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> <span class="muted">{{.CreatedBy}}</span></td>
+      {{if $generic}}<td>{{template "downloads" (downloads $now .Downloads)}}</td>{{end}}
+      {{if $.Page.CanDelete}}<td><a href="{{.DeletePath}}">Delete file</a></td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else if .After}}<p class="muted">No more files.</p>
+  {{else if .Prefix}}<p class="empty">No file path starts with that. Clear the filter to see every file.</p>
+  {{else}}<p class="empty">No files stored yet. Each publish stores its files here.</p>{{end}}
+{{else}}
+  {{$oci := eq .Repo.Config.Format "oci"}}
+  {{if $oci}}<p class="muted">An image name is claimed by the first push under it, from the moment the push starts, so groups and proxies never serve a public image of the same name in its place. The claim stays when the image is deleted; release it to let them serve the public image again.</p>
+  {{else}}<p class="muted">A name is claimed when it is first published here, so groups never serve a public package of the same name in its place. The claim stays when the content is deleted; release it to let groups serve the public package again.</p>{{end}}
+  {{if .Claims}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">{{if $oci}}Image{{else}}Package{{end}}</th><th scope="col">Claimed</th><th scope="col">By</th>{{if $canWrite}}<th scope="col"><span class="visually-hidden">Actions</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Claims}}<tr>
+      <th scope="row" class="pkg">{{if .PackagePath}}<a href="{{.PackagePath}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</th>
+      <td><time datetime="{{iso .ClaimedAt}}" title="{{when .ClaimedAt}}">{{ago $now .ClaimedAt}}</time></td>
+      <td>{{.ClaimedBy}}</td>
+      {{if $canWrite}}<td><a href="{{.ReleasePath}}">Release claim</a></td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else if .After}}<p class="muted">No more claims.</p>
+  {{else if .Prefix}}<p class="empty">No claimed name starts with that. Clear the filter to see every claim.</p>
+  {{else if $oci}}<p class="empty">No image names claimed yet. The first push of an image claims its name.</p>
+  {{else}}<p class="empty">No names claimed yet. The first publish of a package claims its name.</p>{{end}}
+{{end}}
+{{if or .FirstURL .NextURL}}<nav class="pager" aria-label="Pages">{{if .FirstURL}}<a href="{{.FirstURL}}">First page</a>{{end}}{{if .NextURL}}<a href="{{.NextURL}}" rel="next">Next page</a>{{end}}</nav>{{end}}
+{{end}}
+{{end}}{{end}}
+{{define "folder"}}{{$now := .Now}}{{$delete := .Page.CanDelete}}{{$generic := eq .Page.Repo.Config.Format "generic"}}{{$after := .Page.After}}{{with .Page.Folder}}
+<nav class="folder-path" aria-label="Folder"><ol>
+  {{range .Crumbs}}<li>{{if .URL}}<a href="{{.URL}}">{{template "foldername" .Name}}</a>{{else if .Skipped}}<span title="{{.Skipped}} more folders">…</span>{{else}}<span aria-current="page">{{template "foldername" .Name}}</span>{{end}}</li>{{end}}
+</ol></nav>
+{{if .Rows}}
+  <p class="muted"><a href="{{.ListURL}}">List every file {{if .Path}}below this folder{{else}}of the repository{{end}}</a>{{if .NeedsToken}}. A download asks for credentials that may read the repository, such as a token: being signed in here is not enough.{{end}}</p>
+  <div class="table-wrap"><table class="folder">
+    <thead><tr><th scope="col">Name</th><th scope="col">Size</th><th scope="col">Published</th><th scope="col">Version</th><th scope="col">Digest</th>{{if $generic}}<th scope="col">Downloads</th>{{end}}<th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {{range .Rows}}{{if .URL}}<tr>
+      <th scope="row" class="pkg"><a class="filename" href="{{.URL}}">{{template "foldername" .Name}}/</a></th>
+      <td class="num">{{.Files}} file{{if ne .Files "1"}}s{{end}}</td>
+      <td colspan="{{if $generic}}5{{else}}4{{end}}"></td>
+    </tr>{{else}}<tr>
+      <th scope="row" class="pkg"><span class="filename">{{template "foldername" .Name}}</span></th>
+      <td class="num">{{size .File.Size}}</td>
+      <td><time datetime="{{iso .File.CreatedAt}}" title="{{when .File.CreatedAt}}">{{ago $now .File.CreatedAt}}</time> <span class="muted">{{.File.CreatedBy}}</span></td>
+      <td class="pkg"><a href="{{.VersionURL}}">{{if .File.Version}}{{.File.Name}} {{.File.Version}}{{else if $generic}}Details<span class="visually-hidden"> of {{.Name}}</span>{{else}}{{.File.Name}}{{end}}</a></td>
+      <td><code title="{{.File.Digest}}">{{digest .File.Digest}}</code></td>
+      {{if $generic}}<td>{{template "downloads" (downloads $now .File.Downloads)}}</td>{{end}}
+      <td class="change">{{if .DownloadURL}}<a href="{{.DownloadURL}}">Download<span class="visually-hidden"> {{.Name}}</span></a>{{end}}{{if $delete}} <a href="{{.File.DeletePath}}">Delete file<span class="visually-hidden"> {{.Name}}</span></a>{{end}}</td>
+    </tr>{{end}}{{end}}
+    </tbody>
+  </table></div>
+{{else if $after}}<p class="muted">No more files.</p>
+{{else}}<p class="empty">No files stored yet. Each publish stores its files here.</p>{{end}}
+{{end}}{{end}}
+{{define "foldername"}}{{if .}}{{.}}{{else}}<span class="muted">(no name)</span>{{end}}{{end}}

@@ -1,0 +1,150 @@
+{{define "content"}}{{$now := .Now}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$p := .}}{{with .User}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/users">Users</a> / {{.ID}}</p>
+  <h1><bdi>{{.Label}}</bdi></h1></div>
+  {{if not .Disabled}}<div class="actions"><button type="button" class="danger" popovertarget="confirm-disable">Disable user</button></div>
+  {{else if not (and .Deleted .Local)}}<div class="actions">{{if .Active}}<a class="button danger" href="/ui/users/{{.ID}}/disable">Revoke their tokens</a>{{end}}
+    <form method="post" action="/ui/users/{{.ID}}/enable"><input type="hidden" name="csrf" value="{{$csrf}}"><button type="submit">Enable user</button></form></div>{{end}}
+</div>
+{{if not .Disabled}}
+<div id="confirm-disable" popover role="dialog" aria-labelledby="confirm-disable-h">
+  <h2 id="confirm-disable-h">Disable <bdi>{{.Label}}</bdi>?</h2>
+  {{template "disableeffect" .}}
+  <form method="post" action="/ui/users/{{.ID}}/disable">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    {{template "revokechoice" $p}}
+    <div class="confirm">
+      <button type="submit" class="danger">Disable user</button>
+      <button type="button" class="secondary" popovertarget="confirm-disable" popovertargetaction="hide">Cancel</button>
+    </div>
+  </form>
+  <p class="hint">Or review it on the <a href="/ui/users/{{.ID}}/disable">confirmation page</a>.</p>
+</div>
+{{end}}
+<section aria-labelledby="account-h">
+  <h2 id="account-h">Account</h2>
+  <dl class="settings">
+    <dt>State</dt><dd>{{template "userstate" .}}{{if .Deleted}} since <time datetime="{{iso .DeletedAt}}">{{when .DeletedAt}}</time>{{else if .Disabled}} since <time datetime="{{iso .DisabledAt}}">{{when .DisabledAt}}</time>{{end}}</dd>
+    <dt>Kind</dt><dd>{{template "userkind" .}}</dd>
+    {{if .Local}}<dt>Username</dt><dd>{{.Login}}{{if .Self}} <span class="muted">(you)</span>{{end}}</dd>
+    {{else}}<dt>Subject</dt><dd><code>{{.Login}}</code>{{if .Self}} <span class="muted">(you)</span>{{end}}</dd>
+    <dt>Issuer</dt><dd><code>{{.Issuer}}</code></dd>{{end}}
+    <dt>Name</dt><dd>{{template "usertext" .Name}}</dd>
+    <dt>Email</dt><dd>{{template "usertext" .Email}}</dd>
+    <dt>Role</dt><dd>{{.Role}}{{if not .Local}} <span class="muted">(as of their last sign-in)</span>{{end}}</dd>
+    {{if .MustChangePassword}}<dt>Password</dt><dd>must be changed at the next sign-in</dd>
+    {{else if not $p.PasswordChangedAt.IsZero}}<dt>Password</dt><dd>{{if $p.PasswordExpired}}has expired: they must choose a new one before anything else{{else}}in use since <time datetime="{{iso $p.PasswordChangedAt}}">{{when $p.PasswordChangedAt}}</time>{{if not $p.PasswordExpiresAt.IsZero}}, must be changed by <time datetime="{{iso $p.PasswordExpiresAt}}">{{when $p.PasswordExpiresAt}}</time>{{end}}{{end}}</dd>{{end}}
+    {{if and .Local (not .Deleted)}}<dt>Two-step sign-in</dt><dd>{{if .MFAEnrolledAt.IsZero}}off{{else}}on since <time datetime="{{iso .MFAEnrolledAt}}">{{when .MFAEnrolledAt}}</time>{{end}}</dd>{{end}}
+    <dt>Created</dt><dd><time datetime="{{iso .CreatedAt}}">{{when .CreatedAt}}</time></dd>
+    <dt>Last sign-in</dt><dd>{{if .LastSignInAt.IsZero}}never{{else}}<time datetime="{{iso .LastSignInAt}}" title="{{when .LastSignInAt}}">{{ago $now .LastSignInAt}}</time>{{end}}</dd>
+  </dl>
+</section>
+{{if not .Deleted}}
+<section aria-labelledby="manage-h">
+  <h2 id="manage-h">Manage</h2>
+  {{if $p.Error}}<div class="alert" role="alert"><strong>Not changed.</strong> {{$p.Error}}</div>{{end}}
+  {{if .Local}}{{$role := .Role}}
+  <form method="post" action="/ui/users/{{.ID}}/role" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="role">Role</label>
+      <select id="role" name="role" aria-describedby="role-hint">
+        {{range $p.Roles}}<option value="{{.Role}}"{{if eq .Role $role}} selected{{end}}>{{.Role}}: {{.May}}</option>{{end}}
+      </select>
+      <p class="hint" id="role-hint">A change ends their sessions. Their tokens stay, and may do no more than the new role allows.</p>
+    </div>
+    <div class="buttons"><button type="submit">Save role</button></div>
+  </form>
+  <form method="post" action="/ui/users/{{.ID}}/unlock">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="buttons"><a class="button secondary" href="{{if .Self}}/ui/auth/password{{else}}/ui/users/{{.ID}}/password{{end}}">{{if .Self}}Change your password{{else}}Reset password{{end}}</a>
+    <button type="submit" class="secondary">Clear lockout</button>{{if .Self}}
+    <a class="button secondary" href="/ui/auth/mfa">Your two-step sign-in</a>{{end}}</div>
+  </form>
+  {{if not (or .Self .MFAEnrolledAt.IsZero)}}
+  <div class="buttons"><button type="button" class="secondary" popovertarget="confirm-mfa">Reset two-step sign-in</button></div>
+  <div id="confirm-mfa" popover role="dialog" aria-labelledby="confirm-mfa-h">
+    <h2 id="confirm-mfa-h">Reset two-step sign-in of <bdi>{{.Label}}</bdi>?</h2>
+    <p>For when they lost their authenticator app and their recovery codes. Make sure that it is them who asks: from then on their password alone signs them in, or lets them set it up again. Their sessions end.</p>
+    <form method="post" action="/ui/users/{{.ID}}/mfa">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="confirm">
+        <button type="submit" class="danger">Reset two-step sign-in</button>
+        <button type="button" class="secondary" popovertarget="confirm-mfa" popovertargetaction="hide">Cancel</button>
+      </div>
+    </form>
+  </div>
+  {{end}}
+  {{else}}<p class="muted">Their role comes from the identity provider's groups, and their password is the identity provider's.</p>{{end}}
+  <p><a href="/ui/users/{{.ID}}/delete">Delete this user</a></p>
+</section>
+{{end}}
+{{end}}
+{{with .Access}}
+<section aria-labelledby="access-h">
+  <h2 id="access-h">Access</h2>
+  <p>{{if $p.User.Deleted}}None: the user is deleted.
+    {{- else if $p.User.Disabled}}None while the user is disabled. Enabled, their global role is <strong>{{$p.User.Role}}</strong>.
+    {{- else if eq $p.User.Role "admin"}}<strong>admin</strong>: everything, on every repository.
+    {{- else if eq $p.User.Role "viewer"}}<strong>viewer</strong>: reads every repository and the registry's settings, and has the roles below.
+    {{- else if eq $p.User.Role "none"}}<strong>none</strong>: no role on the registry as a whole, only the roles below.
+    {{- else}}<strong>{{$p.User.Role}}</strong>: a role this release does not know, which gives nothing.{{end}}
+    <span class="muted">{{if $p.User.Local}}The global role is set on the user.{{else}}The global role comes from their groups at their last sign-in.{{end}}</span></p>
+  {{if .Bindings}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Repository</th><th scope="col">Role</th><th scope="col">From</th><th scope="col">Effect</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+    <tbody>
+    {{range .Bindings}}<tr>
+      <th scope="row">{{template "bindingrepo" .}}</th><td>{{.Role}}</td>
+      <td>{{if .Subject.UserID}}a binding on this user{{else}}<code>{{.Subject.ClaimValue}}</code> <span class="muted">held at their last sign-in</span>{{end}}</td>
+      <td>{{template "bindingeffect" .}}</td>
+      <td><a href="/ui/role-bindings/{{.ID}}" aria-label="Change or delete role binding {{.ID}}">Change</a></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No roles on single repositories.</p>{{end}}
+  {{if .StaleClaims}}<p class="muted">Roles from their groups count again after their next sign-in: the last one did not record them.</p>{{end}}
+  {{if and .Enabled (ne $p.User.Role "admin") (not $p.User.Deleted)}}<p><a href="/ui/role-bindings/new?user_id={{$p.User.ID}}">Give this user a role on a repository</a></p>{{end}}
+</section>
+{{end}}
+{{if not $p.User.Disabled}}
+<section aria-labelledby="sessions-h">
+  <h2 id="sessions-h">Sessions</h2>
+  {{if .Sessions.Rows}}
+  {{template "sessiontable" .Sessions}}
+  <div class="buttons"><button type="button" class="danger" popovertarget="confirm-sessions">End all sessions</button></div>
+  <div id="confirm-sessions" popover role="dialog" aria-labelledby="confirm-sessions-h">
+    <h2 id="confirm-sessions-h">End all sessions of <bdi>{{$p.User.Label}}</bdi>?</h2>
+    <p>{{if $p.User.Self}}<strong>This is your own user</strong>: you are signed out too. {{else}}They are signed out everywhere. {{end}}They can sign in again: to keep somebody out, {{if $p.User.Local}}reset their password or {{end}}disable the user.</p>
+    <form method="post" action="/ui/users/{{$p.User.ID}}/sessions/end">
+      <input type="hidden" name="csrf" value="{{$csrf}}">
+      <div class="confirm">
+        <button type="submit" class="danger">End all sessions</button>
+        <button type="button" class="secondary" popovertarget="confirm-sessions" popovertargetaction="hide">Cancel</button>
+      </div>
+    </form>
+  </div>
+  {{else}}<div class="empty"><p>None. They are not signed in to the web UI.</p></div>{{end}}
+</section>
+{{end}}
+<section aria-labelledby="owned-h">
+  <h2 id="owned-h">Tokens they own</h2>
+  {{if .Tokens}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Repositories</th><th scope="col">Scopes</th><th scope="col">State</th><th scope="col">Expires</th><th scope="col">Created</th><th scope="col">Last used</th></tr></thead>
+    <tbody>
+    {{range .Tokens}}<tr>
+      <th scope="row"><a href="/ui/tokens/{{.Name}}">{{.Name}}</a></th>
+      {{if .Grants}}<td colspan="2">{{template "grants" .Grants}}</td>{{else}}<td>{{template "list" .Repositories}}</td>
+      <td>{{template "scopes" .Scopes}}</td>{{end}}
+      <td>{{template "tokenstate" .State}}</td>
+      <td>{{if .ExpiresAt.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .ExpiresAt}}">{{when .ExpiresAt}}</time>{{end}}</td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time></td>
+      <td>{{if .LastUsedAt.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .LastUsedAt}}" title="{{when .LastUsedAt}}">{{ago $now .LastUsedAt}}</time>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>None. A token belongs to the user whose session created it; one created with another token is a service token.</p></div>{{end}}
+</section>
+<p class="muted">Every change of a user and every revoke of a token is recorded in the <a href="/ui/audit">audit log</a>.</p>
+{{end}}{{end}}

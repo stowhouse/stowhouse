@@ -1,0 +1,80 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></p>
+  <h1 class="pkg">{{.Package}}</h1></div>
+</div>
+
+<section aria-labelledby="versions-h">
+  <h2 id="versions-h">Versions</h2>
+  {{if .Versions}}
+  <p class="muted">Each version this repository has cached or decided on, newest activity first, with its latest policy decision.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Version</th><th scope="col">Policy decision</th><th scope="col">Cached files</th><th scope="col">Downloads</th><th scope="col">Last activity</th></tr></thead>
+    <tbody>
+    {{range .Versions}}<tr>
+      <th scope="row">{{.Version}}</th>
+      <td class="decision">{{template "decision" .Decision}}</td>
+      <td>{{range .Files}}<div class="file"><span class="filename">{{.Filename}}</span> <span class="muted">{{size .Size}}</span> <code title="{{.Digest}}">{{digest .Digest}}</code></div>{{else}}<span class="muted">not cached</span>{{end}}</td>
+      <td>{{template "downloads" (downloads $now .Downloads)}}</td>
+      <td><time datetime="{{iso .Latest}}" title="{{when .Latest}}">{{ago $now .Latest}}</time></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">This repository has neither cached nor decided on any version of this package.</p>{{end}}
+</section>
+
+{{if .Published}}
+<section aria-labelledby="downloads-h">
+  <h2 id="downloads-h">Downloads</h2>
+  <p class="muted">Published versions clients downloaded from this repository since {{when .DownloadsSince}}, most recent first. An image's versions are its manifests: a pull of a multi-platform image counts its index and one platform's manifest.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Version</th><th scope="col">Downloads</th><th scope="col">Last downloaded</th></tr></thead>
+    <tbody>
+    {{range .Published}}<tr>
+      <th scope="row"><span class="filename">{{.Version}}</span></th>
+      <td class="num">{{.Count}}</td>
+      <td><time datetime="{{iso .Last}}" title="{{when .Last}}">{{ago $now .Last}}</time></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+</section>
+{{end}}
+<section aria-labelledby="sboms-h">
+  <h2 id="sboms-h">Software bills of materials</h2>
+  {{if .SBOMs}}{{$repo := .Repo}}{{$scans := .Scans}}
+  <p class="muted">SBOMs builders attached to the files this repository holds. Each version's link lists the components as JSON.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Version</th><th scope="col">Format</th><th scope="col">Components</th><th scope="col">Describes</th><th scope="col">Tool</th><th scope="col">Source</th><th scope="col">Recorded</th><th scope="col">Vulnerabilities</th></tr></thead>
+    <tbody>
+    {{range .SBOMs}}<tr>
+      <th scope="row"><a href="/api/v1/packages/{{pathseg $repo}}/{{pathseg .Coordinates.Name}}/{{pathseg .Coordinates.Version}}/sbom" title="SBOMs and components as JSON">{{.Coordinates.Version}}</a></th>
+      <td>{{if eq .Format "spdx"}}SPDX{{else}}CycloneDX{{end}} {{.SpecVersion}}</td>
+      <td>{{.Components}}</td>
+      <td>{{if .Path}}<span class="filename">{{.Path}}</span> {{end}}<code title="{{.ArtifactDigest}}">{{digest .ArtifactDigest}}</code></td>
+      <td>{{if .Tool}}{{.Tool}}{{else}}<span class="muted">not stated</span>{{end}}</td>
+      <td>{{.Source}} <span class="muted">{{.CreatedBy}}</span></td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time></td>
+      <td>{{with index $scans .ID}}{{range .}}<div title="{{.Title}}">{{.Scanner}}: {{.Text}}</div>{{end}}{{else}}<span class="muted">not scanned</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No SBOM is stored for the files this repository holds of this package. Builders attach them through the upload API, attestations or OCI referrers.</p>{{end}}
+</section>
+
+<section aria-labelledby="decisions-h">
+  <h2 id="decisions-h">Recent decisions</h2>
+  {{if .Decisions}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">When</th><th scope="col">Version</th><th scope="col">Decision</th>{{if .Clients}}<th scope="col">Client</th>{{end}}</tr></thead>
+    <tbody>
+    {{$clients := .Clients}}{{range .Decisions}}<tr>
+      <td><time datetime="{{iso .Time}}" title="{{when .Time}}">{{ago $now .Time}}</time></td>
+      <td>{{.Coordinates.Version}}</td>
+      <td class="decision">{{template "decision" .}}</td>
+      {{if $clients}}<td>{{.Principal}}{{if .ClientIP}} <span class="muted">{{.ClientIP}}</span>{{end}}</td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No policy decisions recorded.</p>{{end}}
+</section>
+{{end}}{{end}}

@@ -1,0 +1,106 @@
+{{define "content"}}{{$now := .Now}}{{$csrfField := .CSRFField}}{{$csrf := .ID.CSRFToken}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Vulnerabilities</h1>
+    <p class="lede">What the scanners last found in the SBOMs of what the repositories you can read hold. <a href="/ui/vulnerabilities/proxied">Known vulnerabilities of proxied versions</a> need no SBOM.</p></div>
+  <div class="actions">
+    {{if .ScanEnabled}}<a class="button secondary" href="{{.SARIFURL}}" download>Export SARIF</a>
+    {{if .VEXURL}}<a class="button secondary" href="{{.VEXURL}}" download>Export VEX</a>
+    {{end}}<a class="button secondary" href="{{.CSVURL}}" download>Export CSV</a>{{end}}
+    {{if .CanRescan}}<form method="post" action="/ui/vulnerabilities/rescan">
+      <input type="hidden" name="{{$csrfField}}" value="{{$csrf}}">
+      <button type="submit" class="secondary"{{if .Summary.Rescan.Pending}} disabled{{end}}>Run full scan</button>
+    </form>{{end}}
+  </div>
+</div>
+{{with .Alert}}<div class="alert" role="alert"><strong>Full scan not requested.</strong> {{.}}</div>{{end}}
+{{if not .ScanEnabled}}
+<div class="empty"><p>Vulnerability scanning is not enabled on this server. Set <code>scan.enabled</code> and at least one scanner under <code>scan.scanners</code> in the configuration file; stowhouse then scans every stored SBOM with Trivy or Grype and lists the findings here.</p></div>
+{{else}}
+<dl class="ledger">
+  <div><dt>Critical</dt>
+    <dd><span class="num">{{.Critical.Findings}}</span> {{if eq .Critical.Findings 1}}finding{{else}}findings{{end}}</dd>
+    <dd class="note">{{.Critical.Fixable}} with a fix available</dd></div>
+  <div><dt>High</dt>
+    <dd><span class="num">{{.High.Findings}}</span> {{if eq .High.Findings 1}}finding{{else}}findings{{end}}</dd>
+    <dd class="note">{{.High.Fixable}} with a fix available</dd></div>
+  <div><dt>SBOM coverage</dt>
+    <dd>{{if .Versions}}<span class="num">{{.CoveragePercent}}%</span> of stored versions{{else}}<span class="badge muted">nothing stored</span>{{end}}</dd>
+    <dd class="note">{{.Summary.Scanned}} of {{.Summary.SBOMs}} {{if eq .Summary.SBOMs 1}}SBOM{{else}}SBOMs{{end}} scanned by {{if eq (len .Scanners) 1}}the scanner{{else}}every scanner{{end}} · <a href="/ui/sboms{{if .Query.Repo}}?repo={{.Query.Repo}}{{end}}">coverage by repository</a></dd></div>
+  <div><dt>Blocked promotions</dt>
+    <dd><span class="num">{{.Summary.BlockedPromotions}}</span> in the last 30 days</dd>
+    <dd class="note">refused by a vulnerability rule</dd></div>
+</dl>
+<p class="muted scan-state">Scanned by {{range $i, $s := .Scanners}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}.
+  {{with .Summary.Rescan}}{{if .Pending}}<span class="badge accent">full scan pending</span> asked for{{with .RequestedBy}} by {{.}}{{end}} <time datetime="{{iso .RequestedAt}}" title="{{when .RequestedAt}}">{{ago $now .RequestedAt}}</time>.
+  {{else if not .FinishedAt.IsZero}}Last full scan finished <time datetime="{{iso .FinishedAt}}" title="{{when .FinishedAt}}">{{ago $now .FinishedAt}}</time>{{with .RequestedBy}}, asked for by {{.}}{{end}}.{{end}}{{end}}</p>
+
+<section class="panel" aria-labelledby="dist-h">
+  <h2 id="dist-h">Findings by severity</h2>
+  {{if .Bars}}
+  <div class="sevbar" role="img" aria-label="{{range $i, $b := .Bars}}{{if $i}}, {{end}}{{$b.Findings}} {{$b.Severity}}{{end}}">
+    {{range .Bars}}<span class="sev-{{.Severity}} grow-{{.Grow}}" title="{{.Findings}} {{.Severity}}"></span>{{end}}
+  </div>
+  {{else}}<p class="muted">{{if .Summary.SBOMs}}The latest scans found nothing{{if .Query.Repo}} in {{.Query.Repo}}{{end}}.{{else}}No SBOM is stored{{if .Query.Repo}} for {{.Query.Repo}}{{end}} yet, so there is nothing to scan.{{end}}</p>{{end}}
+  <nav class="chips" aria-label="Filter by severity">
+    {{range .Chips}}<a href="{{.URL}}"{{if .Current}} aria-current="true"{{end}}>{{if .Severity}}<span class="swatch sev-{{.Severity}}" aria-hidden="true"></span>{{title .Severity}}{{else}}All{{end}} <span class="count">{{.Findings}}</span></a>{{end}}
+  </nav>
+  <p class="muted">An SBOM that several repositories hold counts once here; the list below shows its findings under each of them.</p>
+</section>
+
+<section aria-labelledby="findings-h">
+  <h2 id="findings-h">Findings</h2>
+  <div class="panel">
+  <form method="get" action="/ui/vulnerabilities" class="filters" aria-label="Filter findings">
+    {{if .Query.Severity}}<input type="hidden" name="severity" value="{{.Query.Severity}}">{{end}}
+    <div class="field">
+      <label for="repo">Repository</label>
+      <select id="repo" name="repo">
+        <option value="">any</option>
+        {{$r := .Query.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="advisory">Advisory</label>
+      <input id="advisory" name="advisory" value="{{.Query.Advisory}}" placeholder="CVE-2024-1234" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="package">Artifact package</label>
+      <input id="package" name="package" value="{{.Query.Package}}" placeholder="exact name" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field check">
+      <input type="checkbox" id="fixable" name="fixable" value="true"{{if .Query.Fixable}} checked{{end}}>
+      <label for="fixable">Fix available</label>
+    </div>
+    <div class="field submit"><button type="submit">Show</button>{{if .Filtered}} <a href="/ui/vulnerabilities">Clear</a>{{end}}</div>
+  </form>
+  </div>
+  {{if .Findings}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Advisory</th><th scope="col">Severity</th><th scope="col">Package</th><th scope="col">Fixed in</th><th scope="col">Artifact</th><th scope="col">Gate status</th><th scope="col">Detected</th></tr></thead>
+    <tbody>
+    {{range .Findings}}<tr>
+      <th scope="row"><a class="advisory" href="/ui/vulnerabilities?advisory={{.F.ID}}">{{.F.ID}}</a>{{range .F.Aliases}} <span class="reason advisory">{{.}}</span>{{end}}</th>
+      <td><span class="sevmark"><span class="swatch sev-{{.F.Severity}}" aria-hidden="true"></span>{{title .F.Severity}}</span>{{if .Exploit.Known}} <span class="badge bad" title="CISA's Known Exploited Vulnerabilities catalog lists it{{if not .Exploit.KnownSince.IsZero}}, since {{.Exploit.KnownSince.Format "2006-01-02"}}{{end}}.">Known exploited</span>{{end}}{{with risk .F .Exploit}} <span class="reason">{{.}}</span>{{end}}</td>
+      <td class="pkg">{{.F.Package}}{{if .F.Version}} <span class="filename">{{.F.Version}}</span>{{end}}</td>
+      <td>{{if .F.FixedVersions}}{{range $i, $v := .F.FixedVersions}}{{if $i}}, {{end}}<span class="filename">{{$v}}</span>{{end}}{{else}}<span class="muted">no fix known</span>{{end}}</td>
+      <td class="pkg">{{template "plate" .SBOM.Coordinates.Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a> <a href="{{.PackageURL}}">{{.SBOM.Coordinates.Name}}</a>
+        {{if .Path}}{{.SBOM.Coordinates.Version}}{{else}}<code title="{{.SBOM.ArtifactDigest}}">{{digest .SBOM.ArtifactDigest}}</code>{{end}}
+        <span class="reason">by {{.Scanner}}</span></td>
+      <td>{{if eq .Gate.Status "blocked"}}<span class="badge bad" title="Refused {{when .Gate.DecidedAt}}">Blocked</span> <span class="reason">by {{if $.Limited}}{{.Gate.Rule}}{{else}}<a href="/ui/rules/{{.Gate.Rule}}">{{.Gate.Rule}}</a>{{end}}</span>
+        {{else}}<span class="badge muted" title="No refusal of this version by a vulnerability rule is on record. Rules decide when a version is requested, published or promoted.">No refusal on record</span>{{end}}
+        {{with .VEX}}<span class="badge {{if .Clears}}accent{{else}}muted{{end}}" title="A VEX document of {{when .At}}{{with .By}}, sent by {{.}},{{end}} says so{{with .Justification}}: {{.}}{{end}}{{with .Detail}}: {{.}}{{end}}">VEX: {{vexstatus .Status}}</span>{{end}}
+        {{if .Waiver}}<span class="badge accent" title="Accepted until {{when .Waiver.Expires}}{{with .Waiver.Reason}}: {{.}}{{end}}">Waived</span> <span class="reason">by {{.Waiver.ID}}</span>
+        {{else if $.CanWrite}}<a href="/ui/approvals/new?repository={{.Repo}}&amp;ecosystem={{.SBOM.Coordinates.Ecosystem}}&amp;package={{.SBOM.Coordinates.Name}}&amp;version={{.SBOM.Coordinates.Version}}&amp;advisory={{.F.ID}}" aria-label="Waive {{.F.ID}} for {{.SBOM.Coordinates.Name}} {{.SBOM.Coordinates.Version}}">Waive</a>{{end}}</td>
+      <td><time datetime="{{iso .DetectedAt}}" title="{{when .DetectedAt}}">{{ago $now .DetectedAt}}</time></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else if .Filtered}}<div class="empty"><p>No finding matches. <a href="/ui/vulnerabilities">Clear the filters</a>.</p></div>
+  {{else}}<div class="empty"><p>The latest scans report no finding. A stored SBOM is scanned within a poll of the rescan loop and again whenever a scanner's advisory database changes.</p></div>{{end}}
+  <nav class="pager" aria-label="Finding pages">
+    {{if .FirstURL}}<a href="{{.FirstURL}}">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More findings</a>{{end}}
+  </nav>
+</section>
+{{end}}
+{{end}}{{end}}

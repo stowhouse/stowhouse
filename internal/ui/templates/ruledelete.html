@@ -1,0 +1,18 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/policies">Policies</a> / <a href="/ui/rules/{{.Rule.Name}}">{{.Rule.Name}}</a> / delete</p>
+  <h1>Delete {{.Rule.Name}}?</h1></div>
+</div>
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not deleted.</strong> Someone changed this rule after you opened this page. Check its <a href="/ui/rules/{{.Rule.Name}}">current settings</a>; if you still want it gone, confirm again below.</div>{{end}}
+{{if .InUse}}<div class="alert" role="alert"><strong>Not deleted.</strong> {{.InUse}}.</div>{{end}}
+<div class="panel">
+<p>Every replica stops applying <code>{{.Rule.Name}}</code> once it is deleted. Its history stays, and it can be restored from there.</p>
+{{if .Rule.UsedBy}}<p>Used by {{range $i, $r := .Rule.UsedBy}}{{if $i}}, {{end}}<a href="/ui/repositories/{{$r}}">{{$r}}</a>{{end}}: a rule a repository names cannot be deleted. Remove it from their policy first.</p>{{end}}
+<form method="post" action="/ui/rules/{{.Rule.Name}}/delete" class="confirm">
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="version" value="{{.Version}}">
+  <button type="submit" class="danger">Delete rule</button>
+  <a class="button secondary" href="/ui/rules/{{.Rule.Name}}">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}

@@ -1,0 +1,9 @@
+Scanner output fixtures for the trivy and grype parsers and the fake
+scanner (ADR 0042). They follow the JSON reports of Trivy 0.58
+(`trivy sbom --format json`, `trivy version --format json`) and Grype 0.86
+(`grype sbom:<file> -o json`, `grype db status -o json` for database schema
+6; the -v5 file is a schema 5 status), trimmed to a few findings, with some
+fields the parsers ignore kept so that the fixtures exercise skipping them.
+grype-report-ignored.json has an ignoredMatches entry shaped like the
+match Grype's built-in kernel-headers rule drops. The weekly online job is where real scanner output is checked against the
+parsers.

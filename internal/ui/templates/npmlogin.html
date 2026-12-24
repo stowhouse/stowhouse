@@ -1,0 +1,32 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{$who := .ID.Principal}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/tokens">Robot tokens</a> / npm login</p>
+  <h1>Approve this npm login?</h1></div>
+</div>
+{{if .Errors}}<div class="alert" role="alert"><strong>Not approved.</strong><ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<div class="panel">
+<p>Someone ran <code>npm login</code> and asks for a token of yours. <strong>Approve only if you started it yourself, just now.</strong> Whoever started it gets the token and acts as you with it.</p>
+<div class="table-wrap"><table>
+  <tbody>
+  <tr><th scope="row">Repository</th><td><code>{{.Repository}}</code></td></tr>
+  <tr><th scope="row">Started from</th><td><code>{{.ClientIP}}</code>{{if .Elsewhere}} (you are at <code>{{.OwnIP}}</code>){{else}}, the address you have too{{end}}</td></tr>
+  <tr><th scope="row">Client, as it says</th><td>{{if .UserAgent}}<code>{{.UserAgent}}</code>{{else}}not said{{end}}</td></tr>
+  <tr><th scope="row">Started at</th><td><time datetime="{{iso .CreatedAt}}">{{when .CreatedAt}}</time></td></tr>
+  <tr><th scope="row">Approve before</th><td><time datetime="{{iso .ExpiresAt}}">{{when .ExpiresAt}}</time></td></tr>
+  <tr><th scope="row">The token</th><td>belongs to <bdi>{{$who}}</bdi>, reads this repository, works for {{.TokenLifetime}}</td></tr>
+  </tbody>
+</table></div>
+<form method="post" action="/ui/npm-login">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <input type="hidden" name="id" value="{{.LoginID}}">
+  {{if .PublishTo}}<div class="check"><input type="checkbox" id="publish" name="publish" value="true"{{if .Publish}} checked{{end}}>
+    <label for="publish">The token may also publish to <code>{{.PublishTo}}</code></label></div>{{end}}
+  {{if .Elsewhere}}<div class="check"><input type="checkbox" id="elsewhere" name="elsewhere" value="true">
+    <label for="elsewhere">I started this login myself, at <code>{{.ClientIP}}</code></label></div>{{end}}
+  <div class="confirm">
+    <button type="submit" name="decision" value="approve">Approve</button>
+    <button type="submit" name="decision" value="deny" class="danger">Deny</button>
+  </div>
+</form>
+</div>
+{{end}}{{end}}

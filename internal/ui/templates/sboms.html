@@ -1,0 +1,91 @@
+{{define "content"}}{{$now := .Now}}{{$limited := .Limited}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>SBOMs</h1>
+    <p class="lede">The software bills of materials builders attached to what the repositories you can read hold.</p></div>
+</div>
+{{if not $limited}}<section aria-labelledby="component-h">
+  <h2 id="component-h">Find a component</h2>
+  <div class="panel">
+  <form method="get" action="/ui/sboms/components" class="filters" aria-label="Search components">
+    <div class="field">
+      <label for="component-name">Component name</label>
+      <input id="component-name" name="name" placeholder="log4j-core or log4j*" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="component-version">Component version</label>
+      <input id="component-version" name="version" placeholder="any" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field submit"><button type="submit">Search</button> <a href="/ui/sboms/components">Search by package URL</a></div>
+  </form>
+  </div>
+</section>{{end}}
+<section aria-labelledby="coverage-h">
+  <h2 id="coverage-h">Coverage by repository</h2>
+  {{if .Coverage}}
+  <p class="muted">The share of each repository's stored versions with at least one SBOM. stowhouse keeps the SBOMs builders attach through the upload API, attestations or OCI referrers; it does not generate them.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Repository</th><th scope="col">Type</th><th scope="col" class="num">Stored versions</th><th scope="col" class="num">With an SBOM</th><th scope="col">Coverage</th></tr></thead>
+    <tbody>
+    {{range .Coverage}}<tr>
+      <th scope="row">{{template "plate" .Format}}<a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></th>
+      <td>{{.Type}}</td>
+      <td class="num">{{.Versions}}</td>
+      <td class="num"><a href="/ui/sboms?repo={{.Repo}}">{{.WithSBOM}}</a></td>
+      <td>{{if .Versions}}<meter aria-label="SBOM coverage of {{.Repo}}" min="0" max="{{.Versions}}" low="{{.Versions}}" optimum="{{.Versions}}" value="{{.WithSBOM}}">{{.Percent}}%</meter> {{.Percent}}%{{else}}<span class="muted">nothing stored</span>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No repository that holds content matches.</p>{{end}}
+</section>
+<section aria-labelledby="stored-h">
+  <h2 id="stored-h">Stored SBOMs</h2>
+  <div class="panel">
+  <form method="get" action="/ui/sboms" class="filters" aria-label="Filter SBOMs">
+    <div class="field">
+      <label for="repo">Repository</label>
+      <select id="repo" name="repo">
+        <option value="">any</option>
+        {{$r := .Query.Repo}}{{range .Repos}}<option value="{{.}}"{{if eq . $r}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="format">Format</label>
+      <select id="format" name="format">
+        <option value="">any</option>
+        {{$f := .Query.Format}}{{range .Formats}}<option value="{{.}}"{{if eq . $f}} selected{{end}}>{{if eq . "spdx"}}SPDX{{else}}CycloneDX{{end}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="source">Source</label>
+      <select id="source" name="source">
+        <option value="">any</option>
+        {{$s := .Query.Source}}{{range .Sources}}<option value="{{.}}"{{if eq . $s}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </div>
+    <div class="field submit"><button type="submit">Show</button>{{if .Filtered}} <a href="/ui/sboms">Clear</a>{{end}}</div>
+  </form>
+  </div>
+  {{if .SBOMs}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Package</th><th scope="col">Repository</th><th scope="col">Version</th><th scope="col">Format</th><th scope="col" class="num">Components</th><th scope="col">Tool</th><th scope="col">Source</th><th scope="col">Recorded</th></tr></thead>
+    <tbody>
+    {{range .SBOMs}}<tr>
+      <th scope="row" class="pkg"><a href="{{.PackageURL}}">{{.Coordinates.Name}}</a></th>
+      <td>{{template "plate" .Coordinates.Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
+      <td>{{if .Path}}{{.Coordinates.Version}} <span class="filename">{{.Path}}</span>{{else}}<code title="{{.ArtifactDigest}}">{{digest .ArtifactDigest}}</code>{{end}}</td>
+      <td>{{if eq .Format "spdx"}}SPDX{{else}}CycloneDX{{end}} {{.SpecVersion}}</td>
+      <td class="num"><a href="/api/v1/packages/{{pathseg .Repo}}/{{pathseg .Coordinates.Name}}/{{pathseg .Coordinates.Version}}/sbom" title="SBOMs and components as JSON">{{.Components}}</a></td>
+      <td>{{if .Tool}}{{.Tool}}{{else}}<span class="muted">not stated</span>{{end}}</td>
+      <td>{{.Source}} <span class="muted">{{.CreatedBy}}</span></td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else if .Filtered}}<div class="empty"><p>No stored SBOM matches. <a href="/ui/sboms">Clear the filters</a>.</p></div>
+  {{else}}<div class="empty"><p>No SBOM is stored yet. Builders attach them with <code>PUT /api/v1/hosted/{repo}/sboms/{name}/{version}</code>, as attestations or as OCI referrers.</p></div>{{end}}
+  <nav class="pager" aria-label="SBOM pages">
+    {{if .Query.Offset}}<a href="/ui/sboms?repo={{.Query.Repo}}&amp;format={{.Query.Format}}&amp;source={{.Query.Source}}">First page</a>{{end}}
+    {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Older SBOMs</a>{{end}}
+  </nav>
+</section>
+{{end}}{{end}}

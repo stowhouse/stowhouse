@@ -1,0 +1,15 @@
+{{define "content"}}{{with .Page}}{{with .Binding}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/role-bindings">Role bindings</a> / <a href="/ui/role-bindings/{{.ID}}">{{.ID}}</a> / delete</p>
+  <h1>Delete this role binding?</h1></div>
+</div>
+<div class="panel">
+<p>{{template "bindingsubject" .}} is <strong>{{.Role}}</strong> on {{template "bindingrepo" .}}.</p>
+{{template "bindingdeleteeffect" .}}
+<form method="post" action="/ui/role-bindings/{{.ID}}/delete" class="confirm">
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <button type="submit" class="danger">Delete role binding</button>
+  <a class="button secondary" href="/ui/role-bindings/{{.ID}}">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}{{end}}

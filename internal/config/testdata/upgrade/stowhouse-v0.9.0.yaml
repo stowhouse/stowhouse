@@ -1,0 +1,845 @@
+# stowhouse configuration (schema version 1).
+#
+# Every setting a node has is in this file (ADR 0007). Unknown fields are
+# errors. Durations are Go duration strings ("90s", "1h30m") and may start
+# with whole days ("7d", "1d12h"). Commented values are the defaults.
+version: 1
+file_definitions_enabled: true
+
+server:
+  listen: ":8080"
+  # External URL clients use; rewritten metadata points artifact URLs here.
+  # When unset, it is derived from each request's Host header.
+  base_url: "https://stowhouse.example.com"
+  # Reverse proxies (CIDR prefixes) whose X-Forwarded-For header is believed
+  # for the client IP in the audit log. Default none: the peer address is used.
+  # trusted_proxies: ["10.0.0.0/8"]
+  # On shutdown, answer /readyz with 503 for this long before closing the
+  # listener, so load balancers stop sending traffic first. 0 disables it.
+  shutdown_drain_delay: 5s
+  # Log one JSON line per request (method, repo, path without query string,
+  # status, bytes, duration_ms, principal, client_ip, user_agent) on stderr.
+  # Never logs the Authorization header or query strings.
+  # access_log: true
+  # Also log /healthz and /readyz, which probes hit every few seconds.
+  # access_log_probes: false
+  # Bytes of member metadata all group repositories may hold at once to
+  # merge it (one request holds at most 128 MiB). Beyond it a group request
+  # waits up to 2s, then answers 503 with Retry-After.
+  # group_merge_memory: 1073741824  # 1 GiB
+  # Bytes of zstd windows and xz dictionaries larger than 8 MiB that all
+  # decoders of upstream apt and rpm metadata and uploaded .debs may hold at
+  # once. A decoder waits for room for the window its stream declares. At
+  # least 67108864 (64 MiB, the largest window accepted).
+  # decompress_memory: 268435456  # 256 MiB
+
+storage:
+  blob:
+    type: fs # fs or s3
+    fs:
+      path: /var/lib/stowhouse/blobs
+    # type: s3
+    # s3:
+    #   endpoint: "https://minio.example.com:9000" # unset means AWS
+    #   region: us-east-1
+    #   bucket: stowhouse-blobs
+    #   prefix: prod/
+    #   path_style: true
+    #   # Where the credentials come from: env (default: the three
+    #   # variables below), web-identity (IRSA), pod-identity (EKS Pod
+    #   # Identity) or instance-metadata (EC2, IMDSv2). The role sources
+    #   # need no keys and take their settings from the variables EKS
+    #   # injects; docs/operations.md, "S3 credentials from a role".
+    #   credentials: env
+    #   # Secrets are referenced by environment variable name, never stored.
+    #   access_key_id_env: AWS_ACCESS_KEY_ID
+    #   secret_access_key_env: AWS_SECRET_ACCESS_KEY
+    #   session_token_env: AWS_SESSION_TOKEN
+    #   # Local spool directory for uploads while they are hashed (absolute).
+    #   # Unset means the OS temporary directory.
+    #   temp_dir: /var/tmp/stowhouse
+  # PostgreSQL holds all metadata (ADR 0009). Several replicas may share one
+  # database; work that must run once per cluster takes an advisory lock.
+  metadata:
+    type: postgres
+    postgres:
+      # The connection string holds a password, so it is read from this
+      # environment variable, never from this file. URL or keyword/value
+      # form, e.g. postgres://stowhouse:...@db.example.com:5432/stowhouse?sslmode=verify-full
+      dsn_env: STOWHOUSE_POSTGRES_DSN
+      # max_conns: 16           # 2 to 1000; held cluster locks use a separate pool
+      # min_conns: 0
+      # conn_max_lifetime: 1h
+      # schema: public          # created if missing
+
+repositories:
+  - name: npm
+    format: npm
+    type: proxy
+    upstream:
+      url: "https://registry.npmjs.org"
+      # timeout: 60s
+      # metadata_ttl: 5m       # 0 revalidates on every request
+      # max_stale: 24h         # serve cached metadata this long past its TTL if upstream fails; 0 never
+      # negative_ttl: 5m       # cache upstream 404s; 0 disables
+      # max_metadata_bytes: 0  # 0 means no limit
+      # max_artifact_bytes: 0
+      # breaker:
+      #   failure_threshold: 5
+      #   open_for: 30s
+      # artifact_hosts: []     # extra https hosts tarball URLs may point at; none by default
+      # Authenticate to a private upstream (https only; file repositories
+      # only). Each field names an environment variable, never the secret:
+      # credentials:
+      #   token_env: NPM_UPSTREAM_TOKEN      # sent as a bearer token, or
+      #   # username_env: NPM_UPSTREAM_USER  # HTTP Basic (and bearer realms)
+      #   # password_env: NPM_UPSTREAM_PASSWORD
+      # Hosts a bearer challenge may name as its token realm, besides the
+      # upstream's own (https only; they receive the credentials):
+      # token_realm_hosts: []
+    policy: [osv-malicious, min-age, dependency-confusion]
+    # Evaluate and audit every rule but refuse nothing (dogfooding). Unset
+    # inherits policy.dry_run; false enforces even when policy.dry_run is true.
+    # dry_run: true
+    # Cache budget (ADR 0044): over it, retention evicts the least recently
+    # used versions down to 90%. Needs retention enabled; never refuses.
+    # cache: {max_bytes: 107374182400}
+    # With evict_interval (at least 1m) the proxy is evicted on its own
+    # schedule and soon after a fill takes it over, without retention
+    # enabled; arming (retention.arm_after) and the brake still apply.
+    # cache: {max_bytes: 107374182400, evict_interval: 5m}
+
+  - name: pypi
+    format: pypi
+    type: proxy
+    upstream:
+      url: "https://pypi.org"
+      max_stale: 72h
+      # Hosts the index's file URLs may point at besides pypi.org itself
+      # (fetched over https only). Default for pypi: [files.pythonhosted.org].
+      # artifact_hosts: [files.pythonhosted.org]
+    policy: [osv-malicious, min-age]
+
+  # A Go module proxy (GOPROXY protocol). Clients set
+  # GOPROXY=https://stowhouse.example.com/repository/go with no ",direct".
+  - name: go
+    format: go
+    type: proxy
+    upstream:
+      url: "https://proxy.golang.org" # the default for format go
+    go:
+      # Every module zip and go.mod is verified against this checksum
+      # database before it is cached or served; clients reach it through
+      # /repository/go/sumdb/<name>/. Default: sum.golang.org.
+      # sumdb:
+      #   name: sum.golang.org
+      #   url: "https://sum.golang.org"
+      #   public_key: "sum.golang.org+033de0ae+Ac4zctda0e5eza+HJyk9SxEdh+s3Ux18htTTAD8OuAn8"
+      # Modules never proxied or looked up (GONOSUMDB syntax); every request
+      # for one is 404. Clients fetch them directly with GOPRIVATE.
+      private_patterns: ["*.corp.example.com"]
+    policy: [osv-malicious, min-age]
+
+  # A Cargo registry (sparse index). Clients replace crates.io with
+  # sparse+https://stowhouse.example.com/repository/cargo/ (see
+  # docs/operations.md); read-only: no publish, search or login.
+  - name: cargo
+    format: cargo
+    type: proxy
+    upstream:
+      url: "https://index.crates.io" # the default for format cargo
+      # Hosts the index's config.json "dl" may send downloads to, besides
+      # the index host (https only). Default for cargo: [static.crates.io].
+      # artifact_hosts: [static.crates.io]
+      # Largest crate fetched. Default for cargo: 52428800 (50 MiB).
+      # max_artifact_bytes: 52428800
+    policy: [osv-malicious, min-age]
+
+  # An apt proxy of a Debian archive (ADR 0037). Clients keep the archive's
+  # key in signed-by and point sources.list at
+  # https://stowhouse.example.com/repository/debian (see docs/operations.md).
+  # Releases are verified against the keyring, indexes and .debs against the
+  # verified SHA256s; source packages (.dsc and tarballs) are served from
+  # pool/ the same way, by the verified Sources indexes. osv-malicious does
+  # not apply to apt.
+  - name: debian
+    format: apt
+    type: proxy
+    upstream:
+      url: "https://deb.debian.org/debian"
+    apt:
+      keyring_files: [/usr/share/keyrings/debian-archive-keyring.gpg]
+      distributions: [bookworm, bookworm-updates]
+      # Indexes searched for an _all .deb besides binary-all. Default [amd64].
+      # architectures: [amd64]
+      # check_valid_until: true
+  # An apt proxy of a flat repository (no dists/ and no pool/; ADR 0037 as
+  # amended): apt.flat lists its directories instead of distributions, "."
+  # for upstream.url itself. Clients write the directory with a trailing
+  # slash: deb [signed-by=...] https://stowhouse.example.com/repository/vendor ./
+  # - name: vendor
+  #   format: apt
+  #   type: proxy
+  #   upstream:
+  #     url: "https://packages.vendor.example/apt"
+  #   apt:
+  #     keys:
+  #       - |
+  #         -----BEGIN PGP PUBLIC KEY BLOCK-----
+  #         ...
+  #     flat: ["."]
+  # A hosted apt repository (ADR 0048): curl -T hello_1.0_amd64.deb
+  # https://stowhouse.example.com/repository/debs/hello_1.0_amd64.deb uploads
+  # a package; stowhouse generates the Packages indexes and Release and signs
+  # them with the armored secret key in STOWHOUSE_APT_SIGNING_KEY (never put
+  # the key here). Clients fetch the public key from
+  # .../repository/debs/archive-key.asc for signed-by. Control archives may
+  # be gzip, xz, zstd or uncompressed (any dpkg-deb default).
+  - name: debs
+    format: apt
+    type: hosted
+    apt:
+      # One or more distributions, each with its own signed Release. With
+      # several, upload to dists/<distribution>/<component>/<file>.deb. Add
+      # distributions after the first: the first one listed keeps the
+      # packages stored while the repository had one (ADR 0054).
+      distributions: [stable]
+      signing_key_env: STOWHOUSE_APT_SIGNING_KEY
+      # The one component. Default main.
+      # component: main
+      # Or several, in every distribution (not together with component):
+      # components: [main, contrib]
+      # The binary-<arch> indexes generated; _all packages go in every one.
+      architectures: [amd64, arm64]
+  # An rpm proxy of one dnf repository (ADR 0047). Clients point baseurl at
+  # https://stowhouse.example.com/repository/rocky9-baseos/ with gpgcheck=1
+  # and repo_gpgcheck=0 (see docs/operations.md). repomd.xml is verified
+  # against the keyring (required unless verify_repomd: false, the explicit
+  # opt-out for unsigned repositories, which needs an https upstream),
+  # metadata files and .rpms against the verified SHA-256s. osv-malicious
+  # does not apply.
+  - name: rocky9-baseos
+    format: rpm
+    type: proxy
+    upstream:
+      url: "https://dl.rockylinux.org/pub/rocky/9/BaseOS/x86_64/os"
+    rpm:
+      keyring_files: [/etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9]
+      # keys: []
+      # verify_repomd: true
+      # Serve primary without the versions policy refuses, and an unsigned
+      # repomd.xml listing it (no repomd.xml.asc). false passes repomd.xml
+      # and its signature through and refuses at download. Default true.
+      # filter_metadata: true
+      # Several rpm repositories below upstream.url in one stowhouse
+      # repository, each the directory holding a repodata/. A path may hold
+      # dnf's $releasever and $basearch, so with upstream.url
+      # https://dl.rockylinux.org/pub/rocky a client keeps
+      # baseurl=https://stowhouse.example.com/repository/rocky/$releasever/BaseOS/$basearch/os/
+      # Default: none, upstream.url is the one repository. At most 64.
+      # paths: ["$releasever/BaseOS/$basearch/os", "$releasever/AppStream/$basearch/os"]
+      # Serve what an EL5-era repository lists with a SHA-1 checksum only,
+      # verified against that SHA-1 (which no longer resists a prepared
+      # collision). Default false: such files are not served.
+      # allow_sha1: false
+  # A hosted rpm repository (ADR 0050): curl -T hello-1.0-1.el9.x86_64.rpm
+  # https://stowhouse.example.com/repository/rpms/hello-1.0-1.el9.x86_64.rpm
+  # uploads a binary package; stowhouse generates repodata/ and signs
+  # repomd.xml (repomd.xml.asc) with the armored secret key in
+  # STOWHOUSE_RPM_SIGNING_KEY (never put the key here). Clients set
+  # repo_gpgcheck=1 and gpgkey=.../repository/rpms/repodata/repomd.xml.key.
+  - name: rpms
+    format: rpm
+    type: hosted
+    rpm:
+      signing_key_env: STOWHOUSE_RPM_SIGNING_KEY
+  # A Maven repository (Maven Central). Maven's settings.xml mirrors every
+  # repository to https://stowhouse.example.com/repository/maven (see
+  # docs/operations.md); read-only, releases only. Every file is checked
+  # against the strongest checksum Central publishes beside it (.sha512,
+  # .sha256, then .sha1); min-age uses each POM's Last-Modified as the
+  # publish time.
+  - name: maven
+    format: maven
+    type: proxy
+    upstream:
+      url: "https://repo.maven.apache.org/maven2" # the default for format maven
+      # Largest file fetched. Default for maven: 2147483648 (2 GiB).
+      # max_artifact_bytes: 2147483648
+    maven:
+      # Refuse files upstream publishes no checksum for. Default true; set
+      # false only for an upstream without checksums.
+      require_checksums: true
+    policy: [osv-malicious, min-age]
+
+  # A hosted npm repository: it stores what `npm publish` sends (ADR 0018).
+  # Hosted formats are npm, pypi, maven, go, cargo, generic, oci, apt and rpm;
+  # no upstream block.
+  - name: npm-internal
+    format: npm
+    type: hosted
+    hosted:
+      # disable_redeploy (the default): a version or file is published
+      # once; allow_redeploy: publishing it again replaces it; read_only:
+      # no publish, delete, dist-tag change or deprecation by clients, but
+      # promotion from another hosted repository still fills it (POST
+      # /api/v1/promotions, ADR 0035): a prod repository holding only what
+      # was promoted from staging.
+      deployment: disable_redeploy
+      # max_upload_bytes: 536870912   # per file; the default, 512 MiB
+    # Rules apply to hosted content too; an upload's publish time is its
+    # upload time, so min-age would hold back fresh internal versions.
+    policy: [osv-malicious]
+    # Retention (ADR 0040; the top-level retention block runs it): delete
+    # a version only when every criterion set agrees. The newest version
+    # of a package, dist-tagged versions, the version npm resolves as
+    # latest and versions promoted in are always kept by default.
+    # retention:
+    #   keep_last: 20            # outside the newest 20 by publish time
+    #   order: publish           # or version: rank by semver (PyPI: PEP 440)
+    #   older_than: 90d          # and published (or promoted in) over 90 days ago
+    #   unused_for: 30d          # and not downloaded for 30 days; at least 7d on hosted
+    #   packages: ["@acme/*"]    # only these packages; default all
+    #   protect:
+    #     dist_tags: all         # all (default), or a list such as [latest, next]
+    #     promoted: true         # keep versions promoted into this repository
+    #     packages: ["@acme/core"]
+    #     versions: ["1.0.0"]
+    #   dry_run: false           # true: only report on this repository
+    # Storage quota (ADR 0044): a publish or promotion that would take the
+    # repository's logical bytes over it is refused (403; 409 to promote).
+    # quota: {max_bytes: 53687091200}
+    # Limits per namespace as well (an npm scope; for OCI and generic the
+    # first path segment, for Maven the groupId); max_bytes is then optional.
+    # quota: {max_bytes: 53687091200, namespaces: {"@acme": 10737418240}}
+
+  # Plain files at paths clients choose (Nexus "raw", Artifactory
+  # "generic"): curl -T file .../repository/files/<path>.
+  - name: files
+    format: generic
+    type: hosted
+    hosted: {deployment: allow_redeploy}
+
+  # Internal Go modules (ADR 0053). A version is published by PUT of its
+  # module zip to <module>/@v/<version>.zip. Clients set
+  # GOPROXY=<this repository>,<the go proxy> and name the module prefixes
+  # in GONOSUMDB: hosted modules have no checksum database.
+  - name: go-internal
+    format: go
+    type: hosted
+
+  # Internal crates (ADR 0053): a registry for `cargo publish --registry`
+  # and `cargo yank`, with the sparse index at this repository's URL.
+  - name: cargo-internal
+    format: cargo
+    type: hosted
+
+  # Container images, Helm charts and other OCI artifacts (ADR 0021).
+  # Clients address them as <host>/images/<image>, under /v2/ at the root
+  # of the host; the name must be a valid OCI name component.
+  - name: images
+    format: oci
+    type: hosted
+    # hosted:
+    #   max_upload_bytes: 10737418240   # per blob; the oci default, 10 GiB
+    # Tags move by default (pushing latest again works); tags matching
+    # these patterns are set once and cannot be moved or deleted.
+    oci:
+      immutable_tags: ["v*"]
+    # Retention for images: tags beyond the newest 10 of an image are
+    # removed (immutable tags never are), then manifests no kept tag
+    # reaches and nobody pulled for untagged_after go, with their
+    # referrers. Proxies take only unused_for (at least 24h), with
+    # audit: per_package for one audit event per package.
+    # retention:
+    #   keep_last_tags: 10
+    #   untagged_after: 14d
+    #   protect: {tags: [latest, "release-*"], digests: []}
+
+  # A read-only mirror of a hosted repository in another installation
+  # (ADR 0045): the target pulls the source's change feed and blobs,
+  # deletes included. The source sets replication: {source: true} at the
+  # top level (and may set tombstone_retention there, such as 2160h, to
+  # prune the feed's record of old deletes; a target offline for longer
+  # must then be re-seeded; accept_access: true takes the downloads
+  # targets report, needs access.enabled) and grants the replicate scope to this installation's
+  # workload identity (or a token). Configuration file
+  # only; hosted.deployment is read_only and retention is not allowed.
+  # When the feed passes through a party that ends TLS and is not trusted
+  # (a partner's gateway, an inspecting proxy), the source signs its pages
+  # (top level: replication: {source: true, signing_key_envs:
+  # [STOWHOUSE_FEED_SIGNING_KEY]}, a PKCS#8 PEM Ed25519 key as export's
+  # -signing-key-env) and the target lists the public key under
+  # trusted_keys: it then applies only pages that key signed for the
+  # request it made (ADR 0058).
+  # - name: npm-mirror
+  #   format: npm
+  #   type: hosted
+  #   policy: [osv-malicious]
+  #   replication:
+  #     source_url: https://stowhouse.us.example.com
+  #     source_repo: npm-internal
+  #     token_file: /var/run/secrets/stowhouse/replication/token
+  #     interval: 30s
+  #     page_size: 500
+  #     # Send this target's clients' downloads back to the source so its
+  #     # unused_for retention sees them (needs access.enabled here and
+  #     # replication.accept_access: true on the source).
+  #     report_access: true
+  #     # trusted_keys: [/etc/stowhouse/feed-signing.pub]
+
+  # A pull-through cache of Docker Hub (ADR 0030): docker pull
+  # <host>/dockerhub/alpine:3.20. Docker Hub's token realm and blob CDN
+  # must be listed; the timeout bounds a whole layer download. min-age
+  # counts from the first time stowhouse saw a digest. Not enabled here.
+  # - name: dockerhub
+  #   format: oci
+  #   type: proxy
+  #   upstream:
+  #     url: "https://registry-1.docker.io"
+  #     token_realm_hosts: [auth.docker.io]
+  #     artifact_hosts: [production.cloudflare.docker.com]
+  #     timeout: 10m
+  #   policy: [min-age]
+
+  # One registry prefix for internal and public images (ADR 0041):
+  # docker pull <host>/containers/library/alpine:3.20 comes from
+  # dockerhub, <host>/containers/acme/app from images, and docker push
+  # <host>/containers/acme/app:1.0 lands in images. An image name images
+  # holds, or one matching exclusive, is never asked of dockerhub. Not
+  # enabled here (dockerhub is not).
+  # - name: containers
+  #   format: oci
+  #   type: group
+  #   group:
+  #     members: [images, dockerhub]
+  #     writable_member: images
+  #     exclusive: ["acme/**"]
+
+  # One URL for internal and public npm packages (ADR 0019). Members are
+  # proxy or hosted repositories of the group's format, asked in order; a
+  # name any hosted member has is never taken from a proxy member. A group
+  # has no policy of its own.
+  - name: npm-all
+    format: npm
+    type: group
+    group:
+      members: [npm-internal, npm]
+      # Publishes and deletes sent to the group go here (a hosted member).
+      # Without it the group is read-only (405).
+      writable_member: npm-internal
+      # Names only hosted members serve: never asked of a proxy member,
+      # 404 until published here. Token path pattern syntax; npm names
+      # with their scope, PyPI names normalized ("acme-*").
+      exclusive: ["@acme/*"]
+
+  # Maven deploys (ADR 0049): `mvn deploy` and Gradle's maven-publish PUT
+  # into a hosted maven repository, which generates maven-metadata.xml and
+  # every checksum itself (a client's are checked or discarded). Releases
+  # follow hosted.deployment; SNAPSHOT builds are always replaceable.
+  # Token paths, claims and exclusive patterns name "<groupId>:<artifactId>".
+  # - name: maven-internal
+  #   format: maven
+  #   type: hosted
+  #   hosted: {deployment: disable_redeploy}
+  #   # Keep the newest 5 timestamped builds of each SNAPSHOT version
+  #   # (1 to 100; retention must be enabled, see the retention block).
+  #   # A build counts once it is an hour old and holds its POM and the
+  #   # file the POM's packaging names.
+  #   retention: {keep_snapshot_builds: 5}
+  # - name: maven-public
+  #   format: maven
+  #   type: group
+  #   group:
+  #     members: [maven-internal, maven]
+  #     writable_member: maven-internal
+  #     # com.acme and its subgroups, hosted only. "*" does not stop at a
+  #     # dot: "com.acme*" would also match com.acmecorp.
+  #     exclusive: ["com.acme:*", "com.acme.*"]
+
+policy:
+  # decision_cache_ttl: 1h
+  # gc_interval: 15m       # how often expired cached decisions are deleted
+  # dry_run: false         # default for repositories without their own dry_run
+  # Approvals let named packages past named rules until they expire (ADR
+  # 0052). With versions, any rule; without, only min-age. An admin can
+  # also add, change and revoke approvals at runtime, without a restart:
+  # the web UI's Approvals page or POST /api/v1/approvals.
+  # approvals:
+  #   - id: pi-1-10
+  #     repository: npm          # or "*" for every repository
+  #     package: "@earendil-works/pi-*"
+  #     versions: ["1.10.0"]
+  #     rules: [min-age]
+  #     reason: managed installer lockfile pins it
+  #     expires: 2026-12-24T00:00:00Z
+  # A rule type's parameters other than min_age go in a sub-block named by
+  # the type (ADR 0024); osv-malicious and min-age need none.
+  rules:
+    # Proxy repositories only (ADR 0032): a public package never takes an
+    # internal name. Names compare normalized (PyPI PEP 503, crates.io
+    # lowercase with '-'; npm with its scope).
+    - name: dependency-confusion
+      type: dependency-confusion
+      dependency_confusion:
+        # Never served by a proxy, published internally or not. Token path
+        # pattern syntax; write PyPI and crate patterns normalized.
+        internal_names: ["@acme/*"]
+        # Refuse a name any hosted repository of the proxy's format has
+        # claimed, including one whose versions were all unpublished.
+        hosted_claims: true
+        # A name one edit from an internal one (a claimed name or an
+        # internal_names entry without wildcards): hold (default), deny or off.
+        # similar_to_internal: hold
+        # Public names that merely resemble an internal one:
+        # allow_similar: ["acme-tools"]
+      # Refuse when the claims cannot be read.
+      on_error: fail-closed
+    - name: osv-malicious
+      type: osv-malicious
+      # Refuse when the OSV feed has never synced.
+      on_error: fail-closed
+    - name: min-age
+      type: min-age
+      min_age: 7d
+      # Allow when upstream metadata has no publish time.
+      on_error: fail-open
+      dry_run: false
+    # Allow only versions with a verified provenance attestation signed by
+    # this workflow (ADR 0034; docs/operations.md). Name it in a hosted
+    # repository's policy to gate publishes and promotions into it.
+    # - name: prod-provenance
+    #   type: provenance
+    #   on_error: fail-closed
+    #   provenance:
+    #     identities:
+    #       - issuer: https://token.actions.githubusercontent.com
+    #         subject: https://github.com/acme/app/.github/workflows/release.yml@refs/heads/main
+    #     # keys: []                # PEM public keys (cosign attest --key)
+    #     # predicate_types: []     # default: SLSA v1, SLSA v0.2, npm publish, PyPI publish
+    #     # source_repositories: [https://github.com/acme/app]
+    #     # builder_ids: []
+    #     # index_covers_children: true   # OCI: an index's attestation covers its platforms
+    #     # refusal_ttl: 0s         # remember a refused download this long (at most 5m; 0: off; not OCI)
+    #     # signing_grace: 0s       # hosted OCI: the principal that pushed an image may read it this long to sign it (at most 1h; 0: off)
+    #     # require: verified       # present: NO signature check; only with dry_run
+    # A signature rule takes identities and keys the same way, and
+    # source_repositories, index_covers_children, refusal_ttl and
+    # signing_grace.
+    # - name: signed
+    #   type: signature
+    #   signature: {keys: ["-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n"]}
+    # Notary Project signatures of OCI images (`notation sign`; ADR 0056;
+    # docs/operations.md, "OCI signatures and attestations"): a trust
+    # policy in the rule, beside or instead of identities and keys.
+    # - name: notary
+    #   type: signature
+    #   on_error: fail-closed
+    #   signature:
+    #     notation:
+    #       ca_certificates: ["-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----\n"]   # trust store "ca"
+    #       trusted_identities: ["x509.subject: C=US, ST=WA, O=acme"]   # or ["*"]
+    #       # tsa_certificates: []        # trust store "tsa": timestamp authority roots
+    #       # verify_timestamp: always    # or after_cert_expiry; only with tsa_certificates
+    #       # revocation: enforce         # OCSP, then CRL; skip: not checked
+    # A WebAssembly policy plugin (ADR 0033; docs/operations.md, "Policy
+    # plugins"), such as examples/policy-plugin. File-only: the runtime
+    # rules API refuses this type.
+    # - name: no-internal-names
+    #   type: wasm
+    #   on_error: fail-closed
+    #   wasm:
+    #     module: /etc/stowhouse/plugins/deny-names.wasm
+    #     sha256: <sha256sum of the file>
+    #     config: {deny: ["internal-*"]}
+    #     timeout: 50ms
+    #     max_memory_pages: 512
+    #     max_instances: 4         # per repository; default GOMAXPROCS
+    #     stage_invariant: true    # judges names only: listings' decisions serve downloads
+    #     inputs: [scan]           # hand it the scan results too (needs scan.enabled)
+    # Licence rules (ADR 0031). Unused until a repository lists it in its
+    # policy; try it with dry_run: true first.
+    - name: licences
+      type: licence
+      # Refuse when the licence could not be fetched (a crate, PyPI's
+      # JSON API).
+      on_error: fail-closed
+      dry_run: true
+      licence:
+        # Only these when set (SPDX identifiers, "+", "WITH <exception>",
+        # LicenseRef-). A licence expression is allowed when one side of
+        # each OR and every side of each AND is.
+        allow: [MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC, 0BSD]
+        # A GNU deny entry covers every form of that version: this also
+        # refuses AGPL-3.0-or-later and AGPL-3.0+.
+        # deny: [AGPL-3.0-only]
+        # No licence, or not an SPDX expression: allow, warn (allow and
+        # say so in the reason) or deny. Default warn. A strict allow list
+        # needs deny, or "GPLv3" and "UNLICENSED" pass; but Go licences
+        # are always unknown, so deny refuses every Go download.
+        on_unknown: warn
+        exceptions:
+          # Exempt altogether; licences: [...] instead allows only those.
+          - packages: ["@acme/*"]
+            reason: our own packages
+    # Vulnerability rule (ADR 0042): refuses a version whose stored SBOMs'
+    # latest scans report a finding above max_severity. Judged at download,
+    # publish and promotion, never on metadata listings. Needs
+    # scan.enabled. Unused until a repository lists it in its policy.
+    # - name: vulnerabilities
+    #   type: vulnerability
+    #   on_error: fail-open
+    #   vulnerability:
+    #     # none, unknown, negligible, low, medium or high; findings above it
+    #     # refuse (unknown, an unrated finding, ranks lowest).
+    #     max_severity: high
+    #     ignore: [CVE-2023-4911]   # IDs or aliases, any case
+    #     fixable_only: false       # count only findings with a fixed version
+    #     # No SBOM, or some SBOM not yet scanned by every scanner (and
+    #     # nothing found to refuse): allow, warn (allow and say so) or deny.
+    #     on_unscanned: warn
+
+# Vulnerability rescans of stored SBOMs (ADR 0042), with a Trivy or Grype
+# binary the operator installs; stowhouse runs it with a fixed command
+# line, a minimal environment, a timeout and an output bound, and never
+# downloads advisory data itself. One replica at a time scans (an advisory
+# lock). Off by default.
+# scan:
+#   enabled: false
+#   interval: 24h             # rescan every SBOM at least this often (>= 10m)
+#   poll_interval: 1m         # look for new SBOMs and database changes
+#   timeout: 10m              # per scanner run
+#   max_output_bytes: 67108864  # a longer report fails the scan
+#   concurrency: 2            # scans at once
+#   temp_dir: ""              # parent of each scan's private directory
+#   # Landlock sandbox of each run (ADR 0051): auto (where the kernel has
+#   # it), required (fail startup without it) or off. Read and write add to
+#   # the system paths, the run's directory and TRIVY_CACHE_DIR or
+#   # GRYPE_DB_CACHE_DIR; the ports are the TCP ports it may connect to.
+#   sandbox: auto
+#   sandbox_allow_read: []
+#   sandbox_allow_write: []
+#   sandbox_allow_connect_ports: [443]
+#   scanners:
+#     - name: trivy           # shown in results, metrics and the UI
+#       driver: trivy         # trivy or grype
+#       path: /opt/scanners/trivy
+#       # Extra arguments; the output, config file, exit code and ignore
+#       # list are fixed (-f/-o/-t/-c, --format, --config, --exit-code,
+#       # --fail-on, --vex, --ignorefile, --ignore-policy, --ignore-states,
+#       # --exclude, --only-fixed, --only-notfixed are refused). A Trivy server:
+#       # args: [--server, "http://trivy:4954"]
+#       args: []
+#       # Extra variables passed through; PATH, TMPDIR and TRIVY_*
+#       # (GRYPE_* for grype) always are, nothing else is (HOME and XDG_*
+#       # point into each scan's private directory; set TRIVY_CACHE_DIR or
+#       # GRYPE_DB_CACHE_DIR for a persistent database), and never
+#       # TRIVY_FORMAT, TRIVY_CONFIG, GRYPE_OUTPUT, GRYPE_CONFIG and kin.
+#       env: []
+
+osv:
+  # enabled: true
+  # url: "https://osv-vulnerabilities.storage.googleapis.com"
+  # ecosystems default to those of the configured repositories.
+  ecosystems: [npm, PyPI, Go, crates.io, Maven]
+  # sync_interval: 1h
+  # timeout: 10m
+  # max_download_bytes: 4294967296  # 4 GiB per ecosystem export
+  # /readyz fails until every ecosystem a fail-closed osv-malicious rule
+  # needs has synced once in the cluster. A positive grace reports ready
+  # after this long since start anyway. 0 waits for the first sync.
+  # readiness_grace: 0s
+
+audit:
+  output: stderr # stderr, stdout or an absolute file path
+
+metrics:
+  # enabled: true
+  path: /metrics
+  # Unauthenticated by default: protect it with a NetworkPolicy or at your
+  # proxy. true requires a token whose repositories are ["*"].
+  # require_token: false
+
+# Who may read the repositories. Closed by default: without
+# anonymous_read: true, tokens or tokens_file must be set.
+auth:
+  # anonymous_read: false
+  # Tokens are never written here, only their SHA-256. Generate one with
+  # `stowhouse token new` (prints the token once, then its sha256), or hash
+  # an existing one with `stowhouse token hash < token.txt`.
+  tokens:
+    - name: ci                # recorded as the principal in the audit log
+      # Placeholder: replace with the second line `stowhouse token new` prints.
+      sha256: "0d859b710de14a63ee5dd7f570edeb9419bfd19ffcfdbf4c25bbe33abca8ed6b"
+      repositories: ["*"]     # repository names, or ["*"] for all
+      # scopes: [read]        # read (default), write, delete, and admin for
+      #                       # the admin API (needs ["*"]; implies read, write
+      #                       # and delete)
+      #                       # or viewer for its reads only (needs ["*"];
+      #                       # no repository action; ADR 0046), or replicate
+      #                       # for a replica (ADR 0045; no paths)
+    # A CI publisher: may publish @acme packages to npm-internal, nothing
+    # else. npm reads the packument before publishing, so it needs read too;
+    # unpublishing would need delete. Paths match the package name (npm:
+    # with its scope; pypi: the normalized project; generic: the file path).
+    - name: ci-publish
+      # Placeholder: replace with the second line `stowhouse token new` prints.
+      sha256: "5e2bf57d3f40c4b6df69daf1936cb766f832374b4fc0259a7cbff06e2f70f269"
+      repositories: [npm-internal]
+      scopes: [read, write]
+      paths: ["@acme/*"]
+  # More tokens, same schema under a top-level `tokens:` key, from a file
+  # (for example a mounted Kubernetes Secret). Re-read when it changes.
+  # tokens_file: /etc/stowhouse/tokens/tokens.yaml
+  # tokens_file_check_interval: 30s
+  # Token exchange (ADR 0023): POST /auth/workload-token trades a workload's
+  # platform token for a stowhouse token that outlives it, for long
+  # publishes. Off unless key_file is set: at least 32 random bytes, the
+  # same on every replica. Details: docs/operations.md, "Token exchange".
+  # token_exchange:
+  #   key_file: /etc/stowhouse/exchange/key
+  #   token_lifetime: 15m
+  # Workload identity (ADR 0023): CI jobs and pods present the OIDC token
+  # their platform issues them instead of a stored token. Each rule trusts
+  # one issuer and audience, matches claims (exact, '*' within a '/'
+  # segment, '**' across), and grants what a token would. First match wins.
+  # Details: docs/operations.md, "Workload identity".
+  federation:
+    # GitHub Actions: acme/app's workflows on main publish @acme packages.
+    # The workflow requests its ID token with this audience
+    # (permissions: id-token: write). A GitHub rule must pin the owner.
+    - name: acme-release
+      issuer: "https://token.actions.githubusercontent.com"
+      audience: "https://stowhouse.example.com"
+      claims:
+        repository: acme/app
+        ref: refs/heads/main
+      repositories: [npm-internal]
+      scopes: [read, write]
+      paths: ["@acme/*"]
+      # max_token_lifetime: 1h  # tokens with exp - iat over this are refused
+    # A Kubernetes service account, through the in-cluster API server
+    # (Helm: kubernetesIssuer.enabled mounts the token and CA). A cluster
+    # with a public issuer needs only issuer; one stowhouse cannot reach at
+    # all uses jwks_file instead (kubectl get --raw /openid/v1/jwks).
+    # - name: ci-builder
+    #   issuer: "https://kubernetes.default.svc.cluster.local"
+    #   audience: "https://stowhouse.example.com"
+    #   jwks_url: "https://kubernetes.default.svc/openid/v1/jwks"
+    #   ca_file: /var/run/secrets/stowhouse/kubernetes/ca.crt
+    #   bearer_token_file: /var/run/secrets/stowhouse/kubernetes/token
+    #   claims: {sub: "system:serviceaccount:ci:builder"}
+    #   repositories: ["*"]
+
+# Admin API (/api/v1) and web UI (/ui/), ADR 0015, with OIDC sign-in
+# (ADR 0016). Off by default; when off neither is mounted. Enabling it needs
+# server.base_url, https unless its host is loopback. Setup with Microsoft
+# Entra ID or another OIDC provider: docs/ui.md.
+# ui:
+#   enabled: false
+#   session_ttl: 12h            # absolute session lifetime
+#   session_idle_timeout: 1h    # at most session_ttl
+#   oidc:
+#     # Must equal the ID token's iss exactly; discovery is read from
+#     # <issuer>/.well-known/openid-configuration. Register the redirect URI
+#     # <base_url>/ui/auth/callback with the issuer.
+#     issuer: "https://login.example.com/"
+#     client_id: stowhouse
+#     # The client secret is read from this environment variable, never
+#     # from this file.
+#     client_secret_env: STOWHOUSE_OIDC_CLIENT_SECRET
+#     # scopes: [openid, profile, email]   # must include openid
+#     # Claim whose values pick the role. Microsoft Entra ID with app roles:
+#     # roles. Roles are re-derived only at sign-in.
+#     # groups_claim: groups
+#     admin_groups: [stowhouse-admins]    # may add, edit and remove runtime repositories
+#     viewer_groups: [stowhouse-viewers]  # read only; matching neither list refuses sign-in
+
+# Repositories (proxy, hosted and group), policy rules and robot tokens
+# created through the admin API and stored in Postgres (ADR 0014, ADR 0017
+# to ADR 0020), applied by every replica without a restart; repositories
+# and rules are exportable for this file. Repositories in this file stay
+# read-only in the UI. With this on, a token may name a repository that
+# does not exist yet; it grants nothing until that repository is created.
+# runtime_repositories:
+#   enabled: false
+#   poll_interval: 5s           # how often each replica checks for changes
+#   # Allow upstreams that resolve to loopback, private, link-local or
+#   # shared (100.64.0.0/10) addresses. Off, so an admin cannot point the
+#   # server at internal services or cloud metadata.
+#   allow_private_upstreams: false
+#   # Environment variables a runtime repository's upstream.credentials may
+#   # name (ADR 0022), for private upstreams added without a restart. None
+#   # by default: runtime repositories are then anonymous to their upstream.
+#   # Any admin can point a listed variable at an upstream of their choice,
+#   # so list only credentials meant for runtime repositories, never a
+#   # variable that holds another secret.
+#   credential_env: []
+
+# Sigstore signature and attestation verification (ADR 0025), used by the
+# provenance and signature policy rules. The trusted root defaults to the
+# public-good snapshot built into the binary, so verification works with no
+# network; releases refresh it. Point trusted_root_file at a private
+# sigstore's trusted_root.json, or turn on TUF refresh (needs egress to the
+# TUF host) to follow key rotations between releases.
+# supply_chain:
+#   sigstore:
+#     trusted_root_file: /etc/stowhouse/trusted_root.json
+#     tuf_refresh: false
+#     tuf_url: "https://tuf-repo-cdn.sigstore.dev"
+#     # Default: the public-good TUF root; required with any other tuf_url.
+#     # tuf_root_file: /etc/stowhouse/tuf-root.json
+#     tuf_refresh_interval: 24h
+
+# Online blob garbage collection (ADR 0038): deletes blobs no metadata
+# references any more. Read at startup only. Validated even when disabled,
+# because `stowhouse gc` run by hand uses these values. Run `stowhouse gc
+# check` clean and a dry run before switching mode to delete; see
+# docs/operations.md.
+# gc:
+#   enabled: false              # scheduled runs; `stowhouse gc` works either way
+#   mode: dry-run               # dry-run (report only) or delete
+#   interval: 24h               # time between scheduled runs; at least 1m
+#   min_age: 24h                # a younger blob is never a candidate; at least 1h
+#   sweep_delay: 168h           # continuously unreferenced time before delete; at least min_age
+#   pin_ttl: 24h                # lifetime of a write's pin on a blob; at least 1h
+#   delete_fence: 1h            # lifetime of a `deleting` row; at least 2m
+#   fence_margin: 10m           # safety margin before the fence expires; at most delete_fence / 2
+#   batch: 500                  # candidates per sweep batch, 1 to 10000
+#   max_delete_fraction: 0.25   # brake: share of listed blobs one run may delete
+#   max_delete_bytes: 0         # brake: bytes one run may delete; 0 is no limit
+#   max_window_fraction: 0.40   # brake: share deleted over brake_window; at least max_delete_fraction
+#   brake_window: 168h          # window the cumulative brake sums over
+#   history: 720h               # retention of gc_runs and gc_deleted; at least brake_window and delete_fence
+#   enforce_drain_timeout: 2m   # first delete run: wait for transactions older than enforcement to end
+
+# Retention policies (ADR 0040): delete the versions, files and tags each
+# repository's retention block selects; GC then frees the blobs nothing
+# references. Read at startup only. Off by default, and a dry run until
+# mode is delete; a repository's block must also stay unchanged for
+# arm_after before a delete run applies it. See docs/operations.md.
+# retention:
+#   enabled: false              # scheduled runs; `stowhouse retention` works either way
+#   mode: dry-run               # dry-run (report only) or delete
+#   interval: 24h               # time between scheduled runs; at least 1m
+#   min_age: 24h                # nothing younger is deleted; at least 1h
+#   arm_after: 24h              # a block applies once unchanged this long; at least interval
+#   max_delete_fraction: 0.5    # brake: share of a repository's units one run may delete
+#   max_delete_units: 0         # brake: units one run may delete per repository; 0 is no limit
+#   facts_grace: 24h            # attestations of a deleted version are swept after this; at least 1h
+#   batch: 200                  # packages or images listed per page, 1 to 10000
+#   history: 720h               # retention of retention_runs and their items
+#
+# Storage usage (ADR 0044): one replica recomputes each repository's
+# usage on this interval and corrects drift. Quotas and cache budgets are
+# set per repository.
+# usage:
+#   reconcile_interval: 24h     # at least 1m
+#
+# Download tracking for unused_for and untagged_after: last use per
+# version, file or manifest, written in batches.
+# access:
+#   enabled: true
+#   resolution: 1h              # a unit's last use is written at most once per resolution; at least 1m
+#   flush_interval: 30s         # time between batch writes; at least 1s
+#   max_pending: 100000         # buffered units per replica, 1000 to 10000000

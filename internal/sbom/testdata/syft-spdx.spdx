@@ -1,0 +1,132 @@
+SPDXVersion: SPDX-2.3
+DataLicense: CC0-1.0
+SPDXID: SPDXRef-DOCUMENT
+DocumentName: /work/acme-app
+DocumentNamespace: https://anchore.com/syft/dir/work/acme-app-3c9084c8-844e-478b-aa72-dfa344f38418
+LicenseListVersion: 3.29
+Creator: Organization: Anchore, Inc
+Creator: Tool: syft-[not provided]
+Created: 2026-12-19T04:16:08Z
+
+##### Unpackaged files
+
+FileName: package-lock.json
+SPDXID: SPDXRef-File-package-lock.json-fd71c2238fc07657
+FileType: APPLICATION
+FileChecksum: SHA1: 2db8619a274a8949071a7723d7a894ee36c0f18e
+FileChecksum: SHA256: 8ac59e7767c2499f304bb11e28f8882028b045b6ab5b16a07839e907723e82f4
+LicenseConcluded: NOASSERTION
+LicenseInfoInFile: NOASSERTION
+FileCopyrightText: NOASSERTION
+
+FileName: requirements.txt
+SPDXID: SPDXRef-File-requirements.txt-26ca2b7dc025d550
+FileType: TEXT
+FileChecksum: SHA1: 4b29d2f7d05970662d2115337e4187a7474a2ec9
+FileChecksum: SHA256: 4b8183101fd19f071771805a42a31fbb234a7961921fdb8b783a279755a1b5d5
+LicenseConcluded: NOASSERTION
+LicenseInfoInFile: NOASSERTION
+FileCopyrightText: NOASSERTION
+
+##### Package: /work/acme-app
+
+PackageName: /work/acme-app
+SPDXID: SPDXRef-DocumentRoot-Directory--work-acme-app
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: NOASSERTION
+PrimaryPackagePurpose: FILE
+PackageVerificationCode: fccd3ecd67d1231a865314514d968d6f656117e4
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+
+##### Package: @acme/util
+
+PackageName: @acme/util
+SPDXID: SPDXRef-Package-npm--acme-util-57c1288e0a33db7f
+PackageVersion: 2.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/@acme/util/-/util-2.0.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: (Apache-2.0 OR MIT)
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:\@acme\/util:\@acme\/util:2.0.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/%40acme/util@2.0.0
+
+##### Package: acme-app
+
+PackageName: acme-app
+SPDXID: SPDXRef-Package-npm-acme-app-e376c12cf632d412
+PackageVersion: 1.0.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: MIT
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:acme-app:acme-app:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:acme-app:acme_app:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:acme_app:acme-app:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:acme_app:acme_app:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:acme:acme-app:1.0.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:acme:acme_app:1.0.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/acme-app@1.0.0
+
+##### Package: left-pad
+
+PackageName: left-pad
+SPDXID: SPDXRef-Package-npm-left-pad-3dfc8ff053d0f5f5
+PackageVersion: 1.3.0
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed node module manifest file: /package-lock.json
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: WTFPL
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:left-pad:left-pad:1.3.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:left-pad:left_pad:1.3.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:left_pad:left-pad:1.3.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:left_pad:left_pad:1.3.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:left:left-pad:1.3.0:*:*:*:*:*:*:*
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:left:left_pad:1.3.0:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:npm/left-pad@1.3.0
+
+##### Package: requests
+
+PackageName: requests
+SPDXID: SPDXRef-Package-python-requests-7ae587b350fcb071
+PackageVersion: 2.32.3
+PackageSupplier: NOASSERTION
+PackageDownloadLocation: NOASSERTION
+FilesAnalyzed: false
+PackageSourceInfo: acquired package info from installed python package manifest file: /requirements.txt
+PackageLicenseConcluded: NOASSERTION
+PackageLicenseDeclared: NOASSERTION
+PackageCopyrightText: NOASSERTION
+ExternalRef: SECURITY cpe23Type cpe:2.3:a:python:requests:2.32.3:*:*:*:*:*:*:*
+ExternalRef: PACKAGE-MANAGER purl pkg:pypi/requests@2.32.3
+
+##### Relationships
+
+Relationship: SPDXRef-Package-npm-left-pad-3dfc8ff053d0f5f5 DEPENDENCY_OF SPDXRef-Package-npm-acme-app-e376c12cf632d412
+Relationship: SPDXRef-Package-npm--acme-util-57c1288e0a33db7f DEPENDENCY_OF SPDXRef-Package-npm-acme-app-e376c12cf632d412
+Relationship: SPDXRef-Package-npm-left-pad-3dfc8ff053d0f5f5 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm--acme-util-57c1288e0a33db7f OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-python-requests-7ae587b350fcb071 OTHER SPDXRef-File-requirements.txt-26ca2b7dc025d550
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-Package-npm-acme-app-e376c12cf632d412 OTHER SPDXRef-File-package-lock.json-fd71c2238fc07657
+RelationshipComment: evident-by: indicates the package's existence is evident by the given file
+Relationship: SPDXRef-DocumentRoot-Directory--work-acme-app CONTAINS SPDXRef-Package-npm--acme-util-57c1288e0a33db7f
+Relationship: SPDXRef-DocumentRoot-Directory--work-acme-app CONTAINS SPDXRef-Package-npm-acme-app-e376c12cf632d412
+Relationship: SPDXRef-DocumentRoot-Directory--work-acme-app CONTAINS SPDXRef-Package-npm-left-pad-3dfc8ff053d0f5f5
+Relationship: SPDXRef-DocumentRoot-Directory--work-acme-app CONTAINS SPDXRef-Package-python-requests-7ae587b350fcb071
+Relationship: SPDXRef-DocumentRoot-Directory--work-acme-app CONTAINS SPDXRef-File-package-lock.json-fd71c2238fc07657
+Relationship: SPDXRef-DocumentRoot-Directory--work-acme-app CONTAINS SPDXRef-File-requirements.txt-26ca2b7dc025d550
+Relationship: SPDXRef-DOCUMENT DESCRIBES SPDXRef-DocumentRoot-Directory--work-acme-app
+

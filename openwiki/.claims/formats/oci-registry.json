@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5cb4bb041058087ac394128849bd7c384866c9bd0f91306b5be6f446217aa615",
+  "claims": [
+    {
+      "id": "claim_fb9a50caf2604a96abb8926096b69264",
+      "statement": "OCI requests are routed by /v2/<repo>/<image>, where the first segment after /v2/ names the stowhouse repository chosen from the same route map as /repository/, and because the distribution spec fixes /v2/ at the host root, stowhouse must own the root of its host for OCI clients.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0021-oci-registry.md#L28-L50",
+          "version": "repo-lines-v1:sha256:c39e22d78bc3b428d0eafc699db90530ac9491ea6f8aa5c7e68ac4b062842af0:eyJzZWxlY3RlZExpbmVDb3VudCI6MjMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkM2RiYzRlN2U3Y2JlNWRkYzg5MWIwODA3MTJmNjM1MWM5NGI3MjhlYzhiZDg1NTZmNDYxMmIwNzBkMjdiNDAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM1N2NjYTIyMWYxZDdlMDg0ODY3MWIyYjVkMzYyOWU3OGNmZjliMmY0ZDZiMTU0M2MwYjQ4ZTU1ODlhZjhkNWEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYzNzkxMzc2OTNlODM2ZjM4MGY2ZjMxMGQ1Y2IwZmU1OWEwZGFjMjM2ZWE1NzlmYWNmNDEzYjVhOTJiYjIwOTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVlNWZjMzhlYmE1NDQ3YmYwNmEzNThlNjg5OTM5YmI2ZGU4NDEyOWRkNDE0MzE5MzEyZjU4N2UwMmIwYTA3YzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_85a70c70d95a4e32ab4a21159f474385",
+      "statement": "OCI upload sessions live in Postgres with their bytes in the blob store, so any replica can continue a chunked upload, and the referrers API lists artifacts that name an image as their subject.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0021-oci-registry.md#L160-L190",
+          "version": "repo-lines-v1:sha256:4a120cedeb7c99141749eb13ee8850ec7e813f867784c1c1ac0b2e27fe306e28:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjdkZDYxMmU2ZTNkMmM3YTYwMGFmMGM4ODJkMzk2MjU5ZTNjNjJiZTQ2NjQ5MTAxNzE3MTBkNDJhZGFlZDhkNDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjljNzk4Y2MyOTExY2VhMzI2N2Q4MGYxMmQyOGUyYWNhMjdjN2JkMGUxNzAzOGZjY2ViZmUyODc0NzM4ZGU0YzMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImE0MTlkNGQ1MjJhYWM4YzQyNjE5ZDY4YzgzMDIwNWYxZDE2ZTg4NTI2MDBhYjkwNTEzMjk4NGJlYzE2Yzc3YTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlmNTMxMzU0ZDM4NjlhNWU1ZTMxMTBkOTM2ZmU1NDU0ODc5YjBiYjQ4YmIxNDYwNzEzZTA1ODUwYjljMTc1NTcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_395007074d6541fb9de005e7fc6f0d0e",
+      "statement": "The OCI proxy treats a manifest fetched by tag as a metadata document with ttl, revalidation and stale serving, and treats manifests by digest and blobs as immutable artifacts fetched once with the requested digest as the expected value; bytes that do not match return 502, are audited under the reserved rule oci-digest and are never served.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0030-oci-proxy.md#L30-L60",
+          "version": "repo-lines-v1:sha256:bc11e1b9e85a1e36841be7ae489547e7ffb544efaaa6c17408fbe256cfbaa7e9:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjllMzdiYWZlYWRiYTAxMDY1MTU0N2JiMzBlMjkwNmM5YWE2MzA2MGZjMWVjNjA4NTgxOTY4NjBhZjY5ZDZiZmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZlNzdhNjMzMTA0YzlkZGEyZDM0YjExYjZlYTQwZjIzYjNhNDIwNGIzZDc5MGJmY2U3M2RlYmYzODBhN2JmOTgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMTU3YTZkMjc2N2ZmN2Y0MTMzZWUyNzY1MTM2N2M2ZmRmZjdhYjRmZDliYTNjYjQyNjJlMmFhNDQ5MGNjYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgzYjc0ZmJhYWY0MThjNTRkMTcxN2E2ZmYzNjRkMWE4OWNmZDdkZDVmZmZjNjVkM2JhODZhMTg0YWFiYTlkNTEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bdacea3571d84f03b1c9db7ce97ec1c3",
+      "statement": "An OCI group serves hosted members first and never completes a hosted image name from a proxy: when every hosted member misses but one holds the image name, the answer is 404 and no proxy is asked.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0041-oci-group-repositories.md#L36-L60",
+          "version": "repo-lines-v1:sha256:bea1143d0c1b079ef26c08a297b4a08f50f36acdcaaa4e9895781a8002669e26:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImUwZjNlNGQzYmExNjcwNjU2ZTFiOTA5MGMyY2NkODRjNGYxOTMwMTQxYzdlMjRkNGMwMWFiOWJlN2Q1MmNlMDkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI3NjA5ZTIyMmQ0MGY0Njk0NTc4NjNlYTRlNGFmNDIzNzI1OTI4NDliN2Y1ZjYyYjdkM2M1YWM5MGY0Yzk2NDAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjJmYWJiYmI5YjBlMjlmOWYwMmZmZTk2N2EyNDA1MWUyYjBiMjc0Y2NkMzFjODRjNzA5NmEzYjg4YmRhOGNjYmEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImYxYzJiZDM3NjVmNTNlYTg4NGM0OGE1YjI4MGRkM2Q4YzYyMDQxZjcyZWM2OTBmYjJjOTcxMWQ3ZTBhMDhiNmYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_63c9992708624bbf9135d9db5de6e65a",
+      "statement": "The OCI conformance run uses the suite OCI replaced in April 2026 and covers only a hosted repository and a one-member group, never a proxy; no containerd or containers/image client is tested.",
+      "evidence": [
+        {
+          "resource": "repo://docs/ROADMAP.md#L224-L224",
+          "version": "repo-lines-v1:sha256:c6a58e95b02a0c322cf896bb61c8a1ebd6690a31ab4fe06d72541a2de5aa6aef:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYzZhNThlOTViMDJhMGMzMjJjZjg5NmJiNjFjOGExZWJkNjY5MGEzMWFiNGZlMDZkNzI1NDFhMmRlNWFhNmFlZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYzZhNThlOTViMDJhMGMzMjJjZjg5NmJiNjFjOGExZWJkNjY5MGEzMWFiNGZlMDZkNzI1NDFhMmRlNWFhNmFlZiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYmE5MWFmYzFhMmU2MjA3NTBhMzFhMGNmNWYwODVjNmY1OWExNDFiOGVkYzFlNDI4YTQ0MDE2ZWFlMzhjNzhjOCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

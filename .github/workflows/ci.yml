@@ -1,0 +1,569 @@
+# Pull-request checks, the same targets as `make check`; main once a night;
+# and a release tag before it is published.
+#
+# When it runs:
+#   - A pull request that is ready for review, on every push to it. GitHub
+#     tests the merge of the branch into main as main is at that moment, so a
+#     pull request is tested with what main holds. A draft starts no job:
+#     marking it ready for review starts them.
+#   - Main, once a night and on request (Actions, CI, Run workflow), not on
+#     every merge. A merge to main is the commit its pull request already
+#     tested, unless main moved in between. Two pull requests that pass apart
+#     and fail together are what the nightly run is for, and what a run on
+#     request before a release tag is for. The nightly run is also the one
+#     that saves the caches (see Caches) and that builds every release
+#     platform and package.
+#   - A v* tag: release.yml calls this workflow and publishes nothing unless
+#     every job here passes on the tagged commit.
+#
+# Only GitHub-owned actions are used, pinned by commit SHA to releases at least
+# two weeks old (ADR 0006). Third-party tools come from `make tools`, which
+# installs the versions pinned in the Makefile through the Go module proxy.
+#
+# Every job runs on GitHub-hosted runners (`ubuntu-24.04`). Postgres is a
+# service container on 127.0.0.1:5432, and the e2e job installs the clients
+# GitHub's image lacks (dnf, rpm, and postgresql-client-18). Pull requests from
+# forks run with read-only permissions and no secrets.
+#
+# Caches. A pull request's push-to-green time depends on them more than on
+# anything else here: a run with none compiles every dependency and, in the
+# checks job, builds the pinned tools from source (11 minutes). The rules:
+#   - Only a run on main saves the Go caches; a pull request only restores
+#     them. A pull request's cache is readable by that pull request alone, and
+#     when every one saved its own (2 to 4 GB a job, 5 to 10 minutes to
+#     upload) the repository went over GitHub's 10 GB limit within the hour, so
+#     the limit evicted main's caches and the tools with them, and every run
+#     started cold.
+#   - Main saves under a key that ends in the UTC day, so the first passing
+#     run on main each day saves each job's cache once and the build cache
+#     follows main rather than the last dependency change, without an upload
+#     per merge eating into the 10 GB. A run restores the newest one. Go
+#     deletes build cache entries unused for five days, and a run on main does
+#     not restore across a go.mod or go.sum change, so the cache does not grow
+#     without bound. To drop it, raise the version in the keys (v2; v3 in the checks job).
+#   - The pinned tools are built with their own GOCACHE and GOMODCACHE, which
+#     are thrown away: their dependencies (several GB) would otherwise ride in
+#     the Go cache of every later run. ./bin is restored by every run and
+#     saved by main right after the tools are installed, so a check that
+#     fails later cannot lose it; only a Makefile change misses.
+#   - A run on main is never cancelled (see concurrency), or main would
+#     seldom get as far as saving. When the nightly run fails, nothing is
+#     saved that day and pull requests restore the day before's: fix main and
+#     run the workflow on main by hand.
+# Restoring a cache takes time by its size: keep build output that no later run
+# reuses out of the cached paths.
+name: CI
+
+# Every pull request starts a run, because the ruleset of main requires the
+# check "CI passed" (the last job) and a workflow that never starts leaves it
+# pending for good. The changes job decides whether the others have work.
+#
+# ready_for_review is among the types so that a draft's first run starts when
+# it stops being one; the jobs' own conditions keep a draft from running.
+#
+# The nightly run is at 00:23 UTC so that it saves the caches under the new
+# day's key before the day's pull requests look for them. GitHub runs a
+# schedule on the default branch only.
+on:
+  schedule:
+    - cron: "23 0 * * *"
+  workflow_dispatch:
+  workflow_call:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels the run of the one before it. Any
+# other run finishes: on main it is what saves the caches every pull request
+# restores, and on a tag it is what the release waits for. The event is in the
+# group so that a run on request and the nightly run, or a tag's two
+# workflows, never wait on each other's group.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # A pull request that changes nothing but the paths below skips the other
+  # jobs. Nothing they build, test or package reads these files: code and tests
+  # name them in comments only. README.md and LICENSE are not listed, because
+  # the release archives and packages carry them. The whole of the pull
+  # request's diff is compared, not the last push. List only what no job reads:
+  # tests also read examples/, packaging/, testdata and the SQL migrations.
+  changes:
+    name: What changed
+    runs-on: ubuntu-24.04
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      # Two commits: the first parent of a pull request's merge commit is the
+      # base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Look for a change outside the documentation
+        id: diff
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
+            grep -qvE '^(docs/|openwiki/|\.claude/|\.github/ISSUE_TEMPLATE/|\.github/(PULL_REQUEST_TEMPLATE\.md|CODEOWNERS)$|(AGENTS|CODE_OF_CONDUCT|CONTRIBUTING|SECURITY)\.md$)' <<<"$changed" || code=false
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  # The unit tests and the end-to-end tests are two jobs so that they run at
+  # the same time: in one job, one after the other, they took about 13
+  # minutes. Each has its own Postgres service container. Setting
+  # STOWHOUSE_TEST_POSTGRES_DSN makes the Postgres tests mandatory: they fail,
+  # rather than skip, if the database is unreachable. STOWHOUSE_REQUIRE_CLIENTS
+  # does the same for the real package-manager clients (npm, uv, pip, go,
+  # cargo), which the tests of both jobs run. STOWHOUSE_REQUIRE_MAVEN and
+  # STOWHOUSE_REQUIRE_DNF cover mvn and dnf, and STOWHOUSE_REQUIRE_CONAN conan,
+  # which have their own switches and which only the end-to-end tests run.
+  unit:
+    name: Unit tests (linux)
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    services:
+      postgres:
+        # postgres:18.6, as examples/docker-compose.yaml pins it. Bump both.
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: stowhouse
+          POSTGRES_PASSWORD: stowhouse
+          POSTGRES_DB: stowhouse
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U stowhouse -d stowhouse"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # A throwaway CI database, not a secret.
+      STOWHOUSE_TEST_POSTGRES_DSN: postgres://stowhouse:stowhouse@127.0.0.1:5432/stowhouse?sslmode=disable
+      # The real-client tests fail, rather than skip, when a client is missing.
+      STOWHOUSE_REQUIRE_CLIENTS: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      # The Go module cache and build cache, so a run does not download every
+      # module and compile the standard library and the dependencies again.
+      # setup-go's own cache (off above) uses one key for all jobs, and each
+      # job compiles differently (-race with coverage here, -race in e2e,
+      # plain and cross-compiled in checks), so each job has its own. This
+      # step only restores; the last step saves, on main (see Caches at the
+      # top). The key ends in today's UTC day; when main has not saved it yet,
+      # the restore keys choose the newest cache main saved for these go.mod
+      # and go.sum files, or else, on a pull request only, the newest for any,
+      # so that a dependency update still starts from the modules and packages
+      # it did not change.
+      - name: Day for the Go cache key
+        id: cache-day
+        run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore Go modules and build output
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-unit-v2-${{ runner.os }}-${{ hashFiles('**/go.mod', '**/go.sum') }}-${{ steps.cache-day.outputs.day }}
+          restore-keys: |
+            go-unit-v2-${{ runner.os }}-${{ hashFiles('**/go.mod', '**/go.sum') }}-
+            ${{ github.event_name == 'pull_request' && format('go-unit-v2-{0}-', runner.os) || '' }}
+      # node + npm for the real-client tests (ADR 0005).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      # python3 + pip and uv for the PyPI real-client tests (ADR 0005). uv
+      # comes from PyPI pinned by hash; see .github/requirements-uv.txt.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --no-deps -r .github/requirements-uv.txt
+      # cargo for the Cargo real-client test (ADR 0005): GitHub's image has
+      # rustup with a stable toolchain, so nothing is installed; this fails
+      # early, and logs the version, if it stops.
+      - run: cargo --version && rustc --version
+      # ruby for the RubyGems tests, which compare with what gem itself reads.
+      # The runner's default Ruby has RubyGems 3.4, which knows fewer platforms
+      # and loses a gemspec's licences; the image's tool cache has a newer one.
+      - name: Put Ruby 3.4 on PATH
+        run: |
+          bin=$(printf '%s\n' "$RUNNER_TOOL_CACHE"/Ruby/3.4.*/x64/bin | tail -n 1)
+          "$bin/ruby" --version
+          echo "$bin" >> "$GITHUB_PATH"
+      - run: go mod verify
+      # The unit tests (as `make test`, with -race) with a coverage report.
+      # Includes the server integration test (internal/server) and the
+      # Postgres store tests against the service container.
+      - run: make cover
+      # Fuzzing (`make fuzz`) is not run here: ~70 targets cost over half an
+      # hour of every test job. fuzz.yml runs it weekly at night. Plain `go
+      # test` above still replays each target's seeds and saved testdata/fuzz
+      # cases.
+      # Only main saves, and only after the tests passed. The key is the one
+      # the restore step computed. A later run the same day found today's
+      # cache, and has nothing to add.
+      - name: Save Go modules and build output
+        if: github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  # M1 exit test, offline variant: builds the binary and runs
+  # `stowhouse serve` on the Postgres service container against fake upstreams. It
+  # includes the OCI client tests and the distribution-spec conformance suite
+  # (`make oci-conformance` runs that alone). The steps up to `go mod verify`
+  # are the unit job's, with dnf, rpm and pg_dump added.
+  e2e:
+    name: E2E (linux)
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    services:
+      postgres:
+        # postgres:18.6, as examples/docker-compose.yaml pins it. Bump both.
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: stowhouse
+          POSTGRES_PASSWORD: stowhouse
+          POSTGRES_DB: stowhouse
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U stowhouse -d stowhouse"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      STOWHOUSE_TEST_POSTGRES_DSN: postgres://stowhouse:stowhouse@127.0.0.1:5432/stowhouse?sslmode=disable
+      STOWHOUSE_REQUIRE_CLIENTS: "1"
+      # mvn (with a JDK) comes with GitHub's image and dnf is installed below;
+      # a missing one fails the job rather than skipping its real-client steps
+      # (ADR 0005, ADR 0027, ADR 0050).
+      STOWHOUSE_REQUIRE_MAVEN: "1"
+      STOWHOUSE_REQUIRE_DNF: "1"
+      STOWHOUSE_REQUIRE_CONAN: "1"
+      # micromamba comes from ./bin (tools-conda, ADR 0092).
+      STOWHOUSE_REQUIRE_MICROMAMBA: "1"
+      # apk comes from ./bin too (tools-apk, ADR 0118).
+      STOWHOUSE_REQUIRE_APK: "1"
+      # The conformance suite's results.yaml, junit.xml and report.html,
+      # kept below.
+      STOWHOUSE_OCI_CONFORMANCE_REPORT_DIR: ${{ github.workspace }}/dist/oci-conformance
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      # As in the unit job, under this job's own key.
+      - name: Day for the Go cache key
+        id: cache-day
+        run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+      - name: Restore Go modules and build output
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-e2e-v2-${{ runner.os }}-${{ hashFiles('**/go.mod', '**/go.sum') }}-${{ steps.cache-day.outputs.day }}
+          restore-keys: |
+            go-e2e-v2-${{ runner.os }}-${{ hashFiles('**/go.mod', '**/go.sum') }}-
+            ${{ github.event_name == 'pull_request' && format('go-e2e-v2-{0}-', runner.os) || '' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install --require-hashes --no-deps -r .github/requirements-uv.txt
+      # conan for the conan repositories' test (ADR 0110), in an environment of
+      # its own, pinned by hash; see .github/requirements-conan.txt.
+      - name: Install conan
+        run: |
+          python -m venv "$RUNNER_TEMP/conan"
+          "$RUNNER_TEMP/conan/bin/python" -m pip install --require-hashes --only-binary :all: -r .github/requirements-conan.txt
+          mkdir "$RUNNER_TEMP/conan-bin"
+          ln -s "$RUNNER_TEMP/conan/bin/conan" "$RUNNER_TEMP/conan-bin/conan"
+          echo "$RUNNER_TEMP/conan-bin" >> "$GITHUB_PATH"
+      - run: cargo --version && rustc --version
+      # What GitHub's image lacks: dnf (and the plugin with its download
+      # command), rpm, and pg_dump and pg_restore of the service's major
+      # version, from PostgreSQL's own apt repository (the setup script is
+      # part of Ubuntu's postgresql-common).
+      - name: Install dnf, rpm and the PostgreSQL 18 client
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends dnf dnf-plugins-core rpm postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      # For the backup and restore tests, which fail if the major version is
+      # not the server's.
+      - run: pg_dump --version && pg_restore --version
+      - run: go mod verify
+      # The OCI real clients (crane, oras, skopeo, helm, cosign, notation) that `make
+      # e2e` needs in ./bin, and the generator of the Go API client, installed
+      # through the Go module proxy and cached as the checks job caches its
+      # tools. They are installed here, not by `make e2e`, so that a build of
+      # them uses a GOCACHE and GOMODCACHE outside the cached paths (see Caches
+      # at the top). With ./bin restored the step does nothing. Main saves
+      # ./bin straight after, so a failing test cannot lose the build.
+      - name: Restore pinned tools
+        id: tools-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin
+          key: tools-test-${{ runner.os }}-${{ hashFiles('Makefile') }}
+          restore-keys: tools-test-${{ runner.os }}-
+      - name: Install the pinned tools
+        run: GOCACHE="$HOME/.cache/tools-go-build" GOMODCACHE="$HOME/.cache/tools-go-mod" make tools-oci tools-clients
+      # A release binary from GitHub, checked against the SHA-256 in the
+      # Makefile.
+      - name: Install the pinned micromamba
+        run: make tools-conda
+      # The apk of an Alpine image pinned by digest in the Makefile. Its
+      # target always pulls, so skip when the ./bin of this Makefile was
+      # restored from cache.
+      - name: Install the pinned apk
+        if: steps.tools-cache.outputs.cache-hit != 'true'
+        run: make tools-apk
+      # The .NET SDK of the NuGet tests, checked against the SHA-512 pinned in
+      # the Makefile.
+      - name: Install the pinned .NET SDK
+        run: make tools-dotnet
+      - name: Save pinned tools
+        if: github.ref == 'refs/heads/main' && steps.tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin
+          key: ${{ steps.tools-cache.outputs.cache-primary-key }}
+      # The API clients of this commit's OpenAPI document (ADR 0095), for
+      # TestAPIClients. They are not committed, so there is nothing to compare:
+      # a document that a generator cannot take in full fails here. About 15 s,
+      # from npm, PyPI and the Go module proxy.
+      - run: make clients
+      # The MCP clients of TestMCP (ADR 0133), from npm by their lockfile.
+      - run: make tools-mcp
+      - run: make e2e
+      # As in the unit job: only main saves, after the tests passed.
+      - name: Save Go modules and build output
+        if: github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+      - name: Keep the conformance reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oci-conformance
+          path: dist/oci-conformance
+          if-no-files-found: warn
+
+  # The macOS job (runs-on: macos-latest) stays off for now: it ran everything
+  # except the Postgres integration tests (macOS runners have no service
+  # containers, so its e2e ran in-process on an in-memory store). It can be
+  # restored from git history (parent of c6304838).
+
+  # Run vet here so it overlaps with the race-enabled coverage and E2E tests.
+  checks:
+    name: Checks (lint, chart, vuln, release config)
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    env:
+      # GoReleaser builds with these, so lint, vet, the chart checks and the
+      # snapshot share one compilation of each package instead of three.
+      CGO_ENABLED: "0"
+      GOFLAGS: -trimpath
+    steps:
+      # Two commits: on a pull request the first parent of the merge commit is
+      # the base, which the scope step below compares with.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # Every platform, archive and package is built by the nightly run on
+      # main, by a run on request, before a release, and when a pull request
+      # changes something that only they exercise. Any other pull request
+      # builds two binaries, linux/amd64 and darwin/arm64, which compile each
+      # operating system and each architecture once.
+      - name: Decide the snapshot's scope
+        id: snapshot
+        run: |
+          full=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            changed=$(git -c core.quotePath=false diff --name-only --no-renames HEAD^1 HEAD)
+            grep -qE '^(\.goreleaser\.ya?ml|Makefile|examples/stowhouse\.yaml|LICENSE|README\.md|\.github/workflows/(ci|release)\.yml|(.*/)?go\.(mod|sum))$|^packaging/|_(linux|darwin|other|unix|amd64|arm64)\.go$' <<<"$changed" || full=false
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: false
+          cache: false
+      # As in the unit job, under this job's own key. golangci-lint's cache of
+      # analysis results has its own steps below; its directory is set here so
+      # that it is the one cached, whatever the image sets XDG_CACHE_HOME to.
+      - name: Day for the Go cache key, and the lint cache's directory
+        id: cache-day
+        run: |
+          echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          echo "GOLANGCI_LINT_CACHE=$HOME/.cache/golangci-lint" >> "$GITHUB_ENV"
+      - name: Restore Go modules and build output
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-checks-v3-${{ runner.os }}-${{ hashFiles('**/go.mod', '**/go.sum') }}-${{ steps.cache-day.outputs.day }}
+          restore-keys: |
+            go-checks-v3-${{ runner.os }}-${{ hashFiles('**/go.mod', '**/go.sum') }}-
+            ${{ github.event_name == 'pull_request' && format('go-checks-v3-{0}-', runner.os) || '' }}
+      # golangci-lint's results: a few MB, so every run saves them, unlike the
+      # Go cache. A result is valid only while the package and everything it
+      # imports are unchanged, so a day-old copy misses nearly every package.
+      - name: Restore lint results
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: lint-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', '.golangci.yml', 'Makefile') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lint-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', '.golangci.yml', 'Makefile') }}-
+      - name: Restore pinned tools
+        id: tools-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin
+          key: tools-checks-${{ runner.os }}-${{ hashFiles('Makefile') }}
+          restore-keys: tools-checks-${{ runner.os }}-
+      # Every tool this job uses, in one step, so that a build of them uses a
+      # GOCACHE and GOMODCACHE outside the cached paths (see Caches at the
+      # top). With ./bin restored the step does nothing. cosign and syft are
+      # not run below (the snapshot skips signing and SBOMs); installing them
+      # proves the pins release.yml uses still build. Main saves ./bin
+      # straight after, so a failing check cannot lose the build.
+      - name: Install the pinned tools
+        run: GOCACHE="$HOME/.cache/tools-go-build" GOMODCACHE="$HOME/.cache/tools-go-mod" make tools-lint tools-chart tools-release
+      - name: Save pinned tools
+        if: github.ref == 'refs/heads/main' && steps.tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: bin
+          key: ${{ steps.tools-cache.outputs.cache-primary-key }}
+      - run: make lint
+      - name: Save lint results
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: lint-v1-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum', '.golangci.yml', 'Makefile') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: make vet
+      # Helm chart: helm lint, render and kubeconform every values set against
+      # the vendored schemas (no network), then check-config on the rendered
+      # stowhouse configuration.
+      - run: make chart-lint
+      # The rendered NetworkPolicy checked against the API server's ipBlock
+      # rules: the unit job runs `make cover` without helm installed, so its
+      # copy of this test skips.
+      - run: make chart-test
+      - run: make chart-config-check
+      # The FIPS 140-3 variant (ADR 0124), without a database. GOFIPS140 makes
+      # another copy of every package, which the Go cache keeps as it does the
+      # others. Here and not in the unit or e2e job, which take longer.
+      # Its server tests run pip where they find a python3, and the image's own
+      # cannot make the virtual environment they need.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: make test-fips
+      - run: make vuln
+      - run: make release-check
+      - name: make release-snapshot (every platform and package)
+        if: steps.snapshot.outputs.full == 'true'
+        run: make release-snapshot
+      - name: make release-build (linux/amd64 and darwin/arm64 binaries)
+        if: steps.snapshot.outputs.full != 'true'
+        run: make release-build
+      # As in the unit job: only main saves, after every check passed. The
+      # key was computed before the v0.6.0 checkout above added its go.mod
+      # and go.sum to the workspace.
+      - name: Save Go modules and build output
+        if: github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+  # Known vulnerabilities in the dependencies a pull request adds. GitHub
+  # offers the comparison on public repositories only.
+  dependencies:
+    name: Dependency review
+    needs: changes
+    if: >-
+      github.event_name == 'pull_request' && needs.changes.outputs.code == 'true'
+      && github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: moderate
+
+  # The one check the ruleset of main requires; the ruleset has this name too,
+  # so change both. GitHub counts a skipped job as passed, which is why this
+  # one reads the results of the others, and why it has another name on a
+  # draft: a skipped "CI passed" would still count for the same commit once the
+  # draft is marked ready, before the real run has finished.
+  passed:
+    name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'CI skipped (draft)' || 'CI passed' }}
+    needs: [changes, unit, e2e, checks, dependencies]
+    if: ${{ always() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read the results of the other jobs
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          TESTS: ${{ needs.unit.result }} ${{ needs.e2e.result }} ${{ needs.checks.result }}
+          DEPENDENCIES: ${{ needs.dependencies.result }}
+        run: |
+          echo "changes: $CHANGES (code: $CODE); unit, e2e, checks: $TESTS; dependencies: $DEPENDENCIES"
+          case "$CHANGES/$CODE/$TESTS" in
+            "success/true/success success success") ;;
+            "success/false/skipped skipped skipped") ;;
+            *) exit 1 ;;
+          esac
+          case "$DEPENDENCIES" in
+            success | skipped) ;;
+            *) exit 1 ;;
+          esac

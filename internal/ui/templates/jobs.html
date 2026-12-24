@@ -1,0 +1,27 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}{{$canRun := .CanRun}}
+<div class="heading">
+  <div class="title"><h1>Background jobs</h1>
+    <p class="lede">The work the servers do by themselves, for all replicas together. Schedules are set in the configuration file.</p></div>
+</div>
+{{if not .Enabled}}
+<div class="empty"><p>Background jobs are not available on this server.</p></div>
+{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Job</th><th scope="col">Schedule</th><th scope="col">State</th><th scope="col">Last run</th><th scope="col">Last success</th><th scope="col">Next run by</th>{{if $canRun}}<th scope="col">Run</th>{{end}}</tr></thead>
+  <tbody>
+  {{range .Jobs}}<tr>
+    <th scope="row">{{if .Link}}<a href="{{.Link}}">{{.ID}}</a>{{else}}{{.ID}}{{end}}<span class="reason">{{.Description}}</span></th>
+    <td>{{if .Interval}}<span class="file">every {{duration .Interval}}</span>{{end}}{{if .Setting}}<span class="reason file">{{.Setting}}</span>{{end}}{{if .Mode}}<span class="reason file">mode {{.Mode}}</span>{{end}}</td>
+    <td>{{if .Disabled}}<span class="badge">disabled</span><span class="reason">{{.Disabled}}</span>{{else if .Running}}<span class="badge accent">running</span>{{else}}<span class="badge good">enabled</span>{{end}}</td>
+    <td>{{template "jobrun" .}}{{if not .Last.StartedAt.IsZero}} <time datetime="{{iso .Last.StartedAt}}" title="{{when .Last.StartedAt}}">{{ago $now .Last.StartedAt}}</time>{{if .Last.Trigger}} <span class="muted">by {{.Last.Trigger}}</span>{{end}}{{end}}{{if .Last.Error}}<span class="reason">{{.Last.Error}}</span>{{end}}</td>
+    <td>{{if .Last.LastSuccessAt.IsZero}}<span class="muted">none</span>{{else}}<time datetime="{{iso .Last.LastSuccessAt}}" title="{{when .Last.LastSuccessAt}}">{{ago $now .Last.LastSuccessAt}}</time>{{end}}</td>
+    <td>{{if .NextBy.IsZero}}<span class="muted">not known</span>{{else}}<time datetime="{{iso .NextBy}}">{{when .NextBy}}</time>{{end}}</td>
+    {{if $canRun}}<td>{{if .Runnable}}<form class="file" method="post" action="/ui/jobs/{{.ID}}/run">
+      <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+      <button type="submit" aria-label="Run {{.ID}} now"{{if .Running}} disabled{{end}}>Run now</button></form>{{else if not .Disabled}}<span class="reason">{{.Manual}}</span>{{end}}</td>{{end}}
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}{{end}}
+{{define "jobrun"}}{{with .Outcome}}{{if eq . "succeeded"}}<span class="badge good">succeeded</span>{{else if eq . "failed"}}<span class="badge bad">failed</span>{{else if eq . "interrupted"}}<span class="badge warn">interrupted</span>{{else}}<span class="badge accent">{{.}}</span>{{end}}{{else}}<span class="muted">none recorded</span>{{end}}{{end}}

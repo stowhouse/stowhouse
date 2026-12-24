@@ -1,0 +1,8 @@
+# openapi-python-client's configuration for the Python client (ADR 0095).
+package_name_override: stowhouse_client
+# Literal types instead of an enum class for each enumeration.
+literal_enums: true
+# Answers it would leave out: YAML is given as text, the feed as bytes.
+content_type_overrides:
+  application/yaml: text/plain
+  application/x-ndjson: application/octet-stream

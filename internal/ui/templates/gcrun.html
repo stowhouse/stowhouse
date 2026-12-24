@@ -1,0 +1,28 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}{{$p := .}}{{with .Run}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/gc">Garbage collection</a> / #{{.ID}}</p>
+    <h1>Garbage collection run #{{.ID}}</h1></div>
+  {{if $p.Running}}<div class="actions"><a class="button secondary" href="{{$p.Self}}">Refresh</a></div>{{end}}
+</div>
+{{if $p.Running}}<p class="notice" role="status">This run is still running. Its counts fill in as it lists and sweeps the blob store; refresh to see more.</p>{{end}}
+{{with .Error}}<div class="alert" role="alert"><strong>The run failed or was refused.</strong> {{.}}</div>{{end}}
+<dl class="ledger">
+  <div><dt>Mode</dt><dd>{{if eq .Mode "delete"}}<span class="badge warn">delete</span>{{else}}<span class="badge muted">dry run</span>{{end}}{{if .Forced}} <span class="badge bad">forced</span>{{end}}</dd></div>
+  <div><dt>Started</dt><dd><time datetime="{{iso .StartedAt}}" title="{{when .StartedAt}}">{{ago $now .StartedAt}}</time> by {{.Principal}} <span class="muted">{{.Trigger}}</span></dd></div>
+  <div><dt>Finished</dt><dd>{{if .FinishedAt.IsZero}}<span class="muted">not yet</span>{{else}}<time datetime="{{iso .FinishedAt}}" title="{{when .FinishedAt}}">{{ago $now .FinishedAt}}</time>{{end}}</dd></div>
+</dl>
+
+<section class="panel" aria-labelledby="counts-h">
+  <h2 id="counts-h">Counts</h2>
+  <dl class="settings">
+    <dt>Listed</dt><dd>{{.Listed}} blobs, {{size .ListedBytes}} <span class="muted">everything the blob store holds</span></dd>
+    <dt>Eligible</dt><dd>{{.Eligible}} blobs, {{size .EligibleBytes}} <span class="muted">linked by nothing and old enough to delete when the sweep began</span></dd>
+    <dt>Marked</dt><dd>{{.Marked}} <span class="muted">newly found unlinked, waiting out gc.min_age</span></dd>
+    <dt>Deleted</dt><dd>{{.Deleted}} blobs, {{size .DeletedBytes}}</dd>
+    <dt>Skipped</dt><dd>{{if $p.Skipped}}<ul>{{range $p.Skipped}}<li>{{.Count}} {{.Reason}}{{if eq .Reason "referenced"}}: linked again{{else if eq .Reason "pinned"}}: held by a pin, such as an upload in progress{{else if eq .Reason "young"}}: not old enough yet{{else if eq .Reason "changed"}}: its record changed during the sweep{{else if eq .Reason "busy"}}: another writer held it{{else if eq .Reason "deadline"}}: the run ran out of time{{else if eq .Reason "missing"}}: already gone from the blob store{{else if eq .Reason "failed"}}: the delete failed{{else if eq .Reason "root"}}: always kept{{end}}</li>{{end}}</ul>{{else}}<span class="muted">none</span>{{end}}</dd>
+  </dl>
+  {{if and (ne .Mode "delete") (not $p.Running) (not .Error) .Eligible}}
+  <p class="hint">If a delete run is refused by the brake, and these {{.Eligible}} blobs are what you expect to lose, start a delete run with Force {{.Eligible}} soon after this dry run. Force must equal the eligible count when that run sweeps.</p>
+  {{end}}
+</section>
+{{end}}{{end}}{{end}}

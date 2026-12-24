@@ -1,0 +1,24 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Export runtime configuration</h1>
+    <p class="lede">Move runtime repositories, rules and workload identities into the configuration file.</p></div>
+  <div class="actions">
+    <a class="button" href="/ui/export.yaml" download="repositories.yaml">Download repositories.yaml</a>
+    <a class="button secondary" href="/ui/export-rules.yaml" download="rules.yaml">Download rules.yaml</a>
+    {{if $.CanWrite}}<a class="button secondary" href="/ui/export-federation.yaml" download="federation.yaml">Download federation.yaml</a>{{end}}
+  </div>
+</div>
+<p>The runtime repositories and rules in the configuration file's schema. Paste them into the file to manage them there; delete the runtime copies first, since a file repository or rule may not share a runtime one's name, and a file repository may only name the file's rules.</p>
+
+<section aria-labelledby="export-repos-h">
+  <h2 id="export-repos-h">Repositories</h2>
+  <p>A <code>repositories:</code> list.</p>
+  <pre class="yaml" tabindex="0" aria-label="Exported repositories">{{.YAML}}</pre>
+</section>
+
+<section aria-labelledby="export-rules-h">
+  <h2 id="export-rules-h">Policy rules</h2>
+  <p>A <code>policy:</code> block with a <code>rules:</code> list; merge the entries into the file's <code>policy.rules</code>.</p>
+  <pre class="yaml" tabindex="0" aria-label="Exported policy rules">{{.RulesYAML}}</pre>
+</section>
+{{end}}{{end}}

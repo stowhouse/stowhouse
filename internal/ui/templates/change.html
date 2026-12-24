@@ -1,0 +1,68 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="{{.ListPath}}">{{.ListTitle}}</a> / {{if .Exists}}<a href="{{.ObjectPath}}">{{.Name}}</a>{{else}}{{.Name}}{{end}} / history</p>
+  <h1>Change #{{.Detail.ID}}</h1></div>
+  {{if and $canWrite .Restorable}}<div class="actions"><button type="button" class="secondary" popovertarget="confirm-restore">Restore this version</button></div>{{end}}
+</div>
+{{if and $canWrite .Restorable}}
+<div id="confirm-restore" popover role="dialog" aria-labelledby="confirm-restore-h">
+  <h2 id="confirm-restore-h">Restore change #{{.Detail.ID}}?</h2>
+  <p>{{if .Exists}}Restoring writes these settings back over the current {{.Label}} (version {{.Current}}) as a new change.{{else}}{{.Name}} does not exist now: restoring creates it again with these settings.{{end}} They are validated like any other change.</p>
+  <form method="post" action="{{.RestoreAction}}" class="confirm">
+    <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+    <input type="hidden" name="version" value="{{if .Exists}}{{.Current}}{{else}}0{{end}}">
+    <button type="submit">Restore version</button>
+    <button type="button" class="secondary" popovertarget="confirm-restore" popovertargetaction="hide">Cancel</button>
+  </form>
+  <p class="hint">Or read the details in the <a href="#restore">Restore</a> section below.</p>
+</div>
+{{end}}
+
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not restored.</strong> The {{.Label}} was changed, deleted or created after you opened this page. This page now shows its current state; check it, then restore again if you still want to.</div>{{end}}
+{{if .Errors}}<div class="alert" role="alert"><strong>Not restored.</strong> These settings do not validate against today's configuration:
+  <ul>{{range .Errors}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+{{if .Detail.Problem}}<div class="alert" role="alert"><strong>Unreadable settings.</strong> The stored settings of this change do not decode: {{.Detail.Problem}}</div>{{end}}
+
+<section aria-labelledby="change-h">
+  <h2 id="change-h">Change</h2>
+  <dl class="settings">
+    <dt>{{title .Label}}</dt><dd>{{.Name}}</dd>
+    <dt>Action</dt><dd>{{template "changeaction" .Detail.Action}}{{if .Detail.RestoredFrom}} from <a href="{{.FromPath}}">change #{{.Detail.RestoredFrom}}</a>{{end}}</dd>
+    <dt>By</dt><dd>{{.Detail.Actor}}</dd>
+    <dt>When</dt><dd><time datetime="{{iso .Detail.Time}}">{{when .Detail.Time}}</time></dd>
+    <dt>Previous change</dt><dd>{{if .PreviousPath}}<a href="{{.PreviousPath}}">#{{.Detail.PreviousID}}</a>{{else}}<span class="muted">none: this is the first</span>{{end}}</dd>
+    <dt>Now</dt><dd>{{if .Exists}}<a href="{{.ObjectPath}}">version {{.Current}}</a>{{else if .FileOwned}}defined in the configuration file{{else}}<span class="badge muted">deleted</span>{{end}}</dd>
+  </dl>
+</section>
+
+<section aria-labelledby="diff-h">
+  <h2 id="diff-h">What changed</h2>
+  <p class="muted">Lines marked + were added and lines marked - removed, against the previous change.</p>
+  {{if .Diff}}<pre class="diff" tabindex="0" aria-label="Difference from the previous change">{{range .Diff}}<span class="{{.Class}}">{{.Mark}} {{.Text}}</span>{{end}}</pre>
+  {{else}}<p class="muted">No differences.</p>{{end}}
+</section>
+
+<section aria-labelledby="spec-h">
+  <h2 id="spec-h">{{if eq .Detail.Action "delete"}}Settings it removed{{else}}Settings after this change{{end}}</h2>
+  <pre class="yaml" tabindex="0" aria-label="Stored settings as JSON">{{.Detail.Spec}}</pre>
+</section>
+
+{{if $canWrite}}
+<section aria-labelledby="restore-h" id="restore">
+  <h2 id="restore-h">Restore</h2>
+  <div class="panel">
+  {{if .FileOwned}}<p class="muted">The name now belongs to the configuration file, which wins; there is nothing to restore here.</p>
+  {{else if .Replicated}}<p class="muted">It is taken from another installation (replication.config) and changed there; there is nothing to restore here.</p>
+  {{else if not .Restorable}}<p class="muted">Runtime changes are off (runtime_repositories.enabled: false).</p>
+  {{else}}
+  <p>{{if .Exists}}Restoring writes these settings back over the current {{.Label}} (version {{.Current}}) as a new change.{{else}}{{.Name}} does not exist now: restoring creates it again with these settings.{{end}} They are validated like any other change, against today's configuration file and rules.</p>
+  <form method="post" action="{{.RestoreAction}}" class="confirm">
+    <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+    <input type="hidden" name="version" value="{{if .Exists}}{{.Current}}{{else}}0{{end}}">
+    <button type="submit">Restore version</button>
+  </form>
+  {{end}}
+  </div>
+</section>
+{{end}}
+{{end}}{{end}}

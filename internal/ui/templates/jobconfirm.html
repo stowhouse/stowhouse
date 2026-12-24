@@ -1,0 +1,15 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/jobs">Background jobs</a> /</p>
+    <h1>Start {{.ID}}?</h1></div>
+</div>
+<div class="panel">
+<p>{{.Description}} What it deletes cannot be restored. The run is the one its schedule starts, with the same settings and limits.</p>
+<form method="post" action="/ui/jobs/{{.ID}}/run" class="confirm">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="confirm" value="yes">
+  <button type="submit" class="danger">Start the job</button>
+  <a href="/ui/jobs">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}

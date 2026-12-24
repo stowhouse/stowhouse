@@ -1,0 +1,45 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/new">new</a> / group</p>
+  <h1>New group</h1></div>
+</div>
+<ul class="modes" aria-label="Editor">
+  <li><a href="{{.Action}}" aria-current="page">Form</a></li>
+  <li><a href="{{.JSONLink}}">JSON</a></li>
+</ul>
+<p>A group serves several repositories of one format under one URL, asking its members in order. It applies no policy of its own: each member applies its rules. It is stored in the database and served by every replica within a few seconds, without a restart. Exclusive name patterns are set in JSON mode.</p>
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="{{.Action}}" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <div class="field{{if index $errs "format"}} invalid{{end}}">
+    <label for="format">Format</label>
+    <select id="format" name="format" aria-describedby="format-hint{{if index $errs "format"}} format-error{{end}}">
+      {{range .Formats}}<option value="{{.}}"{{if eq . $f.Format}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    {{with index $errs "format"}}<p class="field-error" id="format-error">{{.}}</p>{{end}}
+    <p class="hint" id="format-hint">Every member must be a repository of this format. The format cannot change later.</p>
+  </div>
+  {{template "field" field "name" "Name" $f.Name "Lowercase letters, digits, '.', '_' and '-'; clients use it in the URL /repository/<name>/." $errs}}
+
+  <div class="field{{if index $errs "members"}} invalid{{end}}">
+    <label for="members">Members, in order</label>
+    <textarea id="members" name="members" rows="5" spellcheck="false" aria-describedby="members-hint{{if index $errs "members"}} members-error{{end}}"{{if index $errs "members"}} aria-invalid="true"{{end}}>{{$f.Members}}</textarea>
+    {{with index $errs "members"}}<p class="field-error" id="members-error">{{.}}</p>{{end}}
+    <p class="hint" id="members-hint">One repository name per line, in the order they are asked: the first member that has a package serves it. At least one; proxies and hosted repositories only (groups do not nest). Whoever may read the group reads every member through it: adding a member widens the access of every reader of the group.
+      {{if .Candidates}}Repositories that can be members: {{range $i, $c := .Candidates}}{{if $i}}, {{end}}<code>{{$c.Name}}</code> ({{$c.Config.Format}} {{$c.Config.Type}}){{end}}.{{else}}There are no proxy or hosted repositories yet.{{end}}</p>
+  </div>
+  {{template "field" field "writable_member" "Writable member" $f.WritableMember "The hosted member that publishes and deletes sent to the group go to. Leave empty for a read-only group." $errs}}
+
+  {{template "signing" .}}
+
+  {{template "anon" anon $f.AnonymousRead .AnonymousRead true $errs}}
+
+  <div class="buttons">
+    <button type="submit">Create group</button>
+    <a class="button secondary" href="/ui/repositories">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

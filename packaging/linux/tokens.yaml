@@ -1,0 +1,6 @@
+# Access tokens, by SHA-256 digest only. `stowhouse token new` prints a token
+# (shown once; keep it) and its sha256 on the second line. stowhouse reads this
+# file again when it changes. Replace the empty list, for example:
+# tokens:
+#   - {name: ci, sha256: "<the sha256>", repositories: ["*"]}
+tokens: []

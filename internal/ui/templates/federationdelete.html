@@ -1,0 +1,17 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/federation">Workload identity</a> / <a href="/ui/federation/{{pathseg .Rule.Name}}">{{.Rule.Name}}</a> /</p>
+  <h1>Delete {{.Rule.Name}}?</h1></div>
+</div>
+{{if .Conflict}}<div class="alert" role="alert"><strong>Not deleted.</strong> Someone changed this rule after you opened this page. Check its <a href="/ui/federation/{{pathseg .Rule.Name}}">current settings</a>; if you still want it gone, confirm again below.</div>{{end}}
+<div class="panel">
+{{if .Rule.Shadowed}}<p>This is the stored runtime rule of this name (version {{.Rule.Version}}), which the configuration file's rule hides and which is not applied. Deleting it leaves the file's rule as it is.</p>
+{{else}}<p>This replica refuses the workloads <code>{{.Rule.Name}}</code> admits as soon as it is deleted, and every other replica shortly after. Tokens it already accepted stop working too. Its history stays.</p>{{end}}
+<form method="post" action="/ui/federation/{{pathseg .Rule.Name}}/delete" class="confirm">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="version" value="{{.Rule.Version}}">
+  <button type="submit" class="danger">Delete {{.Rule.Name}}</button>
+  <a href="/ui/federation/{{pathseg .Rule.Name}}">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}

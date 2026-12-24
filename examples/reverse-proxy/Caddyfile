@@ -1,0 +1,49 @@
+# Caddy in front of stowhouse on the same host. Install it as
+# /etc/caddy/Caddyfile; it is tested with Caddy 2.6 and 2.11.
+# docs/operations.md, "A proxy on a bare host", has the settings stowhouse
+# needs with it:
+#
+#   server:
+#     listen: "127.0.0.1:8080"
+#     base_url: "https://stowhouse.example.com"
+#     trusted_proxies: ["127.0.0.1/32"]
+
+https://stowhouse.example.com {
+	# Without this line Caddy gets a certificate from a public authority, for
+	# which the name must be public. With it, run "caddy reload --force"
+	# after a renewal.
+	tls /etc/ssl/stowhouse/tls.crt /etc/ssl/stowhouse/tls.key
+
+	# For every port of this host name: leave it out if one serves plain http.
+	header Strict-Transport-Security "max-age=31536000"
+
+	# What clients need, and not /metrics, /healthz, /readyz and /version.
+	@stowhouse path / /repository/* /v2/* /api/v1/* /ui/* /auth/workload-token
+	handle @stowhouse {
+		# Caddy streams bodies of any size both ways, sets no time limit on
+		# them, passes the path on as the client wrote it (npm's %2f stays)
+		# and sets X-Forwarded-For, -Proto and -Host itself. Do not add
+		# "encode": what stowhouse compresses is compressed already.
+		reverse_proxy 127.0.0.1:8080 {
+			transport http {
+				# Below stowhouse's 120 s, or an upload can meet a
+				# connection that has just been closed.
+				keepalive 60s
+				# Otherwise Caddy asks for gzip when a client did not,
+				# and unpacks the answer.
+				compression off
+			}
+		}
+	}
+	handle {
+		respond 404
+	}
+}
+
+# Plain http: browsers are sent to https. Package clients are refused, since a
+# redirect would hide that they send their token in the clear.
+http://stowhouse.example.com {
+	@browser path / /ui/*
+	redir @browser https://stowhouse.example.com{uri} permanent
+	respond "Use https." 403
+}

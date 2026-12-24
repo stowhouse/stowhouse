@@ -1,0 +1,58 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}{{$listings := .Query.Listings}}
+<div class="heading">
+  <div class="title"><h1>Refused versions</h1>
+    <p class="lede">What clients asked for and policy refused since {{when .RefusedPage.Since}}, the last refused first. Open a version to see whether it is still refused, and what would let it through.</p></div>
+</div>
+{{if .Truncated}}<div class="notice" role="status">The audit log has more events than one view reads: older refusals are not counted here. Choose a later start for a complete count.</div>{{end}}
+<div class="panel">
+<form method="get" action="/ui/refused" class="filters" role="search" aria-label="Filter the refused versions">
+  <div class="field">
+    <label for="repo">Repository</label>
+    <input id="repo" name="repo" list="repos" value="{{.Query.Repo}}" autocomplete="off">
+    <datalist id="repos">{{range .Repos}}<option value="{{.}}"></option>{{end}}</datalist>
+  </div>
+  <div class="field">
+    <label for="package">Package</label>
+    <input id="package" name="package" value="{{.Query.Package}}" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="rule">Rule</label>
+    <input id="rule" name="rule" value="{{.Query.Rule}}" autocomplete="off">
+  </div>
+  <div class="field">
+    <label for="since">From (UTC)</label>
+    <input id="since" name="since" type="date" value="{{.Since}}">
+  </div>
+  <div class="field">
+    <label for="listings">Show</label>
+    <select id="listings" name="listings">
+      <option value="">requested versions</option>
+      <option value="true"{{if $listings}} selected{{end}}>also versions only listed</option>
+    </select>
+  </div>
+  <div class="field submit"><button type="submit">Filter</button>{{if .Filtered}} <a href="{{.ClearURL}}">Clear</a>{{end}}</div>
+</form>
+</div>
+<p class="muted">A request names the version. A listing leaves a refused version out of all those of a package, for a client that may never have wanted it: it is not demand. A client that picks a version from the listing, as <code>npm install</code> or <code>pip install</code> does, never requests one the listing lacks; an install from a lockfile does. Refusals recorded before stowhouse told the two apart are counted as unrecorded{{if not $listings}}, and a version with nothing else is shown only with the listed ones{{end}}. Names outside a proxy's upstream patterns are shown only for the rule <code>upstream:patterns</code>.</p>
+
+{{if .Versions}}
+<div class="table-wrap"><table class="audit">
+  <thead><tr><th scope="col">Package</th><th scope="col">Version</th><th scope="col">Repository</th><th scope="col">Last refusal</th><th scope="col">Requests</th><th scope="col">Listings</th><th scope="col">Last refused</th></tr></thead>
+  <tbody>
+  {{range .Versions}}<tr>
+    <td class="pkg">{{.Coordinates.Name}} <span class="muted">{{.Coordinates.Ecosystem}}</span></td>
+    <td><a href="/ui/refused/{{.Last.ID}}">{{if .Coordinates.Version}}{{.Coordinates.Version}}{{else}}any{{end}}</a></td>
+    <td><a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
+    <td class="decision">{{template "decision" .Last}}{{template "refused-cause" .Cause}}{{if gt (len .Rules) 1}} <span class="muted">refused by {{join .Rules ", "}} in this period</span>{{end}}</td>
+    <td>{{.Asked}}</td>
+    <td>{{.Listed}}{{if .Unrecorded}} <span class="muted">+ {{.Unrecorded}} unrecorded</span>{{end}}</td>
+    <td><time datetime="{{iso .Last.Time}}" title="{{when .Last.Time}}">{{ago $now .Last.Time}}</time></td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else}}<div class="empty"><p>No refused versions{{if .Filtered}} match the filter. <a href="{{.ClearURL}}">Clear the filter</a>{{else}} in this period{{end}}.</p></div>{{end}}
+<nav class="pager" aria-label="Refused version pages">
+  {{if .Query.After}}<a href="{{.FirstURL}}">Newest</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">Older refusals</a>{{end}}
+</nav>
+{{end}}{{end}}

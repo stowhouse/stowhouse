@@ -1,0 +1,25 @@
+{{define "content"}}{{with .Page}}{{$errs := .Errors}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/tokens">Robot tokens</a> / <a href="/ui/tokens/{{.Token.Name}}">{{.Token.Name}}</a> / rotate</p>
+  <h1>Rotate {{.Token.Name}}</h1></div>
+</div>
+<p>The token gets a new secret, shown once on the next page. Its name, its owner and what it may do stay as they are. The old secret works on for the overlap, so that clients can move, and never longer than the token itself. Revoking the token ends both.</p>
+{{if .Token.Overlapping}}<div class="alert" role="status"><strong>Two secrets work already.</strong> The one of before the last rotation works until <time datetime="{{iso .Token.PreviousExpiresAt}}">{{when .Token.PreviousExpiresAt}}</time>. Until then the token can only be rotated with an overlap of 0, which ends both.</div>{{end}}
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not rotated.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="/ui/tokens/{{.Token.Name}}/rotate" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="rotated" value="{{.RotatedAt}}">
+
+  {{template "field" field "overlap" "Overlap" .Overlap "How long the old secret works on, such as 24h or 2d, at most 7d. 0 ends it at once: use that when the secret has leaked." $errs}}
+
+  {{template "field" field "expires" "Expires" .Expires (printf "When the token expires: a duration from now such as 30d, a date such as 2027-01-31 (midnight UTC), an RFC 3339 time, or never. Empty gives it as long as it was given before, from now%s." (or (and .MaxLifetime (printf ", and at most %s" (lifetime .MaxLifetime))) "")) $errs}}
+
+  <div class="buttons">
+    <button type="submit">Rotate token</button>
+    <a class="button secondary" href="/ui/tokens/{{.Token.Name}}">Cancel</a>
+  </div>
+</form>
+{{end}}{{end}}

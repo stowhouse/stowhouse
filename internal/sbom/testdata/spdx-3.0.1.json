@@ -1,0 +1,158 @@
+{
+  "@context": "https://spdx.org/rdf/3.0.1/spdx-context.jsonld",
+  "@graph": [
+    {
+      "type": "CreationInfo",
+      "@id": "_:creationinfo",
+      "specVersion": "3.0.1",
+      "created": "2026-12-19T04:16:08Z",
+      "createdBy": ["https://example.test/spdx/acme-app#agent"],
+      "createdUsing": ["https://example.test/spdx/acme-app#tool"]
+    },
+    {
+      "type": "Organization",
+      "spdxId": "https://example.test/spdx/acme-app#agent",
+      "name": "Example",
+      "creationInfo": "_:creationinfo"
+    },
+    {
+      "type": "Tool",
+      "spdxId": "https://example.test/spdx/acme-app#tool",
+      "name": "example-spdx3-writer 1.0",
+      "creationInfo": "_:creationinfo"
+    },
+    {
+      "type": "SpdxDocument",
+      "spdxId": "https://example.test/spdx/acme-app#document",
+      "name": "/work/acme-app",
+      "creationInfo": "_:creationinfo",
+      "profileConformance": ["core", "software", "simpleLicensing"],
+      "rootElement": ["https://example.test/spdx/acme-app#sbom"],
+      "dataLicense": "https://spdx.org/licenses/CC0-1.0"
+    },
+    {
+      "type": "software_Sbom",
+      "spdxId": "https://example.test/spdx/acme-app#sbom",
+      "creationInfo": "_:creationinfo",
+      "software_sbomType": ["source"],
+      "rootElement": ["https://example.test/spdx/acme-app#acme-app"],
+      "element": [
+        "https://example.test/spdx/acme-app#acme-app",
+        "https://example.test/spdx/acme-app#acme-util",
+        "https://example.test/spdx/acme-app#left-pad",
+        "https://example.test/spdx/acme-app#requests",
+        "https://example.test/spdx/acme-app#lockfile"
+      ]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://example.test/spdx/acme-app#rel-util-declared",
+      "creationInfo": "_:creationinfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://example.test/spdx/acme-app#acme-util",
+      "to": ["https://example.test/spdx/acme-app#lic-apache-or-mit"]
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://example.test/spdx/acme-app#acme-util",
+      "name": "@acme/util",
+      "creationInfo": "_:creationinfo",
+      "software_packageVersion": "2.0.0",
+      "software_packageUrl": "pkg:npm/%40acme/util@2.0.0",
+      "software_downloadLocation": "https://registry.npmjs.org/@acme/util/-/util-2.0.0.tgz",
+      "verifiedUsing": [{"type": "Hash", "algorithm": "sha256", "hashValue": "8ac59e7767c2499f304bb11e28f8882028b045b6ab5b16a07839e907723e82f4"}]
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://example.test/spdx/acme-app#acme-app",
+      "name": "acme-app",
+      "creationInfo": "_:creationinfo",
+      "software_packageVersion": "1.0.0",
+      "software_primaryPurpose": "application",
+      "externalIdentifier": [
+        {"type": "ExternalIdentifier", "externalIdentifierType": "cpe23", "identifier": "cpe:2.3:a:acme-app:acme-app:1.0.0:*:*:*:*:*:*:*"},
+        {"type": "ExternalIdentifier", "externalIdentifierType": "packageUrl", "identifier": "pkg:npm/acme-app@1.0.0"}
+      ]
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://example.test/spdx/acme-app#left-pad",
+      "name": "left-pad",
+      "creationInfo": "_:creationinfo",
+      "software_packageVersion": "1.3.0",
+      "software_packageUrl": "pkg:npm/left-pad@1.3.0"
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://example.test/spdx/acme-app#requests",
+      "name": "requests",
+      "creationInfo": "_:creationinfo",
+      "software_packageVersion": "2.32.3",
+      "software_packageUrl": "pkg:pypi/requests@2.32.3"
+    },
+    {
+      "type": "software_File",
+      "spdxId": "https://example.test/spdx/acme-app#lockfile",
+      "name": "package-lock.json",
+      "creationInfo": "_:creationinfo"
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://example.test/spdx/acme-app#lic-apache-or-mit",
+      "creationInfo": "_:creationinfo",
+      "simplelicensing_licenseExpression": "Apache-2.0 OR MIT"
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://example.test/spdx/acme-app#lic-mit",
+      "creationInfo": "_:creationinfo",
+      "simplelicensing_licenseExpression": "MIT"
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://example.test/spdx/acme-app#lic-noassertion",
+      "creationInfo": "_:creationinfo",
+      "simplelicensing_licenseExpression": "NOASSERTION"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://example.test/spdx/acme-app#rel-app-declared",
+      "creationInfo": "_:creationinfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://example.test/spdx/acme-app#acme-app",
+      "to": ["https://example.test/spdx/acme-app#lic-mit"]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://example.test/spdx/acme-app#rel-app-concluded",
+      "creationInfo": "_:creationinfo",
+      "relationshipType": "hasConcludedLicense",
+      "from": "https://example.test/spdx/acme-app#acme-app",
+      "to": ["https://example.test/spdx/acme-app#lic-apache-or-mit"]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://example.test/spdx/acme-app#rel-left-pad-declared",
+      "creationInfo": "_:creationinfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://example.test/spdx/acme-app#left-pad",
+      "to": ["https://example.test/spdx/acme-app#lic-noassertion"]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://example.test/spdx/acme-app#rel-left-pad-concluded",
+      "creationInfo": "_:creationinfo",
+      "relationshipType": "hasConcludedLicense",
+      "from": "https://example.test/spdx/acme-app#left-pad",
+      "to": [{"type": "simplelicensing_LicenseExpression", "creationInfo": "_:creationinfo", "simplelicensing_licenseExpression": "WTFPL"}]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://example.test/spdx/acme-app#rel-depends",
+      "creationInfo": "_:creationinfo",
+      "relationshipType": "dependsOn",
+      "from": "https://example.test/spdx/acme-app#acme-app",
+      "to": ["https://example.test/spdx/acme-app#acme-util", "https://example.test/spdx/acme-app#left-pad"]
+    }
+  ]
+}

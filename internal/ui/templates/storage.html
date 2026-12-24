@@ -1,0 +1,47 @@
+{{define "content"}}{{$canWrite := .CanWrite}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Storage usage</h1>
+    <p class="lede">How much each repository stores, against its quota or cache budget.</p></div>
+  {{if and $canWrite .Enabled}}<div class="actions">
+    <form method="post" action="/ui/storage/reconcile" class="inline">
+      <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+      <button type="submit" class="secondary">Recount usage</button>
+    </form>
+  </div>{{end}}
+</div>
+{{if not .Enabled}}
+<div class="empty"><p>Storage usage is not enabled on this server.</p></div>
+{{else}}
+{{with .Alert}}<div class="alert" role="alert"><strong>Usage not recounted.</strong> {{.}}</div>{{end}}
+<dl class="ledger">
+  <div><dt>Stored</dt><dd>{{size .Bytes}}</dd></div>
+  <div><dt>Files</dt><dd>{{.Files}}</dd></div>
+  <div><dt>Repositories</dt><dd>{{len .Rows}}</dd></div>
+  <div><dt>Over their limit</dt><dd>{{.Over}}</dd></div>
+  <div><dt>Last recount</dt><dd>{{if .Reconciled.IsZero}}never{{else}}<time datetime="{{iso .Reconciled}}" title="{{when .Reconciled}}">{{ago $now .Reconciled}}</time>{{end}}</dd></div>
+</dl>
+<p class="muted">Usage is counted as content is stored and deleted. A recount measures every repository again from the blob links and corrects any drift; it also runs on its own once a day.</p>
+{{if not .Rows}}
+<div class="empty"><p>No repository stores anything yet. Usage appears here once packages are cached or published.</p></div>
+{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Repository</th><th scope="col" class="num">Stored</th><th scope="col" class="num">Files</th><th scope="col">Limit</th><th scope="col">Recounted</th></tr></thead>
+  <tbody>
+  {{range .Rows}}<tr>
+    <th scope="row">{{if .Format}}{{template "plate" .Format}}<a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a>{{else}}{{.Repo}} <span class="badge muted">not configured</span>{{end}}</th>
+    <td class="num">{{size .Bytes}}</td>
+    <td class="num">{{.Files}}</td>
+    <td>{{if .LimitBytes}}<meter min="0" max="{{.LimitBytes}}" high="{{.High}}" optimum="0" value="{{.Bytes}}">{{.Percent}}%</meter>
+      {{.Percent}}% of {{size .LimitBytes}} <span class="muted">{{if eq .LimitKind "quota"}}quota{{else}}cache budget{{end}}</span>
+      {{- if .Over}} <span class="badge {{if eq .LimitKind "quota"}}bad{{else}}warn{{end}}">over</span>{{end}}
+      {{- else if not .Namespaces}}<span class="muted">no limit</span>{{end}}
+      {{- if .Namespaces}}{{if .LimitBytes}}<br>{{end}}<a href="/ui/repositories/{{.Repo}}#namespaces">{{len .Namespaces}} namespace {{if eq (len .Namespaces) 1}}limit{{else}}limits{{end}}</a>
+      {{- if .NamespacesOver}} <span class="badge bad">{{.NamespacesOver}} over</span>{{end}}{{end}}</td>
+    <td>{{with .ReconciledAt}}<time datetime="{{iso .}}" title="{{when .}}">{{ago $now .}}</time>{{else}}<span class="muted">never</span>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+<p class="hint">A hosted repository's quota refuses publishes over it, and so does the limit of a namespace (an npm scope, the first segment of an image name, a generic directory, a Maven groupId) for publishes into that namespace. Retention evicts the least recently used content of a proxy over its cache budget down to 90% of it.</p>
+{{end}}
+{{end}}
+{{end}}{{end}}

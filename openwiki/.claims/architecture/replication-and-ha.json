@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:657b8cf7f90132aa8a98733a43518a237d6b2ee70e85114eb1b608a3aeeb6361",
+  "claims": [
+    {
+      "id": "claim_14366f0e40e444b09ff96d4e9455352a",
+      "statement": "The replication change feed is written by deferred constraint triggers on the replicated tables, and holds one row per key with the sequence number of its latest change, so it is not a log and a reader never replays a state that no longer exists.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0045-replication.md#L55-L100",
+          "version": "repo-lines-v1:sha256:f8b65c0a949ea7c0100c171c39b08f86cbc51b8b6ada8912c4942d41c0008484:eyJzZWxlY3RlZExpbmVDb3VudCI6NDYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImJjNDJlMWNkZDg0NTcwZmRiMDc4ODE3OGRiOTQyNWNjNmVjYjJkZWZiOWNlZGE4NjI0YTA4ODgzMGRhOThkNmEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE2M2M5Zjk0NjFhYjU2YzI5ZTczYzNjY2M2ZjdlNmJiNTlhZDc5NjY2ZGRhMThlY2Q2Yjg2MTY4MjA5YjY1OGQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNiMTU3YTZkMjc2N2ZmN2Y0MTMzZWUyNzY1MTM2N2M2ZmRmZjdhYjRmZDliYTNjYjQyNjJlMmFhNDQ5MGNjYTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlYzdjNzRmNjkyZTlhNTU1NDU0ZDI4OTUyOWFkNzU3NjM3NWRmMDIwYTViOGVmY2M0NDc4MjNjYjVkMGFhODEifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_a547df2808404a90bcb47a38e34d1da0",
+      "statement": "A feed reader takes the feed's advisory lock exclusively before opening its REPEATABLE READ snapshot while writers take it shared before nextval, so a reader that sees sequence N sees every committed change below N; a reader or enable waits at most two seconds and otherwise gets 503 with Retry-After.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0045-replication.md#L127-L152",
+          "version": "repo-lines-v1:sha256:be3fb3efca1e3eb20676670ca821df734689339c5317024075faab362925125d:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ1Y2Q4Yzc4NmU5N2E5ZmJiYWNhMDYzNGM2ZDI2YTkxOTQ0OThhZTRiOWE4YjNmYTAzMDI3ODBkYjgzZGM1ZjQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU1MDc5MmFiNzMyNWQyY2VmZjE0MzliOWJjZTkxYzllZGM2YTJiNzRlNmE0NDIzNTRjNjM0MmU5ZGJiMDEwMTYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3YjdlNzM0MDVjNjdlY2FhNjQ0MDkwN2NiMGFmM2QwZGM2N2MyYjIzZGE4ZDlkOWIyOTI0NjEzYzg2OTBiODIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU2Njk2YjhmZmMwODY2NmYxYzU1OTc3MTI3ZWI3N2U2MmNkMWQwNTVlMDg4ZDU3NjAxMWRlZmVkNDc2ZTg1YjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_87cf802f08c64b70ac42d58664fd0d8a",
+      "statement": "The feed and blob endpoints require the replicate scope on the repository with no path patterns, and read does not imply it because the feed returns every stored version including ones the source's rules refuse to serve.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0045-replication.md#L344-L356",
+          "version": "repo-lines-v1:sha256:d7e26d0ed973b388680fb9200e5459138774e313d7815c26e29f334d52288f34:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg4NDdmOTU5MGYyMTRmMDkyOTQyNjdhODUzMDNkNWY3YjM4Yjc2YjNmN2U1Mzg5OTJjYzJhM2Y2YWEzODUyZjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5YWQzYjM2ZDk0ZTM2Mzc3NTkzZGJjMTg3YWU0Mzk2NTY2NzhmYmQ2MDc2ZGE4NzA5MGY5YTkyOGZiNDQ3MGEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgxZmQyMGMwN2FiNTBkZGMxNjgwZDA0YzZjMGZkYzM3NWMwMWZmMTNhMDIwZGYzMDc5YzM5MDFhMmRkZDk4OWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImVkOWQ5M2QzY2RlZTdiNWI5MmEwOTRlZTlmNDA1NWNiZTM5OGM5ZjJhODc3MjlhODg5M2MyNzNlNjk2MzAzM2EifQ"
+        },
+        {
+          "resource": "repo://internal/auth/authorize.go#L28-L52",
+          "version": "repo-lines-v1:sha256:3c346e647ebbe28dba95a7dd81eb7c6537e03995bcb0f388add7ff742709144c:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE0ZDMyODFmYzg1ZmRmMjhlZjkxNzI3ZWM1YmEyOWYwMGUwODNiNDY4OWZkYWFkNDNkN2Q3M2RhNzEyYTQ5OTkiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjhkODE4Yjk4ZmM2OWY3ZWFhNDkyM2YwMGY1OTIyNmM5YTcyMTI3NTk3MGExMmVlMzMxYTZhZDA4ZGY3MWU3ZDEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjlkNjQ3MWJkMjI1NjY2OTA0MDNhNGIxOGI4ZTM1MDJlNmZhMmI1ODE3YWJmMDMwMzhlNTc3ZmU3ZmJiMzVjNjcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_6d1c2d5495a9493c97586457bb0a1e14",
+      "statement": "The replication target is a read-only hosted repository whose puller holds an advisory lock named replication:<repo>, verifies each blob by digest, and applies pages through bundle.ApplyPage under replace without a bundle_imports row, so replication does not block an operator's import.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0045-replication.md#L556-L580",
+          "version": "repo-lines-v1:sha256:6ed0f20128f51388510ebd4c6b986fb2b6d7891c74cf03e8fc05f6c1d9e20585:eyJzZWxlY3RlZExpbmVDb3VudCI6MjUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjlkNWUxYTQwMDk5N2ZjYTZlNGM2NTNhNjcxMTQxNTc0MjEzZjNmY2M2ODFlNjRhZGJlZTMwNjExNzVmY2NjZjAiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY0ZmIwMDJhNTIwN2UwMDhjOGE1YjE0OTBiN2ZmMWFiNmExNzYyNTQ1NmFhMzhmMjFhODJhMmI2NmYxNzk0YjMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImNhOTQwNWExMzhlMjBiY2YyMDhlZTQzYWIzYmI1NjNmZjdmOTE4MGYzZmZjYmRmZGU0NzA3ZTNlZGNjOGI4OTAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjczMTBlNTA3NGNmMjIxOTE3MzA0MTQwYzFiMzhhMmUwZDFjYmUwMTliMmVmMTU1Nzk0ZWU0OGMzNDI2YzVlNjQifQ"
+        },
+        {
+          "resource": "repo://internal/replication/puller.go#L126-L260",
+          "version": "repo-lines-v1:sha256:15abf0aa0a7088b67ba1ab12abe89e23976af8e0dc2ff637486924d99fc2f03a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTM1LCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJkMDUyMDgxYmUyYjg4YTdiYTIzMDQ2MzBhM2NmZGNiMWEyMjA0OTMwMWI5MDM4M2QwNzQ2Njg2YmNlNjI3YjBhIiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI3OGMyMWIzMzc0ZDZjNjhkM2RiNzQ2OTFlZGJmMmU5NTI2MDQxNmM3MDIwYTA0Y2UyZThkMzhjYzBkMDk1YjUwIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI2ODM5ZGMzZTI4ZDc2Y2FkZmMzYzMxZTU0ZjUzMzNiNjkyZGRkNjcyMmY5ZjA0ZDIwNTJiYTA2NTYyMjgyZjQ2IiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJiZThiMDExNDMxMmYwOGI3ZmRlMGVjZjE2MmE0NmViZjIxZTc0NjdkZWJhNzNkZjliNTdjYmY2ZmNiOGQ0YWU0In0"
+        }
+      ]
+    },
+    {
+      "id": "claim_29a9a3af57c54e15be7440d9fc6a0a44",
+      "statement": "The Postgres pool retries a failed read once and makes the retry ping every connection it is handed via a ShouldPing hook, so connections killed by a restart or pg_terminate_backend are dropped and a new one is dialled.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0028-ha-expectations-and-store-resilience.md#L162-L195",
+          "version": "repo-lines-v1:sha256:ce435e3b4eb2d1b29cd8a23f691f664750a23b8564b06e0abdc6e7edf2bb0fe4:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRhYTRlMjk5MmNkNDkyMjVmYjlhZDU0NDUxYWVhNzBhNDcwYmMwODZkOTdkODU2NDIxOWQ0ZTZlZDkyZGVjNDQiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ1YzA3MjU4NTVkYzliOGVhNDI3ZDg5MGY0MDAwZTE5Yzg3YTdlMTFhOTYwNmYzMzJiYjNmZDcyMjQyNTU3YTciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoxLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUyYTdhN2ZmZmM2MWZhMWQwNzNmYTg4ZTQ3YTU2YTc4YTk3MjcwMjlhZTgxNzBhY2ExY2JjOTljNDI4N2Q1ZDgifQ"
+        },
+        {
+          "resource": "repo://internal/meta/postgres_pool.go#L242-L260",
+          "version": "repo-lines-v1:sha256:6b13f24b47cce07f49a9f911a0f2f722fe778ef3e3e4c6056b29749ccfa3d325:eyJzZWxlY3RlZExpbmVDb3VudCI6MTksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzYWNjYjJiZTBlMDg0YzIyM2MyMjAwMGFmYTRlMGFhOWQ3Y2FiYWU5ZmFkNTEzZDg3MDk3NjE4MWFlODZlM2MiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImJjM2VjNzU4Yzc5Y2Y4OGRmMWY4ODMzYTg5OTQ3OTI3ZjMxNTQwNDY1ODI5YjVhMmMzYjU0ZjM3YzVhMGVjNWYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjA4NzlhMWE4MWI4OGNiYTFiNzljOTYxYjBjYWMxODliODhhODNkZjY3NDRmNzA3ZWVkNGU1ZDk3ZTM5MWViZjYifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4cafef838c1a4716bb8e26e4ccc8ec55",
+      "statement": "The node-loss exit test runs three stowhouse serve processes behind an in-test balancer, kills the replica holding the OSV sync lock, then terminates every Postgres session, and allows an idempotent read to fail only if it was in flight between the terminate and two seconds after it.",
+      "evidence": [
+        {
+          "resource": "repo://docs/adr/0028-ha-expectations-and-store-resilience.md#L163-L196",
+          "version": "repo-lines-v1:sha256:9c60a15100a4bc0a166e35945fab9d4a314751ff9367dde538121ce5c797f8ed:eyJzZWxlY3RlZExpbmVDb3VudCI6MzQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjNlOWRkNWE2NzUxZWUyOWE5NWY4YjI4ZmM4YTY3OWVmNWZkYWUwMzlhZWE4YzNjZGNkNDYwNTZhZDg3YTlmOWMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjUyYTdhN2ZmZmM2MWZhMWQwNzNmYTg4ZTQ3YTU2YTc4YTk3MjcwMjlhZTgxNzBhY2ExY2JjOTljNDI4N2Q1ZDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImI3YTFiOWYwYzc1OGIyMWI4MjZmNGQ2MzZlN2MzNGY4MWNjM2VmZTYyNDJjNDUwOGRiMmUyZmVjNGU4ZjEzMDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjowLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUifQ"
+        },
+        {
+          "resource": "repo://test/e2e/ha_test.go#L131-L261",
+          "version": "repo-lines-v1:sha256:2d97d335cc805f274375bba0b1d705a64a39907091da5a69b42a3f22ea9ca4d4:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMxLCJmaXJzdFNlbGVjdGVkTGluZUhhc2giOiJiOThkZjY4ODllOTk1MTAzODE5ZDAyNWI3OWY2ZjkyN2Q1MzQyMTEyYzgyNjY2OGQ4NmFjOTE4Zjk1MWM4ODA3IiwibGFzdFNlbGVjdGVkTGluZUhhc2giOiI2N2NkYTgyZGE2MDYyMzhlMDVlNjIzOTk1NjljNWVlMDM5OTM0MTk2NDhhZTVkNDNhMmJmOGNkNjM0N2Y4MjYzIiwicHJlY2VkaW5nQ29udGV4dExpbmVDb3VudCI6MywicHJlY2VkaW5nQ29udGV4dEhhc2giOiI3NDlhOGFhNDQyZjFiOWUxZDc4NzRhNDhjNWExZTBmODkyODI1MjE5YzkwODdkZmYxMmYzNTJmYTkxODBhYWYyIiwiZm9sbG93aW5nQ29udGV4dExpbmVDb3VudCI6MywiZm9sbG93aW5nQ29udGV4dEhhc2giOiJhODYxN2RlODFjMWIyNDAzYmEwMDdjMGI3ODI4YTdkMzIxYjU1NjkwNTdlMzA2MzFlZmU2OTUwM2QwOGNkYjJhIn0"
+        }
+      ]
+    },
+    {
+      "id": "claim_34b3ef270cc2489faad7f1e7c6609cf8",
+      "statement": "Session advisory locks and the replication backfill take their connections from a separate lock pool, so held locks never consume query-pool capacity.",
+      "evidence": [
+        {
+          "resource": "repo://internal/meta/postgres.go#L33-L40",
+          "version": "repo-lines-v1:sha256:ad7d77334e7272f9ff449857dab3a8e34a198a7b49978b581d5ec82a31870e1a:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMGIwN2ZhOGI2N2Q1ZDk0NWE1MmVjMDUxZTljNGY5OWVjNGNkM2U3MGU3MDgxZjk5ZGE5ZjVjOTZhZGRjZTNjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjQ5ZThkOWJhYmU1NjI4ZjFmZmRkNGMyOGI5NzI2YzlkZmFkMTU2YzIwN2UxYmI1ZDI4YzZkY2E1OTZiOGZkMiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNThmNDk4NTA2NTdhYWNkOTYxMGJlYjA1ZjI0ODhiODAzYzEyNmU4NWZjZjExNTJjZGUyYzYxNzAwYjAyNTQzYyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZGM1OTU0NGRiMGI2ZGY4Y2M3Njk2NTYzNjMxZTE1M2VkMWUxMDMzNjNkZGRiOGRhMDBjZjY3NmY0NmNiYzgzNyJ9"
+        },
+        {
+          "resource": "repo://internal/meta/postgres.go#L84-L92",
+          "version": "repo-lines-v1:sha256:64087ee2f7c0ad251b7039d05bc70be354d53230faed935bd4eb190a14031fa7:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjExM2IyMzAwMTdiOTFlZDFlYmZlZGIzYTMzZTI4MDFhY2QyN2FhYTYxYTYxY2QxZWZhNzYyZjY2ZTM2M2M0ZiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNjY4YzcxMDM0NDdlYTdlMmMwYjlhZTZkYzE2NDhiZTRkMzhlYTdmNmIyOTE0Yjk0MmQ0ODQyMTQzYjJiOGUzOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiM2MzYjc2MGZmOGM5YzIzMGY2YjAwZDE1NmUxZDEyMWQ4NzVhMWUyNjU1YzhkOTQ4Y2JkY2JkNDAzODQ3MThlMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOWU3ZTNlYzUwYTMzYzhlOWY0NGY1YWEzOTc1YTYwNGU3NWQ0YjE1ZGY3Yzg1YjZjM2U4MGJjMzZiODRiZGVmMSJ9"
+        },
+        {
+          "resource": "repo://internal/meta/postgres_replication.go#L176-L178",
+          "version": "repo-lines-v1:sha256:71893495bfc442606513185728a22ac4081f68384da0af662efa127e23282537:eyJzZWxlY3RlZExpbmVDb3VudCI6MywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTgxZjIwNWU2OThlZjRhMjAxMDI5N2Q4NzNhODdlYTYzYmI5NDZmMWUzMDRhNDYwMTBiODM3M2FlZjViNTVjZCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2M0Njc5Yjg2MzU2YjBlYzA1ZDUxZWI5ZmM3NDg3ZDliNmQwZWQ4ZjMwNjNkODVmYmQxNjNkNTA4MmE5NzgxOSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiYzRlNmRhM2RjM2NjYzJmYTZhZjllY2MwMTY3OWU1YTQ0YjhjZTc5ZjEwOGZhOGNjMDQ4NmM1MjEzYjQ5Yzk4MSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYjBiMzQ0YTdhMGE1MGM3OWUyYzc3NWZkMjI3YTkyNDI3M2UyMTU3N2IwZDVkMzZkMGI4MmY0YjFlM2RjM2Q0NiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_6f4f3c3907cd4423a10ce93c2f05bdf8",
+      "statement": "Every metadata read retry is counted in stowhouse_metadata_retries_total through the store's retry hook.",
+      "evidence": [
+        {
+          "resource": "repo://internal/meta/postgres_pool.go#L231-L290",
+          "version": "repo-lines-v1:sha256:5f7c61796714b81db020d8f022b80d3cc9d60b6466fed46872b5d7f7b36aefbc:eyJzZWxlY3RlZExpbmVDb3VudCI6NjAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM5ZGNiZDhiODUwNTY3NDliOWVlOGZmZWUzMDA5NzAzODM4YjM4NmZjMTZlODg0YzNhYzY5YWU4MDZmOTQzOGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxYmE0NzE5YzgwYjZmZTkxMWIwOTFhN2MwNTEyNGI2NGVlZWNlOTY0ZTA5YzA1OGVmOGY5ODA1ZGFjYTU0NmIiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyOTY0MDc5YzNjNWM4MTUyMGVmMzNhMmI5ZDJlMTVhMWI4NGQ3MjgwZGI4NTkwZGNkNjU3NDdlM2UwMTJhNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQyYWI0MGZlODEzN2M1MDAyNzE5NmQ0OGM1MTQ0MGM4YTAwMDA5ZWFjN2E0ZTQ4N2FmN2JlMzFkNTI2OTQ1YTYifQ"
+        },
+        {
+          "resource": "repo://internal/metrics/stowhouse.go#L122-L123",
+          "version": "repo-lines-v1:sha256:276353d467cc5c167ec4ca5dbaa02d728ffd194533e042e485a7bb7c6309e9f7:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzIyY2VhZjVkZWVjNzZiZjk1YjBhOGM3YmFhMmMxOTA3Y2ZmMmU5Y2I1YTlmZTkzNmMwMmU0MGNkYTk1MTEyMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMzEwYjdlMmEyNTUwNDNhYjc5NWM2M2I1M2FlMjljODU5OGE3NjkxN2RlYTVlZTJiOTM2YmFlZWQxY2ZjNmUxYSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTI2ODQ3NjM2NWM3NGRiMDA1ZmM3ZjFhYmE4MzE2ZWE4Zjc5MDUxNGEyZjc1ZjI0ZGE0ZTUxNzM5ZDIzMmMzZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWMxNGEwOWZlMmE4ZDI4OTkwNGVlMzJhOTE2NGY1NDY1NzA1ZjAwNjE3ZGUwYmU5OWYxNzNiMzM2MTYxMjFlNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_cd14b79e367548c1a0a742eca410860c",
+      "statement": "The replication puller applies its idle timeout to error response bodies too, so a stalled source cannot hold the repository's lock.",
+      "evidence": [
+        {
+          "resource": "repo://internal/replication/puller.go#L594-L603",
+          "version": "repo-lines-v1:sha256:33372944fed198cc784da6b6a2e7323e120b2cc6348a5b5ce909347260719a96:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImRmMjVmYmI3OGY0MzJiYjM2OGJlNTQwNzU2NWVmOWU3MjkwNjQ1MmYzZGRhYTgxMTkyNTEwOWFmMTZlMzlmYzMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjZmNWRlZDJhZTdhZDgyM2NiZDA1YjFiOTEzMTcyOTA0MzIxYTc5ZGVkYTZlMDY5OTA0MThkZjk4NDI0MjZkY2QiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImIyOGEzMDIyMTMzNjA0YTBkNTNiYTU5ZDFiNjU1YmQyODgxYjUzYmU2MjI4YTMyN2ZjMWQxNmM2ZWRhNzRkNGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjZiZDFiNGJjY2IyOGYxOTE4ZjQwMjRjYjA0ZjhkOWUwYjU3YTI1N2U2MDhkZWM2OTBmZWI2MWE2ZjYyNDkzN2UifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.9.0",
+    "at": "2026-12-06T03:02:30.900Z"
+  }
+}

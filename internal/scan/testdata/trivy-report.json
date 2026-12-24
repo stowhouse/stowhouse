@@ -1,0 +1,114 @@
+{
+  "SchemaVersion": 2,
+  "Trivy": {
+    "Version": "0.58.1"
+  },
+  "ReportID": "019372d4-5a1e-7c56-a1d4-1e0d6f3c2b7a",
+  "CreatedAt": "2026-11-20T09:12:41.123456Z",
+  "ArtifactName": "/tmp/stowhouse-sbom-123.json",
+  "ArtifactType": "cyclonedx",
+  "Metadata": {
+    "ImageConfig": {
+      "architecture": "",
+      "created": "0001-01-01T00:00:00Z",
+      "os": "",
+      "rootfs": {"type": "", "diff_ids": null},
+      "config": {}
+    }
+  },
+  "Results": [
+    {
+      "Target": "Node.js",
+      "Class": "lang-pkgs",
+      "Type": "node-pkg",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2021-23337",
+          "VendorIDs": ["GHSA-35jh-r3h4-6jhm"],
+          "PkgID": "lodash@4.17.20",
+          "PkgName": "lodash",
+          "PkgIdentifier": {
+            "PURL": "pkg:npm/lodash@4.17.20",
+            "UID": "5e2c8a1f0b3d4e6a"
+          },
+          "InstalledVersion": "4.17.20",
+          "FixedVersion": "4.17.21",
+          "Status": "fixed",
+          "Layer": {},
+          "SeveritySource": "ghsa",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2021-23337",
+          "DataSource": {
+            "ID": "ghsa",
+            "Name": "GitHub Security Advisory npm",
+            "URL": "https://github.com/advisories?query=type%3Areviewed+ecosystem%3Anpm"
+          },
+          "Title": "nodejs-lodash: command injection via template",
+          "Description": "Lodash versions prior to 4.17.21 are vulnerable to Command Injection via the template function.",
+          "Severity": "HIGH",
+          "CweIDs": ["CWE-77", "CWE-94"],
+          "VendorSeverity": {"ghsa": 3, "nvd": 3},
+          "CVSS": {
+            "nvd": {"V3Vector": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H", "V3Score": 7.2}
+          },
+          "References": ["https://github.com/lodash/lodash/blob/ddfd9b11a0126db2302cb70ec9973b66baec0975/lodash.js#L14851"],
+          "PublishedDate": "2021-02-15T13:15:12.56Z",
+          "LastModifiedDate": "2024-11-21T05:51:31.643Z"
+        },
+        {
+          "VulnerabilityID": "CVE-2020-28500",
+          "VendorIDs": ["GHSA-29mw-wpgm-hmr9"],
+          "PkgID": "lodash@4.17.20",
+          "PkgName": "lodash",
+          "PkgIdentifier": {"PURL": "pkg:npm/lodash@4.17.20"},
+          "InstalledVersion": "4.17.20",
+          "FixedVersion": "4.17.21, 5.0.0",
+          "Status": "fixed",
+          "Severity": "MEDIUM"
+        },
+        {
+          "VulnerabilityID": "CVE-2021-23337",
+          "VendorIDs": ["GHSA-35jh-r3h4-6jhm"],
+          "PkgName": "lodash",
+          "PkgIdentifier": {"PURL": "pkg:npm/lodash@4.17.20"},
+          "InstalledVersion": "4.17.20",
+          "FixedVersion": "4.17.21",
+          "Status": "fixed",
+          "Severity": "HIGH"
+        }
+      ]
+    },
+    {
+      "Target": "usr/lib/os-release",
+      "Class": "os-pkgs",
+      "Type": "debian",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2023-4911",
+          "PkgName": "libc6",
+          "InstalledVersion": "2.36-9",
+          "Status": "affected",
+          "Severity": "CRITICAL"
+        },
+        {
+          "VulnerabilityID": "TEMP-0841856-B18BAF",
+          "PkgName": "bash",
+          "InstalledVersion": "5.2.15-2",
+          "Status": "affected",
+          "Severity": "LOW"
+        },
+        {
+          "VulnerabilityID": "CVE-2026-0001",
+          "PkgName": "zlib1g",
+          "InstalledVersion": "1:1.2.13",
+          "Status": "under_investigation",
+          "Severity": "UNKNOWN"
+        }
+      ]
+    },
+    {
+      "Target": "Python",
+      "Class": "lang-pkgs",
+      "Type": "python-pkg"
+    }
+  ]
+}

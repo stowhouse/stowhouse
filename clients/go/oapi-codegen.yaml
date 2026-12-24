@@ -1,0 +1,21 @@
+# oapi-codegen's configuration for the Go client (ADR 0095). clients/build.sh
+# runs the version pinned in the Makefile in the staging directory, which has
+# this directory's files.
+package: stowhouse
+output: client.gen.go
+generate:
+  models: true
+  client: true
+output-options:
+  overlay:
+    path: overlay.yaml
+  name-normalizer: ToCamelCaseWithInitialisms
+  # A type for each nested object of a specification, which a caller could
+  # not write a literal of otherwise.
+  generate-types-for-anonymous-schemas: true
+  # An absent list is nil, not a pointer to one.
+  prefer-skip-optional-pointer-on-container-types: true
+  type-mapping:
+    integer:
+      default:
+        type: int64
