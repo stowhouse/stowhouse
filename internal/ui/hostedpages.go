@@ -3,6 +3,7 @@ package ui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,7 +13,9 @@ import (
 
 	"github.com/stowhouse/stowhouse/internal/admin"
 	"github.com/stowhouse/stowhouse/internal/api"
+	"github.com/stowhouse/stowhouse/internal/audit"
 	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/promote"
 	"github.com/stowhouse/stowhouse/internal/sbom"
@@ -56,6 +59,7 @@ func (h *Handler) hostedRoutes() []route {
 		{"GET " + HostedPath + "/{repo}/packages/{name}/versions/{version}/delete", h.deleteVersionForm},
 		{"POST " + HostedPath + "/{repo}/packages/{name}/versions/{version}/delete", h.deleteVersion},
 		{"POST " + HostedPath + "/{repo}/packages/{name}/properties", h.changeProperties},
+		{"POST " + HostedPath + "/{repo}/packages/{name}/versions/{version}/yank", h.yankVersion},
 		{"GET " + HostedPath + "/{repo}/files/delete/{path...}", h.deleteFileForm},
 		{"POST " + HostedPath + "/{repo}/files/delete/{path...}", h.deleteFile},
 		{"GET " + HostedPath + "/{repo}/claims/{name}/release", h.releaseClaimForm},
@@ -152,6 +156,8 @@ var hostedNotices = map[string]string{
 	"file-deleted":       "File deleted.",
 	"claim-released":     "Claim released.",
 	"properties-changed": "Properties changed.",
+	"yanked":             "Release yanked. Installers skip it unless a requirement pins it.",
+	"unyanked":           "Yank taken back.",
 	"uploaded":           "Uploaded.",
 	"replaced":           "Uploaded. At least one file replaced an earlier one.",
 }
@@ -342,6 +348,12 @@ type hostedVersionRow struct {
 	// Popover is the id of the version's delete confirmation.
 	Popover    string
 	Properties *propertyPanel
+	// YankPath takes a yank of a PyPI release or its undoing (PEP 592),
+	// or is "" where the viewer may not or the format has none. Yanked and
+	// YankReason read the release's mark.
+	YankPath   string
+	Yanked     bool
+	YankReason string
 }
 
 type hostedSBOM struct {
@@ -404,6 +416,12 @@ func (h *Handler) hostedPackage(w http.ResponseWriter, r *http.Request, id sessi
 			SBOMPath:   "/api/v1/packages/" + url.PathEscape(repo.Name) + "/" + url.PathEscape(name) + "/" + url.PathEscape(v.Version) + "/sbom",
 			DeletePath: hostedPath(repo.Name, "packages", url.PathEscape(name), "versions", url.PathEscape(v.Version), "delete"),
 			Anchor:     versionAnchor(v.Version), Popover: "delete-" + strconv.Itoa(i), Properties: newPropertyPanel(repo.Name, name, v.Version, v.Properties, writable)}
+		if repo.Config.Format == config.FormatPyPI {
+			row.Yanked, row.YankReason = pypi.Yanked(v.Deprecated)
+			if p.CanDelete && !readOnlyContent(repo.Config) {
+				row.YankPath = hostedPath(repo.Name, "packages", url.PathEscape(name), "versions", url.PathEscape(v.Version), "yank")
+			}
+		}
 		if repo.Config.Format == config.FormatNPM {
 			row.AttestationsPath = "/repository/" + url.PathEscape(repo.Name) + "/-/npm/v1/attestations/" + npmEscapedName(name) + "@" + url.PathEscape(v.Version)
 		}
@@ -510,6 +528,47 @@ func (h *Handler) deleteVersion(w http.ResponseWriter, r *http.Request, id sessi
 		target = packagePath(repo, name) + "?done=version-deleted"
 	}
 	http.Redirect(w, r, target, http.StatusSeeOther) //nolint:gosec // A path under /ui/hosted/ with escaped segments: never another host.
+}
+
+// readOnlyContent reports whether the hosted repository takes no writes.
+func readOnlyContent(c config.Repository) bool {
+	return c.Hosted != nil && c.Hosted.Deployment == config.DeployReadOnly
+}
+
+// yankVersion yanks a PyPI release with the form's reason, or with its
+// "undo" field takes the yank back (ADR 0154).
+func (h *Handler) yankVersion(w http.ResponseWriter, r *http.Request, id session.Identity) {
+	if err := parseForm(w, r); err != nil {
+		h.problem(w, r, id, api.Problem{Status: http.StatusBadRequest, Message: "The form could not be read."})
+		return
+	}
+	repo, name, version := r.PathValue("repo"), r.PathValue("name"), r.PathValue("version")
+	yank := r.PostForm.Get("undo") == ""
+	err := h.svc.YankHostedRelease(r.Context(), id, audit.ClientIP(r, h.cfg.Server.TrustedProxyPrefixes()), repo, name, version,
+		strings.TrimSpace(r.PostForm.Get("reason")), yank)
+	refused := func(status int, why string) {
+		h.render(w, r, status, "message.html", view{Title: "Not changed", ID: id, Page: message{Title: "Not changed",
+			Message: why, Back: packagePath(repo, name), BackText: "Back to " + name}})
+	}
+	switch {
+	case errors.Is(err, meta.ErrInvalid):
+		refused(http.StatusBadRequest, "The release was not yanked: "+strings.TrimPrefix(err.Error(), meta.ErrInvalid.Error()+": ")+".")
+		return
+	case errors.Is(err, admin.ErrContentReadOnly):
+		refused(http.StatusConflict, repo+" is read-only (hosted.deployment: "+config.DeployReadOnly+"): its releases cannot be yanked.")
+		return
+	case errors.Is(err, admin.ErrNotYankable):
+		refused(http.StatusBadRequest, "Only a release of a PyPI repository is yanked here. Use the format's own client (cargo yank, npm deprecate, nuget delete).")
+		return
+	case err != nil:
+		h.contentFail(w, r, id, err, "There is no version "+version+" of "+name+" in "+repo+". It may have been deleted.")
+		return
+	}
+	done := "yanked"
+	if !yank {
+		done = "unyanked"
+	}
+	http.Redirect(w, r, packagePath(repo, name)+"?done="+done+"#"+url.PathEscape(versionAnchor(version)), http.StatusSeeOther) //nolint:gosec // A path under /ui/hosted/ with escaped segments: never another host.
 }
 
 func (h *Handler) deleteFileForm(w http.ResponseWriter, r *http.Request, id session.Identity) {
