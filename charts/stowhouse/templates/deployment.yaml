@@ -191,6 +191,13 @@ spec:
               mountPath: {{ dir .Values.config.server.tls.cert_file }}
               readOnly: true
             {{- end }}
+            {{- with include "stowhouse.clientCADir" . }}
+            # A directory mount, not subPath, so a changed bundle reaches the
+            # pod.
+            - name: client-ca
+              mountPath: {{ . }}
+              readOnly: true
+            {{- end }}
             {{- if has "fs" $blobTypes }}
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}
@@ -247,6 +254,25 @@ spec:
                 path: {{ base .Values.config.server.tls.cert_file }}
               - key: {{ .Values.tls.keyKey }}
                 path: {{ base .Values.config.server.tls.key_file }}
+        {{- end }}
+        {{- if include "stowhouse.clientCADir" . }}
+        {{- $clientAuth := .Values.config.server.tls.client_auth }}
+        - name: client-ca
+          {{- if .Values.tls.clientCA.existingSecret }}
+          secret:
+            secretName: {{ .Values.tls.clientCA.existingSecret }}
+          {{- else }}
+          configMap:
+            name: {{ .Values.tls.clientCA.existingConfigMap }}
+          {{- end }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.tls.clientCA.caKey }}
+                path: {{ base $clientAuth.ca_file }}
+              {{- if .Values.tls.clientCA.crlKey }}
+              - key: {{ .Values.tls.clientCA.crlKey }}
+                path: {{ base $clientAuth.crl_file }}
+              {{- end }}
         {{- end }}
         {{- if has "fs" $blobTypes }}
         - name: data
