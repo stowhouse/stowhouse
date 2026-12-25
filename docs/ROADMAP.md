@@ -264,11 +264,9 @@ interval. A real node drain is a manual runbook item. Open items:
   `.github/workflows/terraform-acceptance.yml`, ADR 0046's amendment). Run by
   hand on 2026-12-22, `make e2e-terraform` passed with the provider's `main`
   (a62f1ed) against v0.10.0, and the provider's release build made every
-  archive, unsigned. What remains is setup, not code: the workflow's read
-  token for the provider's repository and `releases.hashicorp.com` on the
-  runner pool's egress allowlist for the weekly run, and the signing key in
-  the provider's repository for its first release; the provider stays off the
-  public registry until stowhouse is public
+  archive, unsigned. The provider's repository is
+  public since 2026-12-24 (ADR 0046's amendment). What remains is its first
+  release and its entry in the public registries
   ([#140](https://github.com/stowhouse/stowhouse/issues/140));
 - Maven, apt and
   rpm promotion is built (PROMO-2, [#125](https://github.com/stowhouse/stowhouse/issues/125),
