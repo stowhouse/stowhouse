@@ -58,7 +58,7 @@ func (m Matcher) Match(c *Certificate) bool {
 	if len(m.subjects) > 0 && !slices.Contains(m.subjects, c.Leaf.Issuer.String()) {
 		return false
 	}
-	if len(m.spki) > 0 && !slices.ContainsFunc(c.Chains, func(chain []*x509.Certificate) bool { return m.pinned(chain) }) {
+	if len(m.spki) > 0 && !slices.ContainsFunc(c.Chains, m.pinned) {
 		return false
 	}
 	for _, kind := range []string{config.CertNameURI, config.CertNameDNS, config.CertNameEmail, config.CertNameCommonName} {

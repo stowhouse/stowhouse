@@ -181,7 +181,7 @@ func TestCertificateSignInRefused(t *testing.T) {
 		why  string
 	}{
 		"none": {func(*certHarness) *tls.Certificate { return nil }, nil, ""},
-		"another authority": {func(h *certHarness) *tls.Certificate {
+		"another authority": {func(*certHarness) *tls.Certificate {
 			c := testutil.NewClientCA(t, "root").Issue(t, testutil.ClientCert{CommonName: "alice", Organization: []string{"admins"}})
 			return &c
 		}, nil, whyCertInvalid},

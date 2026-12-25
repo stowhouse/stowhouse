@@ -2226,6 +2226,110 @@ A load balancer that passes TCP connections on distributes connections, not
 requests, and an HTTP/2 client has one connection. One busy client then stays
 with one replica. Give the load balancer an https check of `/readyz`.
 
+### Client certificates
+
+With `server.tls.client_auth`, the listener asks clients for a certificate, and
+one that verifies can stand in for a token
+([ADR 0142](adr/0142-client-certificates-and-webauthn.md)). It is off by default.
+
+```yaml
+server:
+  tls:
+    cert_file: /etc/stowhouse/tls/tls.crt
+    key_file: /etc/stowhouse/tls/tls.key
+    client_auth:
+      mode: request                             # off (default), request or require
+      ca_file: /etc/stowhouse/tls/clients.pem   # PEM, the authorities that issue client certificates
+      # crl_file: /etc/stowhouse/tls/clients.crl  # PEM, their revocation lists
+auth:
+  client_certificates:
+    - name: build
+      match:
+        issuer_spki_sha256: ["9f2c...64 hex digits"]   # an authority in the chain, by its public key
+        uri: ["spiffe://example.org/ns/build/sa/*"]
+      repositories: [npm-internal]
+      scopes: [read, write]
+      paths: ["@acme/*"]
+      # allowed_cidrs: ["10.0.0.0/8"]
+```
+
+- **`request`** asks for a certificate and serves clients without one as
+  before: they need a token, or read what is open to everybody. **`require`**
+  gives a client without one no connection at all. That includes `/healthz`,
+  `/readyz` and `/metrics`, so the kubelet's probes and Prometheus need a
+  certificate too, or you keep to `request`. A certificate that does not verify
+  gets no connection with either.
+- **What verifies:** a chain to an authority in `ca_file`, within its dates,
+  whose extended key usage, if it has one, includes client authentication. A
+  certificate without that extension is accepted, as RFC 5280 says; one for
+  servers only is not. A certificate that is itself an authority is refused.
+  Intermediates not in `ca_file` must be sent by the client. Put only
+  authorities that issue client certificates there, never a public one: every
+  certificate below it verifies.
+- **A rule** is like a [workload identity](#workload-identity) rule. `match` has
+  `issuer_spki_sha256` (the key of an authority above the certificate in its
+  verified chain; any of the listed), `issuer_subject` (the certificate's
+  issuer, written as `CN=Build CA,O=Example`, exactly), and `common_name`,
+  `dns`, `uri` and `email` with the patterns of `claims`: exact, `*` within a
+  `/` segment, `**` across. All that are set must match; a list of names
+  matches if one of the certificate's does. A rule needs at least one of the
+  name patterns, and one that is more than wildcards unless an issuer is
+  listed. The first rule that matches decides, and grants what a token with the
+  same `repositories`, `scopes`, `paths` and `allowed_cidrs` would, on
+  repositories, `/api/v1` and `/metrics`. The SHA-256 of an authority's key:
+  `openssl x509 -in ca.pem -noout -pubkey | openssl pkey -pubin -outform der | sha256sum`.
+- **The principal** in the audit log is `cert:<rule>:<name>`, with the first
+  name of `principal` (`uri`, `dns`, `email` or `common_name`; default: the
+  first of these that the rule matches on) that matched. A certificate no rule
+  matches is `cert::<SHA-256 of the certificate>` and may do nothing a client
+  without a token may not; it is answered 403, not 401, where a token is needed.
+- **A token wins.** A request with an `Authorization` header is the token's,
+  and the certificate is not looked at. A wrong token is not rescued by a good
+  certificate.
+- **The audit log** gets a `client_certificate` event when a certificate is
+  first used and then every 5 minutes at most on each replica, with the rule,
+  `subject`, `serial` and `sha256` of the certificate; a refused one too. Every
+  other event of the client carries the principal.
+- **Each request is checked again**, against the files as they are then. A
+  connection opened before an authority was removed, or before a certificate
+  was revoked or ran out, is answered 401 from then on, within 5 minutes for a
+  certificate that was good and at once after the files change.
+- **A certificate makes no agent run** and no exchanged token: those need a
+  token. Tokens cannot be bound to a certificate (see the ADR).
+
+Both files are read every 10 s, as the server's certificate is. Write a new
+file under another name and rename it. A file that cannot be used leaves the
+previous content in force, with an error in the log and in
+`stowhouse_tls_client_ca_reloads_total{outcome="error"}`. The server does not
+start with one. `stowhouse check-config` reads them and prints how many
+authorities and lists they hold.
+
+#### Revocation
+
+Without `crl_file`, the ways to end a certificate are a short lifetime, taking
+its name out of the rules, or taking its authority out of `ca_file`. There is no
+OCSP.
+
+With `crl_file`, the file holds the lists (PEM, `X509 CRL`) of **every**
+authority in `ca_file` and of every intermediate your clients' chains use. A
+certificate is refused when it or an intermediate above it is on its issuer's
+list, and also when that issuer has no list in the file, or only lists whose
+next update has passed. A missing or stale list refuses everybody below that
+authority, so replace the file before the lists run out and alert on the
+reload metric. Delta lists, lists for part of an authority's certificates
+(issuing distribution point) and lists with other critical extensions are not
+understood, and a file with one is refused as a whole.
+
+#### Behind a proxy that ends TLS
+
+A reverse proxy, Ingress or load balancer that ends TLS shows stowhouse its own
+connection, not the client's certificate. Then none of this works, and
+stowhouse does **not** read a certificate from a header such as
+`X-Forwarded-Client-Cert` or `ssl-client-cert`: a header is a claim that anybody
+who reaches the port can make. Let the proxy pass TLS through (TCP or SNI
+routing) to a stowhouse with `server.tls`, or use tokens or
+[workload identity](#workload-identity) behind it.
+
 ## Reverse proxies and client addresses
 
 - `server.base_url`: set it when clients reach stowhouse through a URL
@@ -12417,6 +12521,8 @@ names or client addresses. The main families:
 | `stowhouse_rate_limited_requests_total` (requests refused by [`server.rate_limits`](#request-rate-limits)) | `repo` (empty for an endpoint of no repository), `kind` (`principal`, `anonymous`, `agent_run`) |
 | `stowhouse_auth_tokens_file_reloads_total` | `outcome` (`ok`, `error`: the previous tokens stay active) |
 | `stowhouse_tls_certificate_expiry_timestamp_seconds` (end of the certificate in use; absent without `server.tls`) | |
+| `stowhouse_tls_client_ca_reloads_total` (readings of `server.tls.client_auth` files that changed; absent without it) | `outcome` (`ok`; `error`: the previous content stays in force; counted every 10 s while it lasts) |
+| `stowhouse_auth_client_certificates_total` (requests decided by a [client certificate](#client-certificates)) | `result` (`accepted`: a rule matched; `unmatched`: verified, no rule; `refused`: no longer verifies; `address`: outside the rule's `allowed_cidrs`) |
 | `stowhouse_tls_certificate_reloads_total` (readings of a certificate or key that changed) | `outcome` (`ok`; `error`: the previous pair stays in use; counted every 10 s while it lasts) |
 | `stowhouse_upstream_credentials` (files in `upstream_credentials.dir`) | `state` (`usable`: with its present or its previous content; `invalid`: the present content cannot be used) |
 | `stowhouse_upstream_credentials_reloads_total` (readings of that directory) | `outcome` (`ok`: something changed; `error`: the directory or a file cannot be used) |

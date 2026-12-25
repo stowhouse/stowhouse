@@ -145,7 +145,7 @@ func TestVerifyAccepts(t *testing.T) {
 	if _, err := f.a.VerifyChain(nil); !errors.Is(err, clientcert.ErrNoCertificate) {
 		t.Errorf("no certificate: %v", err)
 	}
-	if _, err := f.a.Verify(httptest.NewRequest(http.MethodGet, "/", nil)); !errors.Is(err, clientcert.ErrNoCertificate) {
+	if _, err := f.a.Verify(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)); !errors.Is(err, clientcert.ErrNoCertificate) {
 		t.Errorf("a request without TLS: %v", err)
 	}
 }
@@ -389,9 +389,9 @@ func (f *fixture) serve() (*httptest.Server, *testutil.CA) {
 		case errors.Is(err, clientcert.ErrNoCertificate):
 			_, _ = w.Write([]byte("none"))
 		case err != nil:
-			_, _ = w.Write([]byte("refused: " + err.Error()))
+			_, _ = w.Write([]byte("refused: " + err.Error())) //nolint:gosec // Plain text for the test.
 		default:
-			_, _ = w.Write([]byte(c.Leaf.Subject.CommonName))
+			_, _ = w.Write([]byte(c.Leaf.Subject.CommonName)) //nolint:gosec // Plain text for the test.
 		}
 	}))
 	srv.TLS = &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{pair}}

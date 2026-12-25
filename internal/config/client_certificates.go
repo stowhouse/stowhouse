@@ -231,15 +231,14 @@ func (v *validator) clientAuth(a ClientAuth) {
 	}
 }
 
-// clientCertificatesOn reports whether the listener asks for certificates,
-// and says at path that what is configured there needs it otherwise.
-func (v *validator) clientCertificatesOn(c *Config, path string) bool {
+// clientCertificatesOn says at path that what is configured there needs a
+// listener that asks for certificates, unless it does.
+func (v *validator) clientCertificatesOn(c *Config, path string) {
 	if t := c.Server.TLS; t != nil && t.ClientAuth.On() {
-		return true
+		return
 	}
 	v.add(path, "needs server.tls with client_auth.mode %q or %q: without it the listener never asks for a certificate "+
 		"(one that a reverse proxy has seen does not reach stowhouse)", ClientAuthRequest, ClientAuthRequire)
-	return false
 }
 
 // certificateRules validates auth.client_certificates.

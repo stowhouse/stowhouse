@@ -247,7 +247,7 @@ func (a *Authority) Run(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			a.Reload(ctx)
+			_, _ = a.Reload(ctx) // Logged and counted there.
 		}
 	}
 }

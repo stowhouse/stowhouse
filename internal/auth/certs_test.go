@@ -98,7 +98,7 @@ func (e *certEnv) used() []CertificateUse {
 // remote ("" for a loopback address), with token if not "".
 func certRequest(t *testing.T, method string, c *tls.Certificate, remote, token string) *http.Request {
 	t.Helper()
-	r := httptest.NewRequest(method, "/x", nil)
+	r := httptest.NewRequestWithContext(t.Context(), method, "/x", nil)
 	r.TLS = &tls.ConnectionState{}
 	if c != nil {
 		for _, der := range c.Certificate {
