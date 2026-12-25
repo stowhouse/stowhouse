@@ -22,6 +22,10 @@ A node is stateless (ADR 0004). All state is in two stores:
   filesystem (`storage.blob.type: fs`) in S3 (`s3`), in
   Azure Blob Storage (`azure`) or in Google Cloud Storage (`gcs`).
 
+[Sizing](sizing.md) says what decides how many replicas, how much memory and
+how many database connections an installation needs, with the benchmark
+numbers the project has and a list of what has not been measured.
+
 Several replicas may share one Postgres and one blob store. Work that must
 happen once per cluster (the OSV sync, deleting expired decisions) takes a
 Postgres advisory lock each time it runs, so you do not need to elect a
