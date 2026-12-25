@@ -111,6 +111,15 @@
 // unlists in a hosted repository, and restores from a group of both, in
 // which a hosted package's id is never the upstream's.
 //
+// pub_test.go is the pub repositories' test (ADR 0150): a proxy that leaves
+// out what policy refuses and checks each archive against the SHA-256 its
+// upstream states, a hosted repository and a group of both, over HTTP. When
+// dart is on PATH it then runs dart pub get through the proxy, dart pub
+// publish to the hosted repository and through the group, and dart pub get
+// through the group; without it those steps are skipped with a log line
+// (STOWHOUSE_REQUIRE_DART=1 makes that a failure, as in CI). `make tools-dart`
+// installs the pinned SDK into ./bin.
+//
 // helm_test.go is the Helm chart repositories' test (ADR 0067): the real
 // helm adds, searches, pulls and renders charts of a proxy, verifies a
 // signed chart uploaded to a hosted repository and takes dependencies from
