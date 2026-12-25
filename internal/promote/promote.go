@@ -230,6 +230,10 @@ type Options struct {
 	Logger *slog.Logger
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// QuotaCap returns the most bytes a target may hold, given its own
+	// quota (0 for none): what the quota of its project leaves it (ADR
+	// 0156). Nil: the target's own quota.
+	QuotaCap func(repo string, own int64) int64
 }
 
 // Service promotes. It is safe for concurrent use.
@@ -240,6 +244,8 @@ type Service struct {
 	audit *audit.Recorder
 	log   *slog.Logger
 	now   func() time.Time
+	// quotaCap is Options.QuotaCap.
+	quotaCap func(repo string, own int64) int64
 	// releasing holds a token for each PromoteRelease under way.
 	releasing chan struct{}
 }
@@ -251,7 +257,7 @@ func New(o Options) *Service {
 	if o.Repositories == nil || o.Store == nil || o.Blobs == nil || o.Audit == nil {
 		panic("promote: New needs repositories, a store, a blob store and an audit recorder")
 	}
-	s := &Service{repos: o.Repositories, store: o.Store, blobs: o.Blobs, audit: o.Audit, log: o.Logger, now: o.Now, releasing: make(chan struct{}, 1)}
+	s := &Service{repos: o.Repositories, store: o.Store, blobs: o.Blobs, audit: o.Audit, log: o.Logger, now: o.Now, quotaCap: o.QuotaCap, releasing: make(chan struct{}, 1)}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -443,8 +449,18 @@ func (s *Service) complete(c Caller, req Request, dst Repository, p meta.HostedP
 	// target's whatever its deployment.
 	p.Redeploy = p.Redeploy || dst.Config.Hosted.Deployment == config.DeployAllowRedeploy
 	p.Actor, p.Time = c.Principal, s.now()
-	p.MaxBytes, p.NamespaceMaxBytes = dst.Config.QuotaBytes(), dst.Config.NamespaceQuotas()
+	p.MaxBytes, p.NamespaceMaxBytes = s.maxBytes(dst), dst.Config.NamespaceQuotas()
 	return p
+}
+
+// maxBytes is the quota a write into dst is checked against: its own,
+// lowered to what the quota of its project leaves it.
+func (s *Service) maxBytes(dst Repository) int64 {
+	own := dst.Config.QuotaBytes()
+	if s.quotaCap != nil {
+		return s.quotaCap(dst.Config.Name, own)
+	}
+	return own
 }
 
 // hostedFailed is the error of req, which the store refused with err.

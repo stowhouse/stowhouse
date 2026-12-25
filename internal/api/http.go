@@ -64,6 +64,8 @@ type Handler struct {
 	sessions *session.Manager
 	log      *slog.Logger
 	gc       GC
+	// projectUsage is nil until SetProjectUsage.
+	projectUsage ProjectUsage
 	// retention is nil until SetRetention: its routes answer 404.
 	retention Retention
 	// usage is nil until SetUsage: its routes answer 404.
@@ -169,6 +171,34 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 		{"GET " + Prefix + "roles/{name}", h.getRole},
 		{"PUT " + Prefix + "roles/{name}", h.updateRole},
 		{"DELETE " + Prefix + "roles/{name}", h.deleteRole},
+		{"GET " + Prefix + "projects", h.projectRoute(h.listProjects)},
+		{"POST " + Prefix + "projects", h.projectRoute(h.createProject)},
+		{"GET " + Prefix + "projects/{key}", h.projectRoute(h.getProject)},
+		{"PUT " + Prefix + "projects/{key}", h.projectRoute(h.updateProject)},
+		{"DELETE " + Prefix + "projects/{key}", h.projectRoute(h.deleteProject)},
+		{"GET " + Prefix + "projects/{key}/repositories", h.projectRoute(h.listProjectRepositories)},
+		{"POST " + Prefix + "projects/{key}/repositories", h.projectRoute(h.createProjectRepository)},
+		{"GET " + Prefix + "projects/{key}/repositories/{name}", h.projectRoute(h.getProjectRepository)},
+		{"PUT " + Prefix + "projects/{key}/repositories/{name}", h.projectRoute(h.updateProjectRepository)},
+		{"DELETE " + Prefix + "projects/{key}/repositories/{name}", h.projectRoute(h.deleteProjectRepository)},
+		{"PUT " + Prefix + "projects/{key}/repositories/{name}/sharing", h.projectRoute(h.shareProjectRepository)},
+		{"PUT " + Prefix + "projects/{key}/assignments/{name}", h.projectRoute(h.assignProjectRepository)},
+		{"DELETE " + Prefix + "projects/{key}/assignments/{name}", h.projectRoute(h.removeProjectRepository)},
+		{"GET " + Prefix + "projects/{key}/members", h.projectRoute(h.listProjectMembers)},
+		{"POST " + Prefix + "projects/{key}/members", h.projectRoute(h.addProjectMember)},
+		{"PUT " + Prefix + "projects/{key}/members/{id}", h.projectRoute(h.setProjectMemberRole)},
+		{"DELETE " + Prefix + "projects/{key}/members/{id}", h.projectRoute(h.removeProjectMember)},
+		{"GET " + Prefix + "projects/{key}/groups", h.projectRoute(h.listProjectGroups)},
+		{"GET " + Prefix + "projects/{key}/role-bindings", h.projectRoute(h.listProjectRoleBindings)},
+		{"POST " + Prefix + "projects/{key}/role-bindings", h.projectRoute(h.createProjectRoleBinding)},
+		{"PUT " + Prefix + "projects/{key}/role-bindings/{id}", h.projectRoute(h.setProjectRoleBindingRole)},
+		{"DELETE " + Prefix + "projects/{key}/role-bindings/{id}", h.projectRoute(h.deleteProjectRoleBinding)},
+		{"GET " + Prefix + "projects/{key}/tokens", h.projectRoute(h.listProjectTokens)},
+		{"POST " + Prefix + "projects/{key}/tokens", h.projectRoute(h.createProjectToken)},
+		{"POST " + Prefix + "projects/{key}/tokens/{name}/rotate", h.projectRoute(h.rotateProjectToken)},
+		{"DELETE " + Prefix + "projects/{key}/tokens/{name}", h.projectRoute(h.revokeProjectToken)},
+		{"GET " + Prefix + "projects/{key}/usage", h.projectRoute(h.getProjectUsage)},
+		{"GET " + Prefix + "projects/{key}/audit", h.projectRoute(h.listProjectAudit)},
 		{"GET " + Prefix + "user-groups", h.listUserGroups},
 		{"POST " + Prefix + "user-groups", h.createUserGroup},
 		{"GET " + Prefix + "user-groups/{id}", h.getUserGroup},
@@ -438,6 +468,9 @@ type meJSON struct {
 	// 0139): custom roles, roles on patterns of repository names and roles
 	// limited to paths. Absent without any.
 	Grants []OwnGrant `json:"grants,omitempty"`
+	// Projects are the projects the user is a member of (ADR 0156);
+	// absent without any and while projects.enabled is off.
+	Projects []OwnProject `json:"projects,omitempty"`
 }
 
 func (h *Handler) me(w http.ResponseWriter, _ *http.Request, id session.Identity) {
@@ -445,7 +478,7 @@ func (h *Handler) me(w http.ResponseWriter, _ *http.Request, id session.Identity
 	writeJSON(w, http.StatusOK, meJSON{
 		Principal: id.Principal, Name: id.Name, Email: id.Email, Role: string(id.Role), Auth: string(id.Via),
 		CanWrite: h.svc.CanWrite(id), ExpiresAt: id.ExpiresAt, CSRFToken: id.CSRFToken, UserID: id.UserID,
-		RepositoryRoles: OwnRoles(id), Grants: OwnGrants(id),
+		RepositoryRoles: OwnRoles(id), Grants: OwnGrants(id), Projects: OwnProjects(id),
 	})
 }
 

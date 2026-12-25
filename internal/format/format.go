@@ -193,6 +193,10 @@ type Deps struct {
 	// the early check; the store's transaction enforces the quota either
 	// way.
 	Usage meta.Usage
+	// QuotaCap returns the most bytes a hosted repository may hold, given
+	// its own quota (0 for none): what the quota of its project leaves it
+	// (ADR 0156). Nil: the repository's own quota.
+	QuotaCap func(repo string, own int64) int64
 }
 
 // Toucher records the download of a unit: the version, generic file

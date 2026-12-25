@@ -113,6 +113,7 @@ type Repo struct {
 	deployment string
 	maxUpload  int64
 	quota      int64
+	quotaCap   func(repo string, own int64) int64
 	nsQuota    map[string]int64
 	usage      meta.Usage
 	store      meta.Hosted
@@ -146,6 +147,7 @@ func New(repo config.Repository, deps format.Deps, writeError WriteErrorFunc) (*
 		deployment: repo.Hosted.Deployment,
 		maxUpload:  repo.Hosted.MaxUploadBytes,
 		quota:      repo.QuotaBytes(),
+		quotaCap:   deps.QuotaCap,
 		nsQuota:    maps.Clone(repo.NamespaceQuotas()),
 		usage:      deps.Usage,
 		store:      deps.Hosted,
@@ -220,10 +222,16 @@ func (h *Repo) CheckSize(r *http.Request) error {
 	return nil
 }
 
-// MaxBytes is the repository's storage quota (quota.max_bytes), or 0 for
+// MaxBytes is the repository's storage quota (quota.max_bytes), lowered to
+// what the quota of its project leaves it now (ADR 0156), or 0 for
 // none: what a format that writes through its own store calls (oci) passes
 // as its writes' MaxBytes.
-func (h *Repo) MaxBytes() int64 { return h.quota }
+func (h *Repo) MaxBytes() int64 {
+	if h.quotaCap != nil {
+		return h.quotaCap(h.name, h.quota)
+	}
+	return h.quota
+}
 
 // NamespaceMaxBytes is the repository's limits per namespace
 // (quota.namespaces), or nil for none: what a format that writes through
@@ -239,10 +247,11 @@ func (h *Repo) NamespaceMaxBytes() map[string]int64 { return h.nsQuota }
 // anyway (ADR 0044, section 3). A failure to read the usage is not a
 // refusal: the transaction still decides.
 func (h *Repo) CheckQuota(ctx context.Context, n int64) error {
-	if h.quota <= 0 || h.usage == nil {
+	quota := h.MaxBytes()
+	if quota <= 0 || h.usage == nil {
 		return nil
 	}
-	err := meta.CheckQuota(ctx, h.usage, h.name, h.quota, n)
+	err := meta.CheckQuota(ctx, h.usage, h.name, quota, n)
 	var qe *meta.QuotaError
 	switch {
 	case errors.As(err, &qe):
@@ -521,7 +530,7 @@ func (h *Repo) Publish(ctx context.Context, r *http.Request, c coord.Coordinates
 	if err := h.CheckWrite(); err != nil {
 		return false, err
 	}
-	p.Repo, p.Actor, p.Time, p.Redeploy, p.MaxBytes = h.name, auth.Principal(r.Context()), h.now(), p.Redeploy || h.Redeploy(), h.quota
+	p.Repo, p.Actor, p.Time, p.Redeploy, p.MaxBytes = h.name, auth.Principal(r.Context()), h.now(), p.Redeploy || h.Redeploy(), h.MaxBytes()
 	p.NamespaceMaxBytes = h.nsQuota
 	if len(p.Forget) == 0 && c.Version != "" {
 		// A replaced version's cached verdicts were reached on the old

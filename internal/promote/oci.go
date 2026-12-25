@@ -87,7 +87,7 @@ func (s *Service) promoteOCI(ctx context.Context, c Caller, req Request, pin *Pi
 		}
 	}
 	p := meta.OCIPromotion{From: req.From, To: req.To, Name: name, Version: ref, Links: cl.Links, Judged: cl.Target,
-		Actor: c.Principal, Time: s.now(), MaxBytes: dst.Config.QuotaBytes(), NamespaceMaxBytes: dst.Config.NamespaceQuotas()}
+		Actor: c.Principal, Time: s.now(), MaxBytes: s.maxBytes(dst), NamespaceMaxBytes: dst.Config.NamespaceQuotas()}
 	if cached != nil {
 		p.Cache = &meta.OCICachedSource{Name: cached.Upstream(), TagKeys: cached.TagKeys()}
 	}

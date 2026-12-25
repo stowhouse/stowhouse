@@ -328,6 +328,9 @@ type Server struct {
 	trash *trash.Service
 	// usage reports storage usage and reconciles it (ADR 0044).
 	usage *usage.Usage
+	// projectUsage reads the usage of projects and enforces their quotas
+	// (ADR 0156); nil while projects.enabled is off.
+	projectUsage *usage.Projects
 	// scanFacts are the scan results the vulnerability rule reads and
 	// rescanner the rescan loop (ADR 0042); both nil unless scan.enabled.
 	scanFacts *scan.Facts
@@ -690,6 +693,12 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		return nil, fmt.Errorf("server: %w", err)
 	}
 
+	if cfg.Projects.Enabled {
+		if s.projectUsage, err = usage.NewProjects(s.meta, cfg.DeclaresRepository, s.registry, s.log); err != nil {
+			return nil, fmt.Errorf("server: %w", err)
+		}
+	}
+
 	if s.pullers, err = s.newPullers(o.ReplicationApplier, replicationClient(o.ReplicationHTTPClient)); err != nil {
 		return nil, err
 	}
@@ -744,6 +753,9 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		apiHandler.SetGC(s.blobGC)
 		apiHandler.SetRetention(s.retention)
 		apiHandler.SetUsage(s.usage)
+		if s.projectUsage != nil {
+			apiHandler.SetProjectUsage(s.projectUsage)
+		}
 		apiHandler.SetJobs(s.jobs)
 		if cfg.Replication.Config != nil {
 			apiHandler.SetConfigReplication(s.meta)
@@ -1303,6 +1315,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		// The handler's deletes go to the trash when it is on for the
 		// repository (ADR 0137).
 		deps.Hosted, deps.OCI, deps.Members, deps.Usage = s.trash.Hosted(s.meta, repo), s.meta, routerMembers{s}, s.meta
+		deps.QuotaCap = s.quotaCap
 		deps.SBOMs = s.sboms
 		deps.VEX = vex.NewAttacher(s.meta, s.log)
 		deps.HostedIndexes = s.meta
@@ -1437,6 +1450,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	wg.Go(func() { s.retention.RunScheduled(bg) })
 	wg.Go(func() { s.retention.RunEviction(bg) })
 	wg.Go(func() { s.usage.Run(bg) })
+	if s.projectUsage != nil {
+		wg.Go(func() { s.projectUsage.Run(bg) })
+	}
 	wg.Go(func() { s.trash.Run(bg) })
 	if s.webhooks != nil {
 		wg.Go(func() { s.webhooks.Run(bg) })
@@ -1633,4 +1649,13 @@ func (s *Server) repositories() []config.Repository {
 		out = append(out, rt.repo)
 	}
 	return out
+}
+
+// quotaCap is what the quota of repo's project leaves it of its own quota
+// own (usage.Projects.Cap); own itself while projects are off.
+func (s *Server) quotaCap(repo string, own int64) int64 {
+	if s.projectUsage == nil {
+		return own
+	}
+	return s.projectUsage.Cap(repo, own)
 }
