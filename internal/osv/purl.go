@@ -29,6 +29,7 @@ var purlEcosystems = map[string]string{
 	"gem":      EcosystemRubyGems,
 	"composer": EcosystemPackagist,
 	"nuget":    EcosystemNuGet,
+	"pub":      EcosystemPub,
 }
 
 // FromPURL returns the package the package URL purl names, as the records of

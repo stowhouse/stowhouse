@@ -648,7 +648,7 @@ var formats = []formatOption{
 	{config.FormatNPM, ""}, {config.FormatPyPI, ""},
 	{config.FormatGo, config.DefaultGoProxyURL}, {config.FormatCargo, config.DefaultCargoIndexURL},
 	{config.FormatMaven, config.DefaultMavenCentralURL}, {config.FormatOCI, ""}, {config.FormatGeneric, ""},
-	{config.FormatHelm, ""}, {config.FormatNuGet, config.DefaultNuGetURL}, {config.FormatConda, ""}, {config.FormatRubyGems, config.DefaultRubyGemsURL}, {config.FormatTerraform, ""}, {config.FormatComposer, config.DefaultPackagistURL}, {config.FormatConan, config.DefaultConanCenterURL},
+	{config.FormatHelm, ""}, {config.FormatNuGet, config.DefaultNuGetURL}, {config.FormatConda, ""}, {config.FormatRubyGems, config.DefaultRubyGemsURL}, {config.FormatTerraform, ""}, {config.FormatComposer, config.DefaultPackagistURL}, {config.FormatConan, config.DefaultConanCenterURL}, {config.FormatPub, config.DefaultPubURL},
 }
 
 // ruleOption is a policy rule checkbox.

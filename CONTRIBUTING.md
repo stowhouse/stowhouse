@@ -18,6 +18,7 @@ make fuzz             # every fuzz target for FUZZTIME each (weekly in CI: .gith
 make cover            # race tests with a coverage report
 make e2e              # exit test: real npm, uv, go and cargo through a booted server
 make tools-dotnet     # the .NET SDK of the NuGet tests, into ./bin
+make tools-dart       # the Dart SDK of the pub tests, into ./bin
 make tools-chart chart-lint chart-config-check   # Helm chart: lint, kubeconform (vendored schemas), check-config
 ```
 
@@ -86,6 +87,7 @@ among others, make a missing client a failure:
 | `STOWHOUSE_REQUIRE_APK=1` | apk | Yes |
 | `STOWHOUSE_REQUIRE_RUBY=1` | gem and Bundler | No |
 | `STOWHOUSE_REQUIRE_COMPOSER=1` | Composer | No |
+| `STOWHOUSE_REQUIRE_DART=1` | dart | Yes |
 
 The backup and restore tests need `pg_dump` and `pg_restore` of the test server's
 major version. They count another version as missing.

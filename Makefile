@@ -67,6 +67,15 @@ DOTNET_SHA512_linux_amd64  := a7e10581123a8fc79bfa807f20cddec4ab1d190b1f7ee64dc6
 DOTNET_SHA512_linux_arm64  := a2598dbd6b207eaaed8bb1f4a546f3f405285606ba2301c6ee75b9dda08e0789bee51a20a3bb94d87f7a6e191e7e0b4932589df4d6c91709485932a75bf9fa66
 DOTNET_SHA512_darwin_amd64 := 379528394da206d7832b7bef1f226037df0c34ce612f3705ca603f72ef9f6e0bb2be3f59ad426bfe7b4ed598c12273c86e2ce8af10fefbd97029da7b834bf778
 DOTNET_SHA512_darwin_arm64 := cda1f7fd86ea0deb76bc7c36f9a95a5d76fade3d76138e4fec57dd912d31ae236580ce32afd7a899b8d281005b2ab150ff2f842979420372a8a9c9a34ba194a8
+# The Dart SDK of the pub tests (ADR 0150), installed by tools-dart: an archive
+# from storage.googleapis.com/dart-archive, checked against the SHA-256 pinned
+# here (the .sha256sum file beside each archive). A bump replaces the version
+# and all four sums.
+DART_VERSION        ?= 3.14.3
+DART_SHA256_linux_amd64  := 648ebde962aab334099dcb5f9bbbce7c58e7b89a343ae8b28290c9723bfabe02
+DART_SHA256_linux_arm64  := d461797668f5445d28ef31f2d500ad851498ddef75a180cb3deca5e7a2df6e9a
+DART_SHA256_darwin_amd64 := 13bc4393aa43429b98ba55aad0733bd4d71f2229d3e5db4b9c00988d312e62f5
+DART_SHA256_darwin_arm64 := 882db27e5f76ab2f7a40dee36884543bd6a5a26bf85d355387ff25ab74ee7844
 
 TOOLS_DIR     := $(CURDIR)/bin
 GOLANGCI_LINT := $(TOOLS_DIR)/golangci-lint
@@ -85,6 +94,7 @@ GRYPE         := $(TOOLS_DIR)/grype
 TERRAFORM     := $(TOOLS_DIR)/terraform
 MICROMAMBA    := $(TOOLS_DIR)/micromamba-$(MICROMAMBA_VERSION)
 DOTNET        := $(TOOLS_DIR)/dotnet
+DART          := $(TOOLS_DIR)/dart
 
 # install-tool,<binary>,<module path>,<version>[,<environment>]: (re)install
 # when the version stamp for that binary is missing, so a version bump here
@@ -182,6 +192,25 @@ $(TOOLS_DIR)/.dotnet-$(DOTNET_VERSION):
 	@rm -f $(TOOLS_DIR)/.dotnet-* && touch $@
 $(DOTNET): $(TOOLS_DIR)/.dotnet-$(DOTNET_VERSION)
 
+# dart: the SDK is a directory, ./bin/dart-sdk, and ./bin/dart a link to the
+# command in it. The archive is about 200 MB and is not kept.
+DART_PLATFORM := $(shell $(GO) env GOOS)_$(shell $(GO) env GOARCH)
+DART_SHA256   := $(DART_SHA256_$(DART_PLATFORM))
+DART_ZIP      := $(TOOLS_DIR)/dartsdk-$(subst darwin_,macos-,$(subst linux_,linux-,$(subst amd64,x64,$(DART_PLATFORM))))-release.zip
+$(TOOLS_DIR)/.dart-$(DART_VERSION):
+	@mkdir -p $(TOOLS_DIR)
+	@test -n "$(DART_SHA256)" || { echo "no pinned dart checksum for $(DART_PLATFORM)" >&2; exit 1; }
+	curl -fsSL --retry 3 --retry-all-errors -o $(DART_ZIP) https://storage.googleapis.com/dart-archive/channels/stable/release/$(DART_VERSION)/sdk/$(notdir $(DART_ZIP))
+	@got=$$( (sha256sum $(DART_ZIP) 2>/dev/null || shasum -a 256 $(DART_ZIP)) | cut -d' ' -f1); \
+	if [ "$$got" != "$(DART_SHA256)" ]; then \
+		echo "$(DART_ZIP): sha256 is $$got, want $(DART_SHA256)" >&2; exit 1; \
+	fi
+	@rm -rf $(TOOLS_DIR)/dart-sdk
+	@unzip -q $(DART_ZIP) -d $(TOOLS_DIR)
+	@ln -sf dart-sdk/bin/dart $(DART) && rm -f $(DART_ZIP)
+	@rm -f $(TOOLS_DIR)/.dart-* && touch $@
+$(DART): $(TOOLS_DIR)/.dart-$(DART_VERSION)
+
 # Helm chart checks. Each values set is rendered and validated: "default" is
 # the chart's values.yaml, the others are the examples, "full" adds the
 # optional objects the examples leave off (Ingress, HPA, the Kubernetes
@@ -236,7 +265,7 @@ CHART_SCHEMAS := \
 	$(foreach e,$(CHART_CRD_SCHEMAS),https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRD_SCHEMA_REF)/$(call chart-schema-name,$(e)),$(CHART_SCHEMA_DIR)/crds/$(call chart-schema-name,$(e)),$(call chart-schema-sha,$(e)))
 chart-values = $(if $(filter default,$(1)),,$(if $(filter full,$(1)),-f $(CHART)/examples/production.yaml --set ingress.enabled=true --set autoscaling.enabled=true --set kubernetesIssuer.enabled=true,$(if $(filter ui terraform,$(1)),-f $(CHART)/examples/production.yaml -f $(CHART)/examples/ui.yaml --set 'networkPolicy.egress.oidc.cidrs={203.0.113.0/24}' $(if $(filter terraform,$(1)),-f $(CHART)/examples/terraform.yaml --set image.tag=chart-config-test),$(if $(filter ldap tls,$(1)),-f $(CHART)/examples/production.yaml) -f $(CHART)/examples/$(1).yaml $(if $(filter tls,$(1)),--set image.tag=chart-config-test))))
 
-.PHONY: build build-fips test-fips e2e-fips clients tools-clients test cover e2e e2e-terraform oci-conformance fuzz vet lint vuln check sigstore-trusted-root tools tools-lint tools-release tools-chart tools-oci tools-scan tools-terraform tools-dotnet tools-conda tools-mcp chart-lint chart-test chart-schemas chart-config-check release-check release-snapshot release-build release release-publish clean
+.PHONY: build build-fips test-fips e2e-fips clients tools-clients test cover e2e e2e-terraform oci-conformance fuzz vet lint vuln check sigstore-trusted-root tools tools-lint tools-release tools-chart tools-oci tools-scan tools-terraform tools-dotnet tools-dart tools-conda tools-mcp chart-lint chart-test chart-schemas chart-config-check release-check release-snapshot release-build release release-publish clean
 
 build: ## Build the binary into dist/
 	$(GO) build -trimpath -o $(BIN) ./cmd/stowhouse
@@ -323,7 +352,8 @@ cover: ## Unit tests with the race detector and a coverage report
 # crane, oras, skopeo, helm, cosign and notation from ./bin (tools-oci) and
 # containerd's client library (test/containerd, its own module), and run the
 # pinned distribution-spec conformance suite (test/conformance, its own module).
-# The NuGet test runs the dotnet in ./bin (make tools-dotnet), or on PATH.
+# The NuGet test runs the dotnet in ./bin (make tools-dotnet), or on PATH,
+# and the pub test the dart in ./bin (make tools-dart), or on PATH.
 # The server is built while the tests compile. E2E_PARALLEL sets how many
 # tests run at once (default: one per CPU); they mostly wait for clients and
 # timers, so more can be faster where Postgres has the connections for it.
@@ -486,6 +516,7 @@ tools-conda: $(MICROMAMBA) ## Install the micromamba the conda end-to-end test r
 tools-scan: $(TRIVY) $(GRYPE) ## Install the Trivy and Grype the online scan test runs
 tools-terraform: $(TERRAFORM) ## Install the terraform CLI the Terraform acceptance test runs
 tools-dotnet: $(DOTNET) ## Install the .NET SDK the NuGet tests run
+tools-dart: $(DART) ## Install the Dart SDK the pub tests run
 # The MCP clients (ADR 0133) are npm packages, pinned with all they depend on
 # by the lockfile beside the script that uses them.
 tools-mcp: ## Install the MCP clients the MCP end-to-end test runs when they are there

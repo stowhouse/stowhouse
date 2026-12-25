@@ -94,6 +94,9 @@ func proxyCases(t *testing.T) []proxyCase {
 	gems.Add(t, fakeupstream.Gem{Name: "app-lib", Version: "1.0"})
 	tf := fakeupstream.NewTerraform(t)
 	php := fakeupstream.NewComposer(t)
+	dart := fakeupstream.NewPub(t)
+	dart.Add(t, "acme_tool", "1.0.0", nil)
+	dart.Add(t, "app_lib", "1.0.0", nil)
 	cpp := fakeupstream.NewConan(t)
 	toolRev, libRev := cpp.Release(t, "acme-tool/1.0", ""), cpp.Release(t, "app-lib/1.0", "")
 	php.Add(t, "acme/tool", "1.0.0", nil)
@@ -224,6 +227,15 @@ func proxyCases(t *testing.T) []proxyCase {
 				"/p2/Acme/Tool.json", "/p2/%61cme/tool.json", "/p2/acme/tool~dev.json",
 			}, cached: 2,
 			allowed: []string{"/p2/app/lib.json", "/dists/app/lib/1.0.0.zip"}, meta: []string{"/packages.json"},
+		},
+		{
+			name: "pub", repo: repo(config.FormatPub, dart.URL), requests: dart.Requests, group: true,
+			exclude: "acme_*", include: "app_*", coords: "pub:acme_tool",
+			refused: []string{
+				"/api/packages/acme_tool", "/api/packages/acme_tool/versions/1.0.0", "/packages/acme_tool/versions/1.0.0.tar.gz",
+				"/api/archives/acme_tool-1.0.0.tar.gz", "/api/packages/acme_tool/advisories", "/api/packages/%61cme_tool",
+			}, cached: 2,
+			allowed: []string{"/api/packages/app_lib", "/packages/app_lib/versions/1.0.0.tar.gz"},
 		},
 		{
 			name: "conan", repo: repo(config.FormatConan, cpp.URL), requests: cpp.Requests, group: true,

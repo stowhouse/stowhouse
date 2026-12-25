@@ -140,6 +140,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
 	"github.com/stowhouse/stowhouse/internal/format/oci"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
@@ -210,6 +211,7 @@ var formats = map[string]format.Format{
 	config.FormatNuGet:       nuget.Format{},
 	config.FormatHuggingFace: huggingface.Format{},
 	config.FormatGitLFS:      gitlfs.Format{},
+	config.FormatPub:         pub.Format{},
 }
 
 // Options configure New. Only Config is required; the other fields exist
@@ -922,6 +924,9 @@ func (s *Server) mount(repo config.Repository, h http.Handler) (outer, member ht
 		// A batch request is a POST that a download only reads with:
 		// the handler authorizes it by its operation.
 		guarded = s.readsAudit(repo.Name, guarded, h, gitlfs.IsBatch)
+	}
+	if repo.Format == config.FormatPub {
+		guarded = pub.Challenge(guarded) // the 401 that `dart pub` prints
 	}
 	if repo.Format == config.FormatNuGet && repo.Type != config.TypeProxy {
 		guarded = nuget.APIKey(guarded) // the key is the credential the guard reads

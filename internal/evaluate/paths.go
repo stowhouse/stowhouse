@@ -19,6 +19,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
 	"github.com/stowhouse/stowhouse/internal/format/oci"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
@@ -179,6 +180,8 @@ func (i Item) rel() (p string, ok bool) {
 			c.Version += "#" + i.File
 		}
 		return conan.VersionPath(c.Name, c.Version)
+	case config.FormatPub:
+		return pub.UploadPath(c.Name, c.Version)
 	case config.FormatPyPI:
 		release, ok := version.PEP440Release(c.Version)
 		if !ok {

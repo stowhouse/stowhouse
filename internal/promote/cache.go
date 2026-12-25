@@ -33,6 +33,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
 	"github.com/stowhouse/stowhouse/internal/format/oci"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
@@ -412,6 +413,7 @@ var cacheReaders = map[string]func(ctx context.Context, r *cacheRead, name, ver 
 	config.FormatConan:     cachedConan,
 	config.FormatAPK:       cachedAPK,
 	config.FormatNuGet:     cachedNuGet,
+	config.FormatPub:       cachedPub,
 }
 
 // CacheSupported reports whether a proxy repository of format can be the
@@ -830,6 +832,35 @@ func cachedComposer(ctx context.Context, r *cacheRead, name, ver string) (*cache
 		return nil, notServed
 	}
 	return nil, r.notCached(name, ver)
+}
+
+// cachedPub reads a version of a pub package: its archive, stored where an
+// upload of it is, with the pubspec in it.
+func cachedPub(ctx context.Context, r *cacheRead, name, ver string) (*cachedVersion, error) {
+	path, ok := pub.UploadPath(name, ver)
+	if !ok {
+		return nil, fmt.Errorf("%w: a hosted repository cannot keep version %s of %s", ErrInvalid, ver, name)
+	}
+	rows, err := r.rows(ctx, coord.Coordinates{Ecosystem: config.FormatPub, Name: name, Version: ver})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, r.notCached(name, ver)
+	}
+	got, err := r.artifact(ctx, path, path, rows...)
+	if err != nil {
+		return nil, err
+	}
+	v := &cachedVersion{name: name, version: ver}
+	switch v.metadata, err = pub.ReadStored(ctx, r.s.blobs, got.row.Digest, name, ver); {
+	case errors.Is(err, pub.ErrArchive):
+		return nil, fmt.Errorf("%w: %s %s as proxy repository %s cached it cannot be stored in a hosted repository: %s", ErrInvalid, name, ver, r.src.Config.Name, err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("promote: %w", err)
+	}
+	v.add(got, got.file(path, pub.ArchiveContentType))
+	return v, nil
 }
 
 // cachedConan reads a recipe revision, with those of its binaries that were

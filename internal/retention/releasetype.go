@@ -36,7 +36,7 @@ var (
 func releaseType(format, v string) (typ, unknown string) {
 	var pre bool
 	switch format {
-	case config.FormatNPM, config.FormatCargo, config.FormatHelm, config.FormatGo:
+	case config.FormatNPM, config.FormatCargo, config.FormatHelm, config.FormatGo, config.FormatPub:
 		p, err := version.ParseSemVer(v)
 		if err != nil {
 			return "", "does not parse as Semantic Versioning"

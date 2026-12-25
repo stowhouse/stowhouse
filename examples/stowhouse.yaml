@@ -528,6 +528,26 @@ repositories:
   #     members: [php-internal, packagist]
   #     writable_member: php-internal
   #     exclusive: ["acme/*"]
+  # Dart and Flutter packages of pub.dev (ADR 0150). Clients set
+  # PUB_HOSTED_URL and add a token: see docs/operations.md. The osv rules
+  # need Pub in osv.ecosystems when that is set, as below.
+  # - name: pub-dev
+  #   format: pub
+  #   type: proxy
+  #   upstream:
+  #     url: "https://pub.dev" # the default for format pub
+  #   policy: [osv-malicious, min-age]
+  # Your own packages: dart pub publish.
+  # - name: dart-internal
+  #   format: pub
+  #   type: hosted
+  # - name: dart
+  #   format: pub
+  #   type: group
+  #   group:
+  #     members: [dart-internal, pub-dev]
+  #     writable_member: dart-internal
+  #     exclusive: ["corp_*"]
   # Conan 2 recipes and binaries of ConanCenter (ADR 0110). Clients also have
   # to disable the remote conancenter: see docs/operations.md. The osv rules
   # have no data for this format.
@@ -628,7 +648,8 @@ repositories:
 
   # A hosted npm repository: it stores what `npm publish` sends (ADR 0018).
   # Hosted formats are npm, pypi, maven, go, cargo, generic, oci, helm,
-  # nuget, conda, rubygems, terraform, composer, conan, apk, apt and rpm; no upstream block.
+  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, apt and rpm; no
+  # upstream block.
   - name: npm-internal
     format: npm
     type: hosted

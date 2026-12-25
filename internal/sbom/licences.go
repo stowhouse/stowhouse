@@ -179,6 +179,7 @@ var purlTypes = map[string]string{
 	config.FormatRubyGems: "gem",
 	config.FormatComposer: "composer",
 	config.FormatConan:    "conan",
+	config.FormatPub:      "pub",
 }
 
 // describes reports whether comp is the version c itself: its package URL

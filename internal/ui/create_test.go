@@ -48,7 +48,7 @@ func TestCreateHostedForm(t *testing.T) {
 	admin, csrf := e.signIn(t, "alice", "admins")
 
 	expect(t, "hosted form", e.get(t, "/ui/new/hosted?format=pypi", admin), http.StatusOK, "<h1>New hosted repository</h1>",
-		`<option value="pypi" selected>`, `<option value="generic">`, `<option value="helm">`, `<option value="nuget">`, `<option value="conda">`, `<option value="rubygems">`, `<option value="terraform">`, `<option value="composer">`, `<option value="conan">`, `value="disable_redeploy" checked`, `id="rule-cooldown"`,
+		`<option value="pypi" selected>`, `<option value="generic">`, `<option value="helm">`, `<option value="nuget">`, `<option value="conda">`, `<option value="rubygems">`, `<option value="terraform">`, `<option value="composer">`, `<option value="conan">`, `<option value="pub">`, `value="disable_redeploy" checked`, `id="rule-cooldown"`,
 		`href="/ui/remotes/new/json?format=pypi&amp;type=hosted"`)
 	// This server has no signing_keys, which an apt or rpm one needs.
 	expect(t, "hosted form without signing keys", e.get(t, "/ui/new/hosted", admin), http.StatusOK, `<option value="apt">`, `<option value="rpm">`,
@@ -86,8 +86,9 @@ func TestCreateHostedForm(t *testing.T) {
 		t.Errorf("oci defaults = %+v, %v", got.Config.Hosted, err)
 	}
 
-	// go and cargo have hosted repositories (ADR 0053).
-	for _, f := range []string{config.FormatGo, config.FormatCargo} {
+	// go and cargo have hosted repositories (ADR 0053); pub ones
+	// sign nothing, so the form asks for no key.
+	for _, f := range []string{config.FormatGo, config.FormatCargo, config.FormatPub} {
 		r = e.post(t, "/ui/new/hosted", url.Values{"csrf": {csrf}, "format": {f}, "name": {f + "-int"}}, admin)
 		if r.code != http.StatusSeeOther {
 			t.Fatalf("create %s hosted = %d\n%s", f, r.code, r.body)
