@@ -1483,6 +1483,26 @@ auth:
 #                                      # holds the subject sent at sign-in (OIDC sub, SAML
 #                                      # NameID). Required, no default.
 
+# Projects (ADR 0156): sets of repositories with an administrator of their
+# own. An admin makes a project (a key, a name, an optional storage quota
+# and repository limit), assigns repositories to it and names its members;
+# a member with the role admin then creates and changes the project's
+# runtime repositories ("<key>-..."), its members, its role bindings and
+# its tokens, and nothing outside it. Projects, their repositories and
+# members are made in the admin API (/api/v1/projects) and the web UI, not
+# here. Needs auth.repository_roles.enabled. See docs/operations.md,
+# "Projects".
+# projects:
+#   enabled: false
+#   repositories:                      # what a project's administrator may make
+#     formats: [npm, pypi]             # allowed formats; default: every format
+#     types: [hosted, group]           # allowed types; default hosted and group.
+#                                      # proxy needs upstreams.
+#     upstreams:                       # the upstream.url a project's proxy may have,
+#       - https://registry.npmjs.org   # compared exactly but for a trailing slash
+#     required_policy: [no-malware]    # rules of policy.rules every such repository
+#                                      # lists first, in this order
+
 # Admin API (/api/v1) and web UI (/ui/), ADR 0015, with OIDC sign-in
 # (ADR 0016). Off by default; when off neither is mounted. Enabling it needs
 # server.base_url, https unless its host is loopback. Setup with Microsoft
