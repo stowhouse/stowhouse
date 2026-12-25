@@ -27,6 +27,33 @@
   </table></div>{{end}}
 </section>
 {{end}}
+{{with .LogLevel}}
+<section aria-labelledby="log-level-h" id="log-level">
+  <h2 id="log-level-h">Log level</h2>
+  <dl class="settings">
+    <dt>In force here</dt><dd><code>{{.Effective}}</code> {{if .Override}}<span class="badge accent">runtime override</span>{{else}}<span class="badge muted">configuration file</span>{{end}}
+      {{range .InForce}} <code>{{.Name}}={{.Level}}</code>{{end}}</dd>
+    <dt>Configuration file</dt><dd><code>{{.Default}}</code></dd>
+    {{if .Override}}<dt>Until</dt><dd>{{if .ExpiresAt.IsZero}}changed{{else}}<time datetime="{{iso .ExpiresAt}}">{{when .ExpiresAt}}</time>{{end}}</dd>
+    <dt>Set by</dt><dd>{{.UpdatedBy}}, <time datetime="{{iso .UpdatedAt}}" title="{{when .UpdatedAt}}">{{ago $now .UpdatedAt}}</time></dd>
+    {{else if .Expired}}<dt>Last override</dt><dd>expired <time datetime="{{iso .ExpiresAt}}" title="{{when .ExpiresAt}}">{{ago $now .ExpiresAt}}</time>, set by {{.UpdatedBy}}</dd>{{end}}
+  </dl>
+  {{if .CanChange}}
+  <form method="post" action="/ui/settings/log-level" class="panel">
+    <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+    <div class="field"><label for="log-level">Level</label>
+      <select id="log-level" name="level"><option value="">as the configuration file ({{.Default}})</option>{{range .Levels}}<option value="{{.}}">{{.}}</option>{{end}}</select></div>
+    <div class="field"><label for="log-components">Components</label>
+      <input id="log-components" name="components" autocomplete="off" spellcheck="false" aria-describedby="log-components-hint">
+      <p class="hint" id="log-components-hint">Optional levels for single components, such as <code>oidc=debug, upstream=debug</code>. A component is the text before the first colon of a log message, or its first word.</p></div>
+    <div class="field"><label for="log-expires">For</label>
+      <select id="log-expires" name="expires">{{range .Expiries}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select></div>
+    <div class="field submit"><button type="submit">Change the log level</button>
+      {{if or .Override .Expired}}<button type="submit" name="reset" value="1" class="secondary">Remove the override</button>{{end}}</div>
+    <p class="hint">Applies on every replica without a restart and is recorded in the audit log. The audit log itself is not affected by the level.</p>
+  </form>{{end}}
+</section>
+{{end}}
 {{range .Groups}}
 <section aria-labelledby="settings-{{.Section}}">
   <h2 id="settings-{{.Section}}"><code>{{.Section}}</code></h2>

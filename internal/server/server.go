@@ -150,6 +150,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/inspector"
 	"github.com/stowhouse/stowhouse/internal/jobs"
 	"github.com/stowhouse/stowhouse/internal/ldap"
+	"github.com/stowhouse/stowhouse/internal/loglevel"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/metrics"
 	"github.com/stowhouse/stowhouse/internal/npmlogin"
@@ -230,6 +231,11 @@ type Options struct {
 	// Logger receives operational logs. Nil discards them. Audit events go
 	// to config audit.output instead.
 	Logger *slog.Logger
+	// LogLevel is the controller of the level of Logger (ADR 0155), whose
+	// handler Logger must already pass through. Nil means one of the
+	// server's own over Logger, which can then only lower what Logger's
+	// own handler lets through.
+	LogLevel *loglevel.Controller
 	// OpenMeta opens the metadata store. Nil means meta.Open.
 	OpenMeta func(context.Context, config.Metadata) (meta.Store, error)
 	// OpenBlobs opens the blob store. Nil means blob.New.
@@ -330,8 +336,10 @@ type Server struct {
 	blobGC *gc.GC
 	// jobs lists and starts the background jobs, whose runs jobRuns records
 	// (ADR 0116).
-	jobs    *jobs.Service
-	jobRuns *jobs.Recorder
+	jobs *jobs.Service
+	// logLevel changes the level of log at runtime (ADR 0155).
+	logLevel *loglevel.Controller
+	jobRuns  *jobs.Recorder
 	// tombstones is the source's tombstone pruner, nil without one.
 	tombstones *replication.Pruner
 	// access records downloads (ADR 0040) through the audit log's serve
@@ -410,6 +418,10 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		groupMemory: format.NewMemoryBudget(cmp.Or(cfg.Server.GroupMergeMemory, config.DefaultGroupMergeMemory)), search: newSearchIndexer(), cacheIndex: newCacheIndexer(), lookUps: newBackgroundPool()}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
+	}
+	if s.logLevel = o.LogLevel; s.logLevel == nil {
+		s.logLevel = loglevel.New(loglevel.Options{Default: cfg.Log.SlogLevel()})
+		s.log = slog.New(s.logLevel.Handler(s.log.Handler()))
 	}
 	// Every line logged with a request's context names the request.
 	s.log = slog.New(requestid.Handler(s.log.Handler()))
@@ -605,6 +617,11 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	}); err != nil {
 		return nil, fmt.Errorf("server: %w", err)
 	}
+	if store, ok := ms.(meta.RuntimeLogLevels); ok {
+		s.logLevel.Attach(store, s.audit, s.log, cfg.RuntimeRepositories.PollInterval.Std())
+		// A failure leaves the file's level until the next poll.
+		_ = s.logLevel.Load(ctx)
+	}
 	s.held = newHeldNames(s.meta, cfg.RuntimeRepositories.PollInterval.Std(), s.log)
 	// A store failure here only delays the decisions to the next poll;
 	// load has logged it.
@@ -771,6 +788,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 			apiHandler.SetProjectUsage(s.projectUsage)
 		}
 		apiHandler.SetJobs(s.jobs)
+		apiHandler.SetLogLevel(s.logLevel)
 		if s.auditChain != nil {
 			apiHandler.SetAuditChain(s.verifyAuditChain)
 		}
@@ -782,7 +800,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		}
 		apiHandler.Mount(func(pattern string, h http.Handler) { s.endpoint(mux, pattern, h) })
 		uiOptions := ui.Options{Config: cfg, API: s.api, Sessions: s.sessions, Ready: s.Ready, LastReady: s.LastReady, BuildInfo: s.buildInfo, Promote: s.promote, Builds: s.builds, Releases: s.releases, Retention: s.retention, Usage: s.usage, Replication: s.meta, NPMLogins: s.logins,
-			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, Repositories: s.uploadTarget, Logger: s.log}
+			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, LogLevel: s.logLevel, Repositories: s.uploadTarget, Logger: s.log}
 		if s.projectUsage != nil {
 			uiOptions.ProjectUsage = s.projectUsage
 		}
@@ -1496,6 +1514,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if s.clientCerts != nil {
 		wg.Go(func() { s.clientCerts.Run(bg, s.certReload) })
 	}
+	wg.Go(func() { s.logLevel.Run(bg) })
 	wg.Go(func() { s.held.run(bg) })
 	wg.Go(func() { s.approvals.run(bg) })
 	wg.Go(func() { s.sigstore.Run(bg) })

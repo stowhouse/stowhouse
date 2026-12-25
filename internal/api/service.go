@@ -211,6 +211,9 @@ const (
 	// repositories to them (ADR 0156). What a project's administrator may
 	// do in their project is decided by authorizeProject.
 	ActionProjects
+	// ActionLogLevel changes the level of the operational log at runtime
+	// (ADR 0155). Reading it is ActionRead, like the settings.
+	ActionLogLevel
 )
 
 func (a Action) String() string {
@@ -261,6 +264,8 @@ func (a Action) String() string {
 		return "list or change groups of users or custom roles"
 	case ActionProjects:
 		return "make or change projects"
+	case ActionLogLevel:
+		return "change the log level"
 	}
 	return fmt.Sprintf("action %d", int(a))
 }

@@ -14655,10 +14655,65 @@ headers. Connection errors may
 name the database host, user and database, never the password.
 
 `log.level` (`debug`, `info`, `warn`, `error`; default `info`) is the least
-severe level written. It is read at startup. `warn` and `error` also drop the
+severe level written. It is read at startup and can be overridden while the
+server runs ([below](#changing-the-log-level-without-a-restart)). `warn` and `error` also drop the
 access log, whose lines are `INFO`; the audit log is not affected. `debug`
 adds a line per request to an upstream (`"msg":"upstream request"` with the
 repository, host, status and duration; status 0 is a request that failed).
+
+### Changing the log level without a restart
+
+An admin can change the level while the server runs
+([ADR 0155](adr/0155-operations-and-packaging-depth.md)), on the settings
+page of the web UI (**Global settings**, section **Log level**) or through
+the admin API:
+
+```sh
+# Debug everywhere for 15 minutes, then back to the file's level by itself.
+curl -X PUT https://stowhouse.example.com/api/v1/log-level \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"level": "debug", "expires_in_seconds": 900}'
+
+# Only the upstream requests at debug, until changed.
+curl -X PUT .../api/v1/log-level ... -d '{"components": {"upstream": "debug"}}'
+
+# What this replica logs at, and why.
+curl https://stowhouse.example.com/api/v1/log-level -H "Authorization: Bearer $TOKEN"
+
+# Remove the override.
+curl -X DELETE .../api/v1/log-level -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+- `log.level` of the file stays the default: it is what a replica logs at
+  when no override is set, after an override expired, and when the database
+  cannot be read at startup. An override survives a restart until it
+  expires or is removed.
+- The override is one row in PostgreSQL. The replica that takes the change
+  applies it at once; every other replica reads the row each
+  `runtime_repositories.poll_interval`, 30 seconds at most, and logs
+  `log level: changed at runtime` when it applies one. `GET` answers for the
+  replica that happens to serve the request.
+- `expires_in_seconds` is at most 604800 (7 days); the UI offers 15 minutes
+  to 24 hours and "until changed". At the expiry every replica goes back to
+  its file's level by its own clock, without a write, and logs
+  `log level: the runtime override expired` once. The expiry itself is not
+  an audit event.
+- `components` (at most 16) gives single components a level of their own,
+  which replaces the general level for their lines, so it can also quieten
+  one. A component is the text before the first colon of a line's `msg`
+  (`"oidc: key set refresh failed"` is of `oidc`), or its first word when it
+  has no colon (`"upstream request"` is of `upstream`), in lower case. The
+  names are not a fixed list: read them off the log. The access log's lines
+  (`"http request"`) are of component `http`.
+- Every change is in the audit log as `log_level_set`, with who made it and
+  what it set. The audit log itself is never affected by the level.
+- A viewer can read the level; only an admin changes it. Without the web UI
+  (`ui.enabled: false`) there is no admin API and so no way to change the
+  level but the file.
+
+Debug lines can name repositories, upstream hosts, package coordinates and
+principals. They never hold credentials, but they are more than the default
+log tells: prefer an expiry.
 
 ### Request IDs and traces
 
