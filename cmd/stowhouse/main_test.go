@@ -109,7 +109,7 @@ func TestRun(t *testing.T) {
 }
 
 // uncommentUI returns the example configuration with its commented ui,
-// runtime_repositories, supply_chain, releases, webhooks, mcp, gc, retention, access, usage, upstream_credentials and signing_keys blocks turned on, so that the documented example is
+// runtime_repositories, supply_chain, releases, webhooks, mcp, gc, retention, trash, oci, access, usage, upstream_credentials and signing_keys blocks turned on, so that the documented example is
 // checked to be valid.
 func uncommentUI(t *testing.T, example string) string {
 	t.Helper()
@@ -121,7 +121,7 @@ func uncommentUI(t *testing.T, example string) string {
 	b.WriteString(example[:start+1])
 	for line := range strings.SplitSeq(example[start+1:], "\n") {
 		switch {
-		case line == "# ui:", line == "# runtime_repositories:", line == "# supply_chain:", line == "# gc:", line == "# webhooks:", line == "# mcp:", line == "# releases:", line == "# retention:", line == "# trash:", line == "# access:", line == "# usage:", line == "# upstream_credentials:", line == "# signing_keys:", line == "# profiles:", strings.HasPrefix(line, "#   "):
+		case line == "# ui:", line == "# runtime_repositories:", line == "# supply_chain:", line == "# gc:", line == "# webhooks:", line == "# mcp:", line == "# releases:", line == "# retention:", line == "# trash:", line == "# oci:", line == "# access:", line == "# usage:", line == "# upstream_credentials:", line == "# signing_keys:", line == "# profiles:", strings.HasPrefix(line, "#   "):
 			line = strings.Replace(strings.TrimPrefix(line, "# "), "enabled: false", "enabled: true", 1)
 		case strings.HasPrefix(line, "#"), line == "":
 		default:
@@ -129,7 +129,10 @@ func uncommentUI(t *testing.T, example string) string {
 		}
 		b.WriteString(line + "\n")
 	}
-	return b.String()
+	// The key of the registry tokens (oci.token_auth) is read at check time.
+	key := filepath.Join(t.TempDir(), "registry-key")
+	writeFile(t, key, strings.Repeat("k", 32))
+	return strings.Replace(b.String(), "key_file: /etc/stowhouse/registry/key", "key_file: "+key, 1)
 }
 
 func writeFile(t *testing.T, path, content string) {

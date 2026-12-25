@@ -171,6 +171,11 @@ func IdentityFrom(ctx context.Context) Identity {
 	return id
 }
 
+// Authenticated returns the Identity a guard or WithIdentity stored in ctx,
+// and whether there is one: false for a request nothing has authenticated
+// yet.
+func Authenticated(ctx context.Context) (Identity, bool) { return identityFrom(ctx) }
+
 type readAuthorizedKey struct{}
 
 // readAuthorization is what WithReadAuthorized stores: reads of member

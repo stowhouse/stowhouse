@@ -384,11 +384,20 @@ func PublicBase(r *http.Request, baseURL string, trusted []netip.Prefix) string 
 	if baseURL != "" {
 		return strings.TrimSuffix(baseURL, "/")
 	}
-	scheme := "http"
+	scheme, host := PublicHost(r, trusted)
+	return scheme + "://" + host
+}
+
+// PublicHost returns the scheme and the host[:port] the client of r used,
+// as PublicBase derives them without server.base_url: the connection's and
+// the Host header, or X-Forwarded-Proto and X-Forwarded-Host from a peer
+// inside trusted.
+func PublicHost(r *http.Request, trusted []netip.Prefix) (scheme, host string) {
+	scheme = "http"
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	host := r.Host
+	host = r.Host
 	if peerTrusted(r.RemoteAddr, trusted) {
 		if p := strings.ToLower(firstValue(r.Header.Get("X-Forwarded-Proto"))); p == "http" || p == "https" {
 			scheme = p
@@ -400,7 +409,7 @@ func PublicBase(r *http.Request, baseURL string, trusted []netip.Prefix) string 
 	if !validHost(host) {
 		host = "localhost"
 	}
-	return scheme + "://" + host
+	return scheme, host
 }
 
 // firstValue returns the first comma-separated element of a forwarding
