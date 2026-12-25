@@ -3,17 +3,17 @@
 stowhouse is an open-source package and artifact manager. It proxies public
 registries, hosts your own packages, and refuses packages that break your
 supply-chain policy before they reach a client. It is one Go binary that needs
-PostgreSQL and a place for files, with no artificial limits on components or
-requests.
+PostgreSQL and a filesystem or object store for files. It has no built-in cap on
+components or requests.
 
 - **One server for your packages.** npm, PyPI, Maven, Go, Cargo, containers,
   apt, rpm and [more](#supported-formats).
-- **Policy on every request.** Malicious, vulnerable or too recent versions
-  disappear from the metadata clients see. A direct download gets a `403` with
-  the reason.
+- **Policy on every request.** stowhouse removes malicious, vulnerable or too
+  recent versions from the metadata it sends to clients. A direct download of one
+  gets a `403` with the reason.
 - **Protection against dependency confusion.** A group puts hosted and proxy
-  repositories behind one URL. It never takes a name that you host from a
-  public registry.
+  repositories behind one URL. If you host a package name, the group never
+  fetches that name from a public registry.
 - **No stored secrets in CI.** GitHub Actions and Kubernetes workloads can sign
   in with their own OIDC tokens.
 
@@ -103,7 +103,7 @@ providers and modules.
 - **Dry-run** records what the rules would refuse and refuses nothing. Use it to
   run stowhouse beside an existing registry before you enforce.
 - **Lockfile checks.** `stowhouse policy explain` says whether everything in a
-  lockfile [would be let through](docs/operations.md#asking-policy), with exit
+  lockfile [would be allowed](docs/operations.md#asking-policy), with exit
   codes for CI.
 - **SBOMs and scans.** stowhouse stores the
   [SBOMs](docs/operations.md#sboms) your CI uploads and scans them with a Trivy or
@@ -115,12 +115,13 @@ providers and modules.
 ### Coding agents
 
 - **A token for each run.** Whoever starts an agent can give it a
-  [token for that run](docs/operations.md#tokens-for-agent-runs). It allows no more
-  than their own, ends soon, and labels what the run did in the audit log. Off by
-  default.
+  [token for that run](docs/operations.md#tokens-for-agent-runs). The token has at
+  most the rights of their own token and expires after an hour unless they set
+  another lifetime. The audit log names the run on each entry. Off by default.
 - **MCP server.** Agents can [ask](docs/operations.md#agents-mcp) whether a version is
-  allowed, which one is instead, and its licence and vulnerabilities. The tools only
-  read, with the rights of the agent's token. Off by default.
+  allowed, which version to use instead, and what its licence and vulnerabilities
+  are. The tools are read-only and have the rights of the agent's token. Off by
+  default.
 - **Sandbox setup.** `stowhouse sandbox setup` configures every package client in an
   [agent sandbox](docs/operations.md#agent-sandboxes) with one call. It does not
   overwrite files that it did not write.
@@ -128,10 +129,11 @@ providers and modules.
 ### Publishing
 
 - **[Promotion](docs/operations.md#promotion)** puts a version from a staging
-  repository into a read-only prod repository. The rules of the prod repository
-  judge it.
+  repository into a read-only prod repository. stowhouse checks the version against
+  the prod repository's rules first.
 - **Builds and releases.** Record what a CI job published as one build. Promote a
-  set of packages, images and files as one release, all or none.
+  set of packages, images and files as one release. If anything fails, none is
+  promoted.
 - **Web UI.** Browse, search and upload packages, and manage repositories, rules
   and tokens. See [docs/ui.md](docs/ui.md).
 
