@@ -3,7 +3,7 @@
   <div class="title"><p class="crumbs"><a href="/ui/repositories">Repositories</a> / <a href="/ui/repositories/{{$name}}">{{$name}}</a> / Content</p>
   <h1>{{template "plate" .Repo.Config.Format}}{{$name}}</h1>
   <p class="lede">What has been published to this hosted repository: its packages, every stored file, and the {{if eq .Repo.Config.Format "oci"}}image{{else}}package{{end}} names it has claimed.</p></div>
-  <div class="actions"><a class="button secondary" href="/ui/repositories/{{$name}}">{{if $.Limited}}Repository page{{else}}Repository settings{{end}}</a>{{if .PromotePath}} <a class="button" href="{{.PromotePath}}">{{if eq .Repo.Config.Format "generic"}}Promote files{{else}}Promote a version{{end}}</a>{{end}}{{if .UploadPath}} <a class="button" href="{{.UploadPath}}">Upload files</a>{{end}}</div>
+  <div class="actions"><a class="button secondary" href="/ui/repositories/{{$name}}">{{if $.Limited}}Repository page{{else}}Repository settings{{end}}</a>{{if .PromotePath}} <a class="button" href="{{.PromotePath}}">{{if eq .Repo.Config.Format "generic"}}Promote files{{else}}Promote a version{{end}}</a>{{end}}{{if .UploadPath}} <a class="button" href="{{.UploadPath}}">Upload files</a>{{end}}{{if .TrashPath}} <a class="button secondary" href="{{.TrashPath}}">Trash</a>{{end}}</div>
 </div>
 <ul class="modes" aria-label="Content">
   {{range .Tabs}}<li><a href="{{.Path}}"{{if eq .Key $tab}} aria-current="page"{{end}}>{{.Label}}</a></li>{{end}}

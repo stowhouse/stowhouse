@@ -404,6 +404,7 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 	routes = append(routes, h.operationsRoutes()...)
 	routes = append(routes, h.webhookRoutes()...)
 	routes = append(routes, h.jobRoutes()...)
+	routes = append(routes, h.trashRoutes()...)
 	routes = append(routes, h.heldNameRoutes()...)
 	routes = append(routes, h.refusedRoutes()...)
 	routes = append(routes, h.approvalRoutes()...)

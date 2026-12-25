@@ -50,6 +50,9 @@ const (
 	readPage
 	promotePage
 	deletePage
+	// trashPage changes the trash of the repository in the path, for its
+	// maintainers: the walk's is empty, so an entry is missing.
+	trashPage
 	// uploadPage is the upload form of the repository in the path, for its
 	// publishers.
 	uploadPage
@@ -163,6 +166,10 @@ var pages = map[string]pageAccess{
 	"GET /ui/gc":                                  adminPage,
 	"POST /ui/gc":                                 adminPage,
 	"GET /ui/gc/{id}":                             adminPage,
+	"GET /ui/trash":                               auditPage,
+	"POST /ui/trash/{repo}/empty":                 trashPage,
+	"POST /ui/trash/{repo}/{id}/restore":          trashPage,
+	"POST /ui/trash/{repo}/{id}/purge":            trashPage,
 	"GET /ui/jobs":                                adminPage,
 	"POST /ui/jobs/{id}/run":                      adminPage,
 	"GET /ui/webhooks":                            adminPage,
@@ -547,6 +554,16 @@ func TestRolesWalk(t *testing.T) {
 						if method == http.MethodPost {
 							want = http.StatusConflict // An npm tarball goes with its version.
 						}
+					}
+					do(mine, nil, want)
+					sameAs(http.StatusNotFound)
+				case trashPage:
+					want := http.StatusForbidden
+					switch {
+					case maintainer && strings.HasSuffix(mine, "/empty"):
+						want = http.StatusOK // The page that asks first.
+					case maintainer:
+						want = http.StatusNotFound
 					}
 					do(mine, nil, want)
 					sameAs(http.StatusNotFound)
