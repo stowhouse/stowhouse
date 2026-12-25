@@ -990,18 +990,53 @@ func (s *Postgres) RepoHoldsBlob(ctx context.Context, repo string, d blob.Digest
 	return ok, nil
 }
 
+// ReplicationHeads implements Replication. Each head is one backward step
+// in the feed's (repo, seq) index.
+func (s *Postgres) ReplicationHeads(ctx context.Context, repos []string) (map[string]RepoHead, error) {
+	if err := checkReplicationHeads(repos); err != nil {
+		return nil, err
+	}
+	out := make(map[string]RepoHead, len(repos))
+	if len(repos) == 0 {
+		return out, nil
+	}
+	rows, err := s.pool.Query(ctx, `SELECT r.repo, coalesce(c.seq, 0), c.changed_at,
+			coalesce((SELECT horizon FROM repository_change_horizons h WHERE h.repo = r.repo), 0)
+		FROM unnest($1::text[]) AS r(repo)
+		LEFT JOIN LATERAL (SELECT seq, changed_at FROM repository_changes c WHERE c.repo = r.repo ORDER BY seq DESC LIMIT 1) c ON true`, repos)
+	if err != nil {
+		return nil, fmt.Errorf("meta: replication heads: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var repo string
+		var h RepoHead
+		var at pgtype.Timestamptz
+		var horizon int64
+		if err := rows.Scan(&repo, &h.Head, &at, &horizon); err != nil {
+			return nil, fmt.Errorf("meta: replication heads: %w", err)
+		}
+		h.ChangedAt, h.Head = fromNullDB(at), max(h.Head, horizon)
+		out[repo] = h
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("meta: replication heads: %w", err)
+	}
+	return out, nil
+}
+
 // GetReplicationState implements Replication.
 func (s *Postgres) GetReplicationState(ctx context.Context, repo string) (ReplicationState, error) {
 	var st ReplicationState
-	var last pgtype.Timestamptz
+	var last, caught pgtype.Timestamptz
 	var updated time.Time
 	err := s.pool.QueryRow(ctx, `SELECT repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at,
-		bootstrap_horizon FROM replication_state WHERE repo = $1`, repo).Scan(&st.Repo, &st.SourceURL, &st.SourceRepo, &st.SourceInstallID,
-		&st.Cursor, &last, &st.LastError, &updated, &st.BootstrapHorizon)
+		bootstrap_horizon, source_head, caught_up_at FROM replication_state WHERE repo = $1`, repo).Scan(&st.Repo, &st.SourceURL, &st.SourceRepo, &st.SourceInstallID,
+		&st.Cursor, &last, &st.LastError, &updated, &st.BootstrapHorizon, &st.SourceHead, &caught)
 	if err != nil {
 		return ReplicationState{}, wrapRead(err, "replication state of %s", repo)
 	}
-	st.LastSuccess, st.UpdatedAt = fromNullDB(last), fromDB(updated)
+	st.LastSuccess, st.UpdatedAt, st.CaughtUpAt = fromNullDB(last), fromDB(updated), fromNullDB(caught)
 	return st, nil
 }
 
@@ -1011,12 +1046,13 @@ func (s *Postgres) PutReplicationState(ctx context.Context, st ReplicationState)
 		return err
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO replication_state
-		(repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at, bootstrap_horizon)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		(repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at, bootstrap_horizon,
+			source_head, caught_up_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		ON CONFLICT (repo) DO UPDATE SET source_url = $2, source_repo = $3, source_install_id = $4, cursor = $5,
-			last_success = $6, last_error = $7, updated_at = $8, bootstrap_horizon = $9`,
+			last_success = $6, last_error = $7, updated_at = $8, bootstrap_horizon = $9, source_head = $10, caught_up_at = $11`,
 		st.Repo, st.SourceURL, st.SourceRepo, st.SourceInstallID, st.Cursor, nullTime(st.LastSuccess), st.LastError, toDB(st.UpdatedAt),
-		st.BootstrapHorizon)
+		st.BootstrapHorizon, st.SourceHead, nullTime(st.CaughtUpAt))
 	if err != nil {
 		return fmt.Errorf("meta: put replication state of %s: %w", st.Repo, err)
 	}
@@ -1030,12 +1066,13 @@ func (s *Postgres) PutReplicationProgress(ctx context.Context, st ReplicationSta
 	}
 	return s.inTx(ctx, "put replication progress of "+st.Repo, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO replication_state
-			(repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at, bootstrap_horizon)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			(repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at, bootstrap_horizon,
+				source_head, caught_up_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 			ON CONFLICT (repo) DO UPDATE SET source_url = $2, source_repo = $3, source_install_id = $4, cursor = $5,
-				last_success = $6, last_error = $7, updated_at = $8, bootstrap_horizon = $9`,
+				last_success = $6, last_error = $7, updated_at = $8, bootstrap_horizon = $9, source_head = $10, caught_up_at = $11`,
 			st.Repo, st.SourceURL, st.SourceRepo, st.SourceInstallID, st.Cursor, nullTime(st.LastSuccess), st.LastError, toDB(st.UpdatedAt),
-			st.BootstrapHorizon); err != nil {
+			st.BootstrapHorizon, st.SourceHead, nullTime(st.CaughtUpAt)); err != nil {
 			return err
 		}
 		// A puller writes its progress every round; while its policy

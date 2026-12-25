@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/blob"
@@ -211,6 +212,22 @@ type Puller struct {
 	// retryOwner owns the retry list's pins: this puller's own, so that
 	// another replica emptying the list releases its pins only.
 	retryOwner string
+
+	// wake is signalled by Notify: Run then pulls without waiting for its
+	// interval.
+	wake chan struct{}
+	// notified is what the source's notifications ask for (ADR 0143).
+	notified struct {
+		sync.Mutex
+		// head is the highest feed position a notification named that
+		// the target has not been seen to reach; 0 for none.
+		head int64
+		// received is when the first notification past what was reached
+		// arrived, and changed the source's time of that change.
+		received, changed time.Time
+	}
+	// cursor is the cursor the last round of this process stored.
+	cursor atomic.Int64
 }
 
 // NewPuller returns the Puller of o.Repo, which must have a Replication
@@ -249,7 +266,7 @@ func NewPuller(o PullerOptions) (*Puller, error) {
 		return nil, fmt.Errorf("repository %q: %w", o.Repo.Name, err)
 	}
 	return &Puller{o: o, rp: rp, source: rp.Source(o.Repo.Name), caughtUp: o.Now(), verifier: verifier,
-		retryOwner: PinOwner(o.Repo.Name) + ":retry:" + rand.Text()[:8]}, nil
+		retryOwner: PinOwner(o.Repo.Name) + ":retry:" + rand.Text()[:8], wake: make(chan struct{}, 1)}, nil
 }
 
 // PinOwner is the owner of the pins a page of repo's replication takes
@@ -258,7 +275,8 @@ func NewPuller(o PullerOptions) (*Puller, error) {
 func PinOwner(repo string) string { return "replication:" + repo }
 
 // Run pulls every interval until ctx ends; a round that leaves the
-// target behind its source's head is followed at once by the next.
+// target behind its source's head is followed at once by the next. A
+// notification from the source (Notify) ends the wait early.
 func (p *Puller) Run(ctx context.Context) {
 	for {
 		more, err := p.Round(ctx)
@@ -268,12 +286,127 @@ func (p *Puller) Run(ctx context.Context) {
 		if more && err == nil {
 			continue
 		}
+		if !p.wait(ctx) {
+			return
+		}
+	}
+}
+
+// wait returns after the interval, or false once ctx ends. A notification
+// that arrives meanwhile is pulled for at once (chase); the interval's own
+// round still comes when it is due.
+func (p *Puller) wait(ctx context.Context) bool {
+	t := time.NewTimer(p.rp.Interval.Std())
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-t.C:
+			return true
+		case <-p.wake:
+			p.chase(ctx)
+		}
+	}
+}
+
+// Notify tells the puller that its source's feed has reached head, a
+// change the source recorded at changed by its own clock (zero when it
+// did not say): Run pulls now instead of at its next interval. It never
+// blocks, and several notifications before the pull are one. The caller
+// has authenticated the notification (Receiver); the head is only a
+// reason to ask, and what is applied is what the feed then answers.
+func (p *Puller) Notify(head int64, changed time.Time) {
+	p.notified.Lock()
+	if head > p.notified.head {
+		if p.notified.head == 0 {
+			p.notified.received, p.notified.changed = p.o.Now(), changed
+		}
+		p.notified.head = head
+	}
+	p.notified.Unlock()
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+// Bounds of the pull a notification starts.
+const (
+	// chaseFirst and chaseMax bound the wait between two attempts while
+	// another replica holds the repository's replication lock.
+	chaseFirst = 50 * time.Millisecond
+	chaseMax   = time.Second
+	// chaseFailedMax bounds it once a round has failed: a source in
+	// trouble is asked less often than a lock is looked at.
+	chaseFailedMax = 30 * time.Second
+)
+
+// chase pulls until the target has what the notifications named. A round
+// that ran to the feed's end has done so whatever the notification said.
+// While another replica (or a job run by hand) holds the repository's
+// lock the round does nothing: that round may have asked the source
+// before the change, so chase looks at the stored cursor and tries again.
+// A round that fails is tried again too, at a growing distance: the
+// source said there is news and will not say so twice, so giving up
+// would leave the change for the interval, which an installation that
+// relies on notifications sets long. Both end after one interval, when
+// Run's own round follows.
+func (p *Puller) chase(ctx context.Context) {
+	repo := p.o.Repo.Name
+	deadline := time.Now().Add(p.rp.Interval.Std())
+	delay, limit := chaseFirst, chaseMax
+	for ctx.Err() == nil {
+		p.notified.Lock()
+		want := p.notified.head
+		p.notified.Unlock()
+		if want == 0 {
+			return
+		}
+		more, ran, err := p.attempt(ctx)
+		switch {
+		case err != nil:
+			if ctx.Err() != nil {
+				return
+			}
+			p.o.Logger.ErrorContext(ctx, "replication: round failed", "repo", repo, "source", p.rp.SourceURL, "err", err)
+			limit = chaseFailedMax
+		case more:
+			continue
+		case ran:
+			p.reached(repo, max(want, p.cursor.Load()))
+			return
+		default:
+			st, err := p.o.Store.GetReplicationState(ctx, repo)
+			if err == nil && st.Cursor >= want {
+				p.reached(repo, st.Cursor)
+				return
+			}
+		}
+		if !time.Now().Before(deadline) {
+			return
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(p.rp.Interval.Std()):
+		case <-time.After(delay):
 		}
+		delay = min(2*delay, limit)
 	}
+}
+
+// reached records that the target holds the feed up to cursor: the
+// notifications at or below it are done, and how long they took is
+// observed.
+func (p *Puller) reached(repo string, cursor int64) {
+	p.notified.Lock()
+	defer p.notified.Unlock()
+	if p.notified.head == 0 || cursor < p.notified.head {
+		return
+	}
+	now := p.o.Now()
+	p.o.Metrics.notifyApplied(repo, now.Sub(p.notified.received), p.notified.changed, now)
+	p.notified.head, p.notified.received, p.notified.changed = 0, time.Time{}, time.Time{}
 }
 
 // CatchUp pulls now, page after page until the target has what its source
@@ -292,22 +425,32 @@ func (p *Puller) CatchUp(ctx context.Context) error {
 // Repo is the repository the puller replicates into.
 func (p *Puller) Repo() string { return p.o.Repo.Name }
 
+// Config is the repository's replication block.
+func (p *Puller) Config() config.Replication { return p.rp }
+
 // Interval is the time between the puller's rounds.
 func (p *Puller) Interval() time.Duration { return p.rp.Interval.Std() }
 
 // Round takes the repository's replication lock and, when it gets it,
 // applies one page. more reports whether the source has changes past it.
 func (p *Puller) Round(ctx context.Context) (more bool, err error) {
+	more, _, err = p.attempt(ctx)
+	return more, err
+}
+
+// attempt is Round; ran reports whether it got the lock, and so asked the
+// source.
+func (p *Puller) attempt(ctx context.Context) (more, ran bool, err error) {
 	// The lock taken below keeps out this process's other rounds as well,
 	// but Go's memory model knows nothing of the database.
 	if !p.round.TryLock() {
-		return false, nil
+		return false, false, nil
 	}
 	defer p.round.Unlock()
 	repo := p.o.Repo.Name
 	lockCtx, unlock, ok, err := meta.TryLockContext(ctx, p.o.Store, meta.LockReplication(repo))
 	if err != nil || !ok {
-		return false, err
+		return false, false, err
 	}
 	defer unlock()
 	start := time.Now()
@@ -324,27 +467,27 @@ func (p *Puller) Round(ctx context.Context) (more bool, err error) {
 		st = meta.ReplicationState{Repo: repo, SourceURL: p.rp.SourceURL, SourceRepo: p.source}
 	case err != nil:
 		p.o.Metrics.failed(repo, ReasonState)
-		return false, err
+		return false, true, err
 	case !st.Started():
 		// Only the record of a refused first pull: no state.
 		st = meta.ReplicationState{Repo: repo, SourceURL: p.rp.SourceURL, SourceRepo: p.source}
 	case st.SourceURL != p.rp.SourceURL || st.SourceRepo != p.source:
 		p.o.Metrics.failed(repo, ReasonSourceChanged)
-		return false, fmt.Errorf("%w: the state of %s is for %s#%s, not %s#%s; re-seed it from the new source with `stowhouse replication reseed` (docs/operations.md, Replication)",
+		return false, true, fmt.Errorf("%w: the state of %s is for %s#%s, not %s#%s; re-seed it from the new source with `stowhouse replication reseed` (docs/operations.md, Replication)",
 			ErrSourceChanged, repo, st.SourceURL, st.SourceRepo, p.rp.SourceURL, p.source)
 	}
 	if err := p.loadRetry(lockCtx, repo); err != nil {
 		p.o.Metrics.failed(repo, ReasonState)
-		return false, err
+		return false, true, err
 	}
 	more, reason, err := p.page(lockCtx, &st)
 	if err != nil {
 		p.o.Metrics.failed(repo, reason)
 		p.recordError(lockCtx, st, err)
-		return false, err
+		return false, true, err
 	}
 	p.reportAccess(lockCtx, repo)
-	return more, nil
+	return more, true, nil
 }
 
 // recordError stores err as the state's last error, when the state
@@ -443,6 +586,12 @@ func (p *Puller) page(ctx context.Context, st *meta.ReplicationState) (more bool
 	// past refusals that were not kept.
 	moved := *st
 	moved.SourceInstallID, moved.Cursor, moved.LastSuccess, moved.LastError, moved.UpdatedAt = f.installID, f.next, now, "", now
+	// What lag is counted from (ADR 0143): the source's head as this page
+	// reported it, and the time the target last had all of it.
+	moved.SourceHead = max(f.head, f.next)
+	if f.next >= f.head {
+		moved.CaughtUpAt = now
+	}
 	refusals, err := p.refusals()
 	if err != nil {
 		return false, ReasonState, err
@@ -453,6 +602,7 @@ func (p *Puller) page(ctx context.Context, st *meta.ReplicationState) (more bool
 		return false, ReasonState, err
 	}
 	*st = moved
+	p.cursor.Store(moved.Cursor)
 	p.releasePage(ctx, st.Repo, pins)
 	if f.next >= f.head {
 		p.caughtUp = now

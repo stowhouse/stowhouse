@@ -29,8 +29,7 @@ import (
 
 const replicationUsage = `usage:
   stowhouse replication reseed -config FILE [-apply] [-lock-wait DURATION] REPO
-  stowhouse replication seed -config FILE [-lock-wait DURATION] REPO BUNDLE_ID
-`
+  stowhouse replication seed -config FILE [-lock-wait DURATION] REPO BUNDLE_ID` + replicationClientUsage
 
 // maxReseedListed bounds the keys a re-seed report lists.
 const maxReseedListed = 200

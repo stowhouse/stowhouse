@@ -291,6 +291,15 @@ key replication.config.token_env string
 key replication.config.token_file string
 key replication.config.trusted_keys list of string
 key replication.config.upstream_hosts list of string
+key replication.notify list of struct
+key replication.notify[].allow_private_addresses bool
+key replication.notify[].check_interval duration
+key replication.notify[].name string
+key replication.notify[].repositories list of string
+key replication.notify[].secret_env string
+key replication.notify[].secret_file string
+key replication.notify[].timeout duration
+key replication.notify[].url string
 key replication.serve_config bool
 key replication.signing_key_envs list of string
 key replication.source bool
@@ -355,6 +364,8 @@ key repositories[].quota.max_bytes int64
 key repositories[].quota.namespaces map string to int64
 key repositories[].replication block
 key repositories[].replication.interval duration
+key repositories[].replication.notify_secret_env string
+key repositories[].replication.notify_secret_file string
 key repositories[].replication.page_size int
 key repositories[].replication.report_access bool
 key repositories[].replication.skip_publish_policy bool

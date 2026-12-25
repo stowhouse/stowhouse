@@ -2,10 +2,15 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"time"
+
+	"github.com/stowhouse/stowhouse/internal/api"
+	"github.com/stowhouse/stowhouse/internal/meta"
 
 	"github.com/stowhouse/stowhouse/internal/bundle"
 	"github.com/stowhouse/stowhouse/internal/config"
@@ -39,6 +44,12 @@ func (s *Server) mountReplication(mux *http.ServeMux) {
 	if s.cfg.Replication.ServeConfig {
 		src.Config, src.Takes = s.meta, s.cfg.Replication.Config
 	}
+	s.notifier = replication.NewNotifier(replication.NotifierOptions{Targets: s.cfg.Replication.Notify, Store: s.meta, Logger: s.log,
+		Metrics: s.sourceMetrics, Getenv: os.Getenv, ReadFile: os.ReadFile,
+		InstallID: func(ctx context.Context) (string, error) {
+			st, err := s.meta.GCState(ctx)
+			return st.InstallID, err
+		}})
 	src.Mount(func(pattern string, h http.Handler) {
 		h = s.authn.Uncounted(h)
 		if pattern == replication.BlobRoute {
@@ -48,6 +59,86 @@ func (s *Server) mountReplication(mux *http.ServeMux) {
 		}
 		s.endpoint(mux, pattern, h)
 	})
+}
+
+// mountNotify mounts the target side of change notifications (ADR 0143):
+// only when a replicated repository has a notify secret. The route takes
+// no token; the signature is its credential.
+func (s *Server) mountNotify(mux *http.ServeMux) {
+	rc := &replication.Receiver{Pullers: s.pullers, Store: s.meta, Logger: s.log, Metrics: s.replMetrics}
+	if rc.Enabled() {
+		s.endpoint(mux, replication.NotifyRoute, rc)
+	}
+}
+
+// notifyChanged wraps a hosted repository's handler on a source that
+// tells targets of its changes (ADR 0143): a request that may have
+// written is followed by a look at the feed's position. A read costs
+// nothing, and a write that changed nothing costs the look alone.
+func (s *Server) notifyChanged(repo string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+		default:
+			s.notifier.Changed(repo)
+		}
+	})
+}
+
+// replicationAPI is the API's view of replication (api.Replication).
+type replicationAPI struct{ s *Server }
+
+// Status implements api.Replication from the stored states, which every
+// replica's rounds write.
+func (a replicationAPI) Status(ctx context.Context, now time.Time) (api.ReplicationStatus, error) {
+	var out api.ReplicationStatus
+	for _, p := range a.s.pullers {
+		rp := p.Config()
+		t := api.ReplicationTarget{Repository: p.Repo(), SourceURL: rp.SourceURL, SourceRepo: rp.Source(p.Repo()),
+			Notified: rp.Notified(), IntervalSeconds: p.Interval().Seconds()}
+		st, err := a.s.meta.GetReplicationState(ctx, p.Repo())
+		switch {
+		case errors.Is(err, meta.ErrNotFound):
+		case err != nil:
+			return out, err
+		default:
+			t.Started, t.Cursor, t.SourceHead = st.Started(), st.Cursor, st.SourceHead
+			t.LastSuccess, t.Failing, t.LastError = st.LastSuccess, st.LastError != "", st.LastError
+			since, behind, known := st.Lag(now)
+			t.Behind = behind
+			if known {
+				secs := since.Seconds()
+				t.CaughtUpAt, t.LagSeconds = st.CaughtUpAt, &secs
+			}
+		}
+		out.Targets = append(out.Targets, t)
+	}
+	for _, n := range a.s.cfg.Replication.Notify {
+		out.Notify = append(out.Notify, api.ReplicationNotified{Name: n.Name, Repositories: slices.Clone(n.Repositories)})
+	}
+	return out, nil
+}
+
+// Push implements api.Replication.
+func (a replicationAPI) Push(ctx context.Context, repos []string, wait time.Duration) ([]api.ReplicationPush, error) {
+	res, err := a.s.notifier.NotifyNow(ctx, repos, wait)
+	if errors.Is(err, replication.ErrNotNotified) {
+		return nil, fmt.Errorf("%w: %w", api.ErrNoReplicationTarget, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]api.ReplicationPush, 0, len(res))
+	for _, r := range res {
+		p := api.ReplicationPush{Target: r.Target, Repository: r.Repository, Head: r.Head, Caught: r.Caught(), Error: r.Error,
+			Repositories: make([]api.ReplicationPushedRepo, 0, len(r.Repositories))}
+		for _, t := range r.Repositories {
+			p.Repositories = append(p.Repositories, api.ReplicationPushedRepo{Repository: t.Repository, Cursor: t.Cursor, State: t.State})
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // newFeedSigner returns the signer of the source's feed pages (ADR
@@ -91,6 +182,7 @@ func (s *Server) newPullers(applier replication.Applier, client *http.Client) ([
 		}
 		if m == nil {
 			m = replication.NewMetrics(s.registry)
+			s.replMetrics = m
 		}
 		p, err := replication.NewPuller(replication.PullerOptions{Repo: r, Store: s.meta, Blobs: s.blobs, Applier: applier,
 			Client: client, Metrics: m, Logger: s.log, PinTTL: s.cfg.GC.PinTTL.Std(), Jobs: s.jobRuns})
