@@ -131,6 +131,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
+	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
 	"github.com/stowhouse/stowhouse/internal/format/huggingface"
@@ -207,6 +208,7 @@ var formats = map[string]format.Format{
 	config.FormatAPK:         apk.Format{},
 	config.FormatNuGet:       nuget.Format{},
 	config.FormatHuggingFace: huggingface.Format{},
+	config.FormatGitLFS:      gitlfs.Format{},
 }
 
 // Options configure New. Only Config is required; the other fields exist
@@ -903,6 +905,11 @@ func (s *Server) mount(repo config.Repository, h http.Handler) (outer, member ht
 	if repo.Format == config.FormatComposer && repo.Type == config.TypeGroup {
 		guarded = s.readsAudit(repo.Name, guarded, h, composer.IsAudit)
 	}
+	if repo.Format == config.FormatGitLFS {
+		// A batch request is a POST that a download only reads with:
+		// the handler authorizes it by its operation.
+		guarded = s.readsAudit(repo.Name, guarded, h, gitlfs.IsBatch)
+	}
 	if repo.Format == config.FormatNuGet && repo.Type != config.TypeProxy {
 		guarded = nuget.APIKey(guarded) // the key is the credential the guard reads
 	}
@@ -1299,6 +1306,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		deps.SBOMs = s.sboms
 		deps.VEX = vex.NewAttacher(s.meta, s.log)
 		deps.HostedIndexes = s.meta
+		deps.LFSLocks = s.meta
 		if h, err = hf.NewHostedHandler(repo, deps); err != nil {
 			eng.Close()
 			return nil, nil, fmt.Errorf("server: repository %q: %w", repo.Name, err)

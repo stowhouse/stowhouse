@@ -132,7 +132,7 @@ func TestValidateOCI(t *testing.T) {
 			`metrics.path: "/v2" collides with a built-in route`},
 		"format list": {
 			`{name: images, format: docker, type: hosted}`, "",
-			`must be npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk or huggingface, got "docker"`},
+			`must be npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface or gitlfs, got "docker"`},
 		"group go omits oci": {
 			`{name: g, format: go, type: group, group: {members: [h]}}
   - {name: h, format: go, type: hosted}`, "",

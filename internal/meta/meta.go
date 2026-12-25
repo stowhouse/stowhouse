@@ -748,6 +748,7 @@ type Store interface {
 	HostedProperties
 	HostedFolders
 	HostedIndexes
+	LFSLocks
 	OCI
 	RobotTokens
 	AgentRuns

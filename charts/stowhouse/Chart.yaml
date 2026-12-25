@@ -86,5 +86,5 @@ annotations:
     - kind: added
       description: config.query (a query language over stored files and build records at POST /api/v1/query, off by default) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
     - kind: added
-      description: An entry of config.repositories with format huggingface (a proxy of the Hugging Face Hub, hosted models and datasets, and groups; its huggingface.refuse_files refuses files by pattern) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the format. NOTES.txt prints the client settings.
+      description: An entry of config.repositories with format huggingface (a proxy of the Hugging Face Hub, hosted models and datasets, and groups; its huggingface.refuse_files refuses files by pattern) or gitlfs (a hosted Git LFS server) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the formats. NOTES.txt prints the client settings of both.
 keywords: [package-proxy, npm, pypi, go, cargo, maven, supply-chain]

@@ -326,6 +326,12 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 				Note: authHeaderNote + " Upload the README.md first: its license states the licence the revision is judged by. A dataset is at datasets/<organization>/<name>/resolve/<revision>/<path>. hf upload and the Hub's commit API are not served."})
 		}
 		return repoURL, out
+	case config.FormatGitLFS:
+		// The endpoint of a Git repository's large files (ADR 0148).
+		endpoint := repoURL + "/<project>"
+		return repoURL + "/", []Snippet{{ID: "git-lfs", Title: "git-lfs", Where: "shell, in the Git repository",
+			Text: "git config -f .lfsconfig lfs.url " + shq(endpoint) + "\ngit add .lfsconfig\ngit lfs push --all origin\n",
+			Note: "The project is a path of your choice, for example <team>/<repository>; a token's path patterns match it. git asks for a user name and a password once: any user name, and the token as the password. A credential helper (git config credential.helper) keeps them."}}
 	case config.FormatHelm:
 		out := []Snippet{{ID: "helm-repo", Title: "helm", Where: "shell",
 			Text: "printf '%s\\n' \"$STOWHOUSE_TOKEN\" | helm repo add " + name + " " + shq(repoURL) + " --username token --password-stdin\n" +

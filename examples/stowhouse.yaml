@@ -747,6 +747,18 @@ repositories:
     type: group
     group: {members: [models-internal, huggingface], writable_member: models-internal}
 
+  # A Git LFS server (ADR 0148): the large files of Git repositories kept
+  # elsewhere. In the Git repository:
+  #   git config -f .lfsconfig lfs.url https://stowhouse.example.com/repository/lfs/<team>/<repository>
+  # git asks for a user name (any) and a password (the token). File locking
+  # is served. A token's paths match the project, "<team>/<repository>".
+  # Hosted only, and no policy rules: an object has no version or licence.
+  - name: lfs
+    format: gitlfs
+    type: hosted
+    # hosted: {max_upload_bytes: 10737418240}  # per object; the default for gitlfs, 10 GiB
+    # quota: {max_bytes: 536870912000}
+
   # Internal Go modules (ADR 0053). A version is published by PUT of its
   # module zip to <module>/@v/<version>.zip. Clients set
   # GOPROXY=<this repository>,<the go proxy> and name the module prefixes

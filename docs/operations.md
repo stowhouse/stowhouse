@@ -244,13 +244,15 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
-**Unreleased: the `huggingface` format**
-([ADR 0147](adr/0147-hugging-face-repositories.md)). There is no migration.
-Nothing changes until a repository of the format is defined. A replica of the
-previous release refuses a configuration that names it, so define such a
-repository only once every replica runs this release; the Helm chart refuses
-the format with an older image tag. See
-[Hugging Face repositories](#hugging-face-repositories).
+**Unreleased: the `huggingface` and `gitlfs` formats (migration 0076)**
+([ADR 0147](adr/0147-hugging-face-repositories.md),
+[ADR 0148](adr/0148-git-lfs-repositories.md)). The migration adds the empty
+table `gitlfs_locks` and changes nothing that exists. Nothing changes until a
+repository of one of the formats is defined. A replica of the previous release
+refuses a configuration that names either format, so define such a repository
+only once every replica runs this release; the Helm chart refuses both formats
+with an older image tag. See [Hugging Face repositories](#hugging-face-repositories)
+and [Git LFS repositories](#git-lfs-repositories).
 
 **Unreleased: SCIM provisioning (migration 0073)**
 ([ADR 0141](adr/0141-scim-provisioning.md)). The migration adds the empty
@@ -5191,6 +5193,62 @@ understand pickle.
 `make e2e` runs `huggingface_hub` from a venv it makes with `uv`
 (`STOWHOUSE_REQUIRE_HF=1` makes the absence of uv or of the package index a
 failure).
+
+## Git LFS repositories
+
+`format: gitlfs` is a Git LFS server for the large files of Git repositories
+kept elsewhere ([ADR 0148](adr/0148-git-lfs-repositories.md)). Hosted only.
+
+```yaml
+repositories:
+  - name: lfs
+    format: gitlfs
+    type: hosted
+    # quota: {max_bytes: 536870912000}
+```
+
+In the Git repository:
+
+```sh
+git config -f .lfsconfig lfs.url https://stowhouse.example.com/repository/lfs/acme/app
+git add .lfsconfig
+git lfs track '*.psd'
+git lfs push --all origin    # objects that exist already
+```
+
+- `acme/app` is the project: a path of your choice, one to eight segments of
+  letters, digits, `.`, `_` and `-`. A token's `paths` match it (`acme/*`).
+  The endpoint git-lfs derives from a remote, `<project>.git/info/lfs`, names
+  the same project.
+- git asks for a user name and a password: any user name, and the token as the
+  password. Use a credential helper (`git config credential.helper`). Reading
+  takes the `read` scope, pushing and locking `write`.
+- The batch API with the `basic` transfer adapter is served. An object is
+  uploaded in one request and stored only if its SHA-256 is its OID.
+  `hosted.max_upload_bytes` (10 GiB by default for this format) bounds one
+  object, and a reverse proxy in front must allow the body.
+- A project serves only the objects uploaded to it. The same object in two
+  projects is stored once and counted in each.
+- File locking works: `git lfs lock`, `git lfs locks`, `git lfs unlock`. The
+  owner of a lock is the token's name. `git lfs unlock --force` on another's
+  lock needs a token with `delete`. Locks are advisory, as everywhere.
+- Policy rules are refused: an object has no version, date or licence.
+- Quotas count objects by project (the namespace is the project's first
+  segment). An upload over a quota is refused with 507 before anything is
+  sent.
+- **Retention**: only `unused_for` is accepted, and it removes an object nobody
+  downloaded for that long, whether or not an old commit still names it.
+  stowhouse does not see the Git repository. Leave retention off unless that
+  loss is acceptable; with the trash on, a removed object can be restored for
+  the trash's retention.
+- Objects are in bundles and replicated like any hosted file. Locks are not:
+  they belong to the installation they were taken on.
+- The LFS API has no delete. Remove an object as a version of its project, in
+  the web UI or with the admin API; the blob is collected when no project has
+  it.
+
+`make e2e` runs `git` and `git-lfs` when both are on PATH
+(`STOWHOUSE_REQUIRE_GITLFS=1` makes their absence a failure).
 
 ## NuGet repositories
 

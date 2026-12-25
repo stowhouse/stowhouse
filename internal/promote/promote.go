@@ -985,6 +985,8 @@ var formats = map[string]format{
 	// from the README.md by the handler, so a promotion is judged without
 	// one, as an upload of a file other than the README.md is not.
 	config.FormatHuggingFace: {name: same, version: same, coords: versionCoords(config.FormatHuggingFace)},
+	// The project and the object's OID; a gitlfs repository has no rules.
+	config.FormatGitLFS: {name: same, version: same, coords: versionCoords(config.FormatGitLFS)},
 	// The id and version in any spelling, and the licence expression of
 	// the .nuspec.
 	config.FormatNuGet: {name: nuget.NormalizeID, version: nuget.NormalizeVersion, coords: versionCoords(config.FormatNuGet), licences: nuget.StoredLicences},
