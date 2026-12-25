@@ -144,151 +144,166 @@ func (s *Postgres) PutHosted(ctx context.Context, p HostedPublish) (HostedPutRes
 		refs[i] = BlobRef{Digest: f.Digest, Pin: f.Pin}
 	}
 	err = s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
-		res = HostedPutResult{}
-		// moved are the replaced files as they were, for ForgetMoved.
-		var moved []HostedFile
-		created := false
-		// rebuilt is whether a file the version already had now has other
-		// bytes.
-		rebuilt := false
-		// keep is whether a version published again keeps its properties if
-		// its files are the same, and changed whether they are not.
-		keep, changed := false, false
-		var properties any
-		if p.Version != nil {
-			var err error
-			if properties, err = propertiesToDB(p.Version.Properties); err != nil {
-				return fmt.Errorf("meta: %s: %w", what, err)
-			}
-		}
 		// The blob guard runs first: its locks precede every read (ADR
 		// 0038 TX-1).
 		tok, err := s.guard(ctx, tx, refs...)
 		if err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
-		if err := setQuota(ctx, tx, p.Repo, p.MaxBytes); err != nil {
+		if res, err = putHostedTx(ctx, tx, tok, p, what); err != nil {
 			return err
 		}
-		if err := setNamespaceQuotas(ctx, tx, p.Repo, p.NamespaceMaxBytes); err != nil {
-			return err
-		}
-		if p.Claim {
-			// Claimed first, and locked to the commit, so a concurrent
-			// DeleteHostedClaim is ordered with this publish (see it).
-			if _, err := tx.Exec(ctx, `INSERT INTO hosted_names AS n (repo, name, claimed_at, claimed_by) VALUES ($1, $2, $3, $4)
-				ON CONFLICT (repo, name) DO UPDATE SET repo = n.repo`, p.Repo, p.Name, p.Time, p.Actor); err != nil {
-				return fmt.Errorf("meta: %s: claim: %w", what, err)
-			}
-		}
-		if v := p.Version; v != nil {
-			inserted, err := lockHostedVersion(ctx, tx, p, v, properties)
-			if err != nil {
-				return fmt.Errorf("meta: %s: version: %w", what, err)
-			}
-			created = inserted
-			switch {
-			case inserted || p.AddToVersion:
-			case !p.Redeploy:
-				return fmt.Errorf("meta: %w", &ExistsError{Repo: p.Repo, Name: p.Name, Version: v.Version})
-			default:
-				keep = v.Properties == nil
-				if _, err := tx.Exec(ctx, `UPDATE hosted_versions SET metadata = $4, deprecated = $5, created_at = $6, created_by = $7,
-						properties = CASE WHEN $9 THEN properties ELSE $8 END
-					WHERE repo = $1 AND name = $2 AND version = $3`,
-					p.Repo, p.Name, v.Version, v.Metadata, v.Deprecated, p.Time, p.Actor, properties, keep); err != nil {
-					return fmt.Errorf("meta: %s: version: %w", what, err)
-				}
-				res.Replaced = true
-				if p.ExactFiles {
-					// Before the publish's own files: the usage triggers
-					// then judge the quota on what the version ends with.
-					paths := make([]string, len(p.Files))
-					for i, f := range p.Files {
-						paths[i] = f.Path
-					}
-					if res.Removed, err = deleteHostedFiles(ctx, tx, p.Repo, `name = $2 AND version = $3 AND NOT (path = ANY($4))`,
-						p.Name, v.Version, paths); err != nil {
-						return fmt.Errorf("meta: %s: files the publish does not list: %w", what, err)
-					}
-					changed = len(res.Removed) > 0
-				}
-			}
-			if p.CheckVersion != nil && !inserted {
-				existing, err := scanHostedVersion(p.Repo, p.Name)(tx.QueryRow(ctx, `SELECT version, metadata, deprecated, created_at, created_by, properties
-					FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3`, p.Repo, p.Name, v.Version))
-				if err != nil {
-					return fmt.Errorf("meta: %s: version: %w", what, err)
-				}
-				if err := p.CheckVersion(existing); err != nil {
-					return fmt.Errorf("meta: %s: version %q: %w", what, v.Version, err)
-				}
-			}
-			if p.SameFile != nil {
-				if err := supersede(ctx, tx, p, &res); err != nil {
-					return err
-				}
-				rebuilt = len(res.Superseded) > 0
-			}
-		}
-		for _, f := range p.Files {
-			tag, err := insertHostedFile(ctx, tx, tok, p, f)
-			if err != nil {
-				return fmt.Errorf("meta: %s: file %q: %w", what, f.Path, err)
-			}
-			if tag.RowsAffected() == 1 {
-				changed = true
-				continue
-			}
-			if !p.Redeploy {
-				return fmt.Errorf("meta: %w", &ExistsError{Repo: p.Repo, Name: p.Name, Version: f.Version, Path: f.Path})
-			}
-			// The file it replaces may belong to another version (an apt
-			// or rpm redeploy whose package names a new version at the
-			// same path): that version's decisions go too.
-			var old HostedFile
-			if old, err = scanHostedFile(p.Repo)(tx.QueryRow(ctx, `SELECT `+hostedFileColumns+` FROM hosted_files WHERE repo = $1 AND path = $2 FOR UPDATE`,
-				p.Repo, f.Path)); err != nil {
-				return fmt.Errorf("meta: %s: file %q: %w", what, f.Path, err)
-			}
-			moved = append(moved, old)
-			rebuilt = rebuilt || old.Digest != f.Digest
-			f.Properties = f.CarriedProperties(old)
-			if err := replaceHostedFile(ctx, tx, tok, p, f); err != nil {
-				return fmt.Errorf("meta: %s: file %q: %w", what, f.Path, err)
-			}
-			res.Replaced = true
-		}
-		if rebuilt && p.AddToVersion || keep && (rebuilt || changed) {
-			if _, err := tx.Exec(ctx, `UPDATE hosted_versions SET properties = $4 WHERE repo = $1 AND name = $2 AND version = $3
-				AND properties IS DISTINCT FROM $4`, p.Repo, p.Name, p.Version.Version, properties); err != nil {
-				return fmt.Errorf("meta: %s: properties: %w", what, err)
-			}
-		}
-		for _, tag := range slices.Sorted(maps.Keys(p.DistTags)) {
-			if _, err := tx.Exec(ctx, `INSERT INTO hosted_dist_tags (repo, name, tag, version) VALUES ($1, $2, $3, $4)
-				ON CONFLICT (repo, name, tag) DO UPDATE SET version = EXCLUDED.version`,
-				p.Repo, p.Name, tag, p.DistTags[tag]); err != nil {
-				return fmt.Errorf("meta: %s: dist-tag %q: %w", what, tag, err)
-			}
-		}
-		if res.Replaced || created || p.ForgetAdded {
-			for _, c := range p.ForgetMoved(append(append(moved, res.Superseded...), res.Removed...)) {
-				if _, err := tx.Exec(ctx, `DELETE FROM policy_decisions WHERE ecosystem = $1 AND name = $2 AND version = $3`,
-					c.Ecosystem, c.Name, c.Version); err != nil {
-					return fmt.Errorf("meta: %s: forget decisions of %s: %w", what, c, err)
-				}
-			}
-		}
-		e := StoreEvent{Type: EventPublished, Repos: []string{p.Repo}, Name: p.Name, Files: eventFiles(p.Files),
-			Tags: slices.Sorted(maps.Keys(p.DistTags)), Replaced: res.Replaced, Actor: p.Actor}
-		if p.Version != nil {
-			e.Version = p.Version.Version
-		}
-		return s.emit(ctx, tx, e)
+		return s.emit(ctx, tx, publishedEvent(p, res, p.Actor))
 	})
 	if err != nil {
 		return HostedPutResult{}, err
+	}
+	return res, nil
+}
+
+// publishedEvent is the event of p, written with res, made by actor.
+func publishedEvent(p HostedPublish, res HostedPutResult, actor string) StoreEvent {
+	e := StoreEvent{Type: EventPublished, Repos: []string{p.Repo}, Name: p.Name, Files: eventFiles(p.Files),
+		Tags: slices.Sorted(maps.Keys(p.DistTags)), Replaced: res.Replaced, Actor: actor}
+	if p.Version != nil {
+		e.Version = p.Version.Version
+	}
+	return e
+}
+
+// putHostedTx writes p, normalized, in tx, whose guard returned tok for
+// p's files: everything PutHosted does between its guard and its event. A
+// restore from the trash writes through it too (RestoreTrash).
+func putHostedTx(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, p HostedPublish, what string) (HostedPutResult, error) {
+	var res HostedPutResult
+	// moved are the replaced files as they were, for ForgetMoved.
+	var moved []HostedFile
+	created := false
+	// rebuilt is whether a file the version already had now has other
+	// bytes.
+	rebuilt := false
+	// keep is whether a version published again keeps its properties if
+	// its files are the same, and changed whether they are not.
+	keep, changed := false, false
+	var properties any
+	if p.Version != nil {
+		var err error
+		if properties, err = propertiesToDB(p.Version.Properties); err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: %w", what, err)
+		}
+	}
+	if err := setQuota(ctx, tx, p.Repo, p.MaxBytes); err != nil {
+		return HostedPutResult{}, err
+	}
+	if err := setNamespaceQuotas(ctx, tx, p.Repo, p.NamespaceMaxBytes); err != nil {
+		return HostedPutResult{}, err
+	}
+	if p.Claim {
+		// Claimed first, and locked to the commit, so a concurrent
+		// DeleteHostedClaim is ordered with this publish (see it).
+		if _, err := tx.Exec(ctx, `INSERT INTO hosted_names AS n (repo, name, claimed_at, claimed_by) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (repo, name) DO UPDATE SET repo = n.repo`, p.Repo, p.Name, p.Time, p.Actor); err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: claim: %w", what, err)
+		}
+	}
+	if v := p.Version; v != nil {
+		inserted, err := lockHostedVersion(ctx, tx, p, v, properties)
+		if err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: version: %w", what, err)
+		}
+		created = inserted
+		switch {
+		case inserted || p.AddToVersion:
+		case !p.Redeploy:
+			return HostedPutResult{}, fmt.Errorf("meta: %w", &ExistsError{Repo: p.Repo, Name: p.Name, Version: v.Version})
+		default:
+			keep = v.Properties == nil
+			if _, err := tx.Exec(ctx, `UPDATE hosted_versions SET metadata = $4, deprecated = $5, created_at = $6, created_by = $7,
+					properties = CASE WHEN $9 THEN properties ELSE $8 END
+				WHERE repo = $1 AND name = $2 AND version = $3`,
+				p.Repo, p.Name, v.Version, v.Metadata, v.Deprecated, p.Time, p.Actor, properties, keep); err != nil {
+				return HostedPutResult{}, fmt.Errorf("meta: %s: version: %w", what, err)
+			}
+			res.Replaced = true
+			if p.ExactFiles {
+				// Before the publish's own files: the usage triggers
+				// then judge the quota on what the version ends with.
+				paths := make([]string, len(p.Files))
+				for i, f := range p.Files {
+					paths[i] = f.Path
+				}
+				if res.Removed, err = deleteHostedFiles(ctx, tx, p.Repo, `name = $2 AND version = $3 AND NOT (path = ANY($4))`,
+					p.Name, v.Version, paths); err != nil {
+					return HostedPutResult{}, fmt.Errorf("meta: %s: files the publish does not list: %w", what, err)
+				}
+				changed = len(res.Removed) > 0
+			}
+		}
+		if p.CheckVersion != nil && !inserted {
+			existing, err := scanHostedVersion(p.Repo, p.Name)(tx.QueryRow(ctx, `SELECT version, metadata, deprecated, created_at, created_by, properties
+				FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3`, p.Repo, p.Name, v.Version))
+			if err != nil {
+				return HostedPutResult{}, fmt.Errorf("meta: %s: version: %w", what, err)
+			}
+			if err := p.CheckVersion(existing); err != nil {
+				return HostedPutResult{}, fmt.Errorf("meta: %s: version %q: %w", what, v.Version, err)
+			}
+		}
+		if p.SameFile != nil {
+			if err := supersede(ctx, tx, p, &res); err != nil {
+				return HostedPutResult{}, err
+			}
+			rebuilt = len(res.Superseded) > 0
+		}
+	}
+	for _, f := range p.Files {
+		tag, err := insertHostedFile(ctx, tx, tok, p, f)
+		if err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: file %q: %w", what, f.Path, err)
+		}
+		if tag.RowsAffected() == 1 {
+			changed = true
+			continue
+		}
+		if !p.Redeploy {
+			return HostedPutResult{}, fmt.Errorf("meta: %w", &ExistsError{Repo: p.Repo, Name: p.Name, Version: f.Version, Path: f.Path})
+		}
+		// The file it replaces may belong to another version (an apt
+		// or rpm redeploy whose package names a new version at the
+		// same path): that version's decisions go too.
+		var old HostedFile
+		if old, err = scanHostedFile(p.Repo)(tx.QueryRow(ctx, `SELECT `+hostedFileColumns+` FROM hosted_files WHERE repo = $1 AND path = $2 FOR UPDATE`,
+			p.Repo, f.Path)); err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: file %q: %w", what, f.Path, err)
+		}
+		moved = append(moved, old)
+		rebuilt = rebuilt || old.Digest != f.Digest
+		f.Properties = f.CarriedProperties(old)
+		if err := replaceHostedFile(ctx, tx, tok, p, f); err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: file %q: %w", what, f.Path, err)
+		}
+		res.Replaced = true
+	}
+	if rebuilt && p.AddToVersion || keep && (rebuilt || changed) {
+		if _, err := tx.Exec(ctx, `UPDATE hosted_versions SET properties = $4 WHERE repo = $1 AND name = $2 AND version = $3
+			AND properties IS DISTINCT FROM $4`, p.Repo, p.Name, p.Version.Version, properties); err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: properties: %w", what, err)
+		}
+	}
+	for _, tag := range slices.Sorted(maps.Keys(p.DistTags)) {
+		if _, err := tx.Exec(ctx, `INSERT INTO hosted_dist_tags (repo, name, tag, version) VALUES ($1, $2, $3, $4)
+			ON CONFLICT (repo, name, tag) DO UPDATE SET version = EXCLUDED.version`,
+			p.Repo, p.Name, tag, p.DistTags[tag]); err != nil {
+			return HostedPutResult{}, fmt.Errorf("meta: %s: dist-tag %q: %w", what, tag, err)
+		}
+	}
+	if res.Replaced || created || p.ForgetAdded {
+		for _, c := range p.ForgetMoved(append(append(moved, res.Superseded...), res.Removed...)) {
+			if _, err := tx.Exec(ctx, `DELETE FROM policy_decisions WHERE ecosystem = $1 AND name = $2 AND version = $3`,
+				c.Ecosystem, c.Name, c.Version); err != nil {
+				return HostedPutResult{}, fmt.Errorf("meta: %s: forget decisions of %s: %w", what, c, err)
+			}
+		}
 	}
 	return res, nil
 }
@@ -661,26 +676,43 @@ func (s *Postgres) DeleteHostedVersion(ctx context.Context, repo, name, version 
 	}
 	what := fmt.Sprintf("delete hosted version %s %q %q", repo, name, version)
 	var files []HostedFile
-	err := s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
-		res, err := tx.Exec(ctx, `DELETE FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3`, repo, name, version)
-		switch {
-		case err != nil:
-			return fmt.Errorf("meta: %s: %w", what, err)
-		case res.RowsAffected() == 0:
-			return errHostedNotFound("hosted version %s %q %q", repo, name, version)
-		}
-		if files, err = deleteHostedFiles(ctx, tx, repo, `name = $2 AND version = $3`, name, version); err != nil {
-			return fmt.Errorf("meta: %s: files: %w", what, err)
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM hosted_dist_tags WHERE repo = $1 AND name = $2 AND version = $3`, repo, name, version); err != nil {
-			return fmt.Errorf("meta: %s: dist-tags: %w", what, err)
-		}
-		// A version published again under the same number starts anew.
-		if err := deleteAccess(ctx, tx, repo, name, version); err != nil {
-			return fmt.Errorf("meta: %s: %w", what, err)
-		}
-		return s.emit(ctx, tx, StoreEvent{Type: EventDeleted, Repos: []string{repo}, Name: name, Version: version,
-			Files: eventFiles(files), VersionDeleted: true})
+	err := s.withTrashPlan(ctx, what, repo, `name = $2 AND version = $3`, []any{name, version}, func(plan trashPlan) error {
+		return s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+			// The guard proves the blobs a delete moves to the trash (ADR
+			// 0137); without the trash it has nothing to prove and sends
+			// nothing.
+			tok, err := s.guard(ctx, tx, plan.refs()...)
+			if err != nil {
+				return plan.guardErr(what, err)
+			}
+			versions, err := plan.versions(ctx, tx, repo, `name = $2 AND version = $3`, name, version)
+			if err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+			res, err := tx.Exec(ctx, `DELETE FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3`, repo, name, version)
+			switch {
+			case err != nil:
+				return fmt.Errorf("meta: %s: %w", what, err)
+			case res.RowsAffected() == 0:
+				return errHostedNotFound("hosted version %s %q %q", repo, name, version)
+			}
+			if files, err = deleteHostedFiles(ctx, tx, repo, `name = $2 AND version = $3`, name, version); err != nil {
+				return fmt.Errorf("meta: %s: files: %w", what, err)
+			}
+			tags, err := deleteDistTags(ctx, tx, repo, name, &version)
+			if err != nil {
+				return fmt.Errorf("meta: %s: dist-tags: %w", what, err)
+			}
+			// A version published again under the same number starts anew.
+			if err := deleteAccess(ctx, tx, repo, name, version); err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+			if err := plan.write(ctx, tx, tok, repo, versions, true, files, tags); err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+			return s.emit(ctx, tx, StoreEvent{Type: EventDeleted, Repos: []string{repo}, Name: name, Version: version,
+				Files: eventFiles(files), VersionDeleted: true})
+		})
 	})
 	if err != nil {
 		return nil, err
@@ -702,34 +734,55 @@ func (s *Postgres) DeleteHostedFile(ctx context.Context, repo, path string) (Hos
 	}
 	what := fmt.Sprintf("delete hosted file %s %q", repo, path)
 	var f HostedFile
-	err := s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
-		var err error
-		if f, err = deleteLockingVersion(ctx, tx, repo, path); err != nil {
-			return wrapRead(err, "%s", what)
-		}
-		e := StoreEvent{Type: EventDeleted, Repos: []string{repo}, Name: f.Name, Version: f.Version, Files: eventFiles([]HostedFile{f})}
-		if f.Version == "" {
-			if err := deleteAccess(ctx, tx, repo, f.Path, ""); err != nil {
+	err := s.withTrashPlan(ctx, what, repo, `path = $2`, []any{path}, func(plan trashPlan) error {
+		return s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+			tok, err := s.guard(ctx, tx, plan.refs()...)
+			if err != nil {
+				return plan.guardErr(what, err)
+			}
+			if f, err = deleteLockingVersion(ctx, tx, repo, path); err != nil {
+				return wrapRead(err, "%s", what)
+			}
+			e := StoreEvent{Type: EventDeleted, Repos: []string{repo}, Name: f.Name, Version: f.Version, Files: eventFiles([]HostedFile{f})}
+			if f.Version == "" {
+				if err := deleteAccess(ctx, tx, repo, f.Path, ""); err != nil {
+					return fmt.Errorf("meta: %s: %w", what, err)
+				}
+				if err := plan.write(ctx, tx, tok, repo, nil, false, []HostedFile{f}, nil); err != nil {
+					return fmt.Errorf("meta: %s: %w", what, err)
+				}
+				return s.emit(ctx, tx, e)
+			}
+			// The version's row, which deleteLockingVersion locked, as it
+			// is before it may go.
+			versions, err := plan.versions(ctx, tx, repo, `name = $2 AND version = $3`, f.Name, f.Version)
+			if err != nil {
 				return fmt.Errorf("meta: %s: %w", what, err)
 			}
+			res, err := tx.Exec(ctx, `DELETE FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3
+				AND NOT EXISTS (SELECT 1 FROM hosted_files WHERE repo = $1 AND name = $2 AND version = $3)`, repo, f.Name, f.Version)
+			if err != nil {
+				return fmt.Errorf("meta: %s: its empty version: %w", what, err)
+			}
+			if res.RowsAffected() == 0 {
+				if err := plan.write(ctx, tx, tok, repo, versions, false, []HostedFile{f}, nil); err != nil {
+					return fmt.Errorf("meta: %s: %w", what, err)
+				}
+				return s.emit(ctx, tx, e)
+			}
+			tags, err := deleteDistTags(ctx, tx, repo, f.Name, &f.Version)
+			if err != nil {
+				return fmt.Errorf("meta: %s: dist-tags: %w", what, err)
+			}
+			if err := deleteAccess(ctx, tx, repo, f.Name, f.Version); err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+			if err := plan.write(ctx, tx, tok, repo, versions, true, []HostedFile{f}, tags); err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+			e.VersionDeleted = true
 			return s.emit(ctx, tx, e)
-		}
-		res, err := tx.Exec(ctx, `DELETE FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3
-			AND NOT EXISTS (SELECT 1 FROM hosted_files WHERE repo = $1 AND name = $2 AND version = $3)`, repo, f.Name, f.Version)
-		if err != nil {
-			return fmt.Errorf("meta: %s: its empty version: %w", what, err)
-		}
-		if res.RowsAffected() == 0 {
-			return s.emit(ctx, tx, e)
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM hosted_dist_tags WHERE repo = $1 AND name = $2 AND version = $3`, repo, f.Name, f.Version); err != nil {
-			return fmt.Errorf("meta: %s: dist-tags: %w", what, err)
-		}
-		if err := deleteAccess(ctx, tx, repo, f.Name, f.Version); err != nil {
-			return fmt.Errorf("meta: %s: %w", what, err)
-		}
-		e.VersionDeleted = true
-		return s.emit(ctx, tx, e)
+		})
 	})
 	if err != nil {
 		return HostedFile{}, err
@@ -773,18 +826,38 @@ func (s *Postgres) DeleteHostedPackage(ctx context.Context, repo, name string) (
 	}
 	what := fmt.Sprintf("delete hosted package %s %q", repo, name)
 	var files []HostedFile
-	err := s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+	err := s.withTrashPlan(ctx, what, repo, `name = $2`, []any{name}, func(plan trashPlan) error {
+		return s.deleteHostedPackage(ctx, what, repo, name, plan, &files)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+// deleteHostedPackage is DeleteHostedPackage's transaction under plan.
+func (s *Postgres) deleteHostedPackage(ctx context.Context, what, repo, name string, plan trashPlan, files *[]HostedFile) error {
+	return s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+		tok, err := s.guard(ctx, tx, plan.refs()...)
+		if err != nil {
+			return plan.guardErr(what, err)
+		}
+		versions, err := plan.versions(ctx, tx, repo, `name = $2`, name)
+		if err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
 		res, err := tx.Exec(ctx, `DELETE FROM hosted_versions WHERE repo = $1 AND name = $2`, repo, name)
 		if err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
-		if files, err = deleteHostedFiles(ctx, tx, repo, `name = $2`, name); err != nil {
+		if *files, err = deleteHostedFiles(ctx, tx, repo, `name = $2`, name); err != nil {
 			return fmt.Errorf("meta: %s: files: %w", what, err)
 		}
-		if res.RowsAffected() == 0 && len(files) == 0 {
+		if res.RowsAffected() == 0 && len(*files) == 0 {
 			return errHostedNotFound("hosted package %s %q", repo, name)
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM hosted_dist_tags WHERE repo = $1 AND name = $2`, repo, name); err != nil {
+		tags, err := deleteDistTags(ctx, tx, repo, name, nil)
+		if err != nil {
 			return fmt.Errorf("meta: %s: dist-tags: %w", what, err)
 		}
 		// Locked in the order a flush writes them (SortTouches), so that the
@@ -794,12 +867,11 @@ func (s *Postgres) DeleteHostedPackage(ctx context.Context, repo, name string) (
 			DELETE FROM access USING a WHERE access.repo = $1 AND access.name = $2 AND access.version = a.version`, repo, name); err != nil {
 			return fmt.Errorf("meta: %s: access: %w", what, err)
 		}
-		return s.emit(ctx, tx, StoreEvent{Type: EventDeleted, Repos: []string{repo}, Name: name, Files: eventFiles(files), VersionDeleted: true})
+		if err := plan.write(ctx, tx, tok, repo, versions, true, *files, tags); err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
+		return s.emit(ctx, tx, StoreEvent{Type: EventDeleted, Repos: []string{repo}, Name: name, Files: eventFiles(*files), VersionDeleted: true})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return files, nil
 }
 
 func scanHostedClaim(repo string) func(pgx.Row) (HostedClaim, error) {

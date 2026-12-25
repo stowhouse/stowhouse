@@ -160,7 +160,11 @@ retention
 policies (ADR 0040: old, unused or surplus versions, files, cached versions
 and OCI tags and manifests deleted online, with dry runs, arming, a brake and
 `stowhouse retention explain`; ADR 0129: a block limited to versions or tags
-by pattern; GC then frees the blobs); quotas (ADR 0044: an
+by pattern; GC then frees the blobs); a trash can (ADR 0137: off by default,
+versions and files deleted from hosted repositories by a client, an administrator
+or retention are kept restorable for a set time, outside every quota, with
+`/api/v1/trash`, `/ui/trash` and `stowhouse trash`; oci repositories, proxy
+caches, replication targets and what an overwrite replaces are not covered); quotas (ADR 0044: an
 opt-in hard `quota.max_bytes` per hosted repository, and `quota.namespaces` per npm scope, OCI or generic first path segment or Maven groupId, kept exact across replicas and judged on a publish's net change at its commit, served by `/api/v1/usage`, the UI and metrics
 by Postgres triggers, and a `cache.max_bytes` budget per proxy that retention
 evicts down to, least recently used first); the audit log's opt-in retention,

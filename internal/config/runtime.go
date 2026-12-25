@@ -86,6 +86,14 @@ func (r Repository) Clone() Repository {
 		c := *r.Cache
 		r.Cache = &c
 	}
+	if r.Trash != nil {
+		t := *r.Trash
+		if t.Enabled != nil {
+			on := *t.Enabled
+			t.Enabled = &on
+		}
+		r.Trash = &t
+	}
 	if r.Group != nil {
 		g := *r.Group
 		g.Members = slices.Clone(g.Members)

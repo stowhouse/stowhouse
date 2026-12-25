@@ -18,6 +18,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/metrics"
 	"github.com/stowhouse/stowhouse/internal/testutil"
+	"github.com/stowhouse/stowhouse/internal/trash"
 )
 
 const day = 24 * time.Hour
@@ -262,6 +263,8 @@ type env struct {
 	r     *Retention
 	// blobs holds the content of the POMs deployFiles stored.
 	blobs *pomBlobs
+	// trash, when a test sets it before build, is the trash can.
+	trash *trash.Service
 }
 
 // pomBlobs is the blob store a plan reads POMs from: content by digest.
@@ -312,7 +315,7 @@ func (e *env) build() {
 	e.t.Helper()
 	e.reg = metrics.NewRegistry()
 	r, err := New(Options{Config: e.cfg, Store: e.x, Blobs: e.blobs, Repositories: func() []config.Repository { return e.repos },
-		Latest: pickLatest, Audit: e.rec, Metrics: NewMetrics(e.reg), Now: e.clk.Now})
+		Latest: pickLatest, Audit: e.rec, Trash: e.trash, Metrics: NewMetrics(e.reg), Now: e.clk.Now})
 	if err != nil {
 		e.t.Fatal(err)
 	}

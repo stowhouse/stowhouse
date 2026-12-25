@@ -186,6 +186,9 @@ type hostedTabPage struct {
 	UploadPath string
 	// CanDelete is whether the caller may delete the repository's content.
 	CanDelete bool
+	// TrashPath is the repository's trash, for who may delete its content
+	// in a repository the trash can cover; otherwise "".
+	TrashPath string
 }
 
 type hostedPackageLink struct {
@@ -236,6 +239,9 @@ func (h *Handler) hostedTab(tab string) func(http.ResponseWriter, *http.Request,
 			Tabs: []hostedTabLink{{tabPackages, "Packages", hostedPath(name)}, {tabFiles, "Files", hostedPath(name, tabFiles)}, {tabClaims, "Claims", hostedPath(name, tabClaims)}}}
 		if tab != tabPackages {
 			p.Path = hostedPath(name, tab)
+		}
+		if p.CanDelete && config.TrashCovers(repo.Config) {
+			p.TrashPath = trashList(name)
 		}
 		if can, err := h.canPromote(r.Context(), id, repo); err != nil {
 			h.fail(w, r, id, err)
@@ -486,7 +492,7 @@ func (h *Handler) deleteVersionForm(w http.ResponseWriter, r *http.Request, id s
 	back := packagePath(repo.Name, name)
 	h.render(w, r, http.StatusOK, "hostedconfirm.html", view{Title: "Delete " + name + " " + version, Nav: "repositories", ID: id, Page: hostedConfirm{
 		Repo: repo, Crumb: name, CrumbPath: back, Heading: "Delete " + name + " " + version + "?",
-		Text:  "Clients can no longer install this version, and its files and dist-tags are removed. The package name stays claimed by " + repo.Name + ", and the version may be published again unless the repository refuses redeploys.",
+		Text:  "Clients can no longer install this version, and its files and dist-tags are removed. The package name stays claimed by " + repo.Name + ", and the version may be published again unless the repository refuses redeploys." + h.trashNote(id, repo.Name),
 		Files: pkg.Versions[i].Files, Action: hostedPath(repo.Name, "packages", url.PathEscape(name), "versions", url.PathEscape(version), "delete"),
 		Button: "Delete version", Cancel: back}})
 }
@@ -529,7 +535,7 @@ func (h *Handler) deleteFileForm(w http.ResponseWriter, r *http.Request, id sess
 	f := page.Files[0]
 	back := hostedPath(repo.Name, tabFiles)
 	c := hostedConfirm{Repo: repo, Crumb: "Files", CrumbPath: back, Heading: "Delete " + path + "?",
-		Text:  "Clients get 404 for this file once it is deleted. The bytes stay in the blob store until garbage collection finds nothing else uses them.",
+		Text:  "Clients get 404 for this file once it is deleted. The bytes stay in the blob store until garbage collection finds nothing else uses them." + h.trashNote(id, repo.Name),
 		Files: []meta.HostedFile{f}, Action: hostedPath(repo.Name, "files", "delete", filePath(path)), Button: "Delete file", Cancel: back}
 	if f.Version != "" {
 		switch repo.Config.Format {
