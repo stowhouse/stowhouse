@@ -637,6 +637,9 @@ type Repository struct {
 	// APK holds the settings of an apk repository (ADR 0118); it is set only
 	// for FormatAPK, and filled with its defaults when omitted there.
 	APK *APKSettings `yaml:"apk,omitempty"`
+	// Hex holds the settings of a hex repository (ADR 0152); it is set only
+	// for FormatHex.
+	Hex *HexSettings `yaml:"hex,omitempty"`
 	// Maven holds the settings of a maven repository; it is set only for
 	// FormatMaven, and filled with its defaults when omitted there.
 	Maven *MavenSettings `yaml:"maven"`
@@ -733,6 +736,8 @@ func OSVEcosystem(format string) string {
 		return "Pub"
 	case FormatCRAN:
 		return "CRAN"
+	case FormatHex:
+		return "Hex"
 	default:
 		return ""
 	}
@@ -2272,6 +2277,9 @@ func applyRepositoryDefaults(r *Repository) {
 	}
 	if r.Format == FormatCRAN && u.URL == "" {
 		u.URL = DefaultCRANURL
+	}
+	if r.Format == FormatHex && u.URL == "" {
+		u.URL = DefaultHexURL
 	}
 	if r.Format == FormatAnsible {
 		if u.URL == "" {

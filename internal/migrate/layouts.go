@@ -22,6 +22,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
@@ -104,6 +105,7 @@ var layouts = map[string]func(product string, target config.Repository) layout{
 	config.FormatConda:   func(string, config.Repository) layout { return condaLayout{} },
 	config.FormatAnsible: func(string, config.Repository) layout { return ansibleLayout{} },
 	config.FormatCRAN:    func(string, config.Repository) layout { return cranLayout{} },
+	config.FormatHex:     func(string, config.Repository) layout { return hexLayout{} },
 	config.FormatApt:     func(_ string, t config.Repository) layout { return &aptLayout{target: t} },
 	config.FormatRPM:     func(string, config.Repository) layout { return rpmLayout{} },
 	config.FormatGeneric: func(string, config.Repository) layout { return genericLayout{} },
@@ -630,6 +632,51 @@ func (cranLayout) build(ctx context.Context, r *repoRun, u *unit) ([]record.Reco
 		return nil, desc, inStore("reading the package", err)
 	}
 	return []record.Record{r.version(u, md, r.file(f, f.target, cran.ContentTypeOf(f.target)))}, desc, nil
+}
+
+// hexLayout: a Hex repository holds package tarballs named
+// <name>-<version>.tar, which are stored where they are served, below
+// tarballs/. The registry (names, versions, packages/) is written and
+// signed anew, and the metadata.config in a tarball must agree with its
+// name. A retirement is in the source's registry, not in a tarball: it
+// is not moved.
+type hexLayout struct{}
+
+func (hexLayout) place(f SourceFile) placement {
+	p := strings.TrimPrefix(f.Path, "/")
+	if p == "names" || p == "versions" || p == "public_key" || strings.HasPrefix(p, "packages/") || strings.HasPrefix(p, ".") {
+		return placement{generated: true}
+	}
+	name, ver, ok := hex.ParseTarballName(baseName(p))
+	if !ok {
+		return placement{unsupported: "it is not a package tarball named <name>-<version>.tar"}
+	}
+	target, _ := hex.TarballPath(name, ver)
+	return placement{key: name + "\x00" + ver, name: name, version: ver, target: target}
+}
+
+func (hexLayout) build(ctx context.Context, r *repoRun, u *unit) ([]record.Record, format.Description, error) {
+	desc := format.Description{Name: u.name, Version: u.version}
+	var stored []*placed
+	for _, f := range u.files {
+		if f.st != nil {
+			stored = append(stored, f)
+		}
+	}
+	if len(stored) != 1 {
+		return nil, desc, &conflictError{"the source holds " + u.name + " " + u.version + " at more than one path"}
+	}
+	f := stored[0]
+	name, ver, md, err := hex.ReadStored(ctx, r.o.Blobs, f.st.digest)
+	switch {
+	case errors.Is(err, hex.ErrTarball):
+		return nil, desc, err
+	case err != nil:
+		return nil, desc, inStore("reading the tarball", err)
+	case name != u.name || ver != u.version:
+		return nil, desc, fmt.Errorf("%w: its metadata.config says it is %s %s", hex.ErrTarball, name, ver)
+	}
+	return []record.Record{r.version(u, md, r.file(f, f.target, hex.TarContentType))}, desc, nil
 }
 
 // apt: the control file says which package a .deb is. The source's pool

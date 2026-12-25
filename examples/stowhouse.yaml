@@ -550,6 +550,28 @@ repositories:
   #     members: [dart-internal, pub-dev]
   #     writable_member: dart-internal
   #     exclusive: ["corp_*"]
+  # Hex packages for mix, rebar3 and gleam (ADR 0152). upstream.url defaults
+  # to https://repo.hex.pm, whose registry is verified with hex.pm's key;
+  # another upstream needs hex.keys. Every hex repository signs what it
+  # serves with its own RSA key (PEM, in the environment variable named):
+  # clients add the repository under its name with GET <repo>/public_key.
+  # - name: hexpm-proxy
+  #   format: hex
+  #   type: proxy
+  #   policy: [min-age]
+  #   hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  # - name: hex-internal
+  #   format: hex
+  #   type: hosted
+  #   hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  # - name: hex
+  #   format: hex
+  #   type: group
+  #   group:
+  #     members: [hex-internal, hexpm-proxy]
+  #     writable_member: hex-internal
+  #     exclusive: ["corp_*"]
+  #   hex: {signing_key_env: STOWHOUSE_HEX_KEY}
   # R packages in the layout of CRAN for install.packages (ADR 0151).
   # upstream.url defaults to https://cloud.r-project.org. PACKAGES is
   # filtered by policy; min-age counts from the first sight of a version.
@@ -702,7 +724,7 @@ repositories:
 
   # A hosted npm repository: it stores what `npm publish` sends (ADR 0018).
   # Hosted formats are npm, pypi, maven, go, cargo, generic, oci, helm,
-  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, ansible, cran, apt and rpm; no
+  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, ansible, cran, hex, apt and rpm; no
   # upstream block.
   - name: npm-internal
     format: npm

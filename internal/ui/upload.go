@@ -27,6 +27,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/conda"
 	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/swift"
@@ -95,6 +96,8 @@ var uploadFormats = map[string]uploadFormat{
 		Hint: "The version's files packed as one .zip, as composer archive --format=zip or a git host packs them, with composer.json at its root or in its single top directory."},
 	config.FormatCRAN: {Fields: []string{"rversion", "macplatform"}, Suffixes: []string{".tar.gz", ".zip", ".tgz"}, Accept: ".gz,.zip,.tgz",
 		Hint: "Source packages as R CMD build wrote them, <package>_<version>.tar.gz, and binary packages for Windows (.zip) or macOS (.tgz). Package and version are read from the file's name and checked against its DESCRIPTION."},
+	config.FormatHex: {Suffixes: []string{".tar"}, Accept: ".tar",
+		Hint: "Packages as mix hex.build or rebar3 hex build wrote them, <name>-<version>.tar. Package and version are read from the file's name and checked against its metadata.config."},
 	config.FormatAnsible: {Suffixes: []string{".tar.gz"}, Accept: ".gz",
 		Hint: "Collections as ansible-galaxy collection build wrote them, <namespace>-<name>-<version>.tar.gz. Collection and version are read from the file's name and checked against its MANIFEST.json."},
 	config.FormatSwift: {Fields: []string{"swiftname", "version"}, Suffixes: []string{".zip"}, Accept: ".zip",
@@ -460,6 +463,12 @@ func (u *uploading) target(file string, n int) (path, problem string) {
 		file = "gems/" + file
 	case config.FormatCRAN:
 		return cran.UploadPath(file, v["rversion"], v["macplatform"])
+	case config.FormatHex:
+		name, vers, ok := hex.ParseTarballName(file)
+		if !ok {
+			return "", "A package tarball must be named <name>-<version>.tar, as mix hex.build names it."
+		}
+		file, _ = hex.TarballPath(name, vers)
 	case config.FormatAnsible:
 		name, vers, ok := ansible.TarballName(file)
 		if !ok {

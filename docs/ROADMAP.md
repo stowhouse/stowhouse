@@ -262,6 +262,7 @@ Hugging Face models and datasets (ADR 0147: proxy by commit, hosted by PUT and g
 Git LFS (ADR 0148: hosted only, the batch API with the basic adapter and file locking; no proxy);
 pub for Dart and Flutter (ADR 0150: proxy, hosted and group; licence unknown, no retraction on hosted);
 R package repositories in the layout of CRAN (ADR 0151: proxy, hosted and group with filtered `PACKAGES`; `PACKAGES.rds` not served, not yet run with R itself);
+Hex repositories (ADR 0152: proxy, hosted and group, each signing its registry with its own key; the upstream's RSA signature verified, the root-key scheme not; not yet run with mix);
 Ansible Galaxy collections (ADR 0153: proxy, hosted and group for `ansible-galaxy collection`; no roles, signatures passed on and not verified);
 Swift package registries (ADR 0149: proxy, hosted and group; signatures stored and not verified, not yet run with SwiftPM itself); download counts and the
 last download per version in the API and web UI (ADR 0081); audit events of

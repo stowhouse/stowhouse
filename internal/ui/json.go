@@ -131,6 +131,8 @@ func (h *Handler) newJSON(w http.ResponseWriter, r *http.Request, id session.Ide
 			s := config.DefaultAPK()
 			s.SigningKey = "KEY"
 			start.APK = &s
+		case config.FormatHex:
+			start.Hex = &config.HexSettings{SigningKey: "KEY"}
 		}
 	}
 	b, err := config.MarshalRepositoryJSON(start)

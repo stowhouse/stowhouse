@@ -161,6 +161,7 @@ func TestUploadFormats(t *testing.T) {
 		with, err := config.Parse(strings.NewReader(testConfig(t, "http://127.0.0.1:1", "http://127.0.0.1:2", true) + `  - {name: deb, format: apt, type: hosted, apt: {signing_key_env: ` + keyEnv + `, distributions: [stable, testing], components: [main]}}
   - {name: rpms, format: rpm, type: hosted, rpm: {signing_key_env: ` + keyEnv + `}}
   - {name: alp, format: apk, type: hosted, apk: {signing_key_env: ` + rsaEnv + `}}
+  - {name: hexpkgs, format: hex, type: hosted, hex: {signing_key_env: ` + rsaEnv + `}}
 `))
 		if err != nil {
 			t.Fatal(err)
@@ -220,6 +221,8 @@ func TestUploadFormats(t *testing.T) {
 		{"rbins", []string{"R version"}, []formPart{fieldPart("rversion", "4.4"), fieldPart("macplatform", "big-sur-arm64"),
 			filePart("web_1.0-2.zip", string(fakeupstream.CRANWindowsBinary(t, "web", "1.0-2", nil))), filePart("web_1.0-2.tgz", string(fakeupstream.CRANMacBinary(t, "web", "1.0-2", nil)))},
 			[]string{"bin/macosx/big-sur-arm64/contrib/4.4/web_1.0-2.tgz", "bin/windows/contrib/4.4/web_1.0-2.zip"}, "bin/"},
+		{"hexpkgs", []string{"Files", "mix hex.build"}, []formPart{filePart("web-1.0.0.tar", string(uploadHexTarball(t, "web", "1.0.0")))},
+			[]string{"tarballs/web-1.0.0.tar"}, "tarballs/web-1.0.0.tar"},
 		{"cols", []string{"Files", "ansible-galaxy collection build"}, []formPart{filePart("corp-web-1.0.0.tar.gz", string(fakeupstream.AnsibleCollection(t, "corp", "web", "1.0.0", nil)))},
 			[]string{"download/corp-web-1.0.0.tar.gz"}, "download/corp-web-1.0.0.tar.gz"},
 		{"dart", []string{"Files", "pubspec.yaml"}, []formPart{filePart("corp_web-1.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))},
@@ -577,4 +580,10 @@ type failingPublish struct{ *testutil.Store }
 
 func (failingPublish) PutHosted(context.Context, meta.HostedPublish) (meta.HostedPutResult, error) {
 	return meta.HostedPutResult{}, fmt.Errorf("connect secret-dsn")
+}
+
+func uploadHexTarball(t *testing.T, name, version string) []byte {
+	t.Helper()
+	b, _, _ := fakeupstream.HexTarball(t, fakeupstream.HexPackage{Name: name, Version: version, Licences: []string{"MIT"}})
+	return b
 }

@@ -345,3 +345,29 @@ func (s *Signers) Fingerprints(time.Time) (signing, expired []string) {
 	}
 	return signing, nil
 }
+
+// VerifySHA512 reports whether sig is a PKCS#1 v1.5 signature of the
+// SHA-512 of data by one of the keys, as a Hex registry resource has it.
+func (k *Keyring) VerifySHA512(data, sig []byte) error {
+	sum := sha512.Sum512(data)
+	for _, pub := range k.keys {
+		if len(sig) == pub.Size() && rsa.VerifyPKCS1v15(pub, crypto.SHA512, sum[:], sig) == nil {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w (%d keys)", ErrSignature, len(k.keys))
+}
+
+// SignSHA512 returns the PKCS#1 v1.5 signature of the SHA-512 of data.
+func (s *Signer) SignSHA512(data []byte) ([]byte, error) {
+	sum := sha512.Sum512(data)
+	sig, err := s.key.Sign(nil, sum[:], crypto.SHA512)
+	if err != nil {
+		return nil, fmt.Errorf("apksign: signing: %w", err)
+	}
+	// As in Sign: the only check of a key held elsewhere.
+	if rsa.VerifyPKCS1v15(s.pub, crypto.SHA512, sum[:], sig) != nil {
+		return nil, fmt.Errorf("apksign: signing: %w: the signature made does not verify with the key", ErrSigningKey)
+	}
+	return sig, nil
+}

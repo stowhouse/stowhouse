@@ -6962,7 +6962,7 @@ components:
       required: [name, repositories, fingerprints]
       properties:
         name: {type: string}
-        kind: {type: string, enum: [openpgp, rsa], description: 'What it is: an OpenPGP key, for apt and rpm repositories, or an RSA key, for apk ones. Absent while it cannot be read.'}
+        kind: {type: string, enum: [openpgp, rsa], description: 'What it is: an OpenPGP key, for apt and rpm repositories, or an RSA key, for apk and hex ones. Absent while it cannot be read.'}
         repositories: {type: array, items: {type: string}, description: 'The repositories that may sign with it; ["*"]: every one.'}
         fingerprints: {type: array, items: {type: string}, description: 'The fingerprints (of an RSA key, the SHA-256 of its public half) of the keys that sign, the one in use first; two while one replaces the other.'}
         expired: {type: array, items: {type: string}, description: The fingerprints of its keys that have expired and no longer sign.}
@@ -6999,7 +6999,7 @@ components:
       required: [name, format, type]
       properties:
         name: {type: string, description: 1 to 64 of a-z 0-9 . _ - starting with a letter or digit; the stable identifier.}
-        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface, gitlfs, pub, swift, ansible or cran.'}
+        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface, gitlfs, pub, swift, ansible, cran or hex.'}
         type: {type: string, description: 'proxy, hosted or group.'}
         upstream: {$ref: '#/components/schemas/UpstreamSpec'}
         go:
@@ -7075,6 +7075,14 @@ components:
             signing_key_env: {type: string, description: 'The environment variable holding the RSA private key, in PEM form, that indexes are signed with. Not in a runtime repository.'}
             signing_key_envs: {type: array, items: {type: string}, maxItems: 2, description: 'Instead of signing_key_env while one key replaces another: the variable of the key clients have, then of the one that replaces it. Both sign. Not in a runtime repository (ADR 0111).'}
             signing_key: {type: string, description: 'Instead of either: the name of a key of the configuration file''s signing_keys (GET /api/v1/signing-keys), of kind rsa. The only one a runtime repository may set (ADR 0111).'}
+        hex:
+          type: object
+          description: Hex package repositories (ADR 0152). Every one signs the registry it serves with its own RSA key.
+          properties:
+            keys: {type: array, items: {type: string}, description: 'Proxy only: the RSA public keys, in PEM form, of which one must have signed the upstream''s registry resources. Required for an upstream other than https://repo.hex.pm, here or in key_files.'}
+            key_files: {type: array, items: {type: string}, description: 'Proxy only: files with such keys. Not in a runtime repository.'}
+            signing_key_env: {type: string, description: 'The environment variable holding the RSA private key, in PEM form, that registry resources are signed with. Not in a runtime repository.'}
+            signing_key: {type: string, description: 'Instead: the name of a key of the configuration file''s signing_keys (GET /api/v1/signing-keys), of kind rsa. The only one a runtime repository may set (ADR 0111).'}
         maven:
           type: object
           properties:

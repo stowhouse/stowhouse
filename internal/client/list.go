@@ -126,6 +126,7 @@ var publishWith = map[string]string{
 	config.FormatComposer:    "the zip's own PUT",
 	config.FormatAnsible:     "ansible-galaxy collection publish",
 	config.FormatCRAN:        "curl --upload-file (R has no publish command)",
+	config.FormatHex:         "mix hex.publish package",
 	config.FormatPub:         "dart pub publish",
 	config.FormatSwift:       "swift package-registry publish",
 }

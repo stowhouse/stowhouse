@@ -33,6 +33,9 @@ const (
 	// EcosystemCRAN is the Comprehensive R Archive Network. Names are
 	// case-sensitive.
 	EcosystemCRAN = "CRAN"
+	// EcosystemHex is hex.pm, the registry of Erlang and Elixir packages.
+	// Versions are Semantic Versioning.
+	EcosystemHex = "Hex"
 )
 
 // OSV range types.
@@ -192,7 +195,7 @@ func orderFor(ecosystem, rangeType string) (*order, error) {
 		return cranOrder, nil
 	case rangeType == RangeSemVer:
 		return semVerOrder, nil
-	case rangeType == RangeEcosystem && (ecosystem == EcosystemNPM || ecosystem == EcosystemGo || ecosystem == EcosystemCratesIO || ecosystem == EcosystemPub):
+	case rangeType == RangeEcosystem && (ecosystem == EcosystemNPM || ecosystem == EcosystemGo || ecosystem == EcosystemCratesIO || ecosystem == EcosystemPub || ecosystem == EcosystemHex):
 		return semVerOrder, nil
 	case rangeType == RangeEcosystem && ecosystem == EcosystemPyPI:
 		return pep440Order, nil

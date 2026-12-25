@@ -15,7 +15,7 @@ import (
 // The kinds of key a repository signs its indexes with.
 const (
 	KeyOpenPGP = "openpgp" // apt and rpm
-	KeyRSA     = "rsa"     // apk
+	KeyRSA     = "rsa"     // apk and hex
 )
 
 // SigningKeys are the keys that environment variables hold, all of one
@@ -46,7 +46,7 @@ func ReadSigningKeys(names []string, getenv func(string) string, now time.Time) 
 
 // SigningKeyKind is the kind of key a repository of format signs with.
 func SigningKeyKind(format string) string {
-	if format == config.FormatAPK {
+	if format == config.FormatAPK || format == config.FormatHex {
 		return KeyRSA
 	}
 	return KeyOpenPGP
@@ -63,7 +63,7 @@ func CheckSigningKeyKind(format, kind string) error {
 	case kind == want:
 		return nil
 	case want == KeyRSA:
-		return fmt.Errorf("%w: it is an OpenPGP key, and an apk repository signs with an RSA key in PEM form", ErrSigningKeyKind)
+		return fmt.Errorf("%w: it is an OpenPGP key, and an %s repository signs with an RSA key in PEM form", ErrSigningKeyKind, format)
 	}
 	return fmt.Errorf("%w: it is an RSA key in PEM form, and an %s repository signs with an OpenPGP key", ErrSigningKeyKind, format)
 }

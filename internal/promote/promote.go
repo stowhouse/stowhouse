@@ -80,6 +80,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/conda"
 	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	hexfmt "github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
@@ -669,7 +670,7 @@ func (s *infoReader) versionInfos(ctx context.Context, to config.Repository, f f
 		}
 		info := policy.VersionInfo{Coordinates: f.coords(v.Name, v.Version, file), Published: v.CreatedAt, ArtifactDigest: d, SHA256: file.Digest.String(), Licences: licences}
 		switch format {
-		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN:
+		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN, config.FormatHex:
 			// Their publishes judge the file's name: a PyPI publish
 			// attestation is bound to it as well as to its digest (ADR
 			// 0034).
@@ -1009,6 +1010,9 @@ var formats = map[string]format{
 	// licence is the DESCRIPTION's.
 	config.FormatCRAN: {name: same, version: same, licences: cran.StoredLicences,
 		coords: func(name, ver string, _ meta.HostedFile) coord.Coordinates { return cran.Coordinates(name, ver) }},
+	// The package and its version, and the licences of the tarball's
+	// metadata.config.
+	config.FormatHex: {name: same, version: same, coords: versionCoords(config.FormatHex), licences: hexfmt.StoredLicences},
 	// The model or dataset and the revision's name; the licence is read
 	// from the README.md by the handler, so a promotion is judged without
 	// one, as an upload of a file other than the README.md is not.

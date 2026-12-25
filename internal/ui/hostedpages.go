@@ -606,6 +606,8 @@ func (h *Handler) deleteFileForm(w http.ResponseWriter, r *http.Request, id sess
 			c.Blocked = "A crate file is deleted with its version, so the index never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatCRAN:
 			c.Blocked = "A package file is deleted with its version, so the index never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
+		case config.FormatHex:
+			c.Blocked = "A package tarball is deleted with its release, so the registry never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatAnsible:
 			c.Blocked = "A collection's tarball is deleted with its version, so the version list never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatComposer:

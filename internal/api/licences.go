@@ -27,6 +27,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/conda"
 	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	hexfmt "github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
@@ -231,6 +232,7 @@ var storedLicences = map[string]func(metadata []byte) []string{
 	config.FormatAPK:      apk.StoredLicences,
 	config.FormatAnsible:  ansible.StoredLicences,
 	config.FormatCRAN:     cran.StoredLicences,
+	config.FormatHex:      hexfmt.StoredLicences,
 }
 
 // declaredBy returns the licences d declares, nil when they are not known,

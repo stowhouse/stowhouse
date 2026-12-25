@@ -27,7 +27,7 @@ type need struct {
 }
 
 var (
-	needClaim   = need{typ: config.TypeHosted, formats: []string{config.FormatNPM, config.FormatPyPI, config.FormatMaven, config.FormatGo, config.FormatCargo, config.FormatApt, config.FormatRPM, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN}}
+	needClaim   = need{typ: config.TypeHosted, formats: []string{config.FormatNPM, config.FormatPyPI, config.FormatMaven, config.FormatGo, config.FormatCargo, config.FormatApt, config.FormatRPM, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN, config.FormatHex}}
 	needVersion = need{typ: config.TypeHosted, notFormats: []string{config.FormatGeneric, config.FormatOCI}}
 	needGeneric = need{typ: config.TypeHosted, formats: []string{config.FormatGeneric}}
 	needDistTag = need{typ: config.TypeHosted, formats: []string{config.FormatNPM}}
