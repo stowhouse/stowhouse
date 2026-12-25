@@ -1,0 +1,17 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/webhooks">Webhooks</a></p>
+  <h1>Webhook {{.Name}} {{if .Rotated}}has a new secret{{else}}created{{end}}</h1></div>
+</div>
+<div class="alert" role="alert"><strong>Copy the signing secret now.</strong> This is the only time it is shown. stowhouse keeps it sealed and never returns it; if you lose it, replace it on the webhook's page.</div>
+<div class="panel">
+  <label for="secret">Signing secret</label>
+  <textarea id="secret" class="secret" rows="2" readonly spellcheck="false" autocomplete="off">{{.Secret}}</textarea>
+  <div class="copy-row">
+    <button type="button" class="button secondary copy-btn" data-copy="secret" hidden>Copy secret</button>
+    <span class="copy-status muted" role="status" aria-live="polite"></span>
+  </div>
+  <p class="hint">The receiver verifies each delivery's <code>webhook-signature</code> with it (Standard Webhooks).</p>
+</div>
+<p><a class="button secondary" href="/ui/webhooks?webhook={{.Name}}">I have copied it: show the webhooks</a></p>
+{{end}}{{end}}

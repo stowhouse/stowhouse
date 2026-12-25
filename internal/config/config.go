@@ -324,6 +324,8 @@ type Config struct {
 	Releases Releases `yaml:"releases"`
 	// Webhooks sends signed events to HTTP receivers (ADR 0068).
 	Webhooks Webhooks `yaml:"webhooks"`
+	// Notifications sends mail about events (ADR 0146).
+	Notifications Notifications `yaml:"notifications"`
 	// Log configures the operational log and Profiling the Go profiles of
 	// the server process (ADR 0117).
 	Log       Log       `yaml:"log"`
@@ -1980,6 +1982,7 @@ func Default() *Config {
 		Scan:                defaultScan(),
 		Inspect:             defaultInspect(),
 		Webhooks:            defaultWebhooks(),
+		Notifications:       defaultNotifications(),
 		Log:                 Log{Level: LogInfo},
 	}
 }

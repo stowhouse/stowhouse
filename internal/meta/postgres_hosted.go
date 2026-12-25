@@ -645,7 +645,7 @@ func (s *Postgres) ChangeHostedProperties(ctx context.Context, repo, name, versi
 		if _, err := tx.Exec(ctx, fmt.Sprintf(`UPDATE %s SET properties = $%d WHERE %s`, table, len(key)+1, where), append(key, stored)...); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
-		return nil
+		return s.emitData(ctx, tx, EventPropertiesChanged, []string{repo}, "", propertiesEvent(name, version, res.Before, res.Properties))
 	})
 	if err != nil {
 		return PropertyResult{}, err

@@ -367,7 +367,7 @@ func TestBackoff(t *testing.T) {
 
 func sendTo(t *testing.T, s *Service) (int, error) {
 	t.Helper()
-	return s.send(context.Background(), s.hooks[0], meta.WebhookDelivery{ID: 1, EventID: "evt_1", Body: []byte(`{}`)})
+	return s.send(context.Background(), s.hooks()[0], meta.WebhookDelivery{ID: 1, EventID: "evt_1", Body: []byte(`{}`)})
 }
 
 // TestSendFollowsNoRedirect also checks that a large answer is not read,
@@ -411,7 +411,7 @@ func TestSendRefusesPrivateAddress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := s.hooks[0].client.Do(req)
+	resp, err := s.hooks()[0].client.Do(req)
 	if err == nil {
 		_ = resp.Body.Close()
 	}
@@ -461,7 +461,7 @@ func TestNoSecretInLogs(t *testing.T) {
 	defer srv.Close()
 	s := newService(t, Options{Logger: slog.New(slog.NewTextHandler(&log, nil)), Outbox: finishOutbox{}},
 		endpoint("ci", srv.URL+"/T0KEN", meta.EventPublished))
-	s.deliver(context.Background(), s.hooks[0], meta.WebhookDelivery{ID: 1, EventID: "evt_1", Body: []byte(`{}`), Attempts: 1})
+	s.deliver(context.Background(), s.hooks()[0], meta.WebhookDelivery{ID: 1, EventID: "evt_1", Body: []byte(`{}`), Attempts: 1})
 	if out := log.String(); !strings.Contains(out, "status 500") || strings.Contains(out, string(testKey)) || strings.Contains(out, "T0KEN") {
 		t.Errorf("log = %s", out)
 	}
@@ -479,7 +479,14 @@ func TestConfigLists(t *testing.T) {
 	if !reflect.DeepEqual(config.WebhookSeverities, meta.Severities) {
 		t.Errorf("severities = %v, want %v", config.WebhookSeverities, meta.Severities)
 	}
-	want := []string{meta.EventPublished, meta.EventDeleted, meta.EventPromoted, meta.EventReleasePromoted, meta.EventRefused, meta.EventFinding}
+	want := []string{meta.EventPublished, meta.EventDeleted, meta.EventPromoted, meta.EventReleasePromoted, meta.EventRefused, meta.EventFinding,
+		meta.EventRepositoryCreated, meta.EventRepositoryChanged, meta.EventRepositoryDeleted, meta.EventPolicyRuleChanged,
+		meta.EventApprovalGranted, meta.EventApprovalRevoked, meta.EventApprovalExpired, meta.EventPropertiesChanged,
+		meta.EventTrashMoved, meta.EventTrashRestored, meta.EventTrashPurged, meta.EventBuildRecorded, meta.EventReleaseCreated,
+		meta.EventTokenCreated, meta.EventTokenRotated, meta.EventTokenRevoked, meta.EventTokenExpiring,
+		meta.EventUserCreated, meta.EventUserDisabled, meta.EventUserEnabled, meta.EventUserDeleted, meta.EventUserLockedOut,
+		meta.EventGroupMembers, meta.EventRoleBinding, meta.EventRetentionFinished, meta.EventInspectionDone,
+		meta.EventBreakerOpened, meta.EventBreakerClosed, meta.EventQuotaThreshold}
 	if !slices.Equal(config.WebhookEvents, want) {
 		t.Errorf("events = %v, want %v", config.WebhookEvents, want)
 	}

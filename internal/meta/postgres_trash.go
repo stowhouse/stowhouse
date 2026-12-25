@@ -120,6 +120,8 @@ type trashPlan struct {
 	on      bool
 	intent  TrashIntent
 	digests []blob.Digest
+	// emit writes the trash.moved event of an entry.
+	emit func(ctx context.Context, tx pgx.Tx, e TrashEntry) error
 }
 
 // errTrashChanged is returned inside a delete's transaction when the files
@@ -157,7 +159,9 @@ func (s *Postgres) withTrashPlan(ctx context.Context, what, repo, where string, 
 		if err != nil {
 			return fmt.Errorf("meta: %s: files for the trash: %w", what, err)
 		}
-		err = fn(trashPlan{on: true, intent: intent, digests: ds})
+		err = fn(trashPlan{on: true, intent: intent, digests: ds, emit: func(ctx context.Context, tx pgx.Tx, e TrashEntry) error {
+			return s.emitData(ctx, tx, EventTrashMoved, []string{e.Repo}, e.DeletedBy, trashEvent(e))
+		}})
 		if !errors.Is(err, errTrashChanged) {
 			return err
 		}
@@ -222,11 +226,17 @@ func (p trashPlan) write(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, r
 		return nil
 	}
 	for _, e := range NewTrashEntries(p.intent, repo, versions, deleted, files, tags) {
-		if _, err := insertTrashEntry(ctx, tx, tok, e); err != nil {
+		id, err := insertTrashEntry(ctx, tx, tok, e)
+		if err != nil {
 			if errors.Is(err, ErrBlobUnpinned) {
 				return fmt.Errorf("%w: %w", errTrashChanged, err)
 			}
 			return fmt.Errorf("trash: %w", err)
+		}
+		if e.ID = id; p.emit != nil {
+			if err := p.emit(ctx, tx, e); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -406,6 +416,9 @@ func (s *Postgres) RestoreTrash(ctx context.Context, r TrashRestore) (TrashResto
 		if _, err := tx.Exec(ctx, `DELETE FROM trash_entries WHERE id = $1`, e.ID); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
+		if err := s.emitData(ctx, tx, EventTrashRestored, []string{e.Repo}, r.Actor, trashEvent(e)); err != nil {
+			return err
+		}
 		return s.emit(ctx, tx, publishedEvent(p, put, r.Actor))
 	})
 	if err != nil {
@@ -419,10 +432,17 @@ func (s *Postgres) PurgeTrash(ctx context.Context, id int64, repo string) (Trash
 	if !storable(repo) {
 		return TrashEntry{}, errTrashNotFound(id)
 	}
-	e, err := scanTrashSummary(s.pool.QueryRow(ctx, `DELETE FROM trash_entries WHERE id = $1 AND ($2 = '' OR repo = $2)
-		RETURNING `+trashEntryColumns, id, repo))
+	var e TrashEntry
+	// A transaction, so that the event is written with the purge.
+	err := s.inTx(ctx, "purge trash entry", func(tx pgx.Tx) (err error) {
+		if e, err = scanTrashSummary(tx.QueryRow(ctx, `DELETE FROM trash_entries WHERE id = $1 AND ($2 = '' OR repo = $2)
+			RETURNING `+trashEntryColumns, id, repo)); err != nil {
+			return wrapRead(err, "trash entry %d", id)
+		}
+		return s.emitData(ctx, tx, EventTrashPurged, []string{e.Repo}, "", trashEvent(e))
+	})
 	if err != nil {
-		return TrashEntry{}, wrapRead(err, "trash entry %d", id)
+		return TrashEntry{}, err
 	}
 	return e, nil
 }
@@ -442,16 +462,27 @@ func (s *Postgres) PurgeTrashBefore(ctx context.Context, repo string, expiresBef
 		before = &t
 	}
 	// SKIP LOCKED: an entry a restore holds is left for it.
-	rows, err := s.pool.Query(ctx, `DELETE FROM trash_entries WHERE id IN (
-			SELECT id FROM trash_entries WHERE ($1 = '' OR repo = $1) AND ($2::timestamptz IS NULL OR expires_at < $2)
-			ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED)
-		RETURNING `+trashEntryColumns, repo, before, f.Limit)
+	var out []TrashEntry
+	err = s.inTx(ctx, "purge trash", func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `DELETE FROM trash_entries WHERE id IN (
+				SELECT id FROM trash_entries WHERE ($1 = '' OR repo = $1) AND ($2::timestamptz IS NULL OR expires_at < $2)
+				ORDER BY id LIMIT $3 FOR UPDATE SKIP LOCKED)
+			RETURNING `+trashEntryColumns, repo, before, f.Limit)
+		if err != nil {
+			return fmt.Errorf("meta: purge trash: %w", err)
+		}
+		if out, err = collect(rows, scanTrashSummary); err != nil {
+			return fmt.Errorf("meta: purge trash: %w", err)
+		}
+		for _, e := range out {
+			if err := s.emitData(ctx, tx, EventTrashPurged, []string{e.Repo}, AuditPrincipalSystem, trashEvent(e)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("meta: purge trash: %w", err)
-	}
-	out, err := collect(rows, scanTrashSummary)
-	if err != nil {
-		return nil, fmt.Errorf("meta: purge trash: %w", err)
+		return nil, err
 	}
 	slices.SortFunc(out, func(a, b TrashEntry) int { return int(a.ID - b.ID) })
 	return out, nil

@@ -568,6 +568,10 @@ broken or unsafe release. It renders nothing.
 {{- $new = "releases.signing_key_envs" -}}
 {{- else if dig "profiles" "" $cfg -}}
 {{- $new = "profiles" -}}
+{{- else if hasKey $cfg "notifications" -}}
+{{- $new = "notifications" -}}
+{{- else if dig "webhooks" "runtime" "" $cfg -}}
+{{- $new = "webhooks.runtime" -}}
 {{- else -}}
 {{- range $kind := list "tokens" "federation" -}}
 {{- range (dig "auth" $kind list $cfg) | default list -}}
@@ -579,6 +583,9 @@ broken or unsafe release. It renders nothing.
 {{- range (dig "webhooks" "endpoints" list $cfg) -}}
 {{- if has "release.promoted" (.events | default list) -}}
 {{- $new = "webhooks.endpoints[].events with release.promoted" -}}
+{{- end -}}
+{{- if hasKey . "body_template" -}}
+{{- $new = "webhooks.endpoints[].body_template" -}}
 {{- end -}}
 {{- end -}}
 {{- range (dig "repositories" list $cfg) -}}

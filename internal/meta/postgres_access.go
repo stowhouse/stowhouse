@@ -294,7 +294,11 @@ func (s *Postgres) AddUserGroupMember(ctx context.Context, m GroupMember) (bool,
 		tag, err := tx.Exec(ctx, `INSERT INTO user_group_members (group_id, user_id, added_at, added_by) VALUES ($1, $2, $3, $4)
 			ON CONFLICT DO NOTHING`, m.GroupID, m.UserID, toDB(m.AddedAt), m.AddedBy)
 		added = err == nil && tag.RowsAffected() > 0
-		return err
+		if !added {
+			return err
+		}
+		return s.emitData(ctx, tx, EventGroupMembers, nil, m.AddedBy,
+			GroupEventData{Group: m.GroupID, Added: []int64{m.UserID}, Removed: []int64{}})
 	})
 	switch {
 	case isPgCode(err, "23503"):
@@ -310,10 +314,20 @@ func (s *Postgres) AddUserGroupMember(ctx context.Context, m GroupMember) (bool,
 // RemoveUserGroupMember implements UserGroups.
 func (s *Postgres) RemoveUserGroupMember(ctx context.Context, groupID, userID int64) (bool, error) {
 	var removed bool
-	err := s.pool.QueryRow(ctx, `WITH gone AS (DELETE FROM user_group_members WHERE group_id = $1 AND user_id = $2 RETURNING 1)
-		SELECT EXISTS (SELECT 1 FROM gone) FROM user_groups WHERE id = $1`, groupID, userID).Scan(&removed)
+	// A transaction, so that the event is written with the change.
+	err := s.inTx(ctx, "remove user group member", func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `WITH gone AS (DELETE FROM user_group_members WHERE group_id = $1 AND user_id = $2 RETURNING 1)
+			SELECT EXISTS (SELECT 1 FROM gone) FROM user_groups WHERE id = $1`, groupID, userID).Scan(&removed); err != nil {
+			return wrapRead(err, "user group %d", groupID)
+		}
+		if !removed {
+			return nil
+		}
+		return s.emitData(ctx, tx, EventGroupMembers, nil, "",
+			GroupEventData{Group: groupID, Added: []int64{}, Removed: []int64{userID}})
+	})
 	if err != nil {
-		return false, wrapRead(err, "user group %d", groupID)
+		return false, err
 	}
 	return removed, nil
 }

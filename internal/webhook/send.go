@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 
@@ -78,30 +79,55 @@ func newClient(base *http.Transport, c config.Webhook) *http.Client {
 // far and gives the deliveries it was sending back.
 func (s *Service) Run(ctx context.Context) {
 	var wg sync.WaitGroup
-	for _, h := range s.hooks {
-		wg.Go(func() { s.every(ctx, s.o.Poll, func() { s.drain(ctx, h) }) })
-		wg.Go(func() {
-			<-ctx.Done()
-			h.client.CloseIdleConnections()
+	// The webhooks change at runtime (ADR 0146), so each look at the
+	// outbox starts a drain for every one that has none running.
+	wg.Go(func() {
+		s.every(ctx, s.o.Poll, func() {
+			for _, h := range s.hooks() {
+				if h.mail != nil && h.mail.Digest != 0 {
+					continue
+				}
+				if _, running := s.busy.LoadOrStore(h.c.Name, true); running {
+					continue
+				}
+				wg.Go(func() {
+					defer s.busy.Delete(h.c.Name)
+					s.drain(ctx, h)
+				})
+			}
 		})
-	}
-	if len(s.hooks) > 0 {
-		wg.Go(func() { s.every(ctx, statsInterval, func() { s.reportStats(ctx) }) })
-	}
-	if s.WantsEvent(meta.EventRefused) {
+		for _, h := range s.hooks() {
+			if h.client != nil {
+				h.client.CloseIdleConnections()
+			}
+		}
+	})
+	wg.Go(func() { s.every(ctx, statsInterval, func() { s.reportStats(ctx) }) })
+	if s.o.Runtime != nil {
 		wg.Go(func() {
-			s.every(ctx, refusalFlush, func() {
-				if err := s.flushRefusals(ctx); err != nil && ctx.Err() == nil {
-					s.o.Logger.Warn("webhook: write refusals", "err", err)
+			s.every(ctx, s.o.Reload, func() {
+				if err := s.Reload(ctx); err != nil && ctx.Err() == nil {
+					s.o.Logger.Warn("webhook: read the webhooks made at runtime", "err", err)
 				}
 			})
-			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
-			defer cancel()
-			if err := s.flushRefusals(last); err != nil {
+		})
+	}
+	if slices.ContainsFunc(s.fixed, func(h *hook) bool { return h.mail != nil && h.mail.Digest != 0 }) {
+		wg.Go(func() { s.runDigests(ctx) })
+	}
+	// Also when no webhook wants refusals now: one made at runtime may.
+	wg.Go(func() {
+		s.every(ctx, refusalFlush, func() {
+			if err := s.flushRefusals(ctx); err != nil && ctx.Err() == nil {
 				s.o.Logger.Warn("webhook: write refusals", "err", err)
 			}
 		})
-	}
+		last, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+		defer cancel()
+		if err := s.flushRefusals(last); err != nil {
+			s.o.Logger.Warn("webhook: write refusals", "err", err)
+		}
+	})
 	// Also without webhooks: rows of ones that were removed must go.
 	wg.Go(func() {
 		s.every(ctx, PruneInterval, func() {
@@ -181,9 +207,18 @@ func (s *Service) drain(ctx context.Context, h *hook) {
 // deliver makes one attempt and records its outcome.
 func (s *Service) deliver(ctx context.Context, h *hook, d meta.WebhookDelivery) {
 	start := time.Now()
-	status, err := s.send(ctx, h, d)
-	took := time.Since(start)
+	var status int
+	var err error
+	if h.mail != nil {
+		err = s.sendMail(ctx, h, []meta.WebhookDelivery{d})
+	} else {
+		status, err = s.send(ctx, h, d)
+	}
+	s.finish(ctx, h, d, status, err, time.Since(start))
+}
 
+// finish records the outcome of an attempt at d.
+func (s *Service) finish(ctx context.Context, h *hook, d meta.WebhookDelivery, status int, err error, took time.Duration) {
 	// The outcome is recorded also while stopping.
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
 	defer cancel()
@@ -221,9 +256,11 @@ func (s *Service) deliver(ctx context.Context, h *hook, d meta.WebhookDelivery) 
 // send makes one request. Its error does not repeat the URL, the secret or
 // anything the receiver answered but the status.
 func (s *Service) send(ctx context.Context, h *hook, d meta.WebhookDelivery) (status int, err error) {
-	key, err := s.secret(h.c)
-	if err != nil {
-		return 0, err
+	key := h.key
+	if !h.runtime {
+		if key, err = s.secret(h.c); err != nil {
+			return 0, err
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, h.c.Timeout.Std())
 	defer cancel()

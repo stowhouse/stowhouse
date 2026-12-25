@@ -362,7 +362,8 @@ func (s *Server) webhookJobs() []jobs.Job {
 	}
 	return []jobs.Job{
 		{ID: jobs.WebhookDelivery, Description: "Sends queued webhook deliveries.", Setting: "webhooks.endpoints",
-			Disabled: unless(on && len(s.cfg.Webhooks.Endpoints) > 0, "webhooks.endpoints is empty"), Manual: "it runs all the time"},
+			Disabled: unless(on && (len(s.cfg.Webhooks.Endpoints) > 0 || s.cfg.Webhooks.Runtime.Enabled || len(s.cfg.Notifications.Rules) > 0),
+				"webhooks.endpoints and notifications.rules are empty and webhooks.runtime is off"), Manual: "it runs all the time"},
 		prune,
 	}
 }

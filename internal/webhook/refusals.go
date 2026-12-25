@@ -71,7 +71,7 @@ func (s *Service) ObserveAudit(e meta.AuditEvent) {
 	default:
 		return
 	}
-	if !slices.ContainsFunc(s.hooks, func(h *hook) bool { return h.wants(meta.EventRefused) && h.covers(e.Repo) }) {
+	if !slices.ContainsFunc(s.hooks(), func(h *hook) bool { return h.wants(meta.EventRefused) && h.covers(e.Repo) }) {
 		return
 	}
 	window := e.Time.UTC().Truncate(s.o.Config.RefusalWindow.Std())
@@ -98,7 +98,7 @@ func (s *Service) ObserveAudit(e meta.AuditEvent) {
 		}
 	}
 	if len(r.pending) >= maxPendingRefusals || len(r.seen) >= maxSeenRefusals || r.pending[k] != nil {
-		for _, h := range s.hooks {
+		for _, h := range s.hooks() {
 			if h.wants(meta.EventRefused) && h.covers(e.Repo) {
 				s.o.Metrics.drop(h.c.Name, "buffer_full")
 			}
@@ -184,7 +184,7 @@ func (s *Service) planRefusal(k refusalKey, p *refusal) []meta.WebhookEnqueue {
 		Data: RefusedData{Ecosystem: k.Ecosystem, Name: k.Name, Versions: first(p.versions, maxVersions), Operation: k.Operation,
 			Decision: k.Decision, Rule: k.Rule, Reason: clip(e.Reason), WindowEnd: p.window.Add(s.o.Config.RefusalWindow.Std())}}
 	var out []meta.WebhookEnqueue
-	for _, h := range s.hooks {
+	for _, h := range s.hooks() {
 		if h.wants(meta.EventRefused) && h.covers(k.Repo) {
 			// Half the outbox: refusals never crowd out the other events.
 			out = s.plan(out, h, pl, h.c.MaxPending/2)

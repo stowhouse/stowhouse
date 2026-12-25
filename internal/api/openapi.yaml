@@ -3611,6 +3611,85 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createWebhook
+      tags: [webhooks]
+      summary: Make a webhook at runtime (admin; ADR 0146).
+      description: |
+        Needs `webhooks.runtime.enabled`; 404 without it. The webhook is kept in the
+        database beside those of the configuration file, whose names it cannot take.
+        It must use https, and its host may not resolve to a loopback, private or
+        otherwise internal address, now or when a delivery is sent. The URL and the
+        secret are write-only. Without `secret` the server makes one and answers it
+        here, the only time it is shown.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WebhookWrite'}
+      responses:
+        '201':
+          description: The webhook, and the signing secret if the server made it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookWritten'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/webhooks/{name}:
+    parameters:
+      - {$ref: '#/components/parameters/Name'}
+    put:
+      operationId: updateWebhook
+      tags: [webhooks]
+      summary: Replace the definition of a webhook made at runtime (admin; ADR 0146).
+      description: |
+        `version` is the version read; 409 when the webhook changed since, and for a
+        webhook of the configuration file. An empty `url` keeps the URL. The secret
+        is kept unless `rotate_secret` is true: then `secret` replaces it, or a new
+        one that is answered here once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WebhookWrite'}
+      responses:
+        '200':
+          description: The webhook, and the new signing secret if the server made one.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/WebhookWritten'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteWebhook
+      tags: [webhooks]
+      summary: Delete a webhook made at runtime (admin; ADR 0146).
+      description: Deliveries that wait for it are not sent, and are pruned.
+      parameters:
+        - {name: version, in: query, required: true, schema: {type: integer}, description: The version of the webhook that was read.}
+      responses:
+        '204': {description: Deleted.}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/v1/webhooks/{name}/test:
     parameters:
       - {$ref: '#/components/parameters/Name'}
@@ -8139,7 +8218,7 @@ components:
         id: {type: string}
     Webhook:
       type: object
-      required: [name, target, events, repositories, min_severity, allow_private_addresses, pending, dead, oldest_pending_at]
+      required: [name, target, events, repositories, min_severity, allow_private_addresses, source, body_template, pending, dead, oldest_pending_at]
       properties:
         name: {type: string}
         target: {type: string, description: The receiver's scheme and host.}
@@ -8147,9 +8226,33 @@ components:
         repositories: {type: array, items: {type: string}, description: Empty for every repository.}
         min_severity: {type: string}
         allow_private_addresses: {type: boolean}
+        source: {type: string, description: '"file" for a webhook of the configuration file, "runtime" for one made through this API and "notification" for a rule of notifications.rules, which sends mail (ADR 0146).'}
+        version: {type: integer, description: 'A runtime webhook''s version, which an update and a delete name. Absent for the others.'}
+        body_template: {type: boolean, description: Whether the webhook makes its body with a template.}
         pending: {type: integer}
         dead: {type: integer}
         oldest_pending_at: {type: [string, 'null'], format: date-time}
+    WebhookWrite:
+      type: object
+      properties:
+        name: {type: string, description: Required to create; a repository name's syntax.}
+        url: {type: string, description: 'https only. Write-only: never returned. Empty on an update keeps it.'}
+        events: {type: array, items: {type: string}, description: The event types to send.}
+        repositories: {type: array, items: {type: string}, description: 'Names or patterns with * and ?. Empty: every repository, and the events about none.'}
+        min_severity: {type: string, description: The least severity of findings sent. Default high.}
+        body_template: {type: string, description: 'A Go text/template over the event whose output is JSON; at most 4 KiB.'}
+        timeout_seconds: {type: integer, description: 1 to 60. Default 10.}
+        max_attempts: {type: integer, description: 1 to 30. Default 12.}
+        max_pending: {type: integer, description: 100 to 100000. Default 10000.}
+        secret: {type: string, description: 'The signing secret, at least 24 bytes or whsec_ and base64. Write-only. Empty: the server makes one.'}
+        version: {type: integer, description: 'On an update: the version read.'}
+        rotate_secret: {type: boolean, description: 'On an update: replace the secret.'}
+    WebhookWritten:
+      type: object
+      required: [webhook]
+      properties:
+        webhook: {$ref: '#/components/schemas/Webhook'}
+        secret: {type: string, description: 'The signing secret the server made. Shown in this answer only.'}
     WebhookList:
       type: object
       required: [webhooks]

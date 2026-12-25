@@ -49,6 +49,7 @@ var BlobRefColumns = []BlobRefColumn{
 // NotBlobRefColumns are the digest columns that keep no blob alive.
 var NotBlobRefColumns = []NotBlobRefColumn{
 	{Table: "build_dependencies", Column: "sha256", Reason: "the digest a job says something it used had, which need not be stored here; a build keeps no blob alive (ADR 0112, 0145)"},
+	{Table: "runtime_webhooks", Column: "secret", Reason: "a webhook's signing secret, sealed (ADR 0146)"},
 	{Table: "releases", Column: "manifest", Reason: "the text of a release's manifest; a release keeps no blob alive (ADR 0127)"},
 	{Table: "releases", Column: "signatures", Reason: "the signatures of a release's manifest, as text"},
 	{Table: "documents", Column: "etag", Reason: "an HTTP validator stored verbatim, not a digest"},

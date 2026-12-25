@@ -32,8 +32,10 @@ func (h *Handler) webhookRoutes() []route {
 }
 
 type webhooksView struct {
-	Enabled    bool
-	CanSend    bool
+	Enabled bool
+	CanSend bool
+	// Runtime is whether webhooks can be made here (ADR 0146).
+	Runtime    bool
 	Webhooks   []webhook.Info
 	Deliveries []meta.WebhookDelivery
 	Filter     meta.WebhookFilter
@@ -66,8 +68,18 @@ func (h *Handler) webhooksPage(w http.ResponseWriter, r *http.Request, id sessio
 		p.Filter.BeforeID = n
 	}
 	v := view{Title: "Webhooks", Nav: "webhooks", ID: id}
-	if q.Get("done") == "tested" {
+	switch q.Get("done") {
+	case "tested":
 		v.Notice = "Test event queued. It is listed below; reload the page to see how its delivery went."
+	case "created":
+		v.Notice = "Webhook created. Other replicas send to it within a few seconds."
+	case "updated":
+		v.Notice = "Webhook saved."
+	case "deleted":
+		v.Notice = "Webhook deleted."
+	}
+	if rt, ok := h.webhooks.(api.RuntimeWebhooks); ok {
+		p.Runtime = rt.RuntimeEnabled()
 	}
 	if p.Enabled {
 		var err error
