@@ -54,7 +54,7 @@ type PackageListEntry struct {
 // (digests), apt and rpm, and generic files, which have none.
 func VersionScheme(format string) version.Scheme {
 	switch format {
-	case FormatNPM, FormatGo, FormatCargo, FormatHelm, FormatTerraform:
+	case FormatNPM, FormatGo, FormatCargo, FormatHelm, FormatTerraform, FormatAnsible:
 		return version.SchemeSemVer
 	case FormatPyPI:
 		return version.SchemePEP440
@@ -77,7 +77,7 @@ func VersionScheme(format string) version.Scheme {
 }
 
 // packageListFormats are the values of PackageListEntry.Ecosystem.
-var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace}
+var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatAnsible}
 
 func init() {
 	RegisterRuleType(RuleType{
@@ -242,12 +242,16 @@ func unmatchablePattern(ecosystem, pat string) string {
 		if colon > 0 || strings.ContainsAny(pat, "~!") {
 			return never("the pattern is of the package name alone, without an architecture, a branch or what a package provides (\"so:\", \"cmd:\")")
 		}
+	case FormatAnsible:
+		if colon > 0 || strings.ToLower(pat) != pat || !strings.ContainsAny(pat, ".*") {
+			return never("names are \"namespace.collection\", in lowercase")
+		}
 	case FormatApt, FormatRPM:
 		if colon > 0 {
 			return never("the pattern is of the package name alone, without an architecture or epoch")
 		}
 	}
-	if slash && (ecosystem == FormatPyPI || ecosystem == FormatCargo || ecosystem == FormatMaven || ecosystem == FormatApt || ecosystem == FormatRPM || ecosystem == FormatHelm || ecosystem == FormatNuGet || ecosystem == FormatConda || ecosystem == FormatRubyGems || ecosystem == FormatAPK) {
+	if slash && (ecosystem == FormatPyPI || ecosystem == FormatCargo || ecosystem == FormatMaven || ecosystem == FormatApt || ecosystem == FormatRPM || ecosystem == FormatHelm || ecosystem == FormatNuGet || ecosystem == FormatConda || ecosystem == FormatRubyGems || ecosystem == FormatAPK || ecosystem == FormatAnsible) {
 		return never("names have no '/'")
 	}
 	return ""

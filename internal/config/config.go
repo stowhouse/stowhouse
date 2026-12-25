@@ -608,7 +608,7 @@ type Repository struct {
 	// Format is FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt,
 	// FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm,
 	// FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer,
-	// FormatConan, FormatAPK, FormatHuggingFace or FormatGitLFS. Required. Go and cargo
+	// FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS or FormatAnsible. Required. Go and cargo
 	// repositories are proxy or hosted, never group.
 	Format string `yaml:"format"`
 	// Type is TypeProxy, TypeHosted or TypeGroup. Required, so that adding
@@ -2258,6 +2258,14 @@ func applyRepositoryDefaults(r *Repository) {
 		}
 		if u.MaxArtifactBytes == 0 {
 			u.MaxArtifactBytes = DefaultHuggingFaceMaxArtifactBytes
+		}
+	}
+	if r.Format == FormatAnsible {
+		if u.URL == "" {
+			u.URL = DefaultAnsibleURL
+		}
+		if u.ArtifactHosts == nil && isAnsibleGalaxyURL(u.URL) {
+			u.ArtifactHosts = slices.Clone(DefaultAnsibleArtifactHosts)
 		}
 	}
 	if r.Format == FormatGo {

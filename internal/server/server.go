@@ -125,6 +125,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/evaluate"
 	"github.com/stowhouse/stowhouse/internal/exploit"
 	"github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
@@ -210,6 +211,7 @@ var formats = map[string]format.Format{
 	config.FormatNuGet:       nuget.Format{},
 	config.FormatHuggingFace: huggingface.Format{},
 	config.FormatGitLFS:      gitlfs.Format{},
+	config.FormatAnsible:     ansible.Format{},
 }
 
 // Options configure New. Only Config is required; the other fields exist
@@ -922,6 +924,9 @@ func (s *Server) mount(repo config.Repository, h http.Handler) (outer, member ht
 		// A batch request is a POST that a download only reads with:
 		// the handler authorizes it by its operation.
 		guarded = s.readsAudit(repo.Name, guarded, h, gitlfs.IsBatch)
+	}
+	if repo.Format == config.FormatAnsible {
+		guarded = ansible.TokenAuth(guarded) // "Authorization: Token" is the credential the guard reads
 	}
 	if repo.Format == config.FormatNuGet && repo.Type != config.TypeProxy {
 		guarded = nuget.APIKey(guarded) // the key is the credential the guard reads

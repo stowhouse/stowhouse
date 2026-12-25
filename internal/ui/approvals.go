@@ -152,7 +152,7 @@ var approvalFields = []string{"id", "repository", "ecosystem", "package", "versi
 
 // approvalEcosystems are the ecosystem choices; "" is any.
 var approvalEcosystems = []string{"", config.FormatNPM, config.FormatPyPI, config.FormatGo, config.FormatCargo, config.FormatMaven,
-	config.FormatApt, config.FormatRPM, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace}
+	config.FormatApt, config.FormatRPM, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatAnsible}
 
 // spec builds the approval the form describes. An expiry that does not
 // parse is a field error; everything else is left to the service, which
