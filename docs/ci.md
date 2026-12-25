@@ -13,10 +13,19 @@ the rest work in the steps that follow.
 | GitLab CI/CD | A component: a hidden job to extend | [`integrations/gitlab`](../integrations/gitlab/templates/setup-stowhouse.yml) |
 | Jenkins | A shared library with one step, `withStowhouse` | [`integrations/jenkins`](../integrations/jenkins/vars/withStowhouse.groovy) |
 
-All three run the same script,
+| CircleCI, Buildkite, Bitbucket Pipelines, Azure Pipelines | An example pipeline and a script to source | [Other platforms](#other-platforms) |
+
+All of them run the same script,
 [`setup.sh`](../integrations/setup-stowhouse/setup.sh), which needs `sh`
 and, to exchange a token, curl 7.55 or later. They download nothing. Linux
 and macOS runners are supported, Windows ones are not.
+
+What was tried where: the GitHub action, the GitLab component and the
+Jenkins step are tested against a server with the real package clients
+(`test/e2e/ci_integrations_test.go`), not on the platforms. The rules and
+examples under [Other platforms](#other-platforms) are tested against
+tokens made up in the tests with the claims each platform documents; none of
+them was run on its platform.
 
 ## The server
 
@@ -229,9 +238,182 @@ stowhouse can reach; if it has none, give the rule the keys in a
   than the rule's `max_token_lifetime`), and Credentials Binding masks it,
   which it would not do for an exchanged one.
 - The variables are set and the files exist inside the block only.
+- **A stored token instead.** `credentialsId` may also name a **Secret
+  text** credential that holds a stowhouse robot token: the step binds it
+  the same way and uses it as it is. That is a stored secret, with the
+  lifetime you gave the token, for a Jenkins without the OIDC plugin.
 
 This is a shared library, not a plugin: there is nothing to install from the
 Jenkins update centre.
+
+## Other platforms
+
+CircleCI, Buildkite and Bitbucket Pipelines issue OIDC tokens that a rule of
+`auth.federation` can match as it matches GitHub's. There is no packaged
+integration for them: copy
+[`setup.sh`](../integrations/setup-stowhouse/setup.sh) and
+[`load.sh`](../integrations/setup-stowhouse/load.sh) into your repository, say
+to `ci/stowhouse/`, and source `load.sh` in the step that installs or
+publishes. It runs `setup.sh` and exports the variables of
+[Settings](#settings) into the step's shell:
+
+```sh
+STOWHOUSE_SETUP=ci/stowhouse/setup.sh
+STOWHOUSE_URL=https://stowhouse.example.com
+STOWHOUSE_ID_TOKEN=...            # the platform's token; see below
+STOWHOUSE_NPM="npm-all npm-internal"
+. ci/stowhouse/load.sh
+npm ci
+```
+
+- The variables last as long as that shell. Put the commands that need them
+  in the same step, or source `load.sh` again in the next one.
+- `load.sh` uses the platform's token as it is (`STOWHOUSE_EXCHANGE=false`),
+  because none of these platforms can mask a token a job receives while it
+  runs. The job can then use stowhouse for as long as the platform's token
+  lives.
+- A rule matches claims that are strings. A claim that is a number, a
+  boolean or a list cannot be matched, and the sections below say which
+  those are.
+- These platforms have no check of their own in stowhouse, as GitHub has:
+  a rule that pins too little is accepted. Each section says what to pin.
+- The claim names below are from each platform's documentation. A token
+  that matches no rule is logged by the server
+  (`auth: workload token matches no rule's claims`) with its subject; decode
+  a token of your own once to see what your platform really sends.
+
+### CircleCI
+
+Every job has `CIRCLE_OIDC_TOKEN_V2`. Its issuer is your organization's, so
+no other CircleCI customer can get a token from it; its audience is the
+organization's ID unless you ask for another. Example:
+[`integrations/circleci/config.yml`](../integrations/circleci/config.yml).
+
+```yaml
+auth:
+  federation:
+    - name: acme-circleci
+      issuer: https://oidc.circleci.com/org/11111111-2222-3333-4444-555555555555
+      audience: 11111111-2222-3333-4444-555555555555
+      claims:
+        "oidc.circleci.com/project-id": 66666666-7777-8888-9999-000000000000
+        "oidc.circleci.com/vcs-ref": refs/heads/main
+      repositories: [npm-all, npm-internal]
+      scopes: [read, write]
+```
+
+- **Pin the project** with `oidc.circleci.com/project-id`: without it every
+  project of the organization matches. `oidc.circleci.com/vcs-origin`
+  (`github.com/acme/app`) and `oidc.circleci.com/vcs-ref` narrow it further.
+- The default audience is the same for everything the organization's jobs
+  sign in to. `circleci run oidc get --claims '{"aud": "https://stowhouse.example.com"}'`
+  asks for a token with an audience of its own; use its output as
+  `STOWHOUSE_ID_TOKEN` and that audience in the rule.
+- `oidc.circleci.com/context-ids` is a list and `oidc.circleci.com/ssh-rerun`
+  a boolean: no rule can require a context or refuse a rerun with SSH.
+  Whoever may rerun a job with SSH on the project gets a shell that holds
+  the token.
+
+### Buildkite
+
+The agent requests a token for the job that asks:
+`buildkite-agent oidc request-token --audience https://stowhouse.example.com`.
+It lives 5 minutes unless `--lifetime` says otherwise. Example:
+[`integrations/buildkite/pipeline.yml`](../integrations/buildkite/pipeline.yml).
+
+```yaml
+auth:
+  federation:
+    - name: acme-buildkite
+      issuer: https://agent.buildkite.com
+      audience: https://stowhouse.example.com
+      claims:
+        organization_slug: acme
+        pipeline_slug: app
+        build_branch: main
+      repositories: [npm-all, npm-internal]
+      scopes: [read, write]
+```
+
+- **Pin the organization** with `organization_slug` (or
+  `organization_id`): the issuer is the same for every Buildkite customer,
+  and any of them can ask for a token with your audience. stowhouse does not
+  refuse a rule that leaves it out.
+- `pipeline_slug`, `build_branch`, `build_tag`, `build_source` and
+  `step_key` are strings and can be matched. `build_number` is a number and
+  cannot.
+- Give the token a lifetime that covers the step: with `exchange` off the
+  job uses it for every request. Keep it within the rule's
+  `max_token_lifetime` (one hour by default).
+- Do not build pull requests of forks on agents that serve a pipeline a
+  rule trusts with `write`.
+
+### Bitbucket Pipelines
+
+A step with `oidc: true` has `BITBUCKET_STEP_OIDC_TOKEN`. The issuer and the
+audience are the workspace's and are shown under *Repository settings* >
+*OpenID Connect*. Example:
+[`integrations/bitbucket/bitbucket-pipelines.yml`](../integrations/bitbucket/bitbucket-pipelines.yml).
+
+```yaml
+auth:
+  federation:
+    - name: acme-bitbucket
+      issuer: https://api.bitbucket.org/2.0/workspaces/acme/pipelines-config/identity/oidc
+      audience: ari:cloud:bitbucket::workspace/11111111-2222-3333-4444-555555555555
+      claims:
+        repositoryUuid: "{66666666-7777-8888-9999-000000000000}"
+        branchName: main
+      repositories: [npm-all, npm-internal]
+      scopes: [read, write]
+```
+
+- **Pin the repository** with `repositoryUuid`, braces included: without it
+  every repository of the workspace matches. `branchName` and
+  `deploymentEnvironmentUuid` narrow it further.
+- The audience is the same for everything the workspace's steps sign in to,
+  so a party one step signs in to could present that step's token here. The
+  rule's claims are what limit it.
+- The token lives as long as the step may run. If the server refuses it for
+  its lifetime (the log says so), set the step's `max-time` to an hour or
+  less, or raise the rule's `max_token_lifetime`.
+
+### Azure Pipelines
+
+Azure Pipelines issues an OIDC token for a **service connection** with
+workload identity federation, made to be traded at Microsoft Entra ID. Its
+audience is fixed (`api://AzureADTokenExchange`), the same for every party,
+and a script gets it only through a task that uses the connection. A rule
+can match it by its subject, and the rule below is tested against a made-up
+token of that shape:
+
+```yaml
+auth:
+  federation:
+    - name: acme-azure-pipelines
+      issuer: https://vstoken.dev.azure.com/11111111-2222-3333-4444-555555555555
+      audience: api://AzureADTokenExchange
+      claims:
+        sub: sc://acme/app/stowhouse
+      repositories: [npm-all, npm-internal]
+      scopes: [read, write]
+```
+
+- `sub` names the organization, the project and the service connection.
+  **Use a service connection made for stowhouse alone**, and match it
+  exactly: a token of another connection of the organization has the same
+  issuer and audience.
+- Because the audience is not stowhouse's own, whoever receives such a token
+  for that connection can present it here. This is weaker than the other
+  platforms' tokens, and it has not been tried on Azure Pipelines.
+
+The example,
+[`integrations/azure-pipelines/azure-pipelines.yml`](../integrations/azure-pipelines/azure-pipelines.yml),
+therefore uses what works on every Azure Pipelines agent: a stowhouse robot
+token in a **secret variable** (or a variable group linked to Azure Key
+Vault), mapped into the step's environment as `STOWHOUSE_ID_TOKEN`. That is a
+stored secret: give the token only the repositories and scopes the pipeline
+needs, an expiry, and `allowed_cidrs` if the agents have fixed addresses.
 
 ## Checking a lockfile
 
