@@ -86,6 +86,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return artifactCmd(args[1:], stdin, stdout, stderr)
 	case "release":
 		return releaseCmd(args[1:], stdin, stdout, stderr)
+	case "trash":
+		return trashCmd(args[1:], stdin, stdout, stderr)
 	case "sandbox":
 		return sandboxCmd(args[1:], stdin, stdout, stderr)
 	case "replication":
@@ -192,6 +194,10 @@ Commands:
                 name versions that belong together on a running server,
                 promote all of them or none, and check a release's signed
                 manifest offline; run "stowhouse release" for the usage
+  trash ls | show | restore | purge | empty -url URL ...
+                list what deletes in hosted repositories left in the trash of
+                a running server, put an entry back, or delete entries for
+                good; run "stowhouse trash" for the usage
   sandbox setup -url URL -profile NAME ...
                 write the configuration of every package client of an agent
                 sandbox or a CI runner into its home directory, for the
