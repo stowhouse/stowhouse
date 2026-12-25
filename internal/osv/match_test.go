@@ -126,6 +126,12 @@ func TestAffected(t *testing.T) {
 		{"packagist patch above fixed", EcosystemPackagist, nil, []meta.Range{rng(RangeEcosystem, ev("i", "2.0.0"), ev("f", "2.10.0"))}, "2.10.0-p1", false, false},
 		{"packagist listed", EcosystemPackagist, []string{"v1.0"}, nil, "1.0.0", true, false},
 		{"packagist branch", EcosystemPackagist, nil, []meta.Range{rng(RangeEcosystem, ev("i", "2.0.0"), ev("f", "2.10.0"))}, "dev-main#abc", false, true},
+		// CRAN: R's order, where '-' separates as '.' does, under either range type.
+		{"cran below fixed", EcosystemCRAN, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "0.9-12"))}, "0.9.11", true, false},
+		{"cran at fixed", EcosystemCRAN, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "0.9-12"))}, "0.9.12", false, false},
+		{"cran ten after nine", EcosystemCRAN, nil, []meta.Range{rng(RangeSemVer, ev("i", "1.9"), ev("f", "1.10"))}, "1.9.5", true, false},
+		{"cran listed", EcosystemCRAN, []string{"1.0-1"}, nil, "1.0.1", true, false},
+		{"cran not a version", EcosystemCRAN, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "2.0"))}, "1.0_windows-4.4", false, true},
 		{"empty", EcosystemNPM, nil, nil, "1.0.0", false, false},
 		{"range without events", EcosystemNPM, nil, []meta.Range{rng(RangeSemVer)}, "1.0.0", false, false},
 	}

@@ -69,6 +69,8 @@ func order(repo config.Repository, name string, sums []meta.HostedVersionSummary
 		all = sorted(together(all, gemVersion), version.ParseRubyGems, version.RubyGems.Compare, func(r *release, v version.RubyGems) { r.pre = v.Prerelease() })
 	case config.FormatComposer:
 		all = sorted(all, version.ParseComposer, version.Composer.Compare, func(r *release, _ version.Composer) { r.pre = !version.ComposerStable(r.version) })
+	case config.FormatCRAN:
+		all = sortedText(together(all, cranVersion), version.CompareCRAN)
 	case config.FormatConan:
 		all = sorted(all, version.ParseConan, version.Conan.Compare, func(r *release, v version.Conan) { r.pre = v.Prerelease() })
 	default:
@@ -283,4 +285,11 @@ func Order(format string, versions []string) []Ordered {
 		out[i] = Ordered{r.version, r.pre}
 	}
 	return out
+}
+
+// cranVersion is the version of an R package in a stored one: a binary's
+// has what it was built for after a '_'.
+func cranVersion(stored string) string {
+	v, _, _ := strings.Cut(stored, "_")
+	return v
 }

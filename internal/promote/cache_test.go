@@ -53,6 +53,7 @@ type cacheEnv struct {
 	tf    *fakeupstream.Terraform
 	php   *fakeupstream.Composer
 	ans   *fakeupstream.Galaxy
+	cran  *fakeupstream.CRAN
 	cpp   *fakeupstream.Conan
 	apk   *fakeupstream.APK
 	nuget *fakeupstream.NuGet
@@ -67,7 +68,7 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 	t.Setenv(cacheSigningKeyEnv, string(key.SecretKey(t)))
 	e := &cacheEnv{store: testutil.NewStore(), npm: fakeupstream.NewNPM(t), pypi: fakeupstream.NewPyPI(t), maven: fakeupstream.NewMaven(t),
 		apt: fakeupstream.NewApt(t, fakeupstream.AptOptions{}), rpm: fakeupstream.NewRPM(t, fakeupstream.RPMOptions{}), oci: fakeupstream.NewOCI(t), helm: fakeupstream.NewHelm(t),
-		nuget: fakeupstream.NewNuGet(t), conda: fakeupstream.NewConda(t), gems: fakeupstream.NewRubyGems(t), tf: fakeupstream.NewTerraform(t), php: fakeupstream.NewComposer(t), ans: fakeupstream.NewGalaxy(t), cpp: fakeupstream.NewConan(t), apk: fakeupstream.NewAPK(t), mavenKey: key}
+		nuget: fakeupstream.NewNuGet(t), conda: fakeupstream.NewConda(t), gems: fakeupstream.NewRubyGems(t), tf: fakeupstream.NewTerraform(t), php: fakeupstream.NewComposer(t), ans: fakeupstream.NewGalaxy(t), cran: fakeupstream.NewCRAN(t), cpp: fakeupstream.NewConan(t), apk: fakeupstream.NewAPK(t), mavenKey: key}
 	t.Setenv(cacheAPKKeyEnv, fakeupstream.NewAPKKey(t, 1).PrivateKey(t))
 	ada, err := e.store.CreateLocalUser(t.Context(), meta.User{Kind: meta.UserLocal, Username: "ada", PasswordHash: "x",
 		Role: meta.UserRoleAdmin, CreatedAt: time.Now()})
@@ -103,6 +104,7 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 		{"terraform", e.tf.URL, "", ""},
 		{"composer", e.php.URL, "", ""},
 		{"ansible", e.ans.URL, "", ""},
+		{"cran", e.cran.URL, "", ""},
 		{"conan", e.cpp.URL, "", ""},
 		{"apk", e.apk.URL, fmt.Sprintf(", apk: {keys: [%q], signing_key_env: %s}", e.apk.Key.PublicKey(t), cacheAPKKeyEnv), ", apk: {signing_key_env: " + cacheAPKKeyEnv + "}"},
 		{"nuget", e.nuget.URL, "", ""},
@@ -755,6 +757,36 @@ func TestPromoteCacheAnsible(t *testing.T) {
 	}
 	refusedBy(t, e.promote(t, "ansible-proxy", "ansible-aged", "acme.web", "1.0.0"), "ansible-aged", "promote")
 	e.strictRefuses(t, "ansible", "acme.web", "1.0.0", coord.Coordinates{Ecosystem: "ansible", Name: "acme.web", Version: "1.0.0"})
+}
+
+// TestPromoteCacheCRAN promotes an R package's version out of a proxy's
+// cache: its source package, with what its DESCRIPTION says.
+func TestPromoteCacheCRAN(t *testing.T) {
+	e := newCacheEnv(t)
+	tar := e.cran.Add(t, "src/contrib", "web", "1.2-0", map[string]string{"License": "GPL (>= 2)"})
+	e.cran.Add(t, "src/contrib", "other", "1.0", nil)
+	archived := e.cran.Archive(t, "web", "1.1")
+	const path = "src/contrib/web_1.2-0.tar.gz"
+
+	notCached(t, e.promote(t, "cran-proxy", "cran-prod", "web", "1.2-0"))
+	e.mustGet(t, "/repository/cran-proxy/"+path)
+	promoted(t, e.promote(t, "cran-proxy", "cran-prod", "web", "1.2-0"), path)
+	if got := e.mustGet(t, "/repository/cran-prod/"+path); string(got) != string(tar) {
+		t.Error("prod serves other bytes than the proxy did")
+	}
+	if idx := string(e.mustGet(t, "/repository/cran-prod/src/contrib/PACKAGES")); !strings.Contains(idx, "Package: web\nVersion: 1.2-0\n") || !strings.Contains(idx, "License: GPL (>= 2)\nMD5sum: "+fakeupstream.CRANMD5(tar)) {
+		t.Errorf("prod's index = %s", idx)
+	}
+	// A version the upstream has archived.
+	e.mustGet(t, "/repository/cran-proxy/src/contrib/Archive/web/web_1.1.tar.gz")
+	promoted(t, e.promote(t, "cran-proxy", "cran-prod", "web", "1.1"), "src/contrib/web_1.1.tar.gz")
+	if got := e.mustGet(t, "/repository/cran-prod/src/contrib/Archive/web/web_1.1.tar.gz"); string(got) != string(archived) {
+		t.Error("prod serves other bytes of the archived version")
+	}
+	for _, c := range [][2]string{{"web", "1.2"}, {"Web", "1.2-0"}, {"other", "1.0"}} {
+		notCached(t, e.promote(t, "cran-proxy", "cran-prod", c[0], c[1]))
+	}
+	e.strictRefuses(t, "cran", "web", "1.2-0", coord.Coordinates{Ecosystem: "cran", Name: "web", Version: "1.2-0"})
 }
 
 // TestPromoteCacheConan promotes a recipe revision out of a proxy's cache:

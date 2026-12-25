@@ -70,6 +70,8 @@ func VersionScheme(format string) version.Scheme {
 		return version.SchemeConan
 	case FormatAPK:
 		return version.SchemeAPK
+	case FormatCRAN:
+		return version.SchemeCRAN
 	case FormatNuGet:
 		return version.SchemeNuGet
 	}
@@ -77,7 +79,7 @@ func VersionScheme(format string) version.Scheme {
 }
 
 // packageListFormats are the values of PackageListEntry.Ecosystem.
-var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatPub, FormatSwift, FormatAnsible}
+var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatPub, FormatSwift, FormatAnsible, FormatCRAN}
 
 func init() {
 	RegisterRuleType(RuleType{
@@ -251,7 +253,7 @@ func unmatchablePattern(ecosystem, pat string) string {
 			return never("the pattern is of the package name alone, without an architecture or epoch")
 		}
 	}
-	if slash && (ecosystem == FormatPyPI || ecosystem == FormatCargo || ecosystem == FormatMaven || ecosystem == FormatApt || ecosystem == FormatRPM || ecosystem == FormatHelm || ecosystem == FormatNuGet || ecosystem == FormatConda || ecosystem == FormatRubyGems || ecosystem == FormatAPK || ecosystem == FormatPub || ecosystem == FormatSwift || ecosystem == FormatAnsible) {
+	if slash && (ecosystem == FormatPyPI || ecosystem == FormatCargo || ecosystem == FormatMaven || ecosystem == FormatApt || ecosystem == FormatRPM || ecosystem == FormatHelm || ecosystem == FormatNuGet || ecosystem == FormatConda || ecosystem == FormatRubyGems || ecosystem == FormatAPK || ecosystem == FormatPub || ecosystem == FormatSwift || ecosystem == FormatAnsible || ecosystem == FormatCRAN) {
 		return never("names have no '/'")
 	}
 	return ""

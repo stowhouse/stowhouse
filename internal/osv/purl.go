@@ -30,6 +30,7 @@ var purlEcosystems = map[string]string{
 	"composer": EcosystemPackagist,
 	"nuget":    EcosystemNuGet,
 	"pub":      EcosystemPub,
+	"cran":     EcosystemCRAN,
 }
 
 // FromPURL returns the package the package URL purl names, as the records of

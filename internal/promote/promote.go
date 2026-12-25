@@ -78,6 +78,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
@@ -652,7 +653,7 @@ func (s *infoReader) versionInfos(ctx context.Context, to config.Repository, f f
 		}
 		info := policy.VersionInfo{Coordinates: f.coords(v.Name, v.Version, file), Published: v.CreatedAt, ArtifactDigest: d, SHA256: file.Digest.String(), Licences: licences}
 		switch format {
-		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub, config.FormatSwift, config.FormatAnsible:
+		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN:
 			// Their publishes judge the file's name: a PyPI publish
 			// attestation is bound to it as well as to its digest (ADR
 			// 0034).
@@ -987,6 +988,11 @@ var formats = map[string]format{
 	// The collection as "namespace.name" and its version, and the licences
 	// of its MANIFEST.json.
 	config.FormatAnsible: {name: same, version: same, coords: versionCoords(config.FormatAnsible), licences: ansible.StoredLicences},
+	// The package and the version as stored: a source package's own, a
+	// binary's with what it was built for, which policy does not see. The
+	// licence is the DESCRIPTION's.
+	config.FormatCRAN: {name: same, version: same, licences: cran.StoredLicences,
+		coords: func(name, ver string, _ meta.HostedFile) coord.Coordinates { return cran.Coordinates(name, ver) }},
 	// The model or dataset and the revision's name; the licence is read
 	// from the README.md by the handler, so a promotion is judged without
 	// one, as an upload of a file other than the README.md is not.

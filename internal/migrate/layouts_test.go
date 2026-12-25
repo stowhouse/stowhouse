@@ -63,6 +63,14 @@ func TestPlace(t *testing.T) {
 		{config.FormatAnsible, "artifactory", SourceFile{Path: ".ansible/index.json"}, "generated"},
 		{config.FormatAnsible, "artifactory", SourceFile{Path: "corp/Tools-1.2.0.tar.gz"}, "unsupported"},
 		{config.FormatAnsible, "artifactory", SourceFile{Path: "roles/corp.role-1.0.tar.gz"}, "unsupported"},
+		{config.FormatCRAN, "nexus", SourceFile{Path: "src/contrib/data.table_1.15-4.tar.gz"}, "data.table 1.15-4 src/contrib/data.table_1.15-4.tar.gz"},
+		{config.FormatCRAN, "nexus", SourceFile{Path: "/src/contrib/Archive/A3/A3_0.9.tar.gz"}, "A3 0.9 src/contrib/A3_0.9.tar.gz"},
+		{config.FormatCRAN, "artifactory", SourceFile{Path: "bin/windows/contrib/4.4/Rcpp_1.0.12.zip"}, "Rcpp 1.0.12_windows-4.4 bin/windows/contrib/4.4/Rcpp_1.0.12.zip"},
+		{config.FormatCRAN, "artifactory", SourceFile{Path: "bin/macosx/big-sur-arm64/contrib/4.4/Rcpp_1.0.12.tgz"}, "Rcpp 1.0.12_macosx.big-sur-arm64-4.4 bin/macosx/big-sur-arm64/contrib/4.4/Rcpp_1.0.12.tgz"},
+		{config.FormatCRAN, "artifactory", SourceFile{Path: "src/contrib/PACKAGES.gz"}, "generated"},
+		{config.FormatCRAN, "artifactory", SourceFile{Path: "src/contrib/PACKAGES.rds"}, "generated"},
+		{config.FormatCRAN, "artifactory", SourceFile{Path: "web/packages/Rcpp/index.html"}, "unsupported"},
+		{config.FormatCRAN, "artifactory", SourceFile{Path: "src/contrib/Rcpp_1.0.12.zip"}, "unsupported"},
 	} {
 		p := layouts[tc.format](tc.product, config.Repository{Name: "r", Format: tc.format, Type: config.TypeHosted}.WithDefaults()).place(tc.f)
 		got := strings.TrimSpace(p.name + " " + p.version + " " + p.target)

@@ -125,6 +125,7 @@ var publishWith = map[string]string{
 	config.FormatTerraform:   "the provider's or module's own PUT",
 	config.FormatComposer:    "the zip's own PUT",
 	config.FormatAnsible:     "ansible-galaxy collection publish",
+	config.FormatCRAN:        "curl --upload-file (R has no publish command)",
 	config.FormatPub:         "dart pub publish",
 	config.FormatSwift:       "swift package-registry publish",
 }

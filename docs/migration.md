@@ -191,6 +191,11 @@ Every other format is reported as `skip`, never left out silently.
   repository's tarballs named `<namespace>-<name>-<version>.tar.gz` are
   copied, whatever directory they are in, and checked against their
   `MANIFEST.json`. Nexus has no such format.
+- **R repositories** (`r` in Nexus, `cran` in Artifactory) are mapped to
+  [`format: cran`](operations.md#r-package-repositories-cran): a hosted
+  repository's package files are copied to the path they have in the layout
+  of CRAN, those below `src/contrib/Archive` beside the current ones, and
+  checked against their `DESCRIPTION`. `PACKAGES` is written anew.
 - **Pub and Swift repositories** of Artifactory are reported as not migrated:
   define them by hand ([Pub](operations.md#pub-repositories-dart-and-flutter),
   [Swift](operations.md#swift-package-registries)) and publish the packages

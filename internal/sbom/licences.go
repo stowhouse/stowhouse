@@ -180,6 +180,7 @@ var purlTypes = map[string]string{
 	config.FormatComposer: "composer",
 	config.FormatConan:    "conan",
 	config.FormatPub:      "pub",
+	config.FormatCRAN:     "cran",
 }
 
 // describes reports whether comp is the version c itself: its package URL

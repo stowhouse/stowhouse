@@ -20,6 +20,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
@@ -49,6 +50,7 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatCargo:       cargo.Format{},
 	config.FormatComposer:    composer.Format{},
 	config.FormatAnsible:     ansible.Format{},
+	config.FormatCRAN:        cran.Format{},
 	config.FormatConan:       conan.Format{},
 	config.FormatConda:       conda.Format{},
 	config.FormatGeneric:     generic.Format{},

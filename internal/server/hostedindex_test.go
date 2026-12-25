@@ -161,6 +161,9 @@ func indexCases() []indexCase {
 		{format: "ansible", name: "acme.web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			return put("download/acme-web-"+v+".tar.gz", fakeupstream.AnsibleCollection(t, "acme", "web", v, map[string]any{"description": "Web " + words(v), "tags": []any{"kw"}}))
 		}},
+		{format: "cran", name: "web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
+			return put("src/contrib/web_"+v+".tar.gz", fakeupstream.CRANSource(t, "web", v, map[string]string{"Title": "Web " + words(v)}))
+		}},
 		{format: "swift", name: "acme.web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			body, ct := multipartBody(t, "source-archive", "web.zip", fakeupstream.SwiftPackage(t, "web", v), "metadata", `{"description":"Web `+words(v)+`"}`)
 			return []indexUpload{{http.MethodPut, "acme/web/" + v, body, []string{"Content-Type", ct, "Accept", "application/vnd.swift.registry.v1+json"}}}

@@ -179,6 +179,8 @@ func TestUploadFormats(t *testing.T) {
 	createHosted(t, e, "php", config.FormatComposer, nil)
 	createHosted(t, e, "dart", config.FormatPub, nil)
 	createHosted(t, e, "cols", config.FormatAnsible, nil)
+	createHosted(t, e, "rpkgs", config.FormatCRAN, nil)
+	createHosted(t, e, "rbins", config.FormatCRAN, nil)
 	createHosted(t, e, "spm", config.FormatSwift, nil)
 	rpm := fakeupstream.BuildRPM(t, fakeupstream.RPMSpec{Name: "hello", Version: "1.0", Release: "1", Arch: "noarch", Epoch: -1})
 	for _, tt := range []struct {
@@ -213,6 +215,11 @@ func TestUploadFormats(t *testing.T) {
 			[]string{"dists/corp/web/1.0.0.zip"}, "dists/corp/web/1.0.0.zip"},
 		{"spm", []string{"Name", "Version"}, []formPart{fieldPart("swiftname", "Corp.Web"), fieldPart("version", "1.0.0"), filePart("web.zip", string(fakeupstream.SwiftPackage(t, "web", "1.0.0")))},
 			[]string{"corp/web/1.0.0.zip"}, "corp/web/1.0.0.zip"},
+		{"rpkgs", []string{"R version", "macOS build", "R CMD build"}, []formPart{fieldPart("rversion", ""), fieldPart("macplatform", ""), filePart("web_1.0-2.tar.gz", string(fakeupstream.CRANSource(t, "web", "1.0-2", nil)))},
+			[]string{"src/contrib/web_1.0-2.tar.gz"}, "src/contrib/web_1.0-2.tar.gz"},
+		{"rbins", []string{"R version"}, []formPart{fieldPart("rversion", "4.4"), fieldPart("macplatform", "big-sur-arm64"),
+			filePart("web_1.0-2.zip", string(fakeupstream.CRANWindowsBinary(t, "web", "1.0-2", nil))), filePart("web_1.0-2.tgz", string(fakeupstream.CRANMacBinary(t, "web", "1.0-2", nil)))},
+			[]string{"bin/macosx/big-sur-arm64/contrib/4.4/web_1.0-2.tgz", "bin/windows/contrib/4.4/web_1.0-2.zip"}, "bin/"},
 		{"cols", []string{"Files", "ansible-galaxy collection build"}, []formPart{filePart("corp-web-1.0.0.tar.gz", string(fakeupstream.AnsibleCollection(t, "corp", "web", "1.0.0", nil)))},
 			[]string{"download/corp-web-1.0.0.tar.gz"}, "download/corp-web-1.0.0.tar.gz"},
 		{"dart", []string{"Files", "pubspec.yaml"}, []formPart{filePart("corp_web-1.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))},

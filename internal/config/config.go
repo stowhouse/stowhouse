@@ -728,6 +728,8 @@ func OSVEcosystem(format string) string {
 		return "NuGet"
 	case FormatPub:
 		return "Pub"
+	case FormatCRAN:
+		return "CRAN"
 	default:
 		return ""
 	}
@@ -2264,6 +2266,9 @@ func applyRepositoryDefaults(r *Repository) {
 		if u.MaxArtifactBytes == 0 {
 			u.MaxArtifactBytes = DefaultHuggingFaceMaxArtifactBytes
 		}
+	}
+	if r.Format == FormatCRAN && u.URL == "" {
+		u.URL = DefaultCRANURL
 	}
 	if r.Format == FormatAnsible {
 		if u.URL == "" {

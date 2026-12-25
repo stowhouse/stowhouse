@@ -25,6 +25,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
@@ -229,6 +230,7 @@ var storedLicences = map[string]func(metadata []byte) []string{
 	config.FormatConan:    conan.StoredLicences,
 	config.FormatAPK:      apk.StoredLicences,
 	config.FormatAnsible:  ansible.StoredLicences,
+	config.FormatCRAN:     cran.StoredLicences,
 }
 
 // declaredBy returns the licences d declares, nil when they are not known,

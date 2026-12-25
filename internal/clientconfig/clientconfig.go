@@ -403,6 +403,23 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		return repoURL + "/", terraformSnippets(repo, repoURL, host, pub)
 	case config.FormatComposer:
 		return repoURL, composerSnippets(repoURL, scheme, host, hosted, pub)
+	case config.FormatCRAN:
+		// R sends the user and password of the repository's URL (ADR
+		// 0151); the token is read from the environment, so the profile
+		// can be committed.
+		withToken := strings.Replace(repoURL, "://", "://stowhouse:%s@", 1)
+		note := "In ~/.Rprofile, or the project's .Rprofile. R sends the token as the password in the repository's URL; the user name is not read. This repository is the only one named, so that no package comes from a CRAN mirror. Binary packages for Windows and macOS are served where the upstream has them; on Linux R installs source packages."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "rprofile", Title: "R", Where: ".Rprofile", Note: note,
+			Text: "local({\n  token <- Sys.getenv(\"STOWHOUSE_TOKEN\")\n  options(repos = c(CRAN = sprintf(\"" + withToken + "\", token)))\n})\n\n# R\ninstall.packages(\"<package>\")\n"}}
+		if pub {
+			out = append(out, Snippet{ID: "cran-upload", Title: "Publish", Where: "shell",
+				Text: "R CMD build .\ncurl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" --upload-file '<package>_<version>.tar.gz' \\\n  '" + repoURL + "/src/contrib/<package>_<version>.tar.gz'\n",
+				Note: "R has no command that publishes. A binary package goes to bin/windows/contrib/<R x.y>/<package>_<version>.zip or bin/macosx/<platform>/contrib/<R x.y>/<package>_<version>.tgz. The index PACKAGES is written by the server."})
+		}
+		return repoURL, out
 	case config.FormatAnsible:
 		// One Galaxy server, the repository's root (ADR 0153). The token
 		// is read from the environment, so ansible.cfg can be committed.

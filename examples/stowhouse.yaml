@@ -548,6 +548,22 @@ repositories:
   #     members: [dart-internal, pub-dev]
   #     writable_member: dart-internal
   #     exclusive: ["corp_*"]
+  # R packages in the layout of CRAN for install.packages (ADR 0151).
+  # upstream.url defaults to https://cloud.r-project.org. PACKAGES is
+  # filtered by policy; min-age counts from the first sight of a version.
+  # - name: cran
+  #   format: cran
+  #   type: proxy
+  #   policy: [min-age]
+  # - name: r-internal
+  #   format: cran
+  #   type: hosted
+  # - name: r
+  #   format: cran
+  #   type: group
+  #   group:
+  #     members: [r-internal, cran]
+  #     writable_member: r-internal
   # Ansible Galaxy collections for ansible-galaxy collection install and
   # publish (ADR 0153). upstream.url defaults to https://galaxy.ansible.com.
   # OSV has no data for these. Roles are not served.
@@ -684,7 +700,7 @@ repositories:
 
   # A hosted npm repository: it stores what `npm publish` sends (ADR 0018).
   # Hosted formats are npm, pypi, maven, go, cargo, generic, oci, helm,
-  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, ansible, apt and rpm; no
+  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, ansible, cran, apt and rpm; no
   # upstream block.
   - name: npm-internal
     format: npm
