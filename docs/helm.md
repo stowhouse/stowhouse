@@ -100,6 +100,7 @@ that, and CI runs it on the ConfigMap the chart renders
 | `tokens.existingSecret` / `key` | `<fullname>-tokens` / `tokens.yaml` | Mounted read-only as a directory at `dir(config.auth.tokens_file)`, never with `subPath`, so Secret updates reach the pod and stowhouse reloads them without a restart. |
 | `upstreamCredentials.existingSecret` | none | Credentials for private upstreams (ADR 0088), one key `NAME.yaml` each, mounted read-only as a directory at `config.upstream_credentials.dir`, which must be set. Adding or rotating one needs no restart. See operations.md, "Upstream credentials from a directory". To mount the directory another way (a CSI driver), leave this empty and use `extraVolumes`. |
 | `tls.existingSecret` / `certKey` / `keyKey` | none / `tls.crt` / `tls.key` | The certificate for `config.server.tls`, mounted read-only as a directory where that says. See "TLS in the pods". |
+| `tls.clientCA.existingSecret` / `existingConfigMap` / `caKey` / `crlKey` | none / none / `ca.crt` / none | The certificate authorities of `config.server.tls.client_auth`, from one of the two objects, mounted read-only as a directory where `ca_file` says. See "Client certificates". |
 | `extraEnv` / `extraEnvFrom` | none | Extra container environment. Use it with `valueFrom.secretKeyRef` (or `envFrom` a Secret) to feed the variables a repository's `upstream.credentials` names (ADR 0022); the chart has no dedicated Secret for them. |
 | `tmp.sizeLimit` / `medium` | `4Gi` / disk | The writable `/tmp` (`TMPDIR`). See "Disk". |
 | `persistence.*` | off | Only for `storage.blob.type: fs`. See "Filesystem blobs". |
@@ -154,7 +155,7 @@ The chart refuses to render (with a message naming the fix) when:
   `oidc.existingSecret` (`secrets.oidcClientSecret` with `secrets.create`),
   or with a NetworkPolicy that has no egress rule that could reach the
   issuer (`egress.upstream.cidrs`, `egress.oidc` and `egress.extra` all
-  empty). `ui.oidc` may be missing with `ui.oidc_providers`, `ui.ldap`, `ui.proxy_sign_in` or `ui.local_users.enabled`. The chart's values do not take `ui.saml_providers` yet ([ADR 0138](adr/0138-saml-single-sign-on.md));
+  empty). `ui.oidc` may be missing with `ui.oidc_providers`, `ui.ldap`, `ui.proxy_sign_in` or `ui.local_users.enabled`. `ui.saml_providers` ([ADR 0138](adr/0138-saml-single-sign-on.md)) is enough too, and needs no client secret: see "SAML sign-in";
 - `ui.local_users.mfa` or `ui.local_users.password_max_age` is set with a release
   tag of the image up to 0.11.0, which does not know the key. The variables of
   `mfa.key_envs` come from a Secret of yours, through `extraEnv`;
@@ -703,6 +704,71 @@ service:
   Service has pods of both kinds, and some requests fail.
 - It needs an image newer than 0.11.0; the chart refuses an older release tag.
 
+### Client certificates
+
+`config.server.tls.client_auth` makes the pods ask clients for a certificate
+([ADR 0142](adr/0142-client-certificates-and-webauthn.md); operations.md,
+"Client certificates"). The authorities that issue them come from a Secret or
+a ConfigMap of yours:
+
+```yaml
+config:
+  server:
+    tls:
+      cert_file: /etc/stowhouse/tls/tls.crt
+      key_file: /etc/stowhouse/tls/tls.key
+      client_auth:
+        mode: request
+        ca_file: /etc/stowhouse/client-ca/ca.crt
+tls:
+  existingSecret: stowhouse-tls
+  clientCA:
+    existingConfigMap: client-cas     # or existingSecret
+    caKey: ca.crt
+```
+
+- The object is mounted in the directory of `ca_file`, which must be a
+  directory of its own: not the one of the server's certificate. A changed
+  bundle reaches the pods when the kubelet updates the volume and is used
+  without a restart.
+- `tls.clientCA.crlKey` is the key of the revocation lists in the same
+  object. `client_auth.crl_file` must then be set, in the same directory.
+- Without `tls.clientCA`, mount the files yourself with `extraVolumes`.
+- **`mode: require` is refused while a probe is an `httpGet`**: the kubelet
+  presents no certificate, so no probe would succeed and no pod would become
+  ready. Keep `request`, with which a client without a certificate needs a
+  token as before. Prometheus needs a certificate with `require` as well.
+- The pods must terminate TLS themselves for this. Behind an Ingress or a
+  Gateway that terminates it, the pods never see the client's certificate.
+
+### SAML sign-in
+
+`config.ui.saml_providers` is accepted by the values schema and written to
+the configuration file as it is:
+
+```yaml
+config:
+  server: {base_url: https://stowhouse.example.com}
+  ui:
+    enabled: true
+    saml_providers:
+      - name: corp
+        idp_entity_id: https://idp.example.com/metadata
+        idp_metadata_url: https://idp.example.com/metadata
+        admin_groups: [stowhouse-admins]
+```
+
+- No Secret is needed unless requests are signed. A request signing key
+  comes from `request_signing_key_env`, with `extraEnv` from a Secret of
+  yours, or from `request_signing_key_file`, mounted with `extraVolumes`.
+  `idp_metadata_file` is mounted the same way.
+- With `networkPolicy.enabled`, the pods must reach `idp_metadata_url`. The
+  default egress reaches public addresses. An identity provider on a private
+  address needs a rule in `networkPolicy.egress.extra`, and the chart refuses
+  a provider that only has `idp_metadata_url` when no egress rule could
+  reach it.
+- It needs an image newer than 0.11.0; the chart refuses an older release
+  tag.
 ## Metrics
 
 `serviceMonitor.enabled` scrapes `config.metrics.path` on the `http` port.

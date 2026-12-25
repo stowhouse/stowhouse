@@ -13,6 +13,10 @@ annotations:
   artifacthub.io/license: Apache-2.0
   # Changes since chart 0.3.0.
   artifacthub.io/changes: |
+    - kind: fixed
+      description: The values schema refused config.ui.saml_providers (SAML sign-in; ADR 0138), and config.ui.enabled with only SAML providers failed the render. Both are accepted now. It needs an image newer than 0.11.0, and the chart refuses an older release tag.
+    - kind: added
+      description: tls.clientCA (existingSecret or existingConfigMap, caKey, crlKey) mounts the certificate authorities of config.server.tls.client_auth (ADR 0142) in the directory of ca_file. The chart refuses client_auth.mode require while a probe is an httpGet, since the kubelet has no client certificate.
     - kind: added
       description: config.signing_keys[].vault (a signing key that stays in a HashiCorp Vault Transit mount; ADR 0155) needs an image newer than 0.11.0, and the chart refuses an older release tag. The token comes from the environment (token_env, with extraEnv from a Secret) or from a file a Vault Agent sidecar writes (token_file); Vault's address needs a rule in networkPolicy.egress.extra. Set it only after every replica runs a release that knows the key.
     - kind: added
