@@ -347,6 +347,9 @@ func TestOCITokenLogin(t *testing.T) {
 	if code != http.StatusUnauthorized || h.Get("WWW-Authenticate") != `Basic realm="stowhouse"` || !strings.Contains(body, "UNAUTHORIZED") {
 		t.Errorf("token endpoint with bad credentials = %d %v %s", code, h.Values("WWW-Authenticate"), body)
 	}
+	if got := h.Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("token endpoint X-Content-Type-Options = %q, want nosniff", got)
+	}
 	// Nobody's token does not log in to a registry with closed
 	// repositories.
 	anon := &ociClient{r: r}
