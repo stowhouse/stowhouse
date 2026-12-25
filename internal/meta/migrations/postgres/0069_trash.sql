@@ -1,8 +1,9 @@
 -- The trash can (ADR 0137). Additive only: a replica of the previous
 -- release runs beside this schema during a rolling upgrade. It never
--- writes these tables, so what it deletes is not kept, and its blob
--- garbage collection does not know trash_blobs: see the upgrade note in
--- operations.md before turning the trash on.
+-- writes these tables, so what it deletes is not kept. Its blob garbage
+-- collection does not know trash_blobs, and deletes nothing while this
+-- migration is applied (ADR 0038, E-2: the schema must be the binary's).
+-- See the upgrade note in operations.md before turning the trash on.
 
 -- One row per deleted version (or file of no version) that a restore can
 -- put back. content is everything the restore writes: the version's row,
