@@ -116,6 +116,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/blobmove"
 	"github.com/stowhouse/stowhouse/internal/builds"
+	"github.com/stowhouse/stowhouse/internal/clientcert"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/decompress"
 	"github.com/stowhouse/stowhouse/internal/evaluate"
@@ -263,6 +264,9 @@ type Server struct {
 	// it serves plain HTTP. certReload is how often its files are read.
 	cert       *certificate
 	certReload time.Duration
+	// clientCerts verifies TLS client certificates (server.tls.client_auth,
+	// ADR 0142); nil when the listener asks for none.
+	clientCerts *clientcert.Authority
 
 	meta meta.Store
 	// search runs the background indexing of upstream metadata.
@@ -397,6 +401,11 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	if s.cert, err = newCertificate(ctx, cfg.Server.TLS, s.log); err != nil {
 		return nil, fmt.Errorf("server: %w", err)
 	}
+	if t := cfg.Server.TLS; t != nil && t.ClientAuth.On() {
+		if s.clientCerts, err = clientcert.New(clientcert.Options{Config: t.ClientAuth, Logger: s.log}); err != nil {
+			return nil, fmt.Errorf("server: %w", err)
+		}
+	}
 
 	openMeta, openBlobs := o.OpenMeta, o.OpenBlobs
 	if openMeta == nil {
@@ -437,6 +446,10 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	s.metrics = metrics.New(s.registry)
 	s.search.obs = s.metrics
 	s.cert.observe(s.metrics)
+	if s.clientCerts != nil {
+		s.clientCerts.Observe(s.metrics)
+		s.metrics.ObserveClientCAReload("")
+	}
 	if ro, ok := ms.(meta.RetryObserver); ok {
 		ro.SetRetryHook(s.metrics.MetadataRetry)
 	}
@@ -560,6 +573,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		Config: cfg, TrustedProxies: cfg.Server.TrustedProxyPrefixes(), Logger: s.log, Observer: s.metrics,
 		RobotTokens: s.meta, FederationRules: s.meta, OnRateLimited: noteLimited, RateLimitBody: s.rateLimitBody,
 		OnAddressRefused: s.auditAddressRefusal, AgentRuns: s.meta,
+		ClientCertificates: s.clientCerts, OnCertificate: s.auditCertificate,
 	}); err != nil {
 		return nil, fmt.Errorf("server: %w", err)
 	}
@@ -698,7 +712,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	}
 	evaluations := evaluate.New(evaluateRepos{s}, s.log)
 	if cfg.UI.Enabled {
-		if s.sessions, err = newSessions(cfg, s.meta, s.authn, o.OIDCHTTPClient, s.log, s.audit, s.disableRoleless, hasher); err != nil {
+		if s.sessions, err = newSessions(cfg, s.meta, s.authn, s.clientCerts, o.OIDCHTTPClient, s.log, s.audit, s.disableRoleless, hasher); err != nil {
 			return nil, err
 		}
 		s.sessions.Mount(func(pattern string, h http.Handler) { s.endpoint(mux, pattern, h) })
@@ -1001,7 +1015,7 @@ func (s *Server) disableRoleless(ctx context.Context, userID int64) error {
 // ui.ldap.bind_password_env and ui.proxy_sign_in.secret_env name, and the keys of
 // ui.local_users.mfa.key_envs likewise; an error names the variable, never
 // the value.
-func newSessions(cfg *config.Config, store meta.Store, authn *auth.Authenticator, hc *http.Client, log *slog.Logger, rec *audit.Recorder, disable func(context.Context, int64) error, hasher *users.Hasher) (*session.Manager, error) {
+func newSessions(cfg *config.Config, store meta.Store, authn *auth.Authenticator, certs *clientcert.Authority, hc *http.Client, log *slog.Logger, rec *audit.Recorder, disable func(context.Context, int64) error, hasher *users.Hasher) (*session.Manager, error) {
 	// With neither ui.oidc nor ui.oidc_providers there is no relying party.
 	var client *oidc.Client
 	providers := map[string]*oidc.Client{}
@@ -1046,7 +1060,7 @@ func newSessions(cfg *config.Config, store meta.Store, authn *auth.Authenticator
 			return nil, fmt.Errorf("server: environment variable %s, which should hold the secret of the reverse proxy that signs people in (ui.proxy_sign_in), %w", p.SecretEnv, err)
 		}
 	}
-	m, err := session.New(session.Options{Config: cfg, MFAKeys: keys, ProxySecret: proxySecret, Store: store, OIDC: client, OIDCProviders: providers, SAMLProviders: samlProviders, Directory: directory, Tokens: authn, Logger: log, Page: ui.PageWriter(cfg), Audit: rec, DisableUser: disable, Hasher: hasher})
+	m, err := session.New(session.Options{Config: cfg, Certificates: certs, MFAKeys: keys, ProxySecret: proxySecret, Store: store, OIDC: client, OIDCProviders: providers, SAMLProviders: samlProviders, Directory: directory, Tokens: authn, Logger: log, Page: ui.PageWriter(cfg), Audit: rec, DisableUser: disable, Hasher: hasher})
 	if err != nil {
 		return nil, fmt.Errorf("server: %w", err)
 	}
@@ -1405,6 +1419,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	wg.Go(func() { s.authn.Run(bg) })
 	wg.Go(func() { s.credentials.Run(bg) })
 	wg.Go(func() { s.cert.run(bg, s.certReload) })
+	if s.clientCerts != nil {
+		wg.Go(func() { s.clientCerts.Run(bg, s.certReload) })
+	}
 	wg.Go(func() { s.held.run(bg) })
 	wg.Go(func() { s.approvals.run(bg) })
 	wg.Go(func() { s.sigstore.Run(bg) })
@@ -1436,7 +1453,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	serve := srv.Serve
 	if s.cert != nil {
-		s.cert.configure(srv)
+		s.cert.configure(srv, s.clientCerts)
 		serve = func(ln net.Listener) error { return srv.ServeTLS(ln, "", "") }
 	}
 	errc := make(chan error, 1)

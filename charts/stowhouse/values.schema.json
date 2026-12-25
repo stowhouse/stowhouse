@@ -184,6 +184,19 @@
                 "sign_out_url": { "type": "string", "pattern": "^(https://|/)" }
               }
             },
+            "certificate_sign_in": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+                "display_name": { "type": "string" },
+                "match": { "type": "object" },
+                "username_from": { "enum": ["common_name", "email"] },
+                "groups_from": { "enum": ["organization", "organizational_unit"] },
+                "admin_groups": { "$ref": "#/$defs/stringList" },
+                "viewer_groups": { "$ref": "#/$defs/stringList" }
+              }
+            },
             "local_users": {
               "type": "object",
               "additionalProperties": false,
@@ -234,6 +247,7 @@
               { "required": ["oidc_providers"], "properties": { "oidc_providers": { "minItems": 1 } } },
               { "required": ["ldap"] },
               { "required": ["proxy_sign_in"] },
+              { "required": ["certificate_sign_in"] },
               { "required": ["local_users"], "properties": { "local_users": { "required": ["enabled"], "properties": { "enabled": { "const": true } } } } }
             ],
             "properties": {

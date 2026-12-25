@@ -18,6 +18,16 @@ server:
   # tls:
   #   cert_file: /etc/stowhouse/tls/tls.crt
   #   key_file: /etc/stowhouse/tls/tls.key
+  #   # Client certificates (ADR 0142). request asks for one and serves
+  #   # clients without; require gives them no connection, probes and
+  #   # /metrics included. Nothing is read from a proxy's headers.
+  #   # docs/operations.md, "Client certificates".
+  #   client_auth: # off unless mode says otherwise
+  #     mode: "off"               # off, request or require
+  #     ca_file: /etc/stowhouse/tls/clients.pem  # the authorities; read again every 10 s
+  #     # With it, every authority needs a current list here, or its
+  #     # certificates are refused.
+  #     # crl_file: /etc/stowhouse/tls/clients.crl
   # Reverse proxies (CIDR prefixes) whose X-Forwarded-For header is believed
   # for the client IP in the audit log and the limit on failed sign-ins.
   # Default none: the peer address is used. List only the proxies' own
@@ -1349,6 +1359,26 @@ auth:
     #   bearer_token_file: /var/run/secrets/stowhouse/kubernetes/token
     #   claims: {sub: "system:serviceaccount:ci:builder"}
     #   repositories: ["*"]
+  # Client certificates instead of tokens (ADR 0142); needs
+  # server.tls.client_auth. A rule matches a verified certificate by the
+  # authority above it and by its names, with the patterns of federation
+  # claims, and grants what a token would. First match wins; a certificate no
+  # rule matches may do nothing. A request with a token is the token's.
+  # client_certificates:
+  #   - name: build
+  #     match:
+  #       # openssl x509 -in ca.pem -noout -pubkey | openssl pkey -pubin -outform der | sha256sum
+  #       issuer_spki_sha256: ["0000000000000000000000000000000000000000000000000000000000000000"]
+  #       # issuer_subject: ["CN=Acme Workload CA,O=Acme"]
+  #       uri: ["spiffe://example.org/ns/build/sa/*"]
+  #       # dns: ["*.build.example.com"]
+  #       # email: ["*@example.com"]
+  #       # common_name: ["ci-*"]
+  #     # principal: uri          # the name in the audit log: uri, dns, email or common_name
+  #     repositories: [npm-internal]
+  #     scopes: [read, write]
+  #     paths: ["@acme/*"]
+  #     # allowed_cidrs: ["10.0.0.0/8"]
 
 # Admin API (/api/v1) and web UI (/ui/), ADR 0015, with OIDC sign-in
 # (ADR 0016). Off by default; when off neither is mounted. Enabling it needs
@@ -1470,6 +1500,18 @@ auth:
 #     admin_groups: [stowhouse-admins]
 #     viewer_groups: [stowhouse-viewers]
 #     # sign_out_url: /oauth2/sign_out  # a link on the signed-out page
+#   # People with a client certificate, at /ui/auth/certificate (ADR 0142);
+#   # needs server.tls.client_auth, so it stays commented out here.
+#   # docs/ui.md, "Sign-in by a certificate".
+#   # certificate_sign_in:
+#   #   name: cert                # part of each user's identity; do not change it later
+#   #   display_name: "Staff certificate"
+#   #   match:                    # which certificates are people's; set it
+#   #     issuer_subject: ["CN=Acme People CA,O=Acme"]
+#   #   username_from: common_name      # or email: the one email address of the certificate
+#   #   groups_from: organization       # or organizational_unit
+#   #   admin_groups: [stowhouse-admins]
+#   #   viewer_groups: [stowhouse-viewers]
 #   # Local users: username and password sign-in at /ui/auth/local, for one
 #   # break-glass admin while the identity provider is down (ADR 0062). With
 #   # it on, ui.oidc may be left out: the UI then has local sign-in only.

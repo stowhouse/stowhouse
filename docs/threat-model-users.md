@@ -141,6 +141,26 @@ metadata file or what the metadata URL answers, is anybody. With
 session outlives the person's at the identity provider; there is no single
 logout. The signature check is a library's (goxmldsig), behind the checks above.
 
+## Client certificates (ADR 0142)
+
+New boundary: the TLS handshake of the server's own listener, and
+`/ui/auth/certificate`.
+
+| STRIDE | Threat | Mitigation |
+|---|---|---|
+| S/E | A certificate of another authority, expired, not valid yet, or made for servers | No connection: the handshake verifies against `ca_file`, the dates and the extended key usage; each request verifies again |
+| S/E | Somebody sends a certificate in a header, straight to the server or through a proxy | No header is read; only the connection's own certificate counts |
+| S/E | A certificate is revoked, or its authority removed, while a connection or a resumed TLS session lives | Each request is verified against the files as they are; a good answer is kept 5 minutes at most and dropped when the files change |
+| S/E | A revocation list is withheld or left to go stale so that a revoked certificate passes | With `crl_file`, an issuer without a current list signed by it refuses all its certificates; lists that cover only part are refused |
+| E | A certificate that verifies but that no rule names gets a default right | It is a principal with no grants, answered 403; anonymous read is all it has |
+| E | A second authority in `ca_file` issues a name a rule trusts | `issuer_spki_sha256` and `issuer_subject` match against the verified chain; the operator must set them (hardening) |
+| E | A name with a wildcard-like or odd form matches a wider pattern | Names are compared as the certificate has them, `*` stops at `/`; a matched name that a log line cannot show gets no rule |
+| S | A person by certificate passes for a local, directory, proxy or single sign-on user, or a machine for a person | Principals are `cert:<rule>:<name>`; a rule and the sign-in cannot share a name; a bare subject that begins `cert:` is refused elsewhere |
+| S | Another site signs somebody in with the certificate their browser sends by itself (login CSRF) | A form with a pre-session CSRF cookie and an origin check; `GET` signs nobody in; a certificate is no session for `/ui/` or state-changing UI requests |
+| R | Nobody can tell which certificate acted | `client_certificate` and `user_login` events carry subject, serial number and SHA-256; the principal is in every event |
+| D | Certificates that do not verify fill the audit log, or lock out a rule | They fail in the handshake, before any request; refusals at request time count against the client address as wrong tokens do; events are one per certificate and result in 5 minutes |
+| D | A damaged `ca_file` or `crl_file` shuts everybody out | The previous content stays in force; the metric and log say so |
+
 ## Roles per repository (ADR 0063)
 
 Someone may hold a role on single repositories through a binding, on their
@@ -218,8 +238,8 @@ secrets.
 
 ## Out of scope here
 
-SCIM and group sync (user groups have an id and an external id for it, ADR 0139), WebAuthn for local users (a follow-up of ADR 0120),
-passwordless local accounts.
+SCIM and group sync (user groups have an id and an external id for it, ADR 0139), WebAuthn for local users (a follow-up of
+ADR 0120), passwordless local accounts.
 
 ## Residual risks the ADR must state
 

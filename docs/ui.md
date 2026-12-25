@@ -277,6 +277,7 @@ ui:
   # saml_providers:           # SAML 2.0 identity providers (ADR 0138); see "SAML"
   # ldap:                     # LDAP or Active Directory accounts (ADR 0087); see below
   # proxy_sign_in:            # people a reverse proxy has authenticated (ADR 0136); see below
+  # certificate_sign_in:      # people with a TLS client certificate (ADR 0142); see below
   local_users:                # username and password sign-in (ADR 0062); default off
     enabled: false
     max_concurrent_hashes: 2  # argon2id hashes at once per replica, about 19 MiB each
@@ -541,7 +542,7 @@ one, give it a long random password, and alert on its `user_sign_in` rows
 (package `local:<username>`) in the audit log.
 
 **No identity provider.** `ui.oidc` may be left out when `ui.local_users.enabled`
-is true (or with `ui.ldap` or `ui.proxy_sign_in`, below). The UI then offers only the local form: `/ui/auth/login` redirects
+is true (or with `ui.ldap`, `ui.proxy_sign_in` or `ui.certificate_sign_in`, below). The UI then offers only the local form: `/ui/auth/login` redirects
 to `/ui/auth/local` (keeping the return address), `/ui/auth/callback` is not
 served, and the form shows no single sign-on link. No client secret is read,
 and the Helm chart needs no `oidc.existingSecret` or issuer egress rule. The
@@ -975,6 +976,54 @@ tested with nginx 1.24 and a stand-in for oauth2-proxy.
   time, so nobody can sign in in between; sessions go on.
 
 Set the block after every replica runs a release that knows it.
+
+## Sign-in by a certificate
+
+With `ui.certificate_sign_in`, people whose browser presents a TLS client
+certificate (a smart card, a certificate of the company's authority) sign in at
+`/ui/auth/certificate` ([ADR 0142](adr/0142-client-certificates-and-webauthn.md)).
+It needs [`server.tls.client_auth`](operations.md#client-certificates), so
+stowhouse must end TLS itself: behind a proxy that ends it there is no
+certificate, and none is read from a header.
+
+```yaml
+ui:
+  certificate_sign_in:
+    name: cert                   # users are cert:<name>:<username>; do not change it later
+    display_name: "Staff certificate"
+    match:
+      issuer_subject: ["CN=Acme People CA,O=Acme"]
+    username_from: common_name   # or email
+    groups_from: organization    # or organizational_unit
+    admin_groups: [stowhouse-admins]
+    viewer_groups: [stowhouse-viewers]
+```
+
+- **`match`** says which certificates are people's, with the fields of
+  `auth.client_certificates[].match`. Set it whenever `ca_file` also holds an
+  authority for machines: without it every certificate that verifies is
+  somebody's sign-in. `name` cannot be the name of a rule of
+  `auth.client_certificates`.
+- **The user name** is the common name, or with `username_from: email` the one
+  email address among the certificate's alternative names, in lower case. A
+  name with spaces or control characters, none, or more than one email address
+  is refused. Use what your authority never gives to a second person.
+- **Roles** come from `admin_groups` and `viewer_groups`, compared with the
+  organization (`O`) or organizational unit (`OU`) values of the subject, and
+  from [role bindings](#role-bindings) on the user or those groups. Somebody
+  with no role is refused. They are read at each sign-in.
+- **The page signs in on a button**, with a token of its own, so a link from
+  elsewhere cannot start a session. The session is an ordinary one, a cookie,
+  and goes on without the certificate: to end a person's access, disable the
+  user or end their [sessions](#your-sessions) as well as revoking the
+  certificate. The session lifetime is `session_ttl`.
+- **Refusals** (a certificate that does not verify, is not matched, or has no
+  usable name) are audited as `user_login_refuse` with the certificate's
+  subject, serial number and SHA-256. Sign-ins are `user_login` with the same.
+- **Other ways in** stay and are linked. Two-step sign-in is for local users.
+  `ada` by certificate and the local user `ada` are two users.
+- Browsers choose a certificate once for a connection. To sign in as somebody
+  else, close the browser or its private window.
 
 ## Security model
 
