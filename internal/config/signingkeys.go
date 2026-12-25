@@ -87,6 +87,8 @@ func signingOf(r Repository) signingRef {
 		return r.RPM.signing()
 	case r.Format == FormatAPK && r.APK != nil:
 		return r.APK.signing()
+	case r.Format == FormatHex && r.Hex != nil:
+		return r.Hex.signing()
 	}
 	return signingRef{}
 }

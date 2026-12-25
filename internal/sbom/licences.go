@@ -181,6 +181,7 @@ var purlTypes = map[string]string{
 	config.FormatConan:    "conan",
 	config.FormatPub:      "pub",
 	config.FormatCRAN:     "cran",
+	config.FormatHex:      "hex",
 }
 
 // describes reports whether comp is the version c itself: its package URL

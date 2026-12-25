@@ -115,6 +115,7 @@ func TestReplicatedRepositoryCheck(t *testing.T) {
 		{"rpm unsigned", proxy(FormatRPM, ok, func(r *Repository) { r.RPM = &RPMSettings{AllowSHA1: true} }), []string{"rpm.verify_repomd", "rpm.allow_sha1"}, AllowUnverified},
 		{"maven unchecked", proxy(FormatMaven, ok, func(r *Repository) { r.Maven = &MavenSettings{} }), []string{"maven.require_checksums"}, AllowUnverified},
 		{"apk key", proxy(FormatAPK, ok, func(r *Repository) { r.APK = &APKSettings{SigningKey: "k"} }), []string{"apk.signing_key"}, AllowSigningKeys},
+		{"hex key", proxy(FormatHex, ok, func(r *Repository) { r.Hex = &HexSettings{SigningKey: "k"} }), []string{"hex.signing_key"}, AllowSigningKeys},
 		{"go checksum database", proxy(FormatGo, ok, func(r *Repository) {
 			r.Upstream.ArtifactHosts = nil
 			r.Go = &GoSettings{SumDB: GoSumDB{Name: "mine", URL: ok, PublicKey: "mine+x"}}
@@ -176,7 +177,7 @@ func TestReplicatedRepositoryFields(t *testing.T) {
 		want map[string]string
 	}{
 		{reflect.TypeFor[Repository](), map[string]string{
-			"Name": harmless, "Format": harmless, "Type": harmless, "Upstream": checked, "Go": checked, "Apt": checked, "RPM": checked, "APK": checked,
+			"Name": harmless, "Format": harmless, "Type": harmless, "Upstream": checked, "Go": checked, "Apt": checked, "RPM": checked, "APK": checked, "Hex": checked,
 			"Maven": checked, "Terraform": harmless, "PyPI": harmless, "Generic": harmless, "HuggingFace": harmless, "Hosted": harmless, "Group": reference, "OCI": harmless,
 			"Policy": reference, "DryRun": checked, "AnonymousRead": checked, "Retention": harmless, "Replication": file, "Quota": harmless, "Cache": harmless, "Trash": harmless,
 		}},
@@ -198,6 +199,9 @@ func TestReplicatedRepositoryFields(t *testing.T) {
 		}},
 		{reflect.TypeFor[APKSettings](), map[string]string{
 			"KeyFiles": file, "Keys": harmless, "FilterIndex": harmless, "SigningKeyEnv": file, "SigningKeyEnvs": file, "SigningKey": checked,
+		}},
+		{reflect.TypeFor[HexSettings](), map[string]string{
+			"KeyFiles": file, "Keys": harmless, "SigningKeyEnv": file, "SigningKey": checked,
 		}},
 		// RedirectDownloads needs signed_urls in the file here: without it
 		// the repository is refused.

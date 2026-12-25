@@ -381,6 +381,11 @@ key repositories[].group block
 key repositories[].group.exclusive list of string
 key repositories[].group.members list of string
 key repositories[].group.writable_member string
+key repositories[].hex block
+key repositories[].hex.key_files list of string
+key repositories[].hex.keys list of string
+key repositories[].hex.signing_key string
+key repositories[].hex.signing_key_env string
 key repositories[].hosted block
 key repositories[].hosted.deployment string
 key repositories[].hosted.max_upload_bytes int64

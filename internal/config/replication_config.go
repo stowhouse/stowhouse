@@ -140,6 +140,9 @@ func (r *RuntimeReplication) CheckRepository(repo Repository) error {
 	if s := repo.APK; s != nil {
 		need(s.signing().field() != "", AllowSigningKeys, "apk.signing_key", "signs with a key of this installation")
 	}
+	if s := repo.Hex; s != nil {
+		need(s.signing().field() != "", AllowSigningKeys, "hex.signing_key", "signs with a key of this installation")
+	}
 	if repo.Type != TypeProxy {
 		return errors.Join(errs...)
 	}

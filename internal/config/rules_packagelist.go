@@ -54,7 +54,7 @@ type PackageListEntry struct {
 // (digests), apt and rpm, and generic files, which have none.
 func VersionScheme(format string) version.Scheme {
 	switch format {
-	case FormatNPM, FormatGo, FormatCargo, FormatHelm, FormatTerraform, FormatPub, FormatSwift, FormatAnsible:
+	case FormatNPM, FormatGo, FormatCargo, FormatHelm, FormatTerraform, FormatPub, FormatSwift, FormatAnsible, FormatHex:
 		return version.SchemeSemVer
 	case FormatPyPI:
 		return version.SchemePEP440
@@ -79,7 +79,7 @@ func VersionScheme(format string) version.Scheme {
 }
 
 // packageListFormats are the values of PackageListEntry.Ecosystem.
-var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatPub, FormatSwift, FormatAnsible, FormatCRAN}
+var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatPub, FormatSwift, FormatAnsible, FormatCRAN, FormatHex}
 
 func init() {
 	RegisterRuleType(RuleType{

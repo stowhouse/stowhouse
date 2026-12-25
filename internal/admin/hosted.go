@@ -238,7 +238,7 @@ func (s *Service) DeleteHostedFile(ctx context.Context, actor, repo, path string
 		return meta.HostedFile{}, err
 	}
 	switch r.Config.Format {
-	case config.FormatNPM, config.FormatGo, config.FormatCargo, config.FormatHelm, config.FormatComposer, config.FormatConan, config.FormatNuGet, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN:
+	case config.FormatNPM, config.FormatGo, config.FormatCargo, config.FormatHelm, config.FormatComposer, config.FormatConan, config.FormatNuGet, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN, config.FormatHex:
 		if r.Config.Format == config.FormatHelm && strings.HasSuffix(path, ".prov") {
 			break // a chart's provenance file is optional
 		}

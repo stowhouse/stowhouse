@@ -41,6 +41,9 @@ func (r Repository) Clone() Repository {
 	if r.APK != nil {
 		r.APK = r.APK.clone()
 	}
+	if r.Hex != nil {
+		r.Hex = r.Hex.clone()
+	}
 	if r.Maven != nil {
 		m := *r.Maven
 		r.Maven = &m
@@ -237,6 +240,14 @@ func (c *Config) MergeRuntimeRepository(r Repository) (Repository, error) {
 	}
 	if r.APK != nil {
 		if err := runtimeSigning(FormatAPK, r.APK.signing()); err != nil {
+			return r, err
+		}
+	}
+	if r.Hex != nil && len(r.Hex.KeyFiles) > 0 {
+		return r, &FieldError{Path: "hex.key_files", Msg: runtimeHexKeyMsg}
+	}
+	if r.Hex != nil {
+		if err := runtimeSigning(FormatHex, r.Hex.signing()); err != nil {
 			return r, err
 		}
 	}

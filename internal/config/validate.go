@@ -487,12 +487,12 @@ func (v *validator) approval(prefix string, a Approval) {
 		}
 	}
 	switch a.Ecosystem {
-	case "", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN:
+	case "", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN, FormatHex:
 	default:
 		// Formats, unlike rules and repositories, are never defined
 		// at runtime, and a coordinate's ecosystem is its format.
-		v.add(prefix+"ecosystem", "%q is not a format; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", a.Ecosystem,
-			FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN)
+		v.add(prefix+"ecosystem", "%q is not a format; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", a.Ecosystem,
+			FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN, FormatHex)
 	}
 	if msg := checkPathPattern(a.Package); msg != "" {
 		v.add(prefix+"package", "%s", msg)
@@ -576,6 +576,8 @@ func (v *validator) repositories(c *Config) {
 		}
 		switch r.Format {
 		case FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatGeneric, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatComposer, FormatConan, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN:
+		case FormatHex:
+			v.hexRepository(path, r)
 		case FormatOCI:
 			v.oci(path, r)
 		case FormatApt:
@@ -587,9 +589,9 @@ func (v *validator) repositories(c *Config) {
 		case FormatTerraform:
 			v.terraformRepository(path, r)
 		case "":
-			v.add(path+".format", "required; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN)
+			v.add(path+".format", "required; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN, FormatHex)
 		default:
-			v.add(path+".format", "must be %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s, got %q", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN, r.Format)
+			v.add(path+".format", "must be %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s, got %q", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, FormatCRAN, FormatHex, r.Format)
 		}
 		switch {
 		case r.Go != nil && r.Format != FormatGo:
@@ -607,6 +609,9 @@ func (v *validator) repositories(c *Config) {
 		}
 		if r.APK != nil && r.Format != FormatAPK {
 			v.add(path+".apk", "set only when format is %s", FormatAPK)
+		}
+		if r.Hex != nil && r.Format != FormatHex {
+			v.add(path+".hex", "set only when format is %s", FormatHex)
 		}
 		switch {
 		case r.Maven != nil && r.Format != FormatMaven:

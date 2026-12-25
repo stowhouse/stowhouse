@@ -25,6 +25,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/huggingface"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
@@ -51,6 +52,7 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatComposer:    composer.Format{},
 	config.FormatAnsible:     ansible.Format{},
 	config.FormatCRAN:        cran.Format{},
+	config.FormatHex:         hex.Format{},
 	config.FormatConan:       conan.Format{},
 	config.FormatConda:       conda.Format{},
 	config.FormatGeneric:     generic.Format{},

@@ -17,6 +17,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/conda"
 	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
@@ -188,6 +189,8 @@ func (i Item) rel() (p string, ok bool) {
 	case config.FormatCRAN:
 		// The source package; a binary is another file of the version.
 		return cran.SourcePath(c.Name, c.Version)
+	case config.FormatHex:
+		return hex.TarballPath(c.Name, c.Version)
 	case config.FormatPub:
 		return pub.UploadPath(c.Name, c.Version)
 	case config.FormatSwift:

@@ -164,6 +164,10 @@ func indexCases() []indexCase {
 		{format: "cran", name: "web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			return put("src/contrib/web_"+v+".tar.gz", fakeupstream.CRANSource(t, "web", v, map[string]string{"Title": "Web " + words(v)}))
 		}},
+		{format: "hex", name: "web", extra: "hex: {signing_key_env: INDEX_TEST_APK}", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
+			b, _, _ := fakeupstream.HexTarball(t, fakeupstream.HexPackage{Name: "web", Version: v, Licences: []string{"MIT"}, Description: "Web " + words(v)})
+			return put("tarballs/web-"+v+".tar", b)
+		}},
 		{format: "swift", name: "acme.web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			body, ct := multipartBody(t, "source-archive", "web.zip", fakeupstream.SwiftPackage(t, "web", v), "metadata", `{"description":"Web `+words(v)+`"}`)
 			return []indexUpload{{http.MethodPut, "acme/web/" + v, body, []string{"Content-Type", ct, "Accept", "application/vnd.swift.registry.v1+json"}}}
