@@ -22,7 +22,7 @@ import (
 // The Terraform acceptance test (ADR 0046 as amended, TF-3) needs two
 // things no pull-request job has: the terraform CLI (`make tools-terraform`
 // puts the pinned release in ./bin) and a checkout of the provider, which
-// lives in its own private repository. terraformProviderDirEnv names that
+// lives in its own repository. terraformProviderDirEnv names that
 // checkout. Without either the test skips, even with
 // STOWHOUSE_REQUIRE_CLIENTS=1; requireTerraformEnv=1 makes that a failure,
 // and terraform-acceptance.yml sets it.

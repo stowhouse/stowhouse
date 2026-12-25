@@ -9,18 +9,11 @@
 # node. So one run answers for both repositories: the provider works against
 # this server, and this server has not broken the provider.
 #
-# It is not a pull-request gate and no required check: it needs a secret and
-# a second repository, and a provider change must not block a server pull
-# request. It runs weekly, and on demand for any ref of the provider (run it
+# It is not a pull-request gate and no required check: it needs a second
+# repository, and a provider change must not block a server pull request. It runs weekly, and on demand for any ref of the provider (run it
 # on the provider's release candidate before tagging it).
 #
-# What it needs:
-#   - the repository secret TERRAFORM_PROVIDER_READ_TOKEN: a fine-grained
-#     token (or a GitHub App installation token) with read-only Contents
-#     access to stowhouse/terraform-provider-stowhouse and nothing else (needed
-#     only while the provider repository is private). Without it the job fails
-#     at its first step and says so; it never skips, so a green run always
-#     means the tests ran.
+# The provider's repository is public, so this needs no secret.
 #
 # Only GitHub-owned actions are used, pinned by commit SHA to releases at least
 # two weeks old (ADR 0006). Runs on a GitHub-hosted runner (`ubuntu-24.04`)
@@ -71,14 +64,6 @@ jobs:
       # A throwaway CI database, not a secret.
       STOWHOUSE_TEST_POSTGRES_DSN: postgres://stowhouse:stowhouse@127.0.0.1:5432/stowhouse?sslmode=disable
     steps:
-      - name: Require the provider read token
-        env:
-          HAVE_TOKEN: ${{ secrets.TERRAFORM_PROVIDER_READ_TOKEN != '' }}
-        run: |
-          if [ "$HAVE_TOKEN" != "true" ]; then
-            echo "::error::The secret TERRAFORM_PROVIDER_READ_TOKEN is not set, so stowhouse/terraform-provider-stowhouse cannot be checked out and the Terraform acceptance tests did not run (see the notes at the top of terraform-acceptance.yml)."
-            exit 1
-          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -87,7 +72,6 @@ jobs:
         with:
           repository: stowhouse/terraform-provider-stowhouse
           ref: ${{ inputs.provider_ref || 'main' }}
-          token: ${{ secrets.TERRAFORM_PROVIDER_READ_TOKEN }}
           path: terraform-provider-stowhouse
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

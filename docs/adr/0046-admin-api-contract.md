@@ -294,6 +294,15 @@ no configuration to compare with, so the first plan after an import may
 hold an update in place. It must not hold a create or a destroy, and the
 plan after one apply must be empty.
 
+## Amendment (2026-12-24): the provider is public (#140)
+
+stowhouse is public, so the provider is too, and it is published before
+v1.0 rather than decided again then. It is pre-1.0 itself: a minor release
+may change its schema. The acceptance workflow checks out a public
+repository, so it needs no `TERRAFORM_PROVIDER_READ_TOKEN`; it runs on a
+GitHub-hosted runner, so no egress allowlist either. A release still
+follows a green run of it.
+
 ## Amendment: the development version (2026-12-20)
 
 Until a release publishes the contract, `info.version` is the number the
