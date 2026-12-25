@@ -8,6 +8,10 @@
 {{end}}<div class="panel">
   <label for="secret">Token</label>
   <textarea id="secret" class="secret" rows="2" readonly spellcheck="false" autocomplete="off" aria-describedby="secret-hint">{{.Secret}}</textarea>
+  <div class="copy-row">
+    <button type="button" class="button secondary copy-btn" data-copy="secret" hidden>Copy token</button>
+    <span class="copy-status muted" role="status" aria-live="polite"></span>
+  </div>
   <p class="hint" id="secret-hint">Select it all and copy it into your CI's secret store. Send it as <code>Authorization: Bearer &lt;token&gt;</code> (npm, cargo) or as the password of Basic authentication with any username (pip, uv, twine).</p>
 </div>
 <section aria-labelledby="grants-h">

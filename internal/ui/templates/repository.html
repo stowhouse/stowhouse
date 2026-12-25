@@ -32,7 +32,18 @@
 {{if .Repo.Problem}}<div class="alert" role="alert"><strong>Not served.</strong> The stored settings do not validate against the current configuration file: {{.Repo.Problem}}</div>{{end}}
 {{if and .Repo.CredentialProblem (not $limited)}}<div class="alert" role="alert"><strong>Upstream not contacted.</strong> Only what is cached is served, because this server cannot use the repository's upstream credential: {{.Repo.CredentialProblem}}</div>{{end}}
 
-<section aria-labelledby="settings-h">
+<nav class="section-nav" aria-label="On this page">
+  <a href="#settings">{{if $limited}}About{{else}}Settings{{end}}</a>
+  {{if .Namespaces}}<a href="#namespaces">Namespaces</a>{{end}}
+  {{if .Replication}}<a href="#replication">Replication</a>{{end}}
+  <a href="#packages">Packages</a>
+  {{if and (ne $type "group") .PromoteTargets}}<a href="#promote">Promote</a>{{end}}
+  {{if .Retention}}<a href="#retention">Retention</a>{{end}}
+  {{if .Bound}}<a href="#role-bindings">Role bindings</a>{{end}}
+  {{if eq .Repo.Source "runtime"}}<a href="#history">History</a>{{end}}
+</nav>
+
+<section aria-labelledby="settings-h" id="settings">
   <h2 id="settings-h">{{if $limited}}About{{else}}Settings{{end}}</h2>
   <dl class="settings">
     {{if not $limited}}<dt>Source</dt><dd>{{template "source" .Repo.Source}}{{if .Repo.Replicated}} <span class="badge muted" title="Taken from another installation and changed there (replication.config).">replicated</span>{{end}}{{if .Repo.Version}} version {{.Repo.Version}}{{end}}</dd>
@@ -40,7 +51,7 @@
     <dt>Last changed</dt><dd><time datetime="{{iso .Repo.UpdatedAt}}">{{when .Repo.UpdatedAt}}</time> by {{.Repo.UpdatedBy}}</dd>{{end}}{{end}}
     <dt>Format</dt><dd>{{.Repo.Config.Format}}</dd>
     <dt>Type</dt><dd>{{$type}}</dd>
-    <dt>Client URL</dt><dd class="url"><code>{{.Endpoint}}</code></dd>
+    <dt>Client URL</dt><dd class="url"><code id="repo-client-url">{{.Endpoint}}</code> <button type="button" class="button secondary copy-btn" data-copy="repo-client-url" hidden>Copy</button><span class="copy-status muted" role="status" aria-live="polite"></span></dd>
     {{if $limited}}{{else if eq $type "group"}}{{with .Repo.Config.Group}}{{$writable := .WritableMember}}
     <dt>Members</dt><dd><ol class="rules">{{range .Members}}<li><a href="/ui/repositories/{{.}}">{{.}}</a>{{if eq . $writable}} <span class="badge accent">writable</span>{{end}}</li>{{end}}</ol>
       <span class="muted">Asked in this order. A package a hosted member holds is never taken from a proxy member.</span></dd>
@@ -147,7 +158,7 @@
       <label for="prefix">Name starts with</label>
       <input id="prefix" name="prefix" type="search" value="{{.Prefix}}" autocomplete="off">
     </div>
-    <div class="field submit"><button type="submit">Filter</button>{{if .Prefix}} <a href="/ui/repositories/{{.Repo.Name}}#packages">Clear</a>{{end}}</div>
+    <div class="field submit"><button type="submit">Filter</button>{{if .Prefix}} <a class="button quiet clear-link" href="/ui/repositories/{{.Repo.Name}}#packages">Clear</a>{{end}}</div>
   </form>
   {{if .Packages.Packages}}
   <ul class="packages">
@@ -251,7 +262,7 @@
 {{end}}
 
 {{if eq .Repo.Source "runtime"}}
-<section aria-labelledby="history-h">
+<section aria-labelledby="history-h" id="history">
   <h2 id="history-h">History</h2>
   {{if .History}}
   <p class="muted">Every change, newest first. Open one to see what it changed{{if and $canWrite .Writable}} or to restore it{{end}}.</p>

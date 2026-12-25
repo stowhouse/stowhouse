@@ -52,9 +52,9 @@
 </section>
 
 {{if not $limited}}<section class="panel" aria-labelledby="osv-h">
-  <h2 id="osv-h">OSV {{if not .VulnerabilityFeeds}}malicious-package {{end}}feeds</h2>
-  {{if not .OSV}}<p class="muted">The OSV sync is off (osv.enabled: false).</p>
-  {{else if not .Feeds}}<p class="muted">No ecosystems are synced.</p>
+  <div class="panel-heading"><h2 id="osv-h">OSV {{if not .VulnerabilityFeeds}}malicious-package {{end}}feeds</h2></div>
+  {{if not .OSV}}<div class="empty"><p>The OSV sync is off (osv.enabled: false).</p></div>
+  {{else if not .Feeds}}<div class="empty"><p>No ecosystems are synced.</p></div>
   {{else}}
   <p class="muted">Synced every {{duration .SyncInterval}}; a feed is marked stale after two intervals without a successful sync.</p>
   <div class="table-wrap"><table>
@@ -73,7 +73,7 @@
   {{end}}
 </section>
 {{if .ExploitFeeds}}<section class="panel" aria-labelledby="exploit-h">
-  <h2 id="exploit-h">Exploit feeds</h2>
+  <div class="panel-heading"><h2 id="exploit-h">Exploit feeds</h2></div>
   <p class="muted">CISA's Known Exploited Vulnerabilities (kev) and FIRST's exploit prediction scores (epss), for the conditions of vulnerability rules. A feed is marked stale after two intervals without a successful sync.</p>
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">Feed</th><th scope="col">Synced every</th><th scope="col">Last success</th><th scope="col">Last attempt</th><th scope="col" class="num">Records</th><th scope="col">State</th></tr></thead>

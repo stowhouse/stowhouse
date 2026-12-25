@@ -48,7 +48,9 @@
       {{$d := .Query.Decision}}{{range .Decisions}}<option value="{{.}}"{{if eq . $d}} selected{{end}}>{{.}}</option>{{end}}
     </select>
   </div>
-  <div class="field submit"><button type="submit">Filter</button>{{if .Filtered}} <a href="{{.ClearURL}}">Clear</a>{{end}}</div>
+  <div class="field submit">
+    <button type="submit">Filter</button>{{if .Filtered}} <a class="button quiet clear-link" href="{{.ClearURL}}">Clear</a>{{end}}
+  </div>
 </form>
 </div>
 {{with .Query.AgentRun}}<p>Only what was done with the token of agent run {{.}}. The names of the agent and the run are what the caller who made it said, not proven.</p>{{end}}
