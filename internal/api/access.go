@@ -21,17 +21,26 @@ import (
 // read.
 
 // repositoryActions are the actions a role on one repository can allow
-// there, with the least role that does. Any other action is registry-wide.
-var repositoryActions = map[Action]meta.RepositoryRole{
-	ActionRead:          meta.RepositoryReader,
-	ActionPromote:       meta.RepositoryPublisher,
-	ActionPublish:       meta.RepositoryPublisher,
-	ActionDeleteContent: meta.RepositoryMaintainer,
-	ActionAudit:         meta.RepositoryMaintainer,
+// there, with the role action that does (ADR 0139). The built-in roles
+// hold them as ADR 0063 gave them: reader reads; publisher also promotes,
+// publishes and annotates; maintainer also deletes content and reads the
+// repository's audit log. Any other action is registry-wide.
+var repositoryActions = map[Action]meta.RoleAction{
+	ActionRead:          meta.RoleRead,
+	ActionPromote:       meta.RolePromote,
+	ActionPublish:       meta.RoleWrite,
+	ActionAnnotate:      meta.RoleAnnotate,
+	ActionDeleteContent: meta.RoleDelete,
+	ActionAudit:         meta.RoleAudit,
 }
 
 // AuthorizeRepository decides whether id may do a to the repository repo:
-// by its global role (Authorize) or by its role on repo. It returns nil,
+// by its global role (Authorize) or by what its bindings allow on the whole
+// of repo (session.Identity.Actions): a built-in or custom role bound to it
+// or to a group it is in, on the repository or on a pattern of names. A
+// binding limited to paths allows nothing here, because every operation
+// decided here is on a repository as a whole or shows all of it; it counts
+// where a path is asked about, in internal/auth. It returns nil,
 // an error wrapping ErrForbidden or, when id reads single repositories
 // only and repo is not one of them, an error wrapping admin.ErrNotFound:
 // a repository the caller may not read answers as one that is missing.
@@ -46,11 +55,11 @@ func AuthorizeRepository(id session.Identity, a Action, repo string) error {
 	if id.Principal == "" || id.Role != oidc.RoleViewer && id.Role != oidc.RoleNone {
 		return err
 	}
-	role := id.RepositoryRole(repo)
-	if need, ok := repositoryActions[a]; ok && role.AtLeast(need) {
+	allowed := id.Actions(repo)
+	if need, ok := repositoryActions[a]; ok && allowed.Has(need) {
 		return nil
 	}
-	if id.RepositoryRoles != nil && Limited(id) && !role.AtLeast(meta.RepositoryReader) {
+	if id.RepositoryRoles != nil && Limited(id) && !allowed.Has(meta.RoleRead) {
 		return fmt.Errorf("api: %w: %q", admin.ErrNotFound, repo)
 	}
 	return err
@@ -83,12 +92,11 @@ func ReadableRepositories(id session.Identity) []string {
 		return nil
 	}
 	out := []string{}
-	for name := range id.RepositoryRoles {
+	for _, name := range id.BoundRepositories() {
 		if mayReadRepository(id, name) {
 			out = append(out, name)
 		}
 	}
-	slices.Sort(out)
 	return out
 }
 
@@ -97,7 +105,7 @@ func MayPromote(id session.Identity) bool {
 	if Authorize(id, ActionPromote) == nil {
 		return true
 	}
-	for name := range id.RepositoryRoles {
+	for _, name := range id.BoundRepositories() {
 		if AuthorizeRepository(id, ActionPromote, name) == nil {
 			return true
 		}
@@ -276,6 +284,27 @@ func OwnRoles(id session.Identity) []OwnRole {
 		out = append(out, OwnRole{Repository: name, Role: string(role)})
 	}
 	slices.SortFunc(out, func(a, b OwnRole) int { return cmp.Compare(a.Repository, b.Repository) })
+	return out
+}
+
+// OwnGrant is something a caller's bindings give that a role per repository
+// cannot say, as /api/v1/me shows it (ADR 0139).
+type OwnGrant struct {
+	// Repositories are patterns of repository names.
+	Repositories []string `json:"repositories"`
+	Actions      []string `json:"actions"`
+	// Paths and ExcludePaths limit the grant to packages or paths; with
+	// either, it counts for package clients and tokens only.
+	Paths        []string `json:"paths,omitempty"`
+	ExcludePaths []string `json:"exclude_paths,omitempty"`
+}
+
+// OwnGrants returns id's grants beyond OwnRoles, nil without any.
+func OwnGrants(id session.Identity) []OwnGrant {
+	var out []OwnGrant
+	for _, g := range id.Grants {
+		out = append(out, OwnGrant{Repositories: g.Repositories, Actions: g.Actions.Names(), Paths: g.Paths, ExcludePaths: g.ExcludePaths})
+	}
 	return out
 }
 

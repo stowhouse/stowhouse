@@ -22,8 +22,12 @@ type Grant struct {
 	Repository string `json:"repository,omitempty"`
 	// Actions are the source's names of what is allowed.
 	Actions []string `json:"actions,omitempty"`
-	// Role is the closest role on a repository here (ADR 0063): reader,
-	// publisher or maintainer. "" when no single one is close.
+	// Role is the closest built-in role on a repository here (ADR 0063):
+	// reader, publisher or maintainer. "" when no single one is close.
+	// Where it allows more than Actions, a custom role with those actions,
+	// bound to a group of users or limited to paths, can say it exactly
+	// (ADR 0139); the report still names only the built-in one, and
+	// nothing is created from it.
 	Role string `json:"role,omitempty"`
 }
 

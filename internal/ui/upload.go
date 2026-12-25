@@ -518,7 +518,7 @@ func (u *uploading) lost(err error) int {
 // put makes the client's PUT of body to path below the repository's root
 // for id, and returns the repository's answer.
 func (u *uploading) put(id session.Identity, path, contentType string, body io.Reader) *publishAnswer {
-	ctx := format.WithFormUpload(auth.WithUser(u.r.Context(), id.Principal, auth.NewOwnerRights(string(id.Role), id.RepositoryRoles)))
+	ctx := format.WithFormUpload(auth.WithUser(u.r.Context(), id.Principal, id.OwnerRights()))
 	r := (&http.Request{Method: http.MethodPut, Proto: u.r.Proto, ProtoMajor: u.r.ProtoMajor, ProtoMinor: u.r.ProtoMinor,
 		Host: u.r.Host, RemoteAddr: u.r.RemoteAddr, TLS: u.r.TLS, Header: http.Header{}, Body: io.NopCloser(body), ContentLength: -1}).WithContext(ctx)
 	mount := format.MountPath(u.repo.Name)

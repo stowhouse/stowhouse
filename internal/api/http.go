@@ -162,6 +162,19 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 		{"GET " + Prefix + "role-bindings/{id}", h.getRoleBinding},
 		{"PUT " + Prefix + "role-bindings/{id}", h.setRoleBindingRole},
 		{"DELETE " + Prefix + "role-bindings/{id}", h.deleteRoleBinding},
+		{"GET " + Prefix + "roles", h.listRoles},
+		{"POST " + Prefix + "roles", h.createRole},
+		{"GET " + Prefix + "roles/{name}", h.getRole},
+		{"PUT " + Prefix + "roles/{name}", h.updateRole},
+		{"DELETE " + Prefix + "roles/{name}", h.deleteRole},
+		{"GET " + Prefix + "user-groups", h.listUserGroups},
+		{"POST " + Prefix + "user-groups", h.createUserGroup},
+		{"GET " + Prefix + "user-groups/{id}", h.getUserGroup},
+		{"PUT " + Prefix + "user-groups/{id}", h.updateUserGroup},
+		{"DELETE " + Prefix + "user-groups/{id}", h.deleteUserGroup},
+		{"GET " + Prefix + "user-groups/{id}/members", h.listUserGroupMembers},
+		{"PUT " + Prefix + "user-groups/{id}/members/{user_id}", h.setUserGroupMember(true)},
+		{"DELETE " + Prefix + "user-groups/{id}/members/{user_id}", h.setUserGroupMember(false)},
 		{"GET " + Prefix + "federation", h.listFederation},
 		{"POST " + Prefix + "federation", h.createFederation},
 		{"GET " + Prefix + "export/federation", h.exportFederation},
@@ -411,6 +424,10 @@ type meJSON struct {
 	// (ADR 0063); absent for a token caller and while
 	// auth.repository_roles is off.
 	RepositoryRoles []OwnRole `json:"repository_roles,omitzero"`
+	// Grants are what the user's bindings give beyond RepositoryRoles (ADR
+	// 0139): custom roles, roles on patterns of repository names and roles
+	// limited to paths. Absent without any.
+	Grants []OwnGrant `json:"grants,omitempty"`
 }
 
 func (h *Handler) me(w http.ResponseWriter, _ *http.Request, id session.Identity) {
@@ -418,7 +435,7 @@ func (h *Handler) me(w http.ResponseWriter, _ *http.Request, id session.Identity
 	writeJSON(w, http.StatusOK, meJSON{
 		Principal: id.Principal, Name: id.Name, Email: id.Email, Role: string(id.Role), Auth: string(id.Via),
 		CanWrite: h.svc.CanWrite(id), ExpiresAt: id.ExpiresAt, CSRFToken: id.CSRFToken, UserID: id.UserID,
-		RepositoryRoles: OwnRoles(id),
+		RepositoryRoles: OwnRoles(id), Grants: OwnGrants(id),
 	})
 }
 

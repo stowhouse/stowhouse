@@ -280,7 +280,7 @@ func OwnTokensOnly(repositoryRoles bool, id session.Identity) bool {
 	if !repositoryRoles || id.Via != session.ViaSession || id.UserID == 0 || id.Principal == "" {
 		return false
 	}
-	return id.Role == oidc.RoleViewer || id.Role == oidc.RoleNone && len(id.RepositoryRoles) > 0
+	return id.Role == oidc.RoleViewer || id.Role == oidc.RoleNone && id.HasBindings()
 }
 
 func (s *Service) seesTokens(id session.Identity) (all bool, owner int64, err error) {

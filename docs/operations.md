@@ -244,6 +244,20 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
+**Unreleased: user groups, custom roles and role bindings with a scope
+(migration 0069)**
+([ADR 0139](adr/0139-groups-custom-roles-and-scoped-bindings.md)). The
+migration adds four empty tables (`custom_roles`, `user_groups`,
+`user_group_members`, `user_group_mappings`) and nullable columns on
+`role_bindings`, and widens three of its checks; existing bindings are not
+touched and count as before. There is no new configuration key: all of it is
+behind `auth.repository_roles.enabled`. A replica of the previous release
+answers 404 at `/api/v1/roles` and `/api/v1/user-groups`, and a binding on a
+user group, with a custom role or with a scope grants nothing there, so create
+them once every replica runs this release. Nothing needs removing before a
+rollback: the previous release ignores what it does not know. See
+[User groups, custom roles and scopes](#user-groups-custom-roles-and-scopes).
+
 **Unreleased: the MCP server** ([ADR 0133](adr/0133-mcp-server.md), no
 migration). Nothing changes until `mcp.enabled` is set. The previous release refuses
 a configuration file with `mcp`, so set it once every replica runs this release, and
@@ -8091,6 +8105,62 @@ the key *first*, as that release refuses the file with it. That release does
 not know the global role `none` and disables a person with only a binding
 who signs in.
 
+#### User groups, custom roles and scopes
+
+With the same key on
+([ADR 0139](adr/0139-groups-custom-roles-and-scoped-bindings.md)), a binding
+can also name a user group, a custom role, and several repositories or only
+some paths. All of it is in the UI under *Access*, and in the API:
+
+```sh
+# A role that deletes without publishing.
+api -X POST -H 'Content-Type: application/json' "$S/api/v1/roles" -d '{
+  "name": "janitor", "description": "Removes old versions", "actions": ["read", "delete"]
+}'
+# A group: members added by hand, and everyone the identity provider puts in "payments-eng".
+api -X POST -H 'Content-Type: application/json' "$S/api/v1/user-groups" -d '{
+  "name": "payments", "mappings": [{"claim_value": "payments-eng"}]
+}'
+api -X PUT "$S/api/v1/user-groups/1/members/42"
+# The group publishes to every repository named npm-*, but only under @payments/.
+api -X POST -H 'Content-Type: application/json' "$S/api/v1/role-bindings" -d '{
+  "group_id": 1, "role": "publisher", "repositories": ["npm-*"], "paths": ["@payments/*"]
+}'
+api "$S/api/v1/role-bindings?scoped=true"   # every binding on names
+```
+
+**Actions.** `read`; `write` (publish); `annotate` (custom properties);
+`promote` (into the repository); `delete` (also yank, and move a version
+out); `audit` (the repository's audit log). A custom role must have `read`,
+and `write` needs `annotate` and `promote`. `reader`, `publisher` and
+`maintainer` are fixed. No role changes a repository's settings, rules or
+members. A personal token carries `read`, `write` and `delete` as its owner's
+roles have them; the other three count for a signed-in person only.
+
+**Scope.** `repositories` are names or patterns in the syntax of a token's
+`paths` (`*` is every repository). Such a binding is on the names: it covers
+a repository created later under a matching name and is not deleted with one.
+Review them before choosing names for new repositories. `paths` and
+`exclude_paths` limit a binding to packages or paths.
+
+**A binding limited to paths counts for package clients and tokens only.**
+The API and the UI show a repository as a whole, so its holder signs in,
+makes tokens, and sees nothing of the repository there. As with a token's
+paths, reads through a proxy or group repository are not limited by path.
+
+**When access ends**, beside the table above:
+
+| Change | Takes effect |
+|---|---|
+| A member is removed from a user group, or the group or a binding on it is deleted | At the next request, in open sessions on every replica; personal tokens and the tokens of their agent runs within `runtime_repositories.poll_interval` |
+| A custom role loses an action | The same, for everyone the role is bound to |
+| A mapping is removed from a user group | The same, for everyone who was a member through it |
+| A person loses the identity provider's group that a mapping names | At their next sign-in, as with a binding on the value |
+
+A custom role that a binding names cannot be deleted (409 `in_use`).
+Deleting a user group deletes the bindings on it. With the key off, groups,
+roles and bindings can be read and deleted, and nothing else.
+
 ### Client configuration
 
 Every client sends the token in the `Authorization` header. stowhouse
@@ -12156,6 +12226,17 @@ Role bindings are audited as `role_binding_create`, `role_binding_update` and
 change's previous role) and the user or claim value in `reason`. `repo` is
 empty. Admins and viewers find them with `GET /api/v1/audit?package=<repository>`.
 A runtime repository's delete removes its bindings without an event for each.
+A binding with a scope has its repository patterns, joined by commas, in
+`coords`, and `repositories`, `paths` and `exclude_paths` in `reason`; one on
+a user group has `group_id`.
+
+Custom roles and user groups (ADR 0139) are audited as `custom_role_create`,
+`custom_role_update` and `custom_role_delete` (`coords` `customrole:<name>`,
+`actions` and a change's `was` in `reason`), and `user_group_create`,
+`user_group_update`, `user_group_delete`, `user_group_member_add` and
+`user_group_member_remove` (`coords` `usergroup:<name>`; `group`, the
+mappings and for members `user_id` in `reason`; a delete also says how many
+members and `role_bindings` went with it). The admin is the `principal`.
 
 What is recorded:
 

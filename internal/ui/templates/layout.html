@@ -64,7 +64,9 @@
       <li><a href="/ui/tokens"{{if eq .Nav "tokens"}} aria-current="page"{{end}}>Robot tokens<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4a5 5 0 1 1 0 9L6 21H3v-4l8-8a5 5 0 0 1 3-5z"/></svg></a></li>
       {{if not .Limited}}<li><a href="/ui/federation"{{if eq .Nav "federation"}} aria-current="page"{{end}}>Workload identity<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6H4v5h5z M20 6h-5v5h5z M14 16H9v5h5z M6 11v3h11v-3 M12 14v2"/></svg></a></li>{{end}}
       {{if .CanWrite}}<li><a href="/ui/users"{{if eq .Nav "users"}} aria-current="page"{{end}}>Users<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 8 0 0 1 16 0"/></svg></a></li>
-      <li><a href="/ui/role-bindings"{{if eq .Nav "role-bindings"}} aria-current="page"{{end}}>Role bindings<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M1 20a6 6 0 0 1 12 0 M15 12h7 M19 9l3 3-3 3"/></svg></a></li>{{end}}
+      <li><a href="/ui/role-bindings"{{if eq .Nav "role-bindings"}} aria-current="page"{{end}}>Role bindings<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M1 20a6 6 0 0 1 12 0 M15 12h7 M19 9l3 3-3 3"/></svg></a></li>
+      <li><a href="/ui/user-groups"{{if eq .Nav "user-groups"}} aria-current="page"{{end}}>User groups<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M1 20a6 6 0 0 1 12 0 M15 12h7 M19 9l3 3-3 3"/></svg></a></li>
+      <li><a href="/ui/roles"{{if eq .Nav "roles"}} aria-current="page"{{end}}>Roles<svg class="nav-icon" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M1 20a6 6 0 0 1 12 0 M15 12h7 M19 9l3 3-3 3"/></svg></a></li>{{end}}
     </ul>
     </details>
     {{if not .Limited}}
@@ -140,7 +142,7 @@
 
 {{define "licence"}}{{if .Name}}{{.Name}}{{if eq .Status "unrecognised"}} <span class="reason"><span class="badge warn" title="Not an SPDX licence expression, or not all of it: a licence rule takes the licence as unknown.">not an SPDX expression</span></span>{{end}}{{else if eq .Status "none"}}<span class="muted">none declared</span>{{else}}<span class="muted" title="The version was cached before stowhouse recorded declared licences. It does at the next download.">not recorded yet</span>{{end}}{{end}}
 
-{{define "source"}}{{if eq . "runtime"}}<span class="badge accent">runtime</span>{{else}}<span class="badge muted">file</span>{{end}}{{end}}
+{{define "source"}}{{if eq . "runtime"}}<span class="badge accent">runtime</span>{{else if eq . "pattern"}}<span class="badge muted">by name</span>{{else}}<span class="badge muted">file</span>{{end}}{{end}}
 
 {{define "changeaction"}}{{if eq . "restore"}}restored{{else if eq . "create"}}created{{else if eq . "update"}}updated{{else if eq . "delete"}}deleted{{else}}{{.}}{{end}}{{end}}
 
@@ -190,9 +192,9 @@
 
 {{define "rolesoff"}}{{if not .Enabled}}<div class="alert" role="note"><strong>Roles on repositories are off.</strong> No binding grants anything, and none can be created or changed, until <code>auth.repository_roles.enabled</code> is true. Set it once every replica runs a release that knows the key. Bindings can be deleted.</div>{{end}}{{end}}
 
-{{define "bindingsubject"}}{{with .User}}<a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> <span class="muted">{{.Kind}} user</span>{{else}}{{if .Subject.UserID}}user {{.Subject.UserID}}{{else}}<code>{{.Subject.ClaimValue}}</code> <span class="muted">group or app role</span>{{end}}{{end}}{{end}}
+{{define "bindingsubject"}}{{with .User}}<a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> <span class="muted">{{.Kind}} user</span>{{else}}{{if .Subject.UserID}}user {{.Subject.UserID}}{{else if .Subject.GroupID}}<a href="/ui/user-groups/{{.Subject.GroupID}}"><bdi>{{if .Group}}{{.Group.Name}}{{else}}group {{.Subject.GroupID}}{{end}}</bdi></a> <span class="muted">user group</span>{{else}}<code>{{.Subject.ClaimValue}}</code> <span class="muted">group or app role</span>{{end}}{{end}}{{end}}
 
-{{define "bindingrepo"}}{{if .Linked}}<a href="/ui/repositories/{{pathseg .Repository}}">{{.Repository}}</a>{{else}}{{.Repository}}{{end}}{{end}}
+{{define "bindingrepo"}}{{if .Scope}}{{template "list" .Scope.Repositories}} <span class="muted">by name</span>{{with .Scope.Paths}}<br><span class="muted">only paths</span> {{template "list" .}}{{end}}{{with .Scope.ExcludePaths}}<br><span class="muted">not paths</span> {{template "list" .}}{{end}}{{else if .Linked}}<a href="/ui/repositories/{{pathseg .Repository}}">{{.Repository}}</a>{{else}}{{.Repository}}{{end}}{{end}}
 
 {{define "bindingeffect"}}{{if .Problem}}<span class="badge warn">grants nothing</span> <span class="muted">{{.Problem}}</span>
   {{- else if .Note}}<span class="badge warn">no new sign-in</span> <span class="muted">{{.Note}}</span>
@@ -200,7 +202,7 @@
   {{- else if .Outranked}}<span class="badge muted">adds nothing</span> <span class="muted">another binding gives them a higher role</span>
   {{- else}}<span class="badge good">in effect</span>{{end}}{{end}}
 
-{{define "bindingdeleteeffect"}}<p>The role ends at the next request, in open sessions too{{if .User}}, and for the tokens the user owns{{else}}, for everyone who has it from this group or app role, and for their tokens{{end}}. Someone left with no role at all is signed out. What another binding or a global role gives stays.</p>{{end}}
+{{define "bindingdeleteeffect"}}<p>The role ends at the next request, in open sessions too{{if .User}}, and for the tokens the user owns{{else if .Subject.GroupID}}, for every member of the user group, and for their tokens{{else}}, for everyone who has it from this group or app role, and for their tokens{{end}}. Someone left with no role at all is signed out. What another binding or a global role gives stays.</p>{{end}}
 
 {{define "bindinggoing"}}{{if .Going}} <strong>{{.Going}} role {{if eq .Going 1}}binding goes{{else}}bindings go{{end}} with it</strong>: a repository created or restored under this name starts with none.{{end}}{{end}}
 
