@@ -71,6 +71,8 @@ type Handler struct {
 	// configReplication is nil until SetConfigReplication: its route
 	// answers 404.
 	configReplication meta.ConfigReplication
+	// replication is nil until SetReplication: its routes answer 404.
+	replication Replication
 	// webhooks is nil until SetWebhooks: its routes answer 404.
 	webhooks Webhooks
 	// jobs is nil until SetJobs: its routes answer 404.
@@ -206,6 +208,8 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 		{"GET " + Prefix + "trash/{repo}/{id}", h.getTrashEntry},
 		{"DELETE " + Prefix + "trash/{repo}/{id}", h.purgeTrash},
 		{"POST " + Prefix + "trash/{repo}/{id}/restore", h.restoreTrash},
+		{"GET " + Prefix + "replication/status", h.replicationStatus},
+		{"POST " + Prefix + "replication/push", h.replicationPush},
 		{"GET " + Prefix + "usage", h.listUsage},
 		{"POST " + Prefix + "usage/reconcile", h.reconcileUsage},
 		{"GET " + Prefix + "repositories/{name}/usage", h.getUsage},

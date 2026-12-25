@@ -516,6 +516,12 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- $notifySecret := false -}}
+{{- range $cfg.repositories -}}
+{{- if and (kindIs "map" .) (kindIs "map" .replication) (or (hasKey .replication "notify_secret_env") (hasKey .replication "notify_secret_file")) -}}
+{{- $notifySecret = true -}}
+{{- end -}}
+{{- end -}}
 {{- $repositoryTrash := false -}}
 {{- range $cfg.repositories -}}
 {{- if and (kindIs "map" .) (hasKey . "trash") -}}
@@ -544,6 +550,10 @@ broken or unsafe release. It renders nothing.
 {{- $new = "replication.config" -}}
 {{- else if dig "replication" "serve_config" "" $cfg -}}
 {{- $new = "replication.serve_config" -}}
+{{- else if dig "replication" "notify" "" $cfg -}}
+{{- $new = "replication.notify" -}}
+{{- else if $notifySecret -}}
+{{- $new = "repositories[].replication.notify_secret_env" -}}
 {{- else if $retentionVersions -}}
 {{- $new = "repositories[].retention.versions" -}}
 {{- else if hasKey $cfg "trash" -}}

@@ -65,6 +65,7 @@ type artifactOptions struct {
 	toPath                   string
 	release                  releaseOptions
 	trash                    trashOptions
+	replication              replicationPushOptions
 	sandbox                  sandboxOptions
 }
 

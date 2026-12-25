@@ -38,7 +38,15 @@ type Metrics struct {
 	kept        *metrics.CounterVec
 	access      *metrics.CounterVec
 	accessErrs  *metrics.CounterVec
+	notified    *metrics.CounterVec
+	rejected    *metrics.CounterVec
+	notifyPull  *metrics.HistogramVec
+	propagation *metrics.HistogramVec
 }
+
+// notifyBuckets are the bounds, in seconds, of the histograms of how long
+// a notified change takes.
+var notifyBuckets = []float64{0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 900, 3600}
 
 // NewMetrics registers the replication metrics in r.
 func NewMetrics(r *metrics.Registry) *Metrics {
@@ -65,6 +73,18 @@ func NewMetrics(r *metrics.Registry) *Metrics {
 			"Last-download times of the target's content reported to its source, by repository.", "repo"),
 		accessErrs: r.NewCounterVec("stowhouse_replication_access_errors_total",
 			"Reports of the target's downloads to its source that failed, by repository.", "repo"),
+		notified: r.NewCounterVec("stowhouse_replication_notifications_received_total",
+			"Change notifications accepted from the source, by repository and what they did: pulling (the target was behind and pulled at once), current (it already had the change) or ignored (its cursor belongs to another installation).",
+			"repo", "result"),
+		rejected: r.NewCounterVec("stowhouse_replication_notifications_rejected_total",
+			"Change notifications refused, by reason: malformed, too_large, unknown_repository, unsigned, signature, stale or secret (this installation's secret could not be read).",
+			"reason"),
+		notifyPull: r.NewHistogramVec("stowhouse_replication_notified_pull_seconds",
+			"Seconds from a change notification's arrival to the target holding the feed up to the position it named, by repository.",
+			notifyBuckets, "repo"),
+		propagation: r.NewHistogramVec("stowhouse_replication_propagation_seconds",
+			"Seconds from the source recording a change (by the source's clock) to the target holding it (by the target's), for notified changes, by repository. It includes the difference of the two clocks.",
+			notifyBuckets, "repo"),
 	}
 }
 
@@ -78,6 +98,7 @@ type SourceMetrics struct {
 	pruned   *metrics.CounterVec
 	access   *metrics.CounterVec
 	blocked  *metrics.GaugeVec
+	notify   *metrics.CounterVec
 }
 
 // NewSourceMetrics registers the source side's metrics in r.
@@ -98,6 +119,40 @@ func NewSourceMetrics(r *metrics.Registry) *SourceMetrics {
 			"repo", "result"),
 		blocked: r.NewGaugeVec("stowhouse_replication_prune_blocked",
 			"1 while the tombstone pruner waits for database sessions of a release that serves the feed without the re-seed horizon check to disconnect, as of its last run; 0 otherwise."),
+		notify: r.NewCounterVec("stowhouse_replication_notifications_sent_total",
+			"Change notifications this replica sent to the targets of replication.notify, by target and result: delivered, failed or blocked (the target's address is internal and allow_private_addresses is not set).",
+			"target", "result"),
+	}
+}
+
+func (m *SourceMetrics) notified(target, result string) {
+	if m != nil {
+		m.notify.With(target, result).Inc()
+	}
+}
+
+func (m *Metrics) notifyReceived(repo, result string) {
+	if m != nil {
+		m.notified.With(repo, result).Inc()
+	}
+}
+
+func (m *Metrics) notifyRejected(reason string) {
+	if m != nil {
+		m.rejected.With(reason).Inc()
+	}
+}
+
+// notifyApplied records a notified change the target now holds: the time
+// since the notification arrived and, when the source said when it
+// recorded the change, the time since then.
+func (m *Metrics) notifyApplied(repo string, took time.Duration, changed, now time.Time) {
+	if m == nil {
+		return
+	}
+	m.notifyPull.With(repo).Observe(max(took, 0).Seconds())
+	if !changed.IsZero() {
+		m.propagation.With(repo).Observe(max(now.Sub(changed), 0).Seconds())
 	}
 }
 
