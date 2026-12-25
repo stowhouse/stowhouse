@@ -22,6 +22,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/huggingface"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
@@ -39,22 +40,23 @@ const describeTimeout = 10 * time.Second
 // describers are the formats whose publishes are indexed: every one with
 // hosted repositories but oci, whose pushes are not (docs/operations.md).
 var describers = map[string]format.HostedDescriber{
-	config.FormatAPK:       apk.Format{},
-	config.FormatApt:       apt.Format{},
-	config.FormatCargo:     cargo.Format{},
-	config.FormatComposer:  composer.Format{},
-	config.FormatConan:     conan.Format{},
-	config.FormatConda:     conda.Format{},
-	config.FormatGeneric:   generic.Format{},
-	config.FormatGo:        goproxy.Format{},
-	config.FormatHelm:      helm.Format{},
-	config.FormatMaven:     maven.Format{},
-	config.FormatNPM:       npm.Format{},
-	config.FormatNuGet:     nuget.Format{},
-	config.FormatPyPI:      pypi.Format{},
-	config.FormatRPM:       rpm.Format{},
-	config.FormatRubyGems:  rubygems.Format{},
-	config.FormatTerraform: terraform.Format{},
+	config.FormatAPK:         apk.Format{},
+	config.FormatApt:         apt.Format{},
+	config.FormatCargo:       cargo.Format{},
+	config.FormatComposer:    composer.Format{},
+	config.FormatConan:       conan.Format{},
+	config.FormatConda:       conda.Format{},
+	config.FormatGeneric:     generic.Format{},
+	config.FormatHuggingFace: huggingface.Format{},
+	config.FormatGo:          goproxy.Format{},
+	config.FormatHelm:        helm.Format{},
+	config.FormatMaven:       maven.Format{},
+	config.FormatNPM:         npm.Format{},
+	config.FormatNuGet:       nuget.Format{},
+	config.FormatPyPI:        pypi.Format{},
+	config.FormatRPM:         rpm.Format{},
+	config.FormatRubyGems:    rubygems.Format{},
+	config.FormatTerraform:   terraform.Format{},
 }
 
 // Indexes reports whether packages of hosted repositories of format are

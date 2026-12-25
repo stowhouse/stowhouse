@@ -981,6 +981,10 @@ var formats = map[string]format{
 	// The package's name and version.arch, and the licence its .PKGINFO
 	// states.
 	config.FormatAPK: {name: same, version: same, coords: versionCoords(config.FormatAPK), licences: apk.StoredLicences},
+	// The model or dataset and the revision's name; the licence is read
+	// from the README.md by the handler, so a promotion is judged without
+	// one, as an upload of a file other than the README.md is not.
+	config.FormatHuggingFace: {name: same, version: same, coords: versionCoords(config.FormatHuggingFace)},
 	// The id and version in any spelling, and the licence expression of
 	// the .nuspec.
 	config.FormatNuGet: {name: nuget.NormalizeID, version: nuget.NormalizeVersion, coords: versionCoords(config.FormatNuGet), licences: nuget.StoredLicences},

@@ -147,6 +147,9 @@ func indexCases() []indexCase {
 		{format: "terraform", name: "acme/web", publish: func(t *testing.T, v string) []indexUpload {
 			return put("v1/providers/acme/web/"+v+"/terraform-provider-web_"+v+"_linux_amd64.zip", fakeupstream.TerraformZip(t, "web", v, v))
 		}},
+		{format: "huggingface", name: "acme/web", publish: func(_ *testing.T, v string) []indexUpload {
+			return append(put("acme/web/resolve/"+v+"/README.md", []byte("---\nlicense: mit\n---\n# Web "+v+"\n")), put("acme/web/resolve/"+v+"/config.json", []byte(`{"v":"`+v+`"}`))...)
+		}},
 		{format: "composer", name: "acme/web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			return put("dists/acme/web/"+v+".zip", fakeupstream.ComposerZip(t, "", map[string]any{"name": "acme/web", "description": "Web " + words(v), "keywords": []string{"kw", "k" + v}}))
 		}},

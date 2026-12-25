@@ -66,8 +66,18 @@ func TestLoadExample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(cfg.Repositories) != 16 {
-		t.Fatalf("got %d repositories, want 16", len(cfg.Repositories))
+	if len(cfg.Repositories) != 19 {
+		t.Fatalf("got %d repositories, want 19", len(cfg.Repositories))
+	}
+	if r, ok := cfg.Repository("huggingface"); !ok || r.Format != FormatHuggingFace || r.Upstream.MaxArtifactBytes != DefaultHuggingFaceMaxArtifactBytes ||
+		!slices.Contains(r.Upstream.ArtifactHosts, "cdn-lfs.hf.co") || r.HuggingFace == nil || len(r.HuggingFace.RefuseFiles) != 5 {
+		t.Fatalf(`Repository("huggingface") = %+v`, r)
+	}
+	if _, refused := r0(cfg, "huggingface").HuggingFace.RefusesFile("pytorch_model.bin"); !refused {
+		t.Error("the example's refuse_files lets pytorch_model.bin through")
+	}
+	if _, refused := r0(cfg, "huggingface").HuggingFace.RefusesFile("onnx/model.safetensors"); refused {
+		t.Error("the example's refuse_files refuses a safetensors file")
 	}
 	if r, ok := cfg.Repository("github-tool"); !ok || r.Format != FormatGeneric || r.Type != TypeProxy || r.Generic == nil || len(r.Generic.Immutable) != 1 {
 		t.Fatalf(`Repository("github-tool") = %+v`, r)
@@ -798,4 +808,10 @@ func TestOverrideListen(t *testing.T) {
 	if c.Server.Listen != "127.0.0.1:9090" || !c.ListenOverridden() || !c.WithRuntimeRepositories(nil).ListenOverridden() {
 		t.Errorf("override: %q, overridden %v", c.Server.Listen, c.ListenOverridden())
 	}
+}
+
+// r0 is the repository name of cfg, which has it.
+func r0(cfg *Config, name string) Repository {
+	r, _ := cfg.Repository(name)
+	return r
 }

@@ -703,6 +703,50 @@ repositories:
       # checksums:
       #   v1.4.0/tool.tar.gz: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 
+  # Models and datasets of the Hugging Face Hub (ADR 0147). Clients set
+  # HF_ENDPOINT=https://stowhouse.example.com/repository/huggingface and
+  # HF_TOKEN to a stowhouse token. Files are cached by the commit a revision
+  # resolved to. The package of a rule is "<organization>/<model>", or
+  # "datasets/<organization>/<name>"; the version is the commit. min-age
+  # counts from when stowhouse first saw a commit, licence rules read the
+  # license of the model card. OSV rules are refused: no open source of
+  # malicious-model records exists.
+  - name: huggingface
+    format: huggingface
+    type: proxy
+    upstream:
+      url: "https://huggingface.co"
+      # Hosts large files are redirected to (fetched over https only, without
+      # the upstream's credentials). The default for huggingface.co is the
+      # Hub's CDN hosts; list your own for another upstream.
+      # artifact_hosts: [cdn-lfs.hf.co, cdn-lfs-us-1.hf.co, cdn-lfs-eu-1.hf.co, cas-bridge.xethub.hf.co]
+      timeout: 30m                       # bounds a whole download
+      # max_artifact_bytes: 53687091200  # per file; the default for huggingface, 50 GiB
+      # Gated and private models: a Hub token of an account that was granted access.
+      # auth: {type: bearer, token_env: HF_UPSTREAM_TOKEN}
+    huggingface:
+      # Files that are neither served nor listed, by their path in the model
+      # (the syntax of a token's paths). These are the pickle formats, which
+      # run code when loaded; safetensors and GGUF do not. Default: none.
+      refuse_files: ["**/*.bin", "**/*.pkl", "**/*.pt", "**/*.pth", "**/*.ckpt"]
+    policy: [min-age]
+
+  # Internal models (ADR 0147). A file is published by PUT to
+  # <organization>/<model>/resolve/<revision>/<path>, the README.md first;
+  # hf upload and the Hub's commit API are not served. Downloads are the
+  # Hub's API, as for the proxy.
+  - name: models-internal
+    format: huggingface
+    type: hosted
+    # hosted: {max_upload_bytes: 10737418240}  # per file; the default for huggingface, 10 GiB
+
+  # Internal models first, then the Hub's: a name published to
+  # models-internal is never taken from the proxy.
+  - name: models
+    format: huggingface
+    type: group
+    group: {members: [models-internal, huggingface], writable_member: models-internal}
+
   # Internal Go modules (ADR 0053). A version is published by PUT of its
   # module zip to <module>/@v/<version>.zip. Clients set
   # GOPROXY=<this repository>,<the go proxy> and name the module prefixes

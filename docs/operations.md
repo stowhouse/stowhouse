@@ -244,6 +244,14 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
+**Unreleased: the `huggingface` format**
+([ADR 0147](adr/0147-hugging-face-repositories.md)). There is no migration.
+Nothing changes until a repository of the format is defined. A replica of the
+previous release refuses a configuration that names it, so define such a
+repository only once every replica runs this release; the Helm chart refuses
+the format with an older image tag. See
+[Hugging Face repositories](#hugging-face-repositories).
+
 **Unreleased: SCIM provisioning (migration 0073)**
 ([ADR 0141](adr/0141-scim-provisioning.md)). The migration adds the empty
 table `scim_users` and the nullable columns `users.provisioned_by` and
@@ -5072,6 +5080,117 @@ group. Writes go to `writable_member`, at `<arch>/<file>`.
 `make e2e` runs `apk` when it is on PATH (`make tools-apk` installs it on Linux, as
 CI does;
 `STOWHOUSE_REQUIRE_APK=1` makes its absence a failure).
+
+## Hugging Face repositories
+
+`format: huggingface` serves models and datasets of the Hugging Face Hub to
+`huggingface_hub`, the `hf` command, `transformers` and `datasets`
+([ADR 0147](adr/0147-hugging-face-repositories.md)).
+
+```yaml
+repositories:
+  - name: huggingface
+    format: huggingface
+    type: proxy
+    upstream:
+      url: "https://huggingface.co"      # the default
+      timeout: 30m
+      # auth: {type: bearer, token_env: HF_UPSTREAM_TOKEN}   # gated and private models
+    huggingface:
+      refuse_files: ["**/*.bin", "**/*.pkl", "**/*.pt", "**/*.pth", "**/*.ckpt"]
+    policy: [min-age]
+  - name: models-internal
+    format: huggingface
+    type: hosted
+  - name: models
+    format: huggingface
+    type: group
+    group: {members: [models-internal, huggingface], writable_member: models-internal}
+```
+
+Clients:
+
+```sh
+export HF_ENDPOINT=https://stowhouse.example.com/repository/models
+export HF_TOKEN="$STOWHOUSE_TOKEN"
+hf download google-bert/bert-base-uncased
+```
+
+**Proxy.**
+
+- A revision (`main`, a tag) is resolved to a commit and looked up again after
+  `upstream.metadata_ttl`; while the Hub is down the last answer is served for
+  `upstream.max_stale`. What a commit holds is cached for good, so a client
+  that pins a commit, or already resolved one, needs no upstream.
+- A file is fetched once, checked against the SHA-256 (a file the Hub keeps in
+  LFS) or the git blob id the Hub states, and cached under the commit. Content
+  that does not match is refused and audited under the rule name
+  `huggingface:integrity`.
+- The Hub redirects large files to a CDN. The redirect is followed only to a
+  host in `upstream.artifact_hosts`; for `huggingface.co` the default list is
+  the Hub's CDN hosts. If a download fails with an error that names a host
+  that is not allowed, add the host. `upstream.max_artifact_bytes` is 50 GiB by
+  default for this format; raise `upstream.timeout` for large weights.
+- The package of a rule is `<organization>/<model>`, or
+  `datasets/<organization>/<name>`; the version is the commit.
+- `min-age` counts from the later of the commit's date and the time this
+  repository first saw the commit: a commit's date is its author's to set. A
+  model you start using through stowhouse is therefore held for the whole age
+  once; a policy approval lets a commit you trust through earlier.
+- A `licence` rule reads the model card's `license`. The Hub's identifiers are
+  SPDX in lower case where SPDX has one (`apache-2.0`, `mit`); others
+  (`openrail`, `llama3`) are allowed only by an allow list that names them.
+- OSV rules are refused: no open source of malicious-model records exists, and
+  stowhouse does not read the Hub's own scan results.
+- A refusal by policy is a 403 that `huggingface_hub` reports as
+  `GatedRepoError`, with the rule's reason in the message.
+
+**`huggingface.refuse_files`** refuses files by their path in the model, in the
+pattern syntax of a token's `paths` (`**/*.bin` matches at any depth). A refused
+file is answered 403 (audited as `huggingface:file`) and left out of the file
+listings, so `snapshot_download` skips it. The list above refuses the pickle
+formats, which run code when loaded; it is a rule on names and does not look
+inside a file. A model that ships only pickle weights then has no weights:
+`from_pretrained` fails with a message about a missing file. A hosted
+repository with the setting does not accept such a file either.
+
+**Hosted.** A file is published by `PUT`:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$STOWHOUSE_TOKEN" | curl -fsS -H @- \
+  -T README.md https://stowhouse.example.com/repository/models-internal/acme/classifier/resolve/main/README.md
+printf 'Authorization: Bearer %s\n' "$STOWHOUSE_TOKEN" | curl -fsS -H @- \
+  -T model.safetensors https://stowhouse.example.com/repository/models-internal/acme/classifier/resolve/main/model.safetensors
+```
+
+- `hf upload`, `HfApi.upload_file` and `git push` do not work: the Hub's commit
+  API is not served. Current clients upload through Xet, which stowhouse does
+  not speak.
+- A dataset is at `datasets/<organization>/<name>/resolve/<revision>/<path>`.
+- A revision is a name (`main`, `v1.0`; not 40 hex digits). Clients see a
+  commit id that is a digest of the revision's files: it changes with every
+  upload, and there is no history. To pin, publish to a revision name you do
+  not write to again, and download with `--revision`.
+- The licence a revision is judged by is the `license` in the front matter of
+  its `README.md`. Where a licence rule denies an unknown licence, upload the
+  `README.md` first.
+- 409 if the file exists, unless `hosted.deployment: allow_redeploy`.
+  `X-Checksum-Sha256` is checked when sent. `hosted.max_upload_bytes` is
+  10 GiB by default for this format; a reverse proxy in front must allow the
+  body. `DELETE` of the path needs a token with `delete`.
+- A token's `paths` match the name: `acme/*`, `datasets/acme/*`.
+
+**Group.** A hosted member is asked first. A name published to a hosted member
+is never taken from a proxy, also after it was deleted.
+
+**Content inspection** (`inspect.enabled`) reads hosted files like those of any
+hosted repository, up to `inspect.max_artifact_bytes` (4 GiB by default; larger
+files are recorded as skipped). It does not read a proxy's cache and does not
+understand pickle.
+
+`make e2e` runs `huggingface_hub` from a venv it makes with `uv`
+(`STOWHOUSE_REQUIRE_HF=1` makes the absence of uv or of the package index a
+failure).
 
 ## NuGet repositories
 
