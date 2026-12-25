@@ -186,6 +186,24 @@ Every other format is reported as `skip`, never left out silently.
   again. Clients must trust the new key.
 - **Alpine (apk) repositories** are not mapped: define them by hand
   ([Alpine](operations.md#alpine-apk-repositories)).
+- **Ansible repositories** of Artifactory are mapped to
+  [`format: ansible`](operations.md#ansible-galaxy-collections): a local
+  repository's tarballs named `<namespace>-<name>-<version>.tar.gz` are
+  copied, whatever directory they are in, and checked against their
+  `MANIFEST.json`. Nexus has no such format.
+- **R repositories** (`r` in Nexus, `cran` in Artifactory) are mapped to
+  [`format: cran`](operations.md#r-package-repositories-cran): a hosted
+  repository's package files are copied to the path they have in the layout
+  of CRAN, those below `src/contrib/Archive` beside the current ones, and
+  checked against their `DESCRIPTION`. `PACKAGES` is written anew.
+- **Hex repositories** (`hex` in Artifactory) are mapped to
+  [`format: hex`](operations.md#hex-repositories): a hosted repository's
+  `<name>-<version>.tar` files are copied to `tarballs/` and checked against
+  their `metadata.config`; the registry is written and signed anew, and a
+  retirement, which is in the source's registry, is not moved. The mapped
+  repository needs a `hex.signing_key`, and a proxy of anything but
+  repo.hex.pm its upstream's public key, before the configuration loads.
+  How Artifactory lays the files out was not checked against a server.
 - **Pub and Swift repositories** of Artifactory are reported as not migrated:
   define them by hand ([Pub](operations.md#pub-repositories-dart-and-flutter),
   [Swift](operations.md#swift-package-registries)) and publish the packages

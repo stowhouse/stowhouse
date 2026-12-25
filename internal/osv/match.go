@@ -30,6 +30,12 @@ const (
 	EcosystemNuGet = "NuGet"
 	// EcosystemPub is pub.dev, the registry of Dart and Flutter packages.
 	EcosystemPub = "Pub"
+	// EcosystemCRAN is the Comprehensive R Archive Network. Names are
+	// case-sensitive.
+	EcosystemCRAN = "CRAN"
+	// EcosystemHex is hex.pm, the registry of Erlang and Elixir packages.
+	// Versions are Semantic Versioning.
+	EcosystemHex = "Hex"
 )
 
 // OSV range types.
@@ -109,6 +115,7 @@ var (
 	// A branch without a number ("dev-main") is in no range, and so an error.
 	composerOrder = orderOf(version.ParseComposer)
 	nugetOrder    = orderOf(version.ParseNuGet)
+	cranOrder     = orderOf(version.ParseCRAN)
 	// The distributions' own orders, for the packages found inside an
 	// image (ADR 0140).
 	dpkgOrder = orderOf(parseDpkg)
@@ -183,9 +190,12 @@ func orderFor(ecosystem, rangeType string) (*order, error) {
 	switch {
 	case ecosystem == EcosystemNuGet && (rangeType == RangeSemVer || rangeType == RangeEcosystem):
 		return nugetOrder, nil
+	case ecosystem == EcosystemCRAN && (rangeType == RangeSemVer || rangeType == RangeEcosystem):
+		// An R version ("0.9-12") is no SemVer, whatever the range is called.
+		return cranOrder, nil
 	case rangeType == RangeSemVer:
 		return semVerOrder, nil
-	case rangeType == RangeEcosystem && (ecosystem == EcosystemNPM || ecosystem == EcosystemGo || ecosystem == EcosystemCratesIO || ecosystem == EcosystemPub):
+	case rangeType == RangeEcosystem && (ecosystem == EcosystemNPM || ecosystem == EcosystemGo || ecosystem == EcosystemCratesIO || ecosystem == EcosystemPub || ecosystem == EcosystemHex):
 		return semVerOrder, nil
 	case rangeType == RangeEcosystem && ecosystem == EcosystemPyPI:
 		return pep440Order, nil

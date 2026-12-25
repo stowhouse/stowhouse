@@ -232,13 +232,13 @@
   <p class="hint" id="{{.Key}}-hint">{{.Hint}}</p>
 </div>{{end}}
 {{define "signing"}}{{$errs := .Errors}}{{$f := .Form}}<div class="field{{if index $errs "signing_key"}} invalid{{end}}">
-    <label for="signing_key">Signing key (apt, rpm and apk)</label>
+    <label for="signing_key">Signing key (apt, rpm, apk and hex)</label>
     <select id="signing_key" name="signing_key" aria-describedby="signing_key-hint{{if index $errs "signing_key"}} signing_key-error{{end}}"{{if index $errs "signing_key"}} aria-invalid="true"{{end}}>
       <option value="">none</option>
       {{range .SigningKeys}}<option value="{{.Name}}"{{if eq .Name $f.SigningKey}} selected{{end}}>{{.Name}} (for {{range $i, $r := .Repositories}}{{if $i}}, {{end}}{{if eq $r "*"}}every repository{{else}}{{$r}}{{end}}{{end}}{{if eq .Kind "rsa"}}; an RSA key, for apk{{end}}){{if .Problem}}, cannot be used{{end}}</option>{{end}}
     </select>
     {{with index $errs "signing_key"}}<p class="field-error" id="signing_key-error">{{.}}</p>{{end}}
-    <p class="hint" id="signing_key-hint">{{if .SigningKeys}}The key the repository signs its indexes with, from the configuration file's <code>signing_keys</code>, which says which repositories may use each. The key itself is never shown.{{else}}An apt, rpm or apk repository signs its indexes, and this server has no key for one: an operator adds it to <code>signing_keys</code> in the configuration file.{{end}}</p>
+    <p class="hint" id="signing_key-hint">{{if .SigningKeys}}The key the repository signs its indexes with, from the configuration file's <code>signing_keys</code>, which says which repositories may use each. The key itself is never shown.{{else}}An apt, rpm, apk or hex repository signs its indexes, and this server has no key for one: an operator adds it to <code>signing_keys</code> in the configuration file.{{end}}</p>
   </div>
   {{template "field" field "distributions" "Distributions (apt)" $f.Distributions "The distributions (suites) an apt repository serves, separated by spaces, for example: stable." $errs}}{{end}}
 {{define "anon"}}<fieldset class="field{{if .Error}} invalid{{end}}">

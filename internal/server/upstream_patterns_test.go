@@ -94,6 +94,9 @@ func proxyCases(t *testing.T) []proxyCase {
 	gems.Add(t, fakeupstream.Gem{Name: "app-lib", Version: "1.0"})
 	tf := fakeupstream.NewTerraform(t)
 	php := fakeupstream.NewComposer(t)
+	galaxy := fakeupstream.NewGalaxy(t)
+	galaxy.Add(t, "acme", "tool", "1.0.0", nil)
+	galaxy.Add(t, "app", "lib", "1.0.0", nil)
 	dart := fakeupstream.NewPub(t)
 	spm := fakeupstream.NewSwift(t)
 	spm.Add(t, "acme", "tool", "1.0.0", nil)
@@ -238,6 +241,15 @@ func proxyCases(t *testing.T) []proxyCase {
 				"/acme/tool", "/acme/tool/1.0.0", "/acme/tool/1.0.0.zip", "/acme/tool/1.0.0/Package.swift", "/Acme/Tool", "/%61cme/tool.json",
 			}, cached: 2,
 			allowed: []string{"/app/lib", "/app/lib/1.0.0.zip"},
+		},
+		{
+			name: "ansible", repo: repo(config.FormatAnsible, galaxy.URL), requests: galaxy.Requests, group: true,
+			exclude: "acme.*", include: "app.*", coords: "ansible:acme.tool",
+			refused: []string{
+				"/api/v3/collections/acme/tool/versions/", "/download/acme-tool-1.0.0.tar.gz", "/api/v3/collections/acme/tool/",
+				"/api/v3/collections/acme/tool/versions/1.0.0/", "/api/v3/collections/%61cme/tool/",
+			}, cached: 2,
+			allowed: []string{"/api/v3/collections/app/lib/versions/", "/download/app-lib-1.0.0.tar.gz"}, meta: []string{"/api/"},
 		},
 		{
 			name: "pub", repo: repo(config.FormatPub, dart.URL), requests: dart.Requests, group: true,

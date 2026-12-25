@@ -403,6 +403,56 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		return repoURL + "/", terraformSnippets(repo, repoURL, host, pub)
 	case config.FormatComposer:
 		return repoURL, composerSnippets(repoURL, scheme, host, hosted, pub)
+	case config.FormatCRAN:
+		// R sends the user and password of the repository's URL (ADR
+		// 0151); the token is read from the environment, so the profile
+		// can be committed.
+		withToken := strings.Replace(repoURL, "://", "://stowhouse:%s@", 1)
+		note := "In ~/.Rprofile, or the project's .Rprofile. R sends the token as the password in the repository's URL; the user name is not read. This repository is the only one named, so that no package comes from a CRAN mirror. Binary packages for Windows and macOS are served where the upstream has them; on Linux R installs source packages."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "rprofile", Title: "R", Where: ".Rprofile", Note: note,
+			Text: "local({\n  token <- Sys.getenv(\"STOWHOUSE_TOKEN\")\n  options(repos = c(CRAN = sprintf(\"" + withToken + "\", token)))\n})\n\n# R\ninstall.packages(\"<package>\")\n"}}
+		if pub {
+			out = append(out, Snippet{ID: "cran-upload", Title: "Publish", Where: "shell",
+				Text: "R CMD build .\ncurl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" --upload-file '<package>_<version>.tar.gz' \\\n  '" + repoURL + "/src/contrib/<package>_<version>.tar.gz'\n",
+				Note: "R has no command that publishes. A binary package goes to bin/windows/contrib/<R x.y>/<package>_<version>.zip or bin/macosx/<platform>/contrib/<R x.y>/<package>_<version>.tgz. The index PACKAGES is written by the server."})
+		}
+		return repoURL, out
+	case config.FormatHex:
+		// The repository under its own name, with its own public key
+		// (ADR 0152): mix checks that the registry it reads is signed for
+		// the repository it asked.
+		note := "mix keeps the repository in ~/.hex/hex.config; its name must be " + name + ", which every registry resource states. A dependency names it with repo: \"" + name + "\", or the built-in repository is replaced: mix hex.repo set hexpm --url " + repoURL + " --public-key stowhouse.pem --auth-key \"$STOWHOUSE_TOKEN\", with HEX_NO_VERIFY_REPO_ORIGIN=1 unless this repository is itself named hexpm. The registry is signed by this server with the key downloaded here, not by hex.pm."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "hex-repo", Title: "mix", Where: "shell", Note: note,
+			Text: "curl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" -o stowhouse.pem " + shq(repoURL+"/public_key") + "\nmix hex.repo add " + name + " " + shq(repoURL) + " --public-key stowhouse.pem --auth-key \"$STOWHOUSE_TOKEN\"\n\n# mix.exs\n{:<package>, \"~> 1.0\", repo: \"" + name + "\"}\n"}}
+		if pub {
+			out = append(out, Snippet{ID: "hex-publish", Title: "Publish", Where: "shell",
+				Text: "HEX_API_URL=" + shq(repoURL+"/api") + " HEX_API_KEY=\"$STOWHOUSE_TOKEN\" mix hex.publish package\n\n# or, without mix\nmix hex.build\ncurl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" --upload-file '<name>-<version>.tar' \\\n  '" + repoURL + "/tarballs/<name>-<version>.tar'\n",
+				Note: "The token must be one that may write. Documentation is not stored: publish the package alone. mix hex.retire and mix hex.publish --revert take the same two variables; a revert needs a token that may delete."})
+		}
+		return repoURL, out
+	case config.FormatAnsible:
+		// One Galaxy server, the repository's root (ADR 0153). The token
+		// is read from the environment, so ansible.cfg can be committed.
+		cfg := "[galaxy]\nserver_list = stowhouse\n\n[galaxy_server.stowhouse]\nurl = " + repoURL + "/\n"
+		note := "In the project's ansible.cfg, or ~/.ansible.cfg for every project. ansible-galaxy reads the token of the server named stowhouse from ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN; a line token = <YOUR_TOKEN> below url does the same. server_list names this server only, so that no collection comes from galaxy.ansible.com. Roles are not served: ansible-galaxy role install needs the Galaxy v1 API."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "ansible-cfg", Title: "ansible-galaxy", Where: "ansible.cfg", Note: note,
+			Text:  cfg + "\n# shell\nexport ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN=\"$STOWHOUSE_TOKEN\"\nansible-galaxy collection install '<namespace>.<name>'\n",
+			Files: []File{{Path: ".ansible.cfg", Text: cfg + "token = " + TokenPlaceholder + "\n"}}}}
+		if pub {
+			out = append(out, Snippet{ID: "ansible-publish", Title: "Publish", Where: "shell",
+				Text: "ansible-galaxy collection build\nansible-galaxy collection publish '<namespace>-<name>-<version>.tar.gz'\n",
+				Note: "The server and the token of ansible.cfg are used; the token must be one that may write. The command waits until the collection is stored, which it is when the upload is answered."})
+		}
+		return repoURL + "/", out
 	case config.FormatConan:
 		return repoURL, conanSnippets(name, repoURL, hosted, pub)
 	case config.FormatPub:

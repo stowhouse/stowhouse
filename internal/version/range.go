@@ -29,6 +29,8 @@ const (
 	// SchemeAPK is the order of Alpine's apk. The architecture stowhouse
 	// ends a package's version with is not looked at.
 	SchemeAPK Scheme = "apk"
+	// SchemeCRAN is the order of R's package_version.
+	SchemeCRAN Scheme = "R"
 )
 
 // Compare returns -1, 0 or 1 as a orders before, equal to or after b under
@@ -53,6 +55,8 @@ func (s Scheme) Compare(a, b string) (int, error) {
 		return CompareNuGet(a, b)
 	case SchemeAPK:
 		return CompareAPK(a, b)
+	case SchemeCRAN:
+		return CompareCRAN(a, b)
 	}
 	return 0, fmt.Errorf("%w: no version order", ErrInvalid)
 }

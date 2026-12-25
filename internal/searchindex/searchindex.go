@@ -13,16 +13,19 @@ import (
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/huggingface"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
@@ -47,6 +50,9 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatApt:         apt.Format{},
 	config.FormatCargo:       cargo.Format{},
 	config.FormatComposer:    composer.Format{},
+	config.FormatAnsible:     ansible.Format{},
+	config.FormatCRAN:        cran.Format{},
+	config.FormatHex:         hex.Format{},
 	config.FormatConan:       conan.Format{},
 	config.FormatConda:       conda.Format{},
 	config.FormatGeneric:     generic.Format{},

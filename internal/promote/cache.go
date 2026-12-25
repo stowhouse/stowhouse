@@ -23,12 +23,15 @@ import (
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/coord"
 	formatpkg "github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
@@ -411,6 +414,9 @@ var cacheReaders = map[string]func(ctx context.Context, r *cacheRead, name, ver 
 	config.FormatRubyGems:  cachedGem,
 	config.FormatTerraform: cachedTerraform,
 	config.FormatComposer:  cachedComposer,
+	config.FormatAnsible:   cachedAnsible,
+	config.FormatCRAN:      cachedCRAN,
+	config.FormatHex:       cachedHex,
 	config.FormatConan:     cachedConan,
 	config.FormatAPK:       cachedAPK,
 	config.FormatNuGet:     cachedNuGet,
@@ -785,6 +791,102 @@ func cachedTerraform(ctx context.Context, r *cacheRead, name, ver string) (*cach
 		return nil, notServed
 	}
 	return nil, r.notCached(name, ver)
+}
+
+// cachedHex reads a release of a Hex package: its tarball, with what its
+// metadata.config says. A retirement the upstream's registry states is
+// not the tarball's and is not taken.
+func cachedHex(ctx context.Context, r *cacheRead, name, ver string) (*cachedVersion, error) {
+	path, ok := hex.TarballPath(name, ver)
+	if !ok {
+		return nil, r.notCached(name, ver)
+	}
+	rows, err := r.rows(ctx, coord.Coordinates{Ecosystem: config.FormatHex, Name: name, Version: ver})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, r.notCached(name, ver)
+	}
+	got, err := r.artifact(ctx, path, path, rows...)
+	if err != nil {
+		return nil, err
+	}
+	v := &cachedVersion{name: name, version: ver}
+	gotName, gotVer, md, err := hex.ReadStored(ctx, r.s.blobs, got.row.Digest)
+	switch {
+	case errors.Is(err, hex.ErrTarball):
+		return nil, fmt.Errorf("%w: %s %s as proxy repository %s cached it cannot be stored in a hosted repository: %s", ErrInvalid, name, ver, r.src.Config.Name, err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("promote: %w", err)
+	case gotName != name || gotVer != ver:
+		return nil, fmt.Errorf("%w: the tarball proxy repository %s cached for %s %s says it is %s %s", ErrInvalid, r.src.Config.Name, name, ver, gotName, gotVer)
+	}
+	v.metadata = md
+	v.add(got, got.file(path, hex.TarContentType))
+	return v, nil
+}
+
+// cachedCRAN reads a version of an R package: its source package, as the
+// proxy's index lists it or from the upstream's Archive. A binary is not
+// promoted from a cache: CRAN builds it again under its version.
+func cachedCRAN(ctx context.Context, r *cacheRead, name, ver string) (*cachedVersion, error) {
+	path, ok := cran.SourcePath(name, ver)
+	if !ok {
+		return nil, r.notCached(name, ver)
+	}
+	rows, err := r.rows(ctx, coord.Coordinates{Ecosystem: config.FormatCRAN, Name: name, Version: ver})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, r.notCached(name, ver)
+	}
+	got, err := r.artifact(ctx, path, path, rows...)
+	if errors.Is(err, errNotServed) {
+		got, err = r.artifact(ctx, cran.ArchivePath(name, ver), path, rows...)
+	}
+	if err != nil {
+		return nil, err
+	}
+	v := &cachedVersion{name: name, version: ver}
+	switch _, _, v.metadata, err = cran.ReadStored(ctx, r.s.blobs, got.row.Digest, path); {
+	case errors.Is(err, cran.ErrPackage):
+		return nil, fmt.Errorf("%w: %s %s as proxy repository %s cached it cannot be stored in a hosted repository: %s", ErrInvalid, name, ver, r.src.Config.Name, err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("promote: %w", err)
+	}
+	v.add(got, got.file(path, cran.SourceContentType))
+	return v, nil
+}
+
+// cachedAnsible reads a version of a collection: its tarball, stored where
+// a publish of it is, with what its MANIFEST.json says.
+func cachedAnsible(ctx context.Context, r *cacheRead, name, ver string) (*cachedVersion, error) {
+	path, ok := ansible.UploadPath(name, ver)
+	if !ok {
+		return nil, r.notCached(name, ver)
+	}
+	rows, err := r.rows(ctx, coord.Coordinates{Ecosystem: config.FormatAnsible, Name: name, Version: ver})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, r.notCached(name, ver)
+	}
+	got, err := r.artifact(ctx, path, path, rows...)
+	if err != nil {
+		return nil, err
+	}
+	v := &cachedVersion{name: name, version: ver}
+	switch v.metadata, err = ansible.ReadStored(ctx, r.s.blobs, got.row.Digest, name, ver); {
+	case errors.Is(err, ansible.ErrArchive):
+		return nil, fmt.Errorf("%w: %s %s as proxy repository %s cached it cannot be stored in a hosted repository: %s", ErrInvalid, name, ver, r.src.Config.Name, err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("promote: %w", err)
+	}
+	v.add(got, got.file(path, ansible.TarContentType))
+	return v, nil
 }
 
 // cachedComposer reads a release of a Composer package: its zip, stored where

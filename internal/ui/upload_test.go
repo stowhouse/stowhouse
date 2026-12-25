@@ -161,6 +161,7 @@ func TestUploadFormats(t *testing.T) {
 		with, err := config.Parse(strings.NewReader(testConfig(t, "http://127.0.0.1:1", "http://127.0.0.1:2", true) + `  - {name: deb, format: apt, type: hosted, apt: {signing_key_env: ` + keyEnv + `, distributions: [stable, testing], components: [main]}}
   - {name: rpms, format: rpm, type: hosted, rpm: {signing_key_env: ` + keyEnv + `}}
   - {name: alp, format: apk, type: hosted, apk: {signing_key_env: ` + rsaEnv + `}}
+  - {name: hexpkgs, format: hex, type: hosted, hex: {signing_key_env: ` + rsaEnv + `}}
 `))
 		if err != nil {
 			t.Fatal(err)
@@ -178,6 +179,9 @@ func TestUploadFormats(t *testing.T) {
 	createHosted(t, e, "tfmod", config.FormatTerraform, nil)
 	createHosted(t, e, "php", config.FormatComposer, nil)
 	createHosted(t, e, "dart", config.FormatPub, nil)
+	createHosted(t, e, "cols", config.FormatAnsible, nil)
+	createHosted(t, e, "rpkgs", config.FormatCRAN, nil)
+	createHosted(t, e, "rbins", config.FormatCRAN, nil)
 	createHosted(t, e, "spm", config.FormatSwift, nil)
 	rpm := fakeupstream.BuildRPM(t, fakeupstream.RPMSpec{Name: "hello", Version: "1.0", Release: "1", Arch: "noarch", Epoch: -1})
 	for _, tt := range []struct {
@@ -212,6 +216,15 @@ func TestUploadFormats(t *testing.T) {
 			[]string{"dists/corp/web/1.0.0.zip"}, "dists/corp/web/1.0.0.zip"},
 		{"spm", []string{"Name", "Version"}, []formPart{fieldPart("swiftname", "Corp.Web"), fieldPart("version", "1.0.0"), filePart("web.zip", string(fakeupstream.SwiftPackage(t, "web", "1.0.0")))},
 			[]string{"corp/web/1.0.0.zip"}, "corp/web/1.0.0.zip"},
+		{"rpkgs", []string{"R version", "macOS build", "R CMD build"}, []formPart{fieldPart("rversion", ""), fieldPart("macplatform", ""), filePart("web_1.0-2.tar.gz", string(fakeupstream.CRANSource(t, "web", "1.0-2", nil)))},
+			[]string{"src/contrib/web_1.0-2.tar.gz"}, "src/contrib/web_1.0-2.tar.gz"},
+		{"rbins", []string{"R version"}, []formPart{fieldPart("rversion", "4.4"), fieldPart("macplatform", "big-sur-arm64"),
+			filePart("web_1.0-2.zip", string(fakeupstream.CRANWindowsBinary(t, "web", "1.0-2", nil))), filePart("web_1.0-2.tgz", string(fakeupstream.CRANMacBinary(t, "web", "1.0-2", nil)))},
+			[]string{"bin/macosx/big-sur-arm64/contrib/4.4/web_1.0-2.tgz", "bin/windows/contrib/4.4/web_1.0-2.zip"}, "bin/"},
+		{"hexpkgs", []string{"Files", "mix hex.build"}, []formPart{filePart("web-1.0.0.tar", string(uploadHexTarball(t, "web", "1.0.0")))},
+			[]string{"tarballs/web-1.0.0.tar"}, "tarballs/web-1.0.0.tar"},
+		{"cols", []string{"Files", "ansible-galaxy collection build"}, []formPart{filePart("corp-web-1.0.0.tar.gz", string(fakeupstream.AnsibleCollection(t, "corp", "web", "1.0.0", nil)))},
+			[]string{"download/corp-web-1.0.0.tar.gz"}, "download/corp-web-1.0.0.tar.gz"},
 		{"dart", []string{"Files", "pubspec.yaml"}, []formPart{filePart("corp_web-1.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))},
 			[]string{"packages/corp_web/versions/1.0.0.tar.gz"}, "packages/corp_web/versions/1.0.0.tar.gz"},
 		{"deb", []string{"Distribution", "Component"}, []formPart{fieldPart("distribution", "testing"), fieldPart("component", "main"),
@@ -567,4 +580,10 @@ type failingPublish struct{ *testutil.Store }
 
 func (failingPublish) PutHosted(context.Context, meta.HostedPublish) (meta.HostedPutResult, error) {
 	return meta.HostedPutResult{}, fmt.Errorf("connect secret-dsn")
+}
+
+func uploadHexTarball(t *testing.T, name, version string) []byte {
+	t.Helper()
+	b, _, _ := fakeupstream.HexTarball(t, fakeupstream.HexPackage{Name: name, Version: version, Licences: []string{"MIT"}})
+	return b
 }

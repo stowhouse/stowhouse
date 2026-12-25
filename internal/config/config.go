@@ -611,7 +611,7 @@ type Repository struct {
 	// Format is FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt,
 	// FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm,
 	// FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer,
-	// FormatConan, FormatAPK, FormatHuggingFace or FormatGitLFS. Required. Go and cargo
+	// FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS or FormatAnsible. Required. Go and cargo
 	// repositories are proxy or hosted, never group.
 	Format string `yaml:"format"`
 	// Type is TypeProxy, TypeHosted or TypeGroup. Required, so that adding
@@ -637,6 +637,9 @@ type Repository struct {
 	// APK holds the settings of an apk repository (ADR 0118); it is set only
 	// for FormatAPK, and filled with its defaults when omitted there.
 	APK *APKSettings `yaml:"apk,omitempty"`
+	// Hex holds the settings of a hex repository (ADR 0152); it is set only
+	// for FormatHex.
+	Hex *HexSettings `yaml:"hex,omitempty"`
 	// Maven holds the settings of a maven repository; it is set only for
 	// FormatMaven, and filled with its defaults when omitted there.
 	Maven *MavenSettings `yaml:"maven"`
@@ -731,6 +734,10 @@ func OSVEcosystem(format string) string {
 		return "NuGet"
 	case FormatPub:
 		return "Pub"
+	case FormatCRAN:
+		return "CRAN"
+	case FormatHex:
+		return "Hex"
 	default:
 		return ""
 	}
@@ -2266,6 +2273,20 @@ func applyRepositoryDefaults(r *Repository) {
 		}
 		if u.MaxArtifactBytes == 0 {
 			u.MaxArtifactBytes = DefaultHuggingFaceMaxArtifactBytes
+		}
+	}
+	if r.Format == FormatCRAN && u.URL == "" {
+		u.URL = DefaultCRANURL
+	}
+	if r.Format == FormatHex && u.URL == "" {
+		u.URL = DefaultHexURL
+	}
+	if r.Format == FormatAnsible {
+		if u.URL == "" {
+			u.URL = DefaultAnsibleURL
+		}
+		if u.ArtifactHosts == nil && isAnsibleGalaxyURL(u.URL) {
+			u.ArtifactHosts = slices.Clone(DefaultAnsibleArtifactHosts)
 		}
 	}
 	if r.Format == FormatGo {

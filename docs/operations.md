@@ -437,6 +437,27 @@ or bundle target before its source, and remove them before a rollback. See
 [Pub repositories](#pub-repositories-dart-and-flutter) and
 [Swift package registries](#swift-package-registries).
 
+**Unreleased: the `ansible` format**
+([ADR 0153](adr/0153-ansible-galaxy-collections.md), no migration). The same
+holds: the previous release refuses a file with `format: ansible`, so add the
+first one when every replica runs this release, upgrade a replication or
+bundle target before its source, and remove them before a rollback. See
+[Ansible Galaxy collections](#ansible-galaxy-collections).
+
+**Unreleased: the `hex` format**
+([ADR 0152](adr/0152-hex-repositories.md), no migration). The same holds: the
+previous release refuses a file with `format: hex` or a `hex` block, so add
+the first one when every replica runs this release, upgrade a replication or
+bundle target before its source, and remove them before a rollback. See
+[Hex repositories](#hex-repositories).
+
+**Unreleased: the `cran` format**
+([ADR 0151](adr/0151-cran-repositories.md), no migration). The same holds: the
+previous release refuses a file with `format: cran`, so add the first one when
+every replica runs this release, upgrade a replication or bundle target before
+its source, and remove them before a rollback. See
+[R package repositories (CRAN)](#r-package-repositories-cran).
+
 **Unreleased: rules for some stages and packages (no migration)**
 ([ADR 0113](adr/0113-rule-stages-and-packages.md)). Rules may have `stages` and
 `packages`. Nothing changes for rules without them, cached decisions included.
@@ -2572,6 +2593,9 @@ of segments. They match the package name, not the request path:
 | apk | package name | `acme-*` |
 | pub | package name | `acme_*` |
 | swift | `<scope>.<name>`, lowercase | `acme.*` |
+| ansible | `<namespace>.<name>`, lowercase | `acme.*` |
+| hex | package name, lowercase | `corp_*` |
+| cran | package name, case as R spells it | `corp*` |
 | helm | chart name | `acme-*` |
 | conda | package name, lowercase, without channel or build | `acme-*` |
 | rubygems | gem name, with its capitals, without version or platform | `acme-*` |
@@ -5555,6 +5579,359 @@ inspection does not open these archives. The sandbox set-up writes nothing for
 dart. `make e2e` runs `dart` when it is on PATH (`make tools-dart` installs
 the pinned SDK) and fails without it under `STOWHOUSE_REQUIRE_DART=1`.
 
+## Ansible Galaxy collections
+
+`format: ansible` serves collections to `ansible-galaxy collection install`
+and takes them from `ansible-galaxy collection publish`, through the Galaxy v3
+API ([ADR 0153](adr/0153-ansible-galaxy-collections.md)). It is tested with
+`ansible-galaxy` of ansible-core 2.22 against a stand-in for Galaxy;
+galaxy.ansible.com itself could not be reached where it was built. Roles
+(`ansible-galaxy role install`) are not served.
+
+```yaml
+repositories:
+  - name: galaxy
+    format: ansible
+    type: proxy              # upstream.url defaults to https://galaxy.ansible.com
+    policy: [min-age, licences]
+  - name: collections-internal
+    format: ansible
+    type: hosted
+  - name: collections
+    format: ansible
+    type: group
+    group:
+      members: [collections-internal, galaxy]
+      writable_member: collections-internal
+      exclusive: ["corp.*"]
+```
+
+**Clients.** One Galaxy server, the repository's URL with a trailing slash:
+
+```ini
+# ansible.cfg
+[galaxy]
+server_list = stowhouse
+
+[galaxy_server.stowhouse]
+url = https://stowhouse.example.com/repository/collections/
+```
+
+```sh
+export ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN="$STOWHOUSE_TOKEN"
+ansible-galaxy collection install community.general
+```
+
+`token = ...` in the server's section does the same as the variable.
+`server_list` names this server only, so nothing is fetched from
+galaxy.ansible.com directly. The client sends `Authorization: Token <token>`,
+which these repositories read as the stowhouse token; Bearer and Basic work
+too. Without anonymous read a request without a token is 401.
+
+**Policy.** Coordinates are `ansible:community.general@9.4.0`.
+
+- The list of a collection's versions leaves out what a rule refuses by name,
+  version or age (`created_at` of the upstream), so the client resolves among
+  the rest and says a refused pin does not exist. The decision is in the
+  audit log.
+- The licence is `metadata.license` of the version's document, a list of SPDX
+  identifiers. It is known only there, so a licence rule decides when the
+  client reads that document or downloads: a 403 whose reason the client
+  prints. With `on_unknown: deny`, a collection that states only a
+  `license_file` is refused.
+- Package lists and `exclusive` patterns match `namespace.name`:
+  `community.*`, `corp.tools`. Versions compare as semantic versions.
+- OSV has no data for collections: validation refuses an OSV rule on an
+  ansible repository. There is no `pkg:ansible/` package URL type; SBOM and
+  VEX matching use the generic form.
+
+**Proxy.** The proxy finds the upstream's API from its root, reads all pages
+of a collection's version list (at most 200 pages) and each version's document
+as clients ask, under `upstream.metadata_ttl`, and serves them from the cache
+when the upstream is down. A tarball is fetched from the `download_url` of its
+version's document and must have the SHA-256 that document states: a mismatch
+is a 502, audited under the rule `ansible:integrity`, and nothing is cached.
+The download may be on another host: for galaxy.ansible.com
+`upstream.artifact_hosts` defaults to its bucket,
+`ansible-galaxy-ng.s3.dualstack.us-east-1.amazonaws.com`. If downloads fail
+with a 502 that names a host that is not allowed, add that host to
+`upstream.artifact_hosts`. For an Automation Hub or another Galaxy NG, set
+`upstream.url` to the URL its `ansible.cfg` entry has and credentials as for
+any proxy. Detached signatures the upstream states are passed on, not
+verified.
+
+**Publishing.**
+
+```sh
+ansible-galaxy collection build
+ansible-galaxy collection publish corp-tools-1.4.0.tar.gz
+```
+
+with a token that may write. Or without the client:
+
+```sh
+curl -fsS -H "Authorization: Bearer $STOWHOUSE_TOKEN" -T corp-tools-1.4.0.tar.gz \
+  https://stowhouse.example.com/repository/collections-internal/download/corp-tools-1.4.0.tar.gz
+```
+
+- The file must be named `<namespace>-<name>-<version>.tar.gz` and its
+  `MANIFEST.json` must name the same collection and version. Namespace and
+  name are lowercase letters, digits and `_`; the version is a semantic
+  version without `+build`.
+- The command waits for an import task: it is answered as completed at once,
+  because the upload is stored when its request returns. Galaxy's import
+  checks (ansible-lint) are not run.
+- A version is published once (409 after that) unless the repository allows
+  redeploys. Delete a version with
+  `DELETE api/v3/collections/<namespace>/<name>/versions/<version>/` and a
+  token that may delete, or in the web UI.
+- A hosted repository stores no signatures.
+
+Promotion, bundles, replication, retention, quotas, the trash, search and the
+licence report cover these repositories as they do the others. `make e2e` runs
+`ansible-galaxy` from a venv that uv makes, and fails without it under
+`STOWHOUSE_REQUIRE_ANSIBLE=1`; CI does not set that.
+
+## R package repositories (CRAN)
+
+`format: cran` serves R packages in the layout of CRAN, as `install.packages`
+and `available.packages` read it
+([ADR 0151](adr/0151-cran-repositories.md)). It is tested with requests as R
+sends them against a stand-in for a CRAN mirror: neither R nor
+cloud.r-project.org could be reached where it was built, so run
+`install.packages` against a new repository before relying on it.
+
+```yaml
+repositories:
+  - name: cran
+    format: cran
+    type: proxy              # upstream.url defaults to https://cloud.r-project.org
+    policy: [min-age]
+  - name: r-internal
+    format: cran
+    type: hosted
+  - name: r
+    format: cran
+    type: group
+    group:
+      members: [r-internal, cran]
+      writable_member: r-internal
+      exclusive: ["corp*"]
+```
+
+```r
+# ~/.Rprofile
+local({
+  token <- Sys.getenv("STOWHOUSE_TOKEN")
+  options(repos = c(CRAN = sprintf("https://stowhouse:%s@stowhouse.example.com/repository/r", token)))
+})
+```
+
+R sends the user and password of the URL as basic authentication; the
+password is the token and the user name is not read. Name this repository
+only, so that no package comes from a mirror directly.
+
+**What is served.** `src/contrib/PACKAGES` and `PACKAGES.gz`, the source
+packages `src/contrib/<package>_<version>.tar.gz`,
+`src/contrib/Archive/<package>/<package>_<version>.tar.gz`, and the same for
+binary packages in `bin/windows/contrib/<R x.y>/` (`.zip`),
+`bin/macosx/contrib/<R x.y>/` and `bin/macosx/<platform>/contrib/<R x.y>/`
+(`.tgz`). `PACKAGES.rds` is answered 404: it is R's serialization of the same
+index, which cannot be filtered, and R then reads `PACKAGES.gz`. Anything
+else (the web pages of a mirror, `bin/linux`, task views) is 404. An upstream
+that serves Linux binaries at `src/contrib` under another root, as Posit
+Package Manager does, works when `upstream.url` is that root.
+
+**Policy.** Coordinates are `cran:<package>@<version>`, the name as R spells
+it (case matters), for example `cran:data.table@1.15.4`; a binary package has
+the coordinates of its source package.
+
+- The index is the upstream's without the packages a rule refuses, written
+  anew with the fields R reads (`Package`, `Version`, `Depends`, `Imports`,
+  `LinkingTo`, `Suggests`, `Enhances`, `License`, `MD5sum`,
+  `NeedsCompilation`, `Built` and a few more). CRAN's index has one version of
+  a package: when that one is refused the package is absent, and R does not
+  fall back to an older one. Take the older one from `Archive` by URL
+  (`remotes::install_version`), which is judged like any download.
+- The index states no publish time. `min-age` counts from when this server
+  first saw the version in an index.
+- The licence is the index's `License`, mapped to SPDX where the name is one
+  of R's standard ones: `GPL-2` is `GPL-2.0-only`, `GPL (>= 2)` is
+  `GPL-2.0-or-later`, `MIT + file LICENSE` is `MIT`, and alternatives
+  (`GPL-2 | GPL-3`) become an `OR`. Any other text (`file LICENSE`) is passed
+  as it is, which matches no allow-list. A version from `Archive` has no
+  known licence.
+- OSV advisories of the ecosystem `CRAN` apply; versions are compared as R
+  compares them (`1.0-2` equals `1.0.2`). SBOMs and VEX use `pkg:cran/`.
+- A version scheme for `versions:` in a package list is R's: `versions:
+  ["<1.2"]`.
+
+**Integrity.** A package file is served only while the upstream's index lists
+it, and must have the `MD5sum` the index states: one that does not is a 502,
+audited under the rule `cran:integrity`, and is not cached. MD5 is all a CRAN
+index has, so it guards against damage and a mirror out of step, not against
+an upstream that lies in both places; the SHA-256 of what was first stored is
+kept and the file is served by it from then on. A file from `Archive` has no
+checksum upstream at all: it is trusted on its first fetch. CRAN builds a
+binary package again under the same version; the proxy then fetches the new
+file, while a source package of a version never changes.
+
+**Hosted repositories.**
+
+```sh
+R CMD build .
+curl -fsS -u "stowhouse:$STOWHOUSE_TOKEN" --upload-file corpkit_1.4.0.tar.gz \
+  https://stowhouse.example.com/repository/r-internal/src/contrib/corpkit_1.4.0.tar.gz
+```
+
+- R has no publish command: a package file is stored by `PUT` at the path it
+  is served from, or in the web UI. The `DESCRIPTION` in it must name the
+  package and version of the file's name; a source package is refused in a
+  directory of binaries and the other way round (`Built`).
+- `PACKAGES` and `PACKAGES.gz` of each directory are written from the
+  `DESCRIPTION` files with the `MD5sum` of each file, and list the highest
+  version of each package that policy allows. Older versions stay
+  downloadable at their path and below `src/contrib/Archive/<package>/`.
+- A binary package is a version of its own in the web UI, the API and
+  retention, named `<version>_<target>` (`1.4.0_windows-4.4`,
+  `1.4.0_macosx.big-sur-arm64-4.4`); rules see `1.4.0`.
+- The publish time is the upload's; `Date/Publication` of a DESCRIPTION is
+  not used. `DELETE` on a file's path with a token that may delete removes
+  it.
+
+**Groups** merge the members' indexes: a package comes from one member only,
+hosted members first. A package that a hosted member has or has claimed, or
+that `group.exclusive` names, never comes from a proxy, and one that a
+member's policy withholds does not come from a later member.
+
+Promotion (from a proxy's cache: source packages only), bundles, retention,
+quotas, the trash, search and the licence report cover these repositories.
+`make e2e` reads a node's repositories with the requests of
+`install.packages`, and runs R itself (`Rscript`) where it is installed; it
+fails without it under `STOWHOUSE_REQUIRE_R=1`, which CI does not set.
+
+## Hex repositories
+
+`format: hex` serves Hex packages to `mix`, `rebar3` and `gleam`
+([ADR 0152](adr/0152-hex-repositories.md)). It is tested with requests as
+those clients send them against a stand-in that signs as hex.pm does: neither
+mix nor repo.hex.pm could be reached where it was built, so run `mix deps.get`
+against a new repository before relying on it.
+
+```yaml
+repositories:
+  - name: hexpm-proxy
+    format: hex
+    type: proxy              # upstream.url defaults to https://repo.hex.pm
+    policy: [min-age]
+    hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  - name: hex-internal
+    format: hex
+    type: hosted
+    hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  - name: hex
+    format: hex
+    type: group
+    group:
+      members: [hex-internal, hexpm-proxy]
+      writable_member: hex-internal
+      exclusive: ["corp_*"]
+    hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+```
+
+**Signing.** A Hex client verifies a signature on everything it reads of a
+registry, and that it was signed for the repository it asked. A repository
+that leaves releases out cannot pass on hex.pm's signature, so every hex
+repository, a proxy and a group too, signs what it serves with its own key
+and under its own name. Make a key and give it to the server in the
+environment:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out hex.pem
+export STOWHOUSE_HEX_KEY="$(cat hex.pem)"
+```
+
+`hex.signing_key_env` names the variable; `hex.signing_key` names a key of
+[`signing_keys`](#signing-keys-for-runtime-repositories) instead (of kind
+`rsa`), which is the only form a repository created at runtime can use.
+Repositories may share a key. A repository has one key: to change it, give
+every client the new public key, then change the variable and restart.
+
+**Clients** add the repository under its stowhouse name, with its public key:
+
+```sh
+curl -fsS -u "stowhouse:$STOWHOUSE_TOKEN" -o stowhouse.pem https://stowhouse.example.com/repository/hex/public_key
+mix hex.repo add hex https://stowhouse.example.com/repository/hex --public-key stowhouse.pem --auth-key "$STOWHOUSE_TOKEN"
+```
+
+```elixir
+# mix.exs
+{:plug, "~> 1.15", repo: "hex"}
+```
+
+A dependency of a package is looked for in the repository the package came
+from, so through a group everything resolves through the group. To replace
+the built-in repository for every dependency without `repo:`, use
+`mix hex.repo set hexpm --url ... --public-key stowhouse.pem --auth-key ...`
+and either name the stowhouse repository `hexpm` or set
+`HEX_NO_VERIFY_REPO_ORIGIN=1` in the build. The repository page's setup
+section has these commands with the server's own URL.
+
+**What a proxy verifies.** Each of `/names`, `/versions` and
+`/packages/<name>` must carry the upstream's RSA signature. hex.pm's public
+key is built in for the default upstream; for any other set `hex.keys` (PEM,
+inline) or `hex.key_files` (absolute paths; not in a runtime repository),
+taken from `GET <upstream>/public_key` and compared with a copy from another
+channel. A resource that is not signed by one of those keys, or that is
+signed for another package than the one asked, is answered `502`, audited as
+a denial by rule `hex:integrity`, and not cached; there is no setting to
+accept it. A tarball is served only for a release in the verified registry,
+with the outer checksum stated there and files of the stated inner checksum
+(`hex:integrity` otherwise). Only the RSA `signature` field is checked: the
+newer root-key signatures, key lists and freshness header of hex.pm are not,
+so an old but validly signed resource of the same package is not detected.
+
+**Policy.** Releases a rule refuses are left out of `/packages/<name>` and
+their tarballs answer `403`. `min-age` counts from the release's
+`published_at` in the registry, or from the first time the proxy saw a
+release that states none. A licence rule reads `licenses` of the tarball's
+`metadata.config`, fetching the tarball to do so. `/names` and `/versions`
+list what the upstream has less `upstream.exclude`; they are not judged by
+version. A retirement is passed on and shown by the client as a warning; it
+refuses nothing. OSV advisories of ecosystem `Hex` apply.
+
+**Publishing** to a hosted repository, or to a group with a
+`writable_member`:
+
+```sh
+HEX_API_URL=https://stowhouse.example.com/repository/hex-internal/api \
+HEX_API_KEY="$STOWHOUSE_TOKEN" mix hex.publish package
+
+# without mix
+mix hex.build
+curl -fsS -u "stowhouse:$STOWHOUSE_TOKEN" --upload-file corp_lib-1.0.0.tar \
+  https://stowhouse.example.com/repository/hex-internal/tarballs/corp_lib-1.0.0.tar
+```
+
+The key is a stowhouse token with the `write` scope; mix sends it as the
+whole `Authorization` header. The tarball must be of version 3 with a
+`CHECKSUM` that matches its files and a `metadata.config` that names the
+release. A release is published once unless `hosted.deployment:
+allow_redeploy`; mix's `--replace` does not override that. Documentation is
+not stored, so publish the `package` alone. `mix hex.retire` and
+`mix hex.retire --unretire` work with the same variables; `mix hex.publish
+--revert` deletes a release and needs the `delete` scope. Package owners,
+API key management and `mix hex.user` are not served.
+
+| Path | |
+|---|---|
+| `names`, `versions`, `packages/<name>` | the signed registry |
+| `tarballs/<name>-<version>.tar` | a release (`GET`; `PUT` on a hosted repository) |
+| `public_key` | the repository's public key |
+| `api/packages/<name>/releases` | `POST`: publish (hosted) |
+| `api/packages/<name>`, `api/packages/<name>/releases/<version>` | `GET`: describe; `DELETE` a release |
+| `api/packages/<name>/releases/<version>/retire` | `POST`, `DELETE` |
+
 ## Swift package registries
 
 `format: swift` is a Swift package registry for SwiftPM 5.7 and later
@@ -6511,7 +6888,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   every dist-tag that names the version in the source at it in prod (a tag
   prod holds already moves; the response lists them); without it prod's
   `latest` is its highest version unless set. The target
-  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk, pub, swift; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
+  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk, pub, swift, ansible, cran; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
   and `Packages`, `repodata/`, `APKINDEX.tar.gz`) is generated from what the target holds, so
   the promoted version is listed there on the next read; nothing else is
   written. `"move": true` also removes
@@ -6560,7 +6937,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   target's rules in full: every promoted file is judged at the promote
   and the publish stage, as above.
 - **From a proxy's cache.** `from` may be a proxy repository of an npm,
-  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift or oci format. Only what was pulled through the
+  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift, ansible, cran or oci format. Only what was pulled through the
   proxy is promoted; nothing is fetched from its upstream, so a version it
   has cached no file of is 404, and an oci image it holds only a part of
   (every platform's manifest and layer are needed; pull them all, for
@@ -8302,6 +8679,8 @@ repositories:
   | apk | package name | `deny` ignores case; `allow` does not |
   | pub | package name | names are always lowercase |
   | swift | `scope.name`, lowercase | names are always lowercase |
+  | ansible | `namespace.name`, lowercase | names are always lowercase |
+  | cran | package name | case matters, as it does to R |
   | helm | chart name, without a repository | `deny` ignores case; `allow` does not |
   | conda | package name, lowercase, without a channel | names are always lowercase |
   | rubygems | gem name, with its capitals | `deny` ignores case; `allow` does not |
@@ -13041,6 +13420,8 @@ as it serves one published to directly.
 | apk | `.apk` files by architecture | `APKINDEX.tar.gz` and its signature |
 | pub | archives with their pubspecs | the lists of versions |
 | Swift | source archives with their manifests, metadata and signatures | the lists of releases |
+| Ansible | collection tarballs with what their `MANIFEST.json` says | the collection and version documents |
+| CRAN | package files with what their `DESCRIPTION` says | `PACKAGES` and `PACKAGES.gz` |
 | NuGet | `.nupkg` files | the registration and flat container documents |
 | Helm | charts and `.prov` files | `index.yaml` |
 | conda | packages by subdir | `repodata.json` |
@@ -13222,7 +13603,7 @@ a unit is deleted; any protection keeps it.
 | Repository | Unit | Criteria |
 | --- | --- | --- |
 | hosted npm, PyPI | a version and its files | `keep_last` (newest N by publish time, or by version with `order: version`), `older_than`, `unused_for` (at least 7d) |
-| hosted Go, Cargo, Helm, terraform, composer, pub, swift, conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
+| hosted Go, Cargo, Helm, terraform, composer, pub, swift, ansible, cran (a binary package is a version of its own), conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
 | hosted generic | a file | `keep_last` (newest N per directory), `older_than`, `unused_for` (at least 7d) |
 | hosted Maven | a version and its files; with `keep_snapshot_builds`, also a timestamped build of a SNAPSHOT version | `keep_last` (newest N by first deploy), `older_than`, `unused_for` (at least 7d); `keep_snapshot_builds` (newest N builds per SNAPSHOT version, N at most 100) |
 | hosted OCI | a tag, then an unreachable manifest | `keep_last_tags`, `untagged_after` |
@@ -13770,7 +14151,7 @@ What a namespace is depends on the format and cannot be configured:
 | OCI | the first path segment of the image name; an image without a slash is its own | `team` for `team/app` and `team/tools/cli` |
 | generic | the first directory of the file's path; files at the root are in none | `releases` |
 | Maven | the groupId, whole | `com.example` (not `com.example.sub`) |
-| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan, pub, swift | none: the configuration is refused | |
+| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan, pub, swift, ansible, cran | none: the configuration is refused | |
 
 A namespace that is not listed has no limit of its own, and content in no
 namespace counts against `quota.max_bytes` only. Both limits bind; the

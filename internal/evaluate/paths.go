@@ -10,11 +10,14 @@ import (
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/coord"
 	"github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
@@ -181,6 +184,13 @@ func (i Item) rel() (p string, ok bool) {
 			c.Version += "#" + i.File
 		}
 		return conan.VersionPath(c.Name, c.Version)
+	case config.FormatAnsible:
+		return ansible.UploadPath(c.Name, c.Version)
+	case config.FormatCRAN:
+		// The source package; a binary is another file of the version.
+		return cran.SourcePath(c.Name, c.Version)
+	case config.FormatHex:
+		return hex.TarballPath(c.Name, c.Version)
 	case config.FormatPub:
 		return pub.UploadPath(c.Name, c.Version)
 	case config.FormatSwift:
