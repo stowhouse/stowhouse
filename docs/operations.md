@@ -13732,6 +13732,110 @@ What is recorded:
 When `audit.output` is stderr, audit lines are mixed with the operational
 logs. Both are JSON, and audit lines have `"msg":"audit"`.
 
+### Tamper-evident audit log
+
+`audit.chain` makes the rows of the audit log a hash chain with signed
+checkpoints ([ADR 0146](adr/0146-events-notifications-and-audit-chain.md)).
+Somebody who can write to the database can then no longer change, remove or
+reorder a row without `stowhouse audit verify` naming the first place where
+it happened. Off by default; needs Postgres.
+
+```sh
+openssl genpkey -algorithm ed25519 -out audit-chain.pem      # keep it out of the database's reach
+openssl pkey -in audit-chain.pem -pubout -out audit-chain.pub
+```
+
+```yaml
+audit:
+  chain:
+    enabled: true
+    signing_key_envs: [STOWHOUSE_AUDIT_CHAIN_KEY]   # the PEM itself; the first signs
+    trusted_keys: []                 # files with public keys of retired signing keys
+    checkpoint_interval: 10m
+```
+
+**How it works.** Every replica writes audit rows, in batches, as before:
+nothing is added to a request. One replica at a time (lock `audit-chain`)
+then gives the rows it finds a link, every two seconds: a number `seq` that
+counts from 1 without a gap, and a hash, the SHA-256 of the previous link's
+hash (32 bytes; zeros before the first) followed by the row as one line of
+JSON:
+
+```json
+{"seq":1,"id":7,"time":"2026-12-01T10:00:00.000000Z","repo":"npm","action":"serve","ecosystem":"npm","name":"left-pad","version":"1.3.0","decision":"allow","rule":"","reason":"","dry_run":false,"client_ip":"192.0.2.7","principal":"ci","owner":0,"asked":"","agent_run":0,"agent_name":"","run_id":""}
+```
+
+The fields are in this order, the time is UTC with six decimals, and `<`, `>`
+and `&` are not escaped. Every `checkpoint_interval` it signs the last link
+(Ed25519 over `stowhouse audit checkpoint v1`, `seq`, hash, the largest row
+id and the time, one per line) and writes an `audit_checkpoint` event whose
+reason is the checkpoint. A row is chained seconds after it is written; a
+replica that dies leaves rows that the next one chains.
+
+**Verify.**
+
+```sh
+stowhouse audit verify -config /etc/stowhouse/stowhouse.yaml
+# ok: 1284311 links from the first link to the head at 1284311 hold; 912 checkpoint signatures verified
+# head: 1284311 9d83...
+
+stowhouse audit verify -config /etc/stowhouse/stowhouse.yaml -expect 1284000:5f0c...
+```
+
+It reads the database directly and needs no running server; exit status 4
+when the chain does not hold, with the first broken link:
+
+| `kind` | What happened |
+|---|---|
+| `hash` | The row was changed, or rows were swapped or their hashes rewritten |
+| `missing_row` | The row of a link was deleted |
+| `gap` | A link is missing: a row was removed together with its link |
+| `checkpoint` | A checkpoint is not signed by a trusted key, or was signed for another hash: the chain was rewritten after it |
+| `truncated` | The chain ends before its recorded head, or before a checkpoint |
+| `anchor` | The checkpoint that retention left as the start is gone or not trusted |
+| `expected` | A link does not have the hash given with `-expect` |
+
+`GET /api/v1/audit/chain` gives an admin or viewer the same report from the
+running server. A host that only verifies needs no private key: list the
+public keys in `trusted_keys`.
+
+**Keep checkpoints outside.** Somebody who controls the database can cut the
+**end** of the log together with its checkpoints, and what is left still
+holds. The signature stops them from making new history, not from removing
+the newest. So forward the log (below): every forwarded line carries
+`chain_seq` and `chain_hash`, the `audit_checkpoint` events arrive there too,
+and `-expect SEQ:HASH` with a value your SIEM kept finds the cut. Without
+forwarding, note the `head:` line of a verification somewhere else from time
+to time.
+
+**Retention.** With `audit.retention`, rows are only deleted behind a
+checkpoint that is itself older than the retention, which becomes the
+**anchor**: the chain is then verified from that checkpoint's signature
+instead of from the first link. Rows therefore live up to one
+`checkpoint_interval` longer. The latest decisions that retention keeps from
+before the anchor (see above) stay readable and are no longer covered.
+`verify` warns when the anchor is newer than the retention allows, which
+means rows were removed early, or that the retention was shorter before.
+
+**Turning it on and off.** On an existing log the first run chains every
+row there is, oldest first, in batches of 2,000; rows are protected from
+when they get their link, not from when they were written. Turn it off and
+rows are no longer chained and retention is no longer held to the anchor;
+what was chained still verifies. Turn it on again and the chain goes on
+with the rows that were written meanwhile.
+
+**What it does not do.** It does not stop somebody with the signing key, nor
+somebody who can write audit rows as stowhouse does: a row that was never
+written cannot be missed, and a forged row put in is chained like any other
+(`verify` counts rows that appeared behind the sealer as `unchained`). The
+JSON lines on `audit.output` are not chained. Losing every signing key and
+its public key makes the checkpoints unverifiable: keep the public keys.
+
+Watch `stowhouse_audit_chain_errors_total` and that
+`max(stowhouse_audit_chain_head_seq)` rises;
+`stowhouse_audit_chain_sealed_total` and
+`stowhouse_audit_chain_checkpoints_total` count the work.
+
 ### Refused versions
 
 `/ui/refused` and `GET /api/v1/refused` add the refusals up by version
@@ -13993,6 +14097,7 @@ names or client addresses. The main families:
 | `stowhouse_audit_forwarded_total` (events a sink took, repeated ones included), `stowhouse_audit_forward_errors_total` (failed attempts) | `sink` |
 | `stowhouse_audit_forward_lost_total` (events a sink will never get) | `sink`, `reason` (`pruned`: deleted by the retention first; `too_large`: refused for its size) |
 | `stowhouse_audit_forward_lag_seconds` (age of the oldest event a sink has not got; the same on every replica) | `sink` |
+| `stowhouse_audit_chain_sealed_total` (audit rows given a link of the hash chain), `stowhouse_audit_chain_checkpoints_total` (checkpoints signed), `stowhouse_audit_chain_errors_total` (failed attempts, repeated), `stowhouse_audit_chain_head_seq` (the last link; use max) | none |
 | `stowhouse_notification_mails_total` (recipients of notification mails) | `webhook` (`mail:<rule>`), `result` (`sent`, `refused`, `rate_limited`, `over_recipient_bound`, `no_recipient`) |
 | `stowhouse_auth_failures_total` | `repo` (empty for `/metrics`), `reason` (`missing`, `malformed`, `invalid`, `address`: a valid token from outside its [`allowed_cidrs`](#address-ranges-of-tokens), `forbidden`, `rate_limited`) |
 | `stowhouse_rate_limited_requests_total` (requests refused by [`server.rate_limits`](#request-rate-limits)) | `repo` (empty for an endpoint of no repository), `kind` (`principal`, `anonymous`, `agent_run`) |

@@ -158,3 +158,44 @@ func TestRuntimeWebhookRoutes(t *testing.T) {
 		})
 	}
 }
+
+// TestAuditChainRoute checks who may walk the chain and that the route is
+// off without audit.chain.
+func TestAuditChainRoute(t *testing.T) {
+	const key = "GET /api/v1/audit/chain"
+	report := map[string]any{"ok": false, "active": true, "anchor_seq": 0, "head_seq": 9, "head_hash": strings.Repeat("ab", 32),
+		"verified": 3, "checkpoints": 1, "waiting": 0, "unchained": 0,
+		"break": map[string]any{"kind": "hash", "seq": 4, "audit_id": 17, "detail": "changed"}}
+	for _, tc := range []struct {
+		name string
+		v    AuditChainVerifier
+		role oidc.Role
+		code int
+		want string
+	}{
+		{"admin", func(context.Context) (any, error) { return report, nil }, oidc.RoleAdmin, 200, `"kind":"hash"`},
+		{"viewer", func(context.Context) (any, error) { return report, nil }, oidc.RoleViewer, 200, `"seq":4`},
+		{"no role", func(context.Context) (any, error) { return report, nil }, oidc.RoleNone, 403, ""},
+		{"off", nil, oidc.RoleAdmin, 404, "audit.chain"},
+		{"fails", func(context.Context) (any, error) { return nil, errors.New("db down") }, oidc.RoleAdmin, 500, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &Handler{log: slog.New(slog.DiscardHandler)}
+			if tc.v != nil {
+				h.SetAuditChain(tc.v)
+			}
+			w := httptest.NewRecorder()
+			h.verifyAuditChain(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), session.Identity{Principal: "alice", Role: tc.role})
+			if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.want) {
+				t.Fatalf("%d %s, want %d with %q", w.Code, w.Body, tc.code, tc.want)
+			}
+			spec, err := LoadSpec()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := spec.CheckResponse(key, w.Code, w.Header().Get("Content-Type"), w.Body.Bytes()); err != nil {
+				t.Errorf("contract: %v", err)
+			}
+		})
+	}
+}

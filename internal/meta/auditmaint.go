@@ -52,12 +52,15 @@ type AuditMaintenance interface {
 	// a few that a clock out of step put there. It is 0 when no row is.
 	AuditExpired(ctx context.Context, keep time.Duration) (cutoff time.Time, lastID int64, err error)
 	// AuditPruneRows returns the first limit rows after afterID in ascending
-	// ID order. Expired is relative to cutoff.
+	// ID order. Expired is relative to cutoff; while the audit log is
+	// chained (ADR 0146), a row that has a link or waits for one is not
+	// expired.
 	AuditPruneRows(ctx context.Context, cutoff time.Time, afterID int64, limit int) ([]AuditPruneRow, error)
 	// PruneAudit deletes the rows remove and takes the principal, the owner,
 	// the agent run and the client address out of the rows strip, all or nothing. It never
-	// touches a row that is not older than cutoff. It returns how many it
-	// deleted.
+	// touches a row that is not older than cutoff, nor, while the audit log
+	// is chained, one that has a link or waits for one. It returns how many
+	// it deleted.
 	PruneAudit(ctx context.Context, cutoff time.Time, remove, strip []int64) (int64, error)
 
 	// AuditSink returns the ID of the last event forwarded to the sink. One

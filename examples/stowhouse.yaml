@@ -1317,6 +1317,14 @@ audit:
   #     ca_file: /etc/stowhouse/siem-ca.pem      # default: the system's authorities
   #     allow_private_addresses: false # true: may connect to private addresses, and use http and syslog+tcp
   #     timeout: 10s                   # one attempt; 1s to 1m
+  # A signed hash chain over the rows (ADR 0146): `stowhouse audit verify`
+  # then finds the first row that was changed, removed or put in. Off by
+  # default. See docs/operations.md, "Tamper-evident audit log".
+  # chain:
+  #   enabled: false
+  #   signing_key_envs: [STOWHOUSE_AUDIT_CHAIN_KEY]   # PKCS#8 PEM Ed25519; the first signs the checkpoints
+  #   trusted_keys: []                # files with public keys that also verify: retired keys
+  #   checkpoint_interval: 10m        # 1m to 24h
 
 metrics:
   # enabled: true

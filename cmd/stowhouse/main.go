@@ -79,6 +79,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return migrateCmd(args[1:], stdout, stderr)
 	case "retention":
 		return retentionCmd(args[1:], stdout, stderr)
+	case "audit":
+		return auditCmd(args[1:], stdout, stderr)
 	case "policy":
 		return policyCmd(args[1:], stdin, stdout, stderr)
 	case "mcp":
@@ -181,6 +183,10 @@ Commands:
   retention explain -config FILE REPO NAME [VERSION]
                 show each unit of one package with the decision a run
                 would make now
+  audit verify -config FILE [-json] [-expect SEQ:HASH ...]
+                walk the audit log's hash chain (audit.chain) and report
+                the first link that does not hold (exit status 4 when one
+                does not)
   policy explain -url URL -repo NAME [-lockfile FILE ...] [COORDINATES ...]
                 ask a running server, with a token from the environment or a
                 file, whether the policy of a repository lets versions

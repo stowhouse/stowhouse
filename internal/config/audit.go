@@ -92,6 +92,7 @@ func (v *validator) audit(a *Audit) {
 	if len(a.Forward) > MaxAuditSinks {
 		v.add("audit.forward", "lists %d sinks, at most %d", len(a.Forward), MaxAuditSinks)
 	}
+	v.auditChain(&a.Chain)
 	seen := map[string]bool{}
 	for i := range a.Forward {
 		s := &a.Forward[i]
@@ -163,4 +164,35 @@ func checkAuditSinkURL(s string, private bool) (scheme, msg string) {
 		}
 	}
 	return u.Scheme, ""
+}
+
+// Bounds of audit.chain.checkpoint_interval.
+const (
+	MinAuditCheckpointInterval     = time.Minute
+	MaxAuditCheckpointInterval     = 24 * time.Hour
+	defaultAuditCheckpointInterval = 10 * time.Minute
+)
+
+func (v *validator) auditChain(c *AuditChain) {
+	const path = "audit.chain"
+	if c.Enabled && len(c.SigningKeyEnvs) == 0 {
+		v.add(path+".signing_key_envs", "required while the chain is enabled: a checkpoint nobody signed proves nothing")
+	}
+	v.signingKeyEnvs(path+".signing_key_envs", c.SigningKeyEnvs)
+	if len(c.TrustedKeys) > MaxReplicationKeys {
+		v.add(path+".trusted_keys", "lists %d keys, at most %d", len(c.TrustedKeys), MaxReplicationKeys)
+	}
+	seen := map[string]bool{}
+	for i, f := range c.TrustedKeys {
+		switch p := fmt.Sprintf("%s.trusted_keys[%d]", path, i); {
+		case !filepath.IsAbs(f) || !isToken(f):
+			v.add(p, "%q must be an absolute path with no whitespace or control characters", f)
+		case seen[f]:
+			v.add(p, "%q is listed twice", f)
+		}
+		seen[f] = true
+	}
+	if d := c.CheckpointInterval.Std(); d < MinAuditCheckpointInterval || d > MaxAuditCheckpointInterval {
+		v.add(path+".checkpoint_interval", "must be from %s to %s, got %s", MinAuditCheckpointInterval, MaxAuditCheckpointInterval, c.CheckpointInterval)
+	}
 }

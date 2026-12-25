@@ -94,6 +94,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io"
@@ -300,11 +301,20 @@ type Server struct {
 	// 0077); nil when not configured.
 	auditForwarder *auditlog.Forwarder
 	auditPruner    *auditlog.Pruner
-	gc             *policy.GC
-	negGC          *upstream.NegativeGC
-	sessGC         *session.GC
-	runGC          *agentrun.GC
-	authn          *auth.Authenticator
+	// auditSealer extends the audit log's hash chain (ADR 0146), which is
+	// auditChain and verifies with auditChainKeys; all nil or empty unless
+	// audit.chain is enabled.
+	auditSealer    *auditlog.Sealer
+	auditChain     meta.AuditChain
+	auditChainKeys []ed25519.PublicKey
+	// auditChainOff is the store's chain while audit.chain is off, to
+	// record that.
+	auditChainOff meta.AuditChain
+	gc            *policy.GC
+	negGC         *upstream.NegativeGC
+	sessGC        *session.GC
+	runGC         *agentrun.GC
+	authn         *auth.Authenticator
 	// held is the approval queue of held names, every engine's review
 	// source (ADR 0032, as amended).
 	held *heldNames
@@ -745,6 +755,9 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		apiHandler.SetRetention(s.retention)
 		apiHandler.SetUsage(s.usage)
 		apiHandler.SetJobs(s.jobs)
+		if s.auditChain != nil {
+			apiHandler.SetAuditChain(s.verifyAuditChain)
+		}
 		if cfg.Replication.Config != nil {
 			apiHandler.SetConfigReplication(s.meta)
 		}

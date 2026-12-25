@@ -1802,6 +1802,28 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/audit/chain:
+    get:
+      operationId: verifyAuditChain
+      tags: [operations]
+      summary: Verify the audit log's hash chain (admin or viewer; ADR 0146).
+      description: |
+        Needs `audit.chain.enabled`; 404 without it. Walks every link from the
+        anchor to the head, which reads every chained row of the audit log, and
+        answers the first one that does not hold in `break`. The answer is a 200
+        whether the chain holds or not: read `ok`. `stowhouse audit verify` does
+        the same against the database, without a running server.
+      responses:
+        '200':
+          description: What the walk found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditChainReport'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/v1/audit:
     get:
       operationId: listAuditEvents
@@ -8232,6 +8254,29 @@ components:
         pending: {type: integer}
         dead: {type: integer}
         oldest_pending_at: {type: [string, 'null'], format: date-time}
+    AuditChainReport:
+      type: object
+      required: [ok, active, anchor_seq, head_seq, head_hash, verified, checkpoints, waiting, unchained]
+      properties:
+        ok: {type: boolean, description: Whether every link from the anchor to the head holds.}
+        active: {type: boolean, description: Whether rows are being chained now.}
+        anchor_seq: {type: integer, description: 'The checkpoint the walk started from; 0 for the first link ever. Retention deleted what was before it.'}
+        anchor_time: {type: string, format: date-time, description: When the anchor's checkpoint was signed.}
+        head_seq: {type: integer, description: The last link.}
+        head_hash: {type: string, description: 'The last link''s hash, in hex.'}
+        verified: {type: integer, description: How many links were checked.}
+        checkpoints: {type: integer, description: How many checkpoint signatures were checked.}
+        waiting: {type: integer, description: Rows written since the sealer last ran.}
+        unchained: {type: integer, description: 'Rows the sealer passed that have no link: visible long after they were written, or put in with an old ID.'}
+        break:
+          type: object
+          required: [kind, seq, detail]
+          properties:
+            kind: {type: string, description: 'anchor, gap, missing_row, hash, checkpoint, truncated or expected.'}
+            seq: {type: integer, description: The first link that does not hold.}
+            audit_id: {type: integer, description: 'Its audit event, when one is known.'}
+            detail: {type: string}
+        warnings: {type: array, items: {type: string}}
     WebhookWrite:
       type: object
       properties:

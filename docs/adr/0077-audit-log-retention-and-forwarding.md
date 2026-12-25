@@ -197,6 +197,6 @@ page has the filters and a button.
 
 - **Signed checkpoints** (the issue's optional part): whoever has the
   database can still change rows unnoticed. Lines or events shipped elsewhere
-  are the defence until then.
+  are the defence until then. Built since: ADR 0146.
 - Syslog over UDP, client certificates, filters per sink, and a page with the
   sinks' state; metrics have it.

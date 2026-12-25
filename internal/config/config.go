@@ -1274,6 +1274,31 @@ type Audit struct {
 	// Forward lists receivers the table's rows are sent to; at most
 	// MaxAuditSinks. Default none.
 	Forward []AuditSink `yaml:"forward,omitempty"`
+	// Chain makes the table's rows a signed hash chain (ADR 0146). Off by
+	// default.
+	Chain AuditChain `yaml:"chain"`
+}
+
+// AuditChain configures the audit log's hash chain (ADR 0146).
+type AuditChain struct {
+	// Enabled chains the rows of the audit_log table: every row gets a
+	// hash over itself and the row before, and `stowhouse audit verify`
+	// finds the first row that was changed, removed or put in. Default
+	// false.
+	Enabled bool `yaml:"enabled"`
+	// SigningKeyEnvs names environment variables, each holding a PKCS#8
+	// PEM Ed25519 private key (as replication.signing_key_envs). The first
+	// signs the checkpoints; checkpoints signed by any of them verify. At
+	// least one while Enabled; at most MaxReplicationKeys.
+	SigningKeyEnvs []string `yaml:"signing_key_envs,omitempty"`
+	// TrustedKeys are files, each holding one PKIX PEM Ed25519 public key
+	// that checkpoints may also be signed by: a retired key's, or every
+	// key for a host that verifies and never signs.
+	TrustedKeys []string `yaml:"trusted_keys,omitempty"`
+	// CheckpointInterval is the time between signed checkpoints; from
+	// MinAuditCheckpointInterval to MaxAuditCheckpointInterval. Default
+	// 10m.
+	CheckpointInterval Duration `yaml:"checkpoint_interval"`
 }
 
 // Metrics configures the Prometheus text endpoint on the main listener.
@@ -1959,7 +1984,7 @@ func Default() *Config {
 			MaxDownloadBytes: defaultOSVMaxDownload,
 		},
 		ExploitFeeds: defaultExploitFeeds(),
-		Audit:        Audit{Output: AuditStderr},
+		Audit:        Audit{Output: AuditStderr, Chain: AuditChain{CheckpointInterval: Duration(defaultAuditCheckpointInterval)}},
 		Metrics:      Metrics{Enabled: true, Path: "/metrics"},
 		Auth: Auth{TokensFileCheckInterval: Duration(defaultTokensFileInterval),
 			TokenExchange: TokenExchange{TokenLifetime: Duration(DefaultExchangeTokenLifetime)},

@@ -572,6 +572,8 @@ broken or unsafe release. It renders nothing.
 {{- $new = "notifications" -}}
 {{- else if dig "webhooks" "runtime" "" $cfg -}}
 {{- $new = "webhooks.runtime" -}}
+{{- else if dig "audit" "chain" "" $cfg -}}
+{{- $new = "audit.chain" -}}
 {{- else -}}
 {{- range $kind := list "tokens" "federation" -}}
 {{- range (dig "auth" $kind list $cfg) | default list -}}

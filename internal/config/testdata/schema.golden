@@ -2,6 +2,7 @@ default access.enabled = true
 default access.flush_interval = 30s
 default access.max_pending = 100000
 default access.resolution = 1h0m0s
+default audit.chain.checkpoint_interval = 10m0s
 default audit.output = stderr
 default auth.agent_runs.default_lifetime = 1h0m0s
 default auth.agent_runs.max_active = 100
@@ -117,6 +118,11 @@ key access.flush_interval duration
 key access.max_pending int
 key access.resolution duration
 key audit block
+key audit.chain block
+key audit.chain.checkpoint_interval duration
+key audit.chain.enabled bool
+key audit.chain.signing_key_envs list of string
+key audit.chain.trusted_keys list of string
 key audit.forward list of struct
 key audit.forward[].allow_private_addresses bool
 key audit.forward[].authorization_env string
