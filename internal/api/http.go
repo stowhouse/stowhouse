@@ -496,7 +496,7 @@ type limitedRepositoryJSON struct {
 }
 
 func (h *Handler) toLimitedRepositoryJSON(r admin.Repository) limitedRepositoryJSON {
-	u, _ := clientconfig.Snippets(h.svc.cfg.Server.BaseURL, r.Config, false)
+	u, _ := clientconfig.SnippetsOn(h.svc.cfg.Server.BaseURL, ociHost(h.svc.cfg, r.Config), r.Config, false)
 	return limitedRepositoryJSON{Name: r.Name, Format: r.Config.Format, Type: r.Config.Type, URL: u}
 }
 

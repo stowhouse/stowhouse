@@ -207,25 +207,27 @@ func (c *ociClient) do(t *testing.T, method, path, body string, hdr ...string) (
 	return code, h, out
 }
 
-// pushBlob uploads content under image through the client, monolithically.
-func (c *ociClient) pushBlob(t *testing.T, image, content string) blob.Digest {
-	t.Helper()
-	d := blob.Sum([]byte(content))
-	if code, _, body := c.do(t, http.MethodPost, image+"/blobs/uploads/?digest="+d.String(), content); code != http.StatusCreated {
-		t.Fatalf("push blob to %s = %d %s", image, code, body)
-	}
-	return d
-}
+// doFunc sends one request of a push.
+type doFunc func(t *testing.T, method, path, body string, hdr ...string) (int, http.Header, string)
 
-// pushImage pushes a one-layer image under image at tag and returns the
-// manifest and the layer's digest.
+// pushImage pushes a one-layer image under image at tag through the token
+// flow and returns the manifest and the layer's digest.
 func (c *ociClient) pushImage(t *testing.T, image, tag, layer string) (manifest string, layerDigest blob.Digest) {
 	t.Helper()
+	return pushImageWith(t, c.do, image, tag, layer)
+}
+
+// pushImageWith pushes a one-layer image under image at tag with do: the
+// config as one request, the layer through an upload session whose
+// Location is followed as it was received, then the manifest.
+func pushImageWith(t *testing.T, do doFunc, image, tag, layer string) (manifest string, layerDigest blob.Digest) {
+	t.Helper()
 	const cfg = `{"os":"linux"}`
-	cfgDigest := c.pushBlob(t, image, cfg)
-	// The layer goes through an upload session, whose Location the client
-	// follows.
-	code, h, body := c.do(t, http.MethodPost, image+"/blobs/uploads/", "")
+	cfgDigest := blob.Sum([]byte(cfg))
+	if code, _, body := do(t, http.MethodPost, image+"/blobs/uploads/?digest="+cfgDigest.String(), cfg); code != http.StatusCreated {
+		t.Fatalf("push config to %s = %d %s", image, code, body)
+	}
+	code, h, body := do(t, http.MethodPost, image+"/blobs/uploads/", "")
 	if code != http.StatusAccepted {
 		t.Fatalf("open upload = %d %s", code, body)
 	}
@@ -234,12 +236,15 @@ func (c *ociClient) pushImage(t *testing.T, image, tag, layer string) (manifest 
 		t.Fatalf("upload Location %q is not below %s", loc, image)
 	}
 	layerDigest = blob.Sum([]byte(layer))
-	if code, _, body = c.do(t, http.MethodPut, loc+"?digest="+layerDigest.String(), layer); code != http.StatusCreated {
+	if code, h, body = do(t, http.MethodPut, loc+"?digest="+layerDigest.String(), layer); code != http.StatusCreated {
 		t.Fatalf("finish upload = %d %s", code, body)
+	}
+	if loc := h.Get("Location"); loc != image+"/blobs/"+layerDigest.String() {
+		t.Errorf("blob Location %q is not below %s", loc, image)
 	}
 	manifest = fmt.Sprintf(`{"schemaVersion":2,"mediaType":%q,"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":%q,"size":%d},`+
 		`"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar","digest":%q,"size":%d}]}`, oci.MediaTypeImageManifest, cfgDigest, len(cfg), layerDigest, len(layer))
-	code, h, body = c.do(t, http.MethodPut, image+"/manifests/"+tag, manifest, "Content-Type", oci.MediaTypeImageManifest)
+	code, h, body = do(t, http.MethodPut, image+"/manifests/"+tag, manifest, "Content-Type", oci.MediaTypeImageManifest)
 	if code != http.StatusCreated {
 		t.Fatalf("push manifest = %d %s", code, body)
 	}
