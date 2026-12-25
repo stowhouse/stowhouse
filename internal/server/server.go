@@ -766,6 +766,9 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		apiHandler.Mount(func(pattern string, h http.Handler) { s.endpoint(mux, pattern, h) })
 		uiOptions := ui.Options{Config: cfg, API: s.api, Sessions: s.sessions, Ready: s.Ready, LastReady: s.LastReady, BuildInfo: s.buildInfo, Promote: s.promote, Builds: s.builds, Releases: s.releases, Retention: s.retention, Usage: s.usage, Replication: s.meta, NPMLogins: s.logins,
 			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, Repositories: s.uploadTarget, Logger: s.log}
+		if s.projectUsage != nil {
+			uiOptions.ProjectUsage = s.projectUsage
+		}
 		if s.webhooks != nil {
 			apiHandler.SetWebhooks(s.webhooks)
 			uiOptions.Webhooks = s.webhooks
