@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/stowhouse/stowhouse/internal/clientcert"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/metrics"
 )
@@ -258,10 +259,16 @@ func (t *certificate) reload(ctx context.Context) {
 // configure makes srv, which is then served with ServeTLS, present t. TLS
 // 1.2 is the least, with Go's choice of cipher suites: package clients
 // linked with older OpenSSL releases have nothing newer.
-func (t *certificate) configure(srv *http.Server) {
+//
+// With server.tls.client_auth, clients is not nil and the listener asks for a
+// client certificate as well (ADR 0142).
+func (t *certificate) configure(srv *http.Server, clients *clientcert.Authority) {
 	srv.TLSConfig = &tls.Config{
 		MinVersion:     tls.VersionTLS12,
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &t.cur.Load().cert, nil },
+	}
+	if clients != nil {
+		clients.Configure(srv.TLSConfig)
 	}
 	srv.HTTP2 = &http.HTTP2Config{
 		MaxConcurrentStreams:          http2Streams,

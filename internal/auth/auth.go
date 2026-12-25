@@ -89,6 +89,7 @@ import (
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/audit"
+	"github.com/stowhouse/stowhouse/internal/clientcert"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/inquiry"
 	"github.com/stowhouse/stowhouse/internal/meta"
@@ -222,6 +223,13 @@ type Options struct {
 	// OnAddressRefused, when set, is called when a token is refused for the
 	// address it is used from, at most once a minute for a token and address.
 	OnAddressRefused func(ctx context.Context, ref AddressRefusal)
+	// ClientCertificates verifies TLS client certificates (ADR 0142).
+	// Required with auth.client_certificates.
+	ClientCertificates *clientcert.Authority
+	// OnCertificate, when set, is told of a client certificate that
+	// authenticated or was refused, at most once per clientcert.CacheTTL
+	// for a certificate and result.
+	OnCertificate func(ctx context.Context, use CertificateUse)
 	// RateLimitBody, when set, returns the body, and its content type, with
 	// which a request to repository repo is refused by server.rate_limits; an
 	// empty type means msg as plain text.
@@ -251,6 +259,8 @@ type entry struct {
 	// never).
 	robot   bool
 	expires time.Time
+	// cert marks the identity of a TLS client certificate; see certs.go.
+	cert bool
 	// user marks a signed-in person's own identity (WithUser), which is no
 	// token: refusals say "you".
 	user bool
@@ -317,6 +327,9 @@ type Authenticator struct {
 	exchange *exchanger
 	// runs is nil unless auth.agent_runs is on; see runs.go.
 	runs *agentRuns
+	// certs are the rules of auth.client_certificates, nil without them;
+	// see certs.go. Immutable after New.
+	certs *certRules
 	// linkKey signs download links; nil without auth.download_links; see
 	// links.go. Immutable after New.
 	linkKey []byte
@@ -365,6 +378,10 @@ func New(o Options) (*Authenticator, error) {
 	a.requests = newRequestLimits(o, now)
 	a.addressNotes = newTokenBuckets[addressNote](1, addressNoteInterval, maxAddressNotes, now)
 	a.onAddressRefused = o.OnAddressRefused
+	var err error
+	if a.certs, err = newCertRules(o, now); err != nil {
+		return nil, err
+	}
 	a.fileKeys = map[string]*oidc.KeySet{}
 	fed, err := newFederation(a, o.Config.Auth.Federation, a.fileKeySet)
 	if err != nil {
@@ -676,7 +693,8 @@ func (a *Authenticator) check(r *http.Request, repo string) (_ *entry, reason st
 func (a *Authenticator) authenticated(r *http.Request, repo string) (_ *entry, reason string, wait time.Duration) {
 	tok, err := Extract(r.Header)
 	if errors.Is(err, ErrNoCredentials) {
-		return nil, ReasonMissing, 0
+		// The client certificate of the connection, if rules are for it.
+		return a.certified(r, repo)
 	}
 	ip := audit.ClientIP(r, a.trusted)
 	if blocked, wait := a.limit.Blocked(ip); blocked {

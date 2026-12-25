@@ -88,6 +88,7 @@ import (
 
 	"github.com/stowhouse/stowhouse/internal/audit"
 	"github.com/stowhouse/stowhouse/internal/auth"
+	"github.com/stowhouse/stowhouse/internal/clientcert"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/mfa"
@@ -304,6 +305,9 @@ type Options struct {
 	// admin service has, so that both share its cap on concurrent hashes.
 	// Nil means one of the Manager's own (NewHasher).
 	Hasher *users.Hasher
+	// Certificates verifies TLS client certificates (ADR 0142). Required
+	// exactly when ui.certificate_sign_in is set.
+	Certificates *clientcert.Authority
 	// MFAKeys encrypt the authenticator secrets of local users
 	// (MFAKeyring). Required exactly when ui.local_users.mfa.key_envs is set
 	// and local users are enabled.
@@ -341,13 +345,18 @@ type Manager struct {
 	directory *directorySignIn
 	// proxy is sign-in through ui.proxy_sign_in, nil without it.
 	proxy *proxySignIn
+	// cert is sign-in through ui.certificate_sign_in, nil without it.
+	cert *certSignIn
+	// certPrincipals is whether some principal begins with "cert:": those
+	// of cert, and of the rules of auth.client_certificates.
+	certPrincipals bool
 }
 
 // New checks o and returns a Manager.
 func New(o Options) (*Manager, error) {
 	switch {
-	case o.Config == nil || (len(o.Config.UI.SSO()) == 0 && o.Config.UI.LDAP == nil && o.Config.UI.ProxySignIn == nil && !o.Config.UI.LocalUsers.Enabled):
-		return nil, errors.New("session: Options.Config with ui.oidc, ui.oidc_providers, ui.ldap, ui.proxy_sign_in or ui.local_users is required")
+	case o.Config == nil || (len(o.Config.UI.SSO()) == 0 && o.Config.UI.LDAP == nil && o.Config.UI.ProxySignIn == nil && o.Config.UI.CertificateSignIn == nil && !o.Config.UI.LocalUsers.Enabled):
+		return nil, errors.New("session: Options.Config with ui.oidc, ui.oidc_providers, ui.ldap, ui.proxy_sign_in, ui.certificate_sign_in or ui.local_users is required")
 	case o.Store == nil:
 		return nil, errors.New("session: Options.Store is required")
 	case (o.Config.UI.OIDC == nil) != (o.OIDC == nil):
@@ -425,6 +434,12 @@ func New(o Options) (*Manager, error) {
 			return nil, err
 		}
 	}
+	if ui.CertificateSignIn != nil {
+		if m.cert, err = newCertSignIn(ui.CertificateSignIn, o.Certificates, m.secure, m.now); err != nil {
+			return nil, err
+		}
+	}
+	m.certPrincipals = m.cert != nil || len(o.Config.Auth.ClientCertificates) > 0
 	return m, nil
 }
 
@@ -455,6 +470,10 @@ func (m *Manager) Mount(mount func(pattern string, h http.Handler)) {
 	if m.proxy != nil {
 		mount("GET "+ProxyLoginPath, http.HandlerFunc(m.serveProxyForm))
 		mount("POST "+ProxyLoginPath, http.HandlerFunc(m.serveProxyLogin))
+	}
+	if m.cert != nil {
+		mount("GET "+CertificateLoginPath, http.HandlerFunc(m.serveCertForm))
+		mount("POST "+CertificateLoginPath, http.HandlerFunc(m.serveCertLogin))
 	}
 }
 
@@ -514,6 +533,9 @@ func (m *Manager) serveLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	case len(m.sso) == 0 && m.proxy != nil:
 		http.Redirect(w, r, withReturn(ProxyLoginPath, ret), http.StatusSeeOther)
+		return
+	case len(m.sso) == 0 && m.cert != nil && m.local == nil:
+		http.Redirect(w, r, withReturn(CertificateLoginPath, ret), http.StatusSeeOther)
 		return
 	case len(m.sso) == 0:
 		http.Redirect(w, r, withReturn(LocalLoginPath, ret), http.StatusSeeOther)
@@ -770,6 +792,11 @@ func (m *Manager) admit(w http.ResponseWriter, r *http.Request, p provider, who 
 // begin starts a session of u, which admit returned, and records the
 // sign-in. It reports false when it answered with an error instead.
 func (m *Manager) begin(w http.ResponseWriter, r *http.Request, p provider, u meta.User, role oidc.Role) bool {
+	return m.beginWith(w, r, p, u, role, "")
+}
+
+// beginWith is begin with more for the reason of the audit event.
+func (m *Manager) beginWith(w http.ResponseWriter, r *http.Request, p provider, u meta.User, role oidc.Role, detail string) bool {
 	ctx := r.Context()
 	if err := m.startSession(w, r, meta.Session{Subject: p.prefix + u.Subject, Name: u.DisplayName, Email: u.Email,
 		Role: string(role), UserID: u.ID}); err != nil {
@@ -778,7 +805,7 @@ func (m *Manager) begin(w http.ResponseWriter, r *http.Request, p provider, u me
 	}
 	m.log.LogAttrs(ctx, slog.LevelInfo, "sign-in", slog.String("subject", p.prefix+u.Subject), slog.String("role", string(role)))
 	m.auditUser(ctx, userEvent{action: meta.ActionUserSignIn, principal: p.principal(u.Subject), name: userName(u),
-		clientIP: audit.ClientIP(r, m.trusted), reason: p.via + ", role " + string(role)})
+		clientIP: audit.ClientIP(r, m.trusted), reason: p.via + ", role " + string(role) + detail})
 	return true
 }
 

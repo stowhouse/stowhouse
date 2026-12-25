@@ -25,6 +25,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/stowhouse/stowhouse/internal/auth"
+	"github.com/stowhouse/stowhouse/internal/clientcert"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/ldap"
@@ -319,7 +320,15 @@ func checkConfig(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "stowhouse: %v\n", err)
 		return 1
 	}
-	authn, err := auth.New(auth.Options{Config: cfg})
+	var clients *clientcert.Authority
+	if t := cfg.Server.TLS; t != nil && t.ClientAuth.On() {
+		// As the server reads them at start.
+		if clients, err = clientcert.New(clientcert.Options{Config: t.ClientAuth}); err != nil {
+			fmt.Fprintf(stderr, "stowhouse: %v\n", err)
+			return 1
+		}
+	}
+	authn, err := auth.New(auth.Options{Config: cfg, ClientCertificates: clients})
 	if err != nil {
 		fmt.Fprintf(stderr, "stowhouse: %v\n", err)
 		return 1
@@ -373,6 +382,9 @@ func checkConfig(args []string, stdout, stderr io.Writer) int {
 	printProxySignIn(stdout, cfg)
 	if certificate != "" {
 		fmt.Fprintf(stdout, "# server.tls: %s\n", certificate)
+	}
+	if clients != nil {
+		fmt.Fprintf(stdout, "# server.tls.client_auth: %s\n", clients.Describe())
 	}
 	for _, n := range readFIPS().notes(cfg) {
 		fmt.Fprintf(stdout, "# FIPS 140-3 mode: %s\n", n)

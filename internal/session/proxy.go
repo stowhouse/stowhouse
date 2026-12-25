@@ -250,7 +250,7 @@ func (m *Manager) serveProxyForm(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f := &Form{Action: ProxyLoginPath, CSRF: csrf, Submit: "Sign in", Links: m.otherWays(ret)}
+	f := &Form{Action: ProxyLoginPath, CSRF: csrf, Submit: "Sign in", Links: m.otherWaysThan(wayProxy, ret)}
 	if ret != DefaultReturn {
 		f.Hidden = []Hidden{{Name: fieldReturn, Value: ret}}
 	}
@@ -326,14 +326,26 @@ func (m *Manager) refuseProxy(w http.ResponseWriter, r *http.Request, claimed bo
 	m.page(w, http.StatusForbidden, Page{Title: "Sign-in refused",
 		Message: "This sign-in works only through the reverse proxy of " + m.proxy.label + ", for somebody who has signed in there. " +
 			"If you came that way, ask an administrator: the server's log has the reason.",
-		Links: m.otherWays(DefaultReturn)})
+		Links: m.otherWaysThan(wayProxy, DefaultReturn)})
 }
 
-// otherWays are the links on the proxy's page to every other way in.
-func (m *Manager) otherWays(ret string) []Link {
+// Ways to sign in that have a page of their own with links to the others.
+const (
+	wayProxy       = "proxy"
+	wayCertificate = "certificate"
+)
+
+// otherWaysThan are the links on the page of way to every other way in.
+func (m *Manager) otherWaysThan(way, ret string) []Link {
 	var out []Link
 	for i := range m.sso {
 		out = append(out, Link{Href: m.loginLink(&m.sso[i], ret), Text: "Sign in with " + m.sso[i].label + " instead"})
+	}
+	if m.proxy != nil && way != wayProxy {
+		out = append(out, Link{Href: withReturn(ProxyLoginPath, ret), Text: "Sign in with " + m.proxy.label + " instead"})
+	}
+	if m.cert != nil && way != wayCertificate {
+		out = append(out, Link{Href: withReturn(CertificateLoginPath, ret), Text: "Sign in with a certificate (" + m.cert.label + ") instead"})
 	}
 	if m.directory != nil {
 		out = append(out, Link{Href: withReturn(DirectoryLoginPath, ret), Text: "Sign in with a directory account instead"})
@@ -358,15 +370,20 @@ func (m *Manager) signedOutPage() Page {
 }
 
 // imitatesProxy reports whether a person of p, whose principal is their bare
-// subject, would pass for one of the proxy's in the audit log.
+// subject, would pass in the audit log for one of the proxy's, or for whom a
+// TLS client certificate names (ADR 0142).
 func (m *Manager) imitatesProxy(p provider, subject string) bool {
-	return m.proxy != nil && p.prefix == "" && strings.HasPrefix(subject, m.proxy.provider.prefix)
+	if p.prefix != "" {
+		return false
+	}
+	return m.proxy != nil && strings.HasPrefix(subject, m.proxy.provider.prefix) ||
+		m.certPrincipals && strings.HasPrefix(subject, config.CertificatePrincipalPrefix)
 }
 
 // refuseImitation refuses them.
 func (m *Manager) refuseImitation(w http.ResponseWriter, r *http.Request, p provider) (meta.User, oidc.Role, bool) {
-	m.log.LogAttrs(r.Context(), slog.LevelWarn, "sign-in: refused, the subject begins like that of somebody the reverse proxy signs in")
-	m.refuse(r, p, "", meta.User{}, "the subject begins like that of somebody the reverse proxy signs in")
+	m.log.LogAttrs(r.Context(), slog.LevelWarn, "sign-in: refused, the subject begins like that of somebody the reverse proxy or a certificate signs in")
+	m.refuse(r, p, "", meta.User{}, "the subject begins like that of somebody the reverse proxy or a certificate signs in")
 	m.writePage(w, http.StatusForbidden, "Not authorised", "Your identifier cannot be used here. Ask an administrator.", false)
 	return meta.User{}, "", false
 }

@@ -261,6 +261,14 @@ const (
 	// Repo the repository asked for, and the Coordinates are those of the
 	// token, or of the federation rule for a workload.
 	ActionTokenRefuse = "token_refuse"
+	// ActionClientCertificate records a TLS client certificate that
+	// authenticated requests without a token, or was refused (ADR 0142), at
+	// most once in five minutes per replica, certificate and result.
+	// Principal is "cert:<rule>:<name>", or "cert::<sha256>" for one no
+	// rule matches; Reason has the result and the certificate's subject,
+	// serial number and SHA-256 fingerprint. The Coordinates are
+	// {Ecosystem: AuditEcosystemCertificate, Name: <rule name>}.
+	ActionClientCertificate = "client_certificate"
 	// ActionFederationCreate, ActionFederationUpdate and
 	// ActionFederationDelete record a runtime federation rule written
 	// through the admin API. Their Coordinates are
@@ -330,6 +338,10 @@ const (
 // AuditEcosystemCredential is the Coordinates.Ecosystem of
 // ActionUpstreamCredentialUse events, which concern no package.
 const AuditEcosystemCredential = "credential"
+
+// AuditEcosystemCertificate is the Coordinates.Ecosystem of
+// ActionClientCertificate events, which concern no package.
+const AuditEcosystemCertificate = "certificate"
 
 // AuditEcosystemToken is the Coordinates.Ecosystem of robot token events,
 // which concern no package.
