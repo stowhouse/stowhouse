@@ -75,6 +75,10 @@ func (h *Handler) roleBindingRow(b admin.RoleBinding, id session.Identity) roleB
 	// A runtime binding goes with its repository.
 	r := roleBindingRow{RoleBinding: b, Adds: true, Linked: b.Source == meta.RepositoryAtRuntime || h.cfg.DeclaresRepository(b.Repository)}
 	r.RoleBinding.User = nil
+	if b.Scope != nil {
+		// On names, which may be patterns: nothing to link.
+		r.Linked = false
+	}
 	if b.User != nil {
 		u := newUserRow(*b.User, id)
 		r.User, r.Adds = &u, addsToRole(b.User.Role, b.Role)
@@ -89,6 +93,8 @@ func addsToRole(global string, role meta.RepositoryRole) bool {
 	case meta.UserRoleAdmin:
 		return false
 	case meta.UserRoleViewer:
+		// A custom role may allow only read too; saying it adds
+		// something then is the cautious answer.
 		return role != meta.RepositoryReader
 	}
 	return true
@@ -154,9 +160,11 @@ type roleBindingsPage struct {
 	Bindings []roleBindingRow
 	// The filters as sent. User is the user filtered by, when there is one.
 	Repository, ClaimValue, UserID string
-	User                           *userRow
-	Repos                          []string
-	Filtered                       bool
+	// Role and GroupID filter too; pages link here with them.
+	Role, GroupID string
+	User          *userRow
+	Repos         []string
+	Filtered      bool
 	// Paged is whether this is not the first page.
 	Paged   bool
 	NextURL string
@@ -201,8 +209,16 @@ func (h *Handler) roleBindings(w http.ResponseWriter, r *http.Request, id sessio
 		h.fail(w, r, id, err)
 		return
 	}
+	group, err := queryID(q, "group_id")
+	if err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
 	p := roleBindingsPage{rolesState: h.rolesState(), Repository: strings.TrimSpace(q.Get("repository")),
-		ClaimValue: strings.TrimSpace(q.Get("claim_value")), Paged: after > 0}
+		ClaimValue: strings.TrimSpace(q.Get("claim_value")), Role: strings.TrimSpace(q.Get("role")), Paged: after > 0}
+	if group != 0 {
+		p.GroupID = strconv.FormatInt(group, 10)
+	}
 	if user != 0 {
 		p.UserID = strconv.FormatInt(user, 10)
 		u, err := h.svc.GetUser(ctx, id, user)
@@ -213,7 +229,8 @@ func (h *Handler) roleBindings(w http.ResponseWriter, r *http.Request, id sessio
 		row := newUserRow(u, id)
 		p.User = &row
 	}
-	page, err := h.svc.ListRoleBindings(ctx, id, admin.RoleBindingQuery{Repository: p.Repository, UserID: user, ClaimValue: p.ClaimValue}, after, 0)
+	page, err := h.svc.ListRoleBindings(ctx, id, admin.RoleBindingQuery{Repository: p.Repository, UserID: user, ClaimValue: p.ClaimValue,
+		GroupID: group, Role: p.Role}, after, 0)
 	if err != nil {
 		h.fail(w, r, id, err)
 		return
@@ -229,13 +246,15 @@ func (h *Handler) roleBindings(w http.ResponseWriter, r *http.Request, id sessio
 		p.Repos = append(p.Repos, x.Name)
 	}
 	filters := url.Values{}
-	for k, v := range map[string]string{"repository": p.Repository, "claim_value": p.ClaimValue, "user_id": p.UserID} {
+	for k, v := range map[string]string{"repository": p.Repository, "claim_value": p.ClaimValue, "user_id": p.UserID,
+		"group_id": p.GroupID, "role": p.Role} {
 		if v != "" {
 			filters.Set(k, v)
 		}
 	}
 	p.Filtered = len(filters) > 0
-	p.NewURL, p.FirstURL = withQuery(NewRoleBindingPath, filters), withQuery(RoleBindingsPath, filters)
+	p.FirstURL = withQuery(RoleBindingsPath, filters)
+	p.NewURL = withQuery(NewRoleBindingPath, filters)
 	if page.Next != 0 {
 		filters.Set("after", strconv.FormatInt(page.Next, 10))
 		p.NextURL = withQuery(RoleBindingsPath, filters)
@@ -258,6 +277,9 @@ func withQuery(path string, q url.Values) string {
 // roleBindingForm is the create form as submitted, every value as typed.
 type roleBindingForm struct {
 	Repository, ClaimValue, UserID, Role string
+	// GroupID is a group of users; Repositories, Paths and ExcludePaths
+	// are the scope of a binding on names (ADR 0139).
+	GroupID, Repositories, Paths, ExcludePaths string
 	// Issuer is whose value ClaimValue is, where there is a choice; empty is
 	// the identity provider's.
 	Issuer string
@@ -265,11 +287,13 @@ type roleBindingForm struct {
 
 func readRoleBindingForm(v url.Values) roleBindingForm {
 	return roleBindingForm{Repository: strings.TrimSpace(v.Get("repository")), ClaimValue: strings.TrimSpace(v.Get("claim_value")),
-		UserID: strings.TrimSpace(v.Get("user_id")), Role: v.Get("role"), Issuer: v.Get("issuer")}
+		UserID: strings.TrimSpace(v.Get("user_id")), Role: v.Get("role"), Issuer: v.Get("issuer"),
+		GroupID: strings.TrimSpace(v.Get("group_id")), Repositories: strings.TrimSpace(v.Get("repositories")),
+		Paths: strings.TrimSpace(v.Get("paths")), ExcludePaths: strings.TrimSpace(v.Get("exclude_paths"))}
 }
 
 // roleBindingFields are the form's fields, by the paths validation reports.
-var roleBindingFields = []string{"repository", "claim_value", "issuer", "user_id", "role"}
+var roleBindingFields = []string{"repository", "claim_value", "issuer", "user_id", "role", "group_id", "repositories", "paths", "exclude_paths"}
 
 type roleBindingFormPage struct {
 	rolesState
@@ -283,13 +307,24 @@ type roleBindingFormPage struct {
 	Users []userRow
 	// MoreUsers is whether there are users the form does not list.
 	MoreUsers bool
-	Errors    map[string]string
-	General   []string
+	// Groups are the groups of users to choose from.
+	Groups  []meta.UserGroup
+	Errors  map[string]string
+	General []string
 }
 
 // roleBindingFormView builds the create form's page.
 func (h *Handler) roleBindingFormView(ctx context.Context, id session.Identity, f roleBindingForm, errs map[string]string, general []string) (view, error) {
-	p := roleBindingFormPage{rolesState: h.rolesState(), Form: f, Roles: repositoryRoles, Errors: errs, General: general}
+	p := roleBindingFormPage{rolesState: h.rolesState(), Form: f, Errors: errs, General: general}
+	var err error
+	if p.Roles, err = h.roleOptions(ctx, id); err != nil {
+		return view{}, err
+	}
+	groups, err := h.svc.ListUserGroups(ctx, id, "", "", 0, api.MaxPageLimit)
+	if err != nil {
+		return view{}, err
+	}
+	p.Groups = groups.Groups
 	repos, err := h.svc.ListRepositories(ctx, id)
 	if err != nil {
 		return view{}, err
@@ -352,7 +387,16 @@ func (h *Handler) createRoleBinding(w http.ResponseWriter, r *http.Request, id s
 		return
 	}
 	f := readRoleBindingForm(r.PostForm)
-	spec := admin.RoleBindingSpec{Repository: f.Repository, ClaimValue: f.ClaimValue, Role: meta.RepositoryRole(f.Role)}
+	spec := admin.RoleBindingSpec{Repository: f.Repository, ClaimValue: f.ClaimValue, Role: meta.RepositoryRole(f.Role),
+		Repositories: patternList(f.Repositories), Paths: patternList(f.Paths), ExcludePaths: patternList(f.ExcludePaths)}
+	if f.GroupID != "" {
+		n, err := strconv.ParseInt(f.GroupID, 10, 64)
+		if err != nil || n <= 0 {
+			h.renderRoleBindingForm(w, r, id, http.StatusBadRequest, f, map[string]string{"group_id": "must be one of the user groups"}, nil)
+			return
+		}
+		spec.GroupID = n
+	}
 	if f.ClaimValue != "" {
 		// The choice is always sent, also with a user.
 		spec.Issuer = f.Issuer
@@ -387,13 +431,15 @@ func roleBindingFormErrors(err error) (fields map[string]string, general []strin
 		return fields, []string{api.Status(err).Message}
 	}
 	for _, fe := range fes {
+		// A pattern's error is at "paths[1]": shown at the field.
+		field, _, _ := strings.Cut(fe.Path, "[")
 		switch {
-		case !slices.Contains(roleBindingFields, fe.Path):
+		case !slices.Contains(roleBindingFields, field):
 			general = append(general, fe.Path+": "+fe.Msg)
-		case fields[fe.Path] != "":
-			fields[fe.Path] += "; " + fe.Msg
+		case fields[field] != "":
+			fields[field] += "; " + fe.Msg
 		default:
-			fields[fe.Path] = fe.Msg
+			fields[field] = fe.Msg
 		}
 	}
 	return fields, general
@@ -431,16 +477,24 @@ func (h *Handler) loadRoleBinding(w http.ResponseWriter, r *http.Request, id ses
 		return roleBindingPage{}, false
 	}
 	p := roleBindingPage{rolesState: h.rolesState(), Binding: h.roleBindingRow(b, id), Role: b.Role}
-	if b.Grants(h.cfg.DeclaresRepository) && p.Enabled {
+	if b.Source == meta.RepositoryPatterns && p.Enabled {
+		// On names: any role, whatever repositories there are.
+		if p.Roles, err = h.roleOptions(r.Context(), id); err != nil {
+			h.fail(w, r, id, err)
+			return roleBindingPage{}, false
+		}
+	} else if b.Grants(h.cfg.DeclaresRepository) && p.Enabled {
 		repo, err := h.svc.GetRepository(r.Context(), id, b.Repository)
 		if err != nil && api.Status(err).Status != http.StatusNotFound {
 			h.fail(w, r, id, err)
 			return roleBindingPage{}, false
 		}
 		if err == nil {
-			p.Roles, p.Group = repositoryRoles, repo.Config.Type == config.TypeGroup
-			if p.Group {
+			if p.Group = repo.Config.Type == config.TypeGroup; p.Group {
 				p.Roles = repositoryRoles[:1]
+			} else if p.Roles, err = h.roleOptions(r.Context(), id); err != nil {
+				h.fail(w, r, id, err)
+				return roleBindingPage{}, false
 			}
 		}
 	}
@@ -563,6 +617,8 @@ type userAccess struct {
 	// replica of the previous release, which stores no claim values: roles
 	// on those wait for the next sign-in.
 	StaleClaims bool
+	// Groups are the groups of users whose bindings count for the user.
+	Groups []meta.UserGroup
 }
 
 func (h *Handler) userAccess(ctx context.Context, id session.Identity, u meta.User) (userAccess, error) {
@@ -572,6 +628,12 @@ func (h *Handler) userAccess(ctx context.Context, id session.Identity, u meta.Us
 	}
 	a := userAccess{rolesState: h.rolesState(), Bindings: h.roleBindingRows(bs, id),
 		StaleClaims: u.Kind == meta.UserSSO && !u.ClaimsAsOf.Equal(u.LastSignInAt)}
+	if a.Groups, err = h.svc.UserGroupsOf(ctx, id, u.ID); err != nil {
+		return userAccess{}, err
+	}
+	// Only the built-in roles on one repository are a ladder; a custom
+	// role and a binding with a scope are never outranked.
+	ladder := func(b *roleBindingRow) bool { return b.Role.Valid() && b.Scope == nil }
 	highest := map[string]meta.RepositoryRole{}
 	for i := range a.Bindings {
 		b := &a.Bindings[i]
@@ -581,19 +643,19 @@ func (h *Handler) userAccess(ctx context.Context, id session.Identity, u meta.Us
 		if b.Problem == "" && u.Disabled() {
 			b.Note = admin.NoteDisabled
 		}
-		if b.Problem == "" && !highest[b.Repository].AtLeast(b.Role) {
+		if b.Problem == "" && ladder(b) && !highest[b.Repository].AtLeast(b.Role) {
 			highest[b.Repository] = b.Role
 		}
 	}
 	for i := range a.Bindings {
 		b := &a.Bindings[i]
-		b.Outranked = b.Problem == "" && !b.Role.AtLeast(highest[b.Repository])
+		b.Outranked = b.Problem == "" && ladder(b) && !b.Role.AtLeast(highest[b.Repository])
 	}
 	slices.SortStableFunc(a.Bindings, func(x, y roleBindingRow) int {
 		if x.Repository != y.Repository {
 			return strings.Compare(x.Repository, y.Repository)
 		}
-		if x.Role == y.Role {
+		if x.Role == y.Role || !ladder(&x) || !ladder(&y) {
 			return 0
 		} else if x.Role.AtLeast(y.Role) {
 			return -1

@@ -96,13 +96,14 @@
     <tbody>
     {{range .Bindings}}<tr>
       <th scope="row">{{template "bindingrepo" .}}</th><td>{{.Role}}</td>
-      <td>{{if .Subject.UserID}}a binding on this user{{else}}<code>{{.Subject.ClaimValue}}</code> <span class="muted">held at their last sign-in</span>{{end}}</td>
+      <td>{{if .Subject.UserID}}a binding on this user{{else if .Subject.GroupID}}the user group <a href="/ui/user-groups/{{.Subject.GroupID}}"><bdi>{{if .Group}}{{.Group.Name}}{{else}}{{.Subject.GroupID}}{{end}}</bdi></a>{{else}}<code>{{.Subject.ClaimValue}}</code> <span class="muted">held at their last sign-in</span>{{end}}</td>
       <td>{{template "bindingeffect" .}}</td>
       <td><a href="/ui/role-bindings/{{.ID}}" aria-label="Change or delete role binding {{.ID}}">Change</a></td>
     </tr>{{end}}
     </tbody>
   </table></div>
   {{else}}<p class="muted">No roles on single repositories.</p>{{end}}
+  {{with .Groups}}<p>In the user {{if eq (len .) 1}}group{{else}}groups{{end}} {{range $i, $g := .}}{{if $i}}, {{end}}<a href="/ui/user-groups/{{$g.ID}}"><bdi>{{$g.Name}}</bdi></a>{{end}}.</p>{{end}}
   {{if .StaleClaims}}<p class="muted">Roles from their groups count again after their next sign-in: the last one did not record them.</p>{{end}}
   {{if and .Enabled (ne $p.User.Role "admin") (not $p.User.Deleted)}}<p><a href="/ui/role-bindings/new?user_id={{$p.User.ID}}">Give this user a role on a repository</a></p>{{end}}
 </section>

@@ -1,0 +1,20 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Roles</h1>
+    <p class="lede">What a role binding can give on a repository: the three built-in roles, and custom roles made of single actions.</p></div>
+  {{if .Enabled}}<div class="actions"><a class="button" href="/ui/new-role">New custom role</a></div>{{end}}
+</div>
+{{template "rolesoff" .}}
+<p>A role is a set of actions on a repository. It gives nothing by itself: a <a href="/ui/role-bindings">role binding</a> gives it to a user or a <a href="/ui/user-groups">user group</a>, on one repository or on a pattern of names. No role changes a repository's settings, rules or members; that stays with admins.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Role</th><th scope="col">Allows</th><th scope="col">Description</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+  <tbody>
+  {{range .Roles}}<tr>
+    <th scope="row">{{.Name}} {{if .BuiltIn}}<span class="badge muted">built in</span>{{else}}<span class="badge accent">custom</span>{{end}}</th>
+    <td>{{.Actions}}</td>
+    <td>{{.Description}}</td>
+    <td>{{if .BuiltIn}}<a href="/ui/role-bindings?role={{.Name}}" aria-label="Role bindings of {{.Name}}">Bindings</a>{{else}}<a href="/ui/roles/{{pathseg .Name}}" aria-label="Change or delete the role {{.Name}}">Change</a>{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}{{end}}
