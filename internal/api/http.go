@@ -229,6 +229,7 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 		{"GET " + Prefix + "vulnerabilities/proxied", h.listProxiedVulnerabilities},
 		{"GET " + Prefix + "vulnerabilities/summary", h.vulnerabilitySummary},
 		{"POST " + Prefix + "vulnerabilities/rescan", h.requestRescan},
+		{"GET " + Prefix + "inspections", h.listInspections},
 		{"GET " + Prefix + "jobs", h.jobRoute(ActionRead, h.listJobs)},
 		{"GET " + Prefix + "jobs/{id}", h.jobRoute(ActionRead, h.getJob)},
 		{"POST " + Prefix + "jobs/{id}/run", h.jobRoute(ActionJobs, h.runJob)},

@@ -110,11 +110,13 @@ func TestWaivedFindings(t *testing.T) {
 		}
 	}
 	rows := csvRows(t, e.do(t, http.MethodGet, "/api/v1/vulnerabilities?format=csv", viewerToken(), nil))
-	n := len(rows[0])
+	// The waiver's columns are followed by those of VEX and, last, the
+	// four only a secret has (ADR 0140).
+	n := len(rows[0]) - 4
 	for _, r := range rows[1:] {
 		if want := []string{"true", "sec-1", "'=not called"}; r[11] == "CVE-2024-0001" && (!slices.Equal(r[n-7:n-4], want) || r[n-4] == "") {
 			t.Errorf("CSV row %q, want %q", r, want)
-		} else if r[11] != "CVE-2024-0001" && !slices.Equal(r[n-7:], []string{"false", "", "", "", "", "", ""}) {
+		} else if r[11] != "CVE-2024-0001" && !slices.Equal(r[n-7:], []string{"false", "", "", "", "", "", "", "vulnerability", "", "", ""}) {
 			t.Errorf("CSV row %q", r)
 		}
 	}

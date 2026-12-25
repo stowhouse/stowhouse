@@ -33,6 +33,12 @@ default gc.pin_ttl = 24h0m0s
 default gc.scrub.bytes_per_second = 10485760
 default gc.scrub.interval = 720h0m0s
 default gc.sweep_delay = 168h0m0s
+default inspect.concurrency = 1
+default inspect.max_artifact_bytes = 4294967296
+default inspect.max_unpacked_bytes = 8589934592
+default inspect.poll_interval = 1m0s
+default inspect.secrets = true
+default inspect.timeout = 15m0s
 default log.level = info
 default metrics.enabled = true
 default metrics.path = /metrics
@@ -188,6 +194,16 @@ key gc.scrub.bytes_per_second int64
 key gc.scrub.enabled bool
 key gc.scrub.interval duration
 key gc.sweep_delay duration
+key inspect block
+key inspect.concurrency int
+key inspect.enabled bool
+key inspect.max_artifact_bytes int64
+key inspect.max_unpacked_bytes int64
+key inspect.poll_interval duration
+key inspect.repositories list of string
+key inspect.secrets bool
+key inspect.temp_dir string
+key inspect.timeout duration
 key log block
 key log.level string
 key mcp block

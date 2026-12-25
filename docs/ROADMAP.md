@@ -322,6 +322,14 @@ through it, which can refuse an image and never let one through (ADR 0131,
 [#449](https://github.com/stowhouse/stowhouse/issues/449)). Not built: counting them
 as scanned, the referrers API, cosign's tags.
 
+stowhouse can look inside what it stores (`inspect.enabled`, off by default; ADR
+0140): it unpacks images and hosted archives, stores what it finds as an SBOM of
+its own, matches SBOMs against OSV's records without a scanner program (the `osv`
+scan driver, with dpkg's and apk's version order), and reports secrets left in
+files without keeping their value. Not built: rpm package databases, xz archives,
+secret rules by entropy, scanning of infrastructure code, static analysis and
+reachability.
+
 An operator can limit the requests of a token, or of an address without credentials
 (`server.rate_limits`, off by default; ADR 0128,
 [#421](https://github.com/stowhouse/stowhouse/issues/421)). Each replica counts for

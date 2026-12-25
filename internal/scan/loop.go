@@ -25,6 +25,8 @@ type Store interface {
 	// rescan an admin asked for (ADR 0055).
 	RescanState(ctx context.Context) (meta.Rescan, error)
 	FinishRescan(ctx context.Context, requestedAt, at time.Time) error
+	// ListSBOMComponents is meta.SBOMs': what a ComponentScanner judges.
+	ListSBOMComponents(ctx context.Context, id int64) ([]meta.SBOMComponent, error)
 }
 
 // Options configure a Rescanner.
@@ -35,8 +37,15 @@ type Options struct {
 	Store Store
 	// Blobs holds the SBOM documents. Required.
 	Blobs blob.Store
-	// Drivers run the scanners. Nil means NewDrivers(Config, Logger).
+	// Drivers run the scanners. Nil means NewDrivers(Config, Logger),
+	// with an osv driver over OSV for each scanner of
+	// config.ScanDriverOSV.
 	Drivers []Driver
+	// OSV holds the OSV vulnerability records and OSVEcosystems names the
+	// ecosystems synced, for the scanners of config.ScanDriverOSV (ADR
+	// 0140). Required when Config has one and Drivers is nil.
+	OSV           OSVStore
+	OSVEcosystems []string
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
 	// Logger receives one line per round that scanned something and one
@@ -80,7 +89,7 @@ func New(o Options) (*Rescanner, error) {
 	}
 	if r.drivers == nil {
 		var err error
-		if r.drivers, err = NewDrivers(o.Config, r.log); err != nil {
+		if r.drivers, err = newDrivers(o, r.log); err != nil {
 			return nil, err
 		}
 	}
@@ -292,10 +301,18 @@ func (r *Rescanner) scanOne(ctx context.Context, d Driver, db string, sb meta.SB
 	return true, nil
 }
 
-// scan reads sb's document, verified against its digest and size, and
-// scans it with d. A report with no targets for an SBOM that lists
+// scan scans sb with d: a ComponentScanner by the components indexed from
+// it, any other driver by its document, read and verified against its
+// digest and size. A report with no targets for an SBOM that lists
 // components is a failure: the scanner recognised none of its packages.
 func (r *Rescanner) scan(ctx context.Context, d Driver, sb meta.SBOM) (Report, error) {
+	if cs, ok := d.(ComponentScanner); ok {
+		components, err := r.o.Store.ListSBOMComponents(ctx, sb.ID)
+		if err != nil {
+			return Report{}, fmt.Errorf("scan: components of sbom %d: %w", sb.ID, err)
+		}
+		return cs.ScanComponents(ctx, components)
+	}
 	rc, _, err := r.o.Blobs.Get(ctx, sb.DocumentDigest)
 	if err != nil {
 		return Report{}, fmt.Errorf("scan: document of sbom %d: %w", sb.ID, err)

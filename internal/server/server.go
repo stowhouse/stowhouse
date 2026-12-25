@@ -139,6 +139,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/gc"
+	"github.com/stowhouse/stowhouse/internal/inspector"
 	"github.com/stowhouse/stowhouse/internal/jobs"
 	"github.com/stowhouse/stowhouse/internal/ldap"
 	"github.com/stowhouse/stowhouse/internal/meta"
@@ -321,6 +322,9 @@ type Server struct {
 	// rescanner the rescan loop (ADR 0042); both nil unless scan.enabled.
 	scanFacts *scan.Facts
 	rescanner *scan.Rescanner
+	// inspector is the content inspection loop (ADR 0140); nil unless
+	// inspect.enabled.
+	inspector *inspector.Inspector
 	// sigstore is the trusted root signatures and attestations are verified
 	// against (ADR 0025).
 	sigstore *sigstore.Roots
@@ -546,6 +550,9 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	}
 
 	if err := s.newScanning(); err != nil {
+		return nil, err
+	}
+	if err := s.newInspecting(); err != nil {
 		return nil, err
 	}
 
@@ -1403,6 +1410,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	wg.Go(func() { s.sigstore.Run(bg) })
 	if s.rescanner != nil {
 		wg.Go(func() { s.rescanner.Run(bg) })
+	}
+	if s.inspector != nil {
+		wg.Go(func() { s.inspector.Run(bg) })
 	}
 	wg.Go(func() { s.runReadiness(bg) })
 	if s.runtime != nil {

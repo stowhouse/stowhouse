@@ -15,6 +15,13 @@ var SBOMConformance = map[string]func(t *testing.T, s Store){
 	"LicenceReport":   testLicenceReport,
 }
 
+// InspectionConformance exposes the content inspection tests the same way.
+var InspectionConformance = map[string]func(t *testing.T, s Store){
+	"Inspections":          testInspections,
+	"InspectionValidation": testInspectionValidation,
+	"SecretFindings":       testSecretFindings,
+}
+
 // ScanConformance exposes the scan result tests the same way.
 var ScanConformance = map[string]func(t *testing.T, s Store){
 	"Scans":                 testScans,

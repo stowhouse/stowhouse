@@ -135,7 +135,7 @@ func TestScanValidation(t *testing.T) {
 		{"enabled without scanners", "  enabled: true\n", []string{"scan.scanners: at least one scanner is required"}},
 		{"disabled scanners still checked", "  scanners:\n    - {name: Bad, driver: clair, path: trivy}\n", []string{
 			`scan.scanners[0].name: "Bad" must be 1 to 64`,
-			`scan.scanners[0].driver: must be trivy or grype, got "clair"`,
+			`scan.scanners[0].driver: must be trivy, grype or osv, got "clair"`,
 			`scan.scanners[0].path: "trivy" must be a clean absolute path`,
 		}},
 		{"unclean path", "  scanners:\n    - {name: t, driver: trivy, path: /opt/../trivy}\n", []string{`scan.scanners[0].path: "/opt/../trivy"`}},
