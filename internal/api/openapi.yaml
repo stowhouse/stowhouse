@@ -100,6 +100,7 @@ tags:
   - name: operations
   - name: promotions
   - name: builds
+  - name: query
   - name: releases
   - name: policy
   - name: replication
@@ -4451,6 +4452,112 @@ paths:
         '404': {$ref: '#/components/responses/CodedError'}
         '429': {$ref: '#/components/responses/CodedError'}
         '500': {$ref: '#/components/responses/CodedError'}
+  /api/v1/query:
+    post:
+      operationId: runQuery
+      tags: [query]
+      summary: Find artifacts or builds by a condition (ADR 0145).
+      description: |
+        Mounted when `query.enabled` is set. Takes the credentials repositories take;
+        never a web UI session, and never anonymously. The
+        answer holds only what the caller may read: the rows of other repositories, and
+        of paths a grant or a token's path patterns leave out, are dropped before a page
+        is counted, so neither the rows nor `next` tell of them. Builds, and the
+        `build(...)` and `used_by(...)` conditions of artifacts, count only repositories
+        the caller reads whole. What is in the trash can is not found.
+
+        `where` is a condition in the query language, for example
+        `repository = libs and size > 10mb and published older than 30d`,
+        `properties.team in (web, mobile) and not build(recorded newer than 90d)` or, of
+        builds, `dependency(package = "org.apache.logging.log4j:log4j-core" and version = 2.14.1)`.
+        `GET /api/v1/query/fields` lists the fields, their types and the relations. The
+        fields and operators are a fixed list; values never become part of a statement.
+
+        A query is bounded: 4096 bytes of text, 64 conditions, 1000 rows a page, a
+        statement timeout, and a number of queries running at once
+        (`query.max_concurrent`), past which the answer is 429.
+      security:
+        - repositoryCredentials: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QueryRequest'}
+      responses:
+        '200':
+          description: One page.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QueryResult'}
+        '400':
+          description: The query is not valid (with `offset` when `where` does not parse), took too long, or matches too much that the caller may not read.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QueryError'}
+        '401': {$ref: '#/components/responses/CodedError'}
+        '403': {$ref: '#/components/responses/CodedError'}
+        '413': {$ref: '#/components/responses/CodedError'}
+        '415': {$ref: '#/components/responses/CodedError'}
+        '429': {$ref: '#/components/responses/CodedError'}
+        '500': {$ref: '#/components/responses/CodedError'}
+  /api/v1/query/fields:
+    get:
+      operationId: listQueryFields
+      tags: [query]
+      summary: What a query can name (ADR 0145).
+      description: The entities with their fields, relations and selectable fields. It tells nothing of what is stored. Takes the credentials repositories take.
+      security:
+        - repositoryCredentials: []
+      responses:
+        '200':
+          description: The entities.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QueryFields'}
+        '401': {$ref: '#/components/responses/CodedError'}
+        '403': {$ref: '#/components/responses/CodedError'}
+        '429': {$ref: '#/components/responses/CodedError'}
+        '500': {$ref: '#/components/responses/CodedError'}
+  /api/v1/query/properties:
+    post:
+      operationId: changePropertiesByQuery
+      tags: [query]
+      summary: Set or remove properties on the versions and files a query selects (ADR 0145).
+      description: |
+        Takes the credentials repositories take; never a web UI session, and never
+        anonymously. `where` selects artifacts as `POST /api/v1/query` does, among hosted
+        repositories only: what a proxy holds is left alone. Their versions, and the
+        generic files that have none, are changed one by one as the caller, each audited
+        as a change of that version's properties is; whoever may publish a package may
+        write its properties, and one the caller may read and not write is reported
+        `forbidden`. One that fails does not undo the others.
+
+        A dry run is the default: only `"dry_run": false` changes anything. A query that
+        selects more than `limit` versions and files changes nothing.
+      security:
+        - repositoryCredentials: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/QueryPropertiesRequest'}
+      responses:
+        '200':
+          description: What was changed, or with a dry run what would be.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QueryPropertiesResult'}
+        '400':
+          description: The request is not valid, or selects more than its limit.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/QueryError'}
+        '401': {$ref: '#/components/responses/CodedError'}
+        '403': {$ref: '#/components/responses/CodedError'}
+        '413': {$ref: '#/components/responses/CodedError'}
+        '415': {$ref: '#/components/responses/CodedError'}
+        '429': {$ref: '#/components/responses/CodedError'}
+        '500': {$ref: '#/components/responses/CodedError'}
   /api/v1/builds:
     get:
       operationId: listBuilds
@@ -8365,6 +8472,103 @@ components:
           type: array
           description: The files when the build was recorded; none for an image.
           items: {$ref: '#/components/schemas/BuildFile'}
+    QueryRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        find: {type: string, enum: [artifacts, builds], description: What to find; artifacts without it.}
+        where: {type: string, description: 'The condition, at most 4096 bytes; every record without it.'}
+        select:
+          type: array
+          description: The fields to return; the entity's usual ones without it.
+          items: {type: string}
+        sort: {type: string, description: 'A sortable field, with `-` before it for the reverse.'}
+        limit: {type: integer, description: 'The page size, at most 1000; 100 without it.'}
+        after: {type: string, description: 'The `next` of the page before, of the same query.'}
+    QueryResult:
+      type: object
+      required: [find, rows]
+      properties:
+        find: {type: string}
+        rows:
+          type: array
+          description: The fields selected, by name. A field with no value is absent.
+          items: {type: object, additionalProperties: true}
+        next: {type: string, description: Pass as `after` for the next page. Absent on the last.}
+    QueryError:
+      type: object
+      required: [error, code]
+      properties:
+        error: {type: string}
+        code: {type: string}
+        offset: {type: integer, description: The byte of `where` the trouble starts at.}
+    QueryFields:
+      type: object
+      required: [entities]
+      properties:
+        entities:
+          type: array
+          items:
+            type: object
+            required: [name, fields, relations, select]
+            properties:
+              name: {type: string}
+              fields:
+                type: array
+                items: {$ref: '#/components/schemas/QueryField'}
+              relations:
+                type: array
+                items: {$ref: '#/components/schemas/QueryField'}
+              select:
+                type: array
+                items: {type: string}
+    QueryField:
+      type: object
+      required: [name, type]
+      properties:
+        name: {type: string}
+        type: {type: string, enum: [text, number, time, sha256, relation]}
+        sortable: {type: boolean}
+        about: {type: string}
+        fields:
+          type: array
+          description: Of a relation, the fields its condition can name.
+          items: {type: string}
+    QueryPropertiesRequest:
+      type: object
+      additionalProperties: false
+      required: [where]
+      properties:
+        where: {type: string}
+        set:
+          type: object
+          additionalProperties: {type: string}
+        remove:
+          type: array
+          items: {type: string}
+        dry_run: {type: boolean, description: 'Only false changes anything.', default: true}
+        limit: {type: integer, description: 'How many versions and files the request may touch, at most 1000; 100 without it.'}
+    QueryPropertiesResult:
+      type: object
+      required: [dry_run, summary, items]
+      properties:
+        dry_run: {type: boolean}
+        summary:
+          type: object
+          description: How many items have each status.
+          additionalProperties: {type: integer}
+        items:
+          type: array
+          items:
+            type: object
+            required: [repository, status]
+            properties:
+              repository: {type: string}
+              package: {type: string}
+              version: {type: string}
+              path: {type: string, description: Of a generic file.}
+              status: {type: string, enum: [planned, applied, forbidden, failed]}
+              error: {type: string}
     Build:
       type: object
       required: [name, number, recorded_at, artifacts]

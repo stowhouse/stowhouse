@@ -39,9 +39,9 @@ type HandlerOptions struct {
 }
 
 // Handler serves Path and what is below it with the credentials
-// repositories take, or none: a caller is answered from the repositories it
-// may read, which without credentials are those read anonymously. A session
-// is no credential here, so no other site can write with one. Errors are
+// repositories take, never anonymously: a query costs more than a download,
+// and whoever runs one is named. A session is no credential here, so no
+// other site can write with one. Errors are
 // {"error": "...", "code": "..."}.
 type Handler struct{ o HandlerOptions }
 
@@ -66,14 +66,14 @@ var (
 	errTooLarge  = errors.New("the body is too large")
 )
 
-// caller authenticates r. Without credentials it is whoever reads
-// anonymously.
+// caller authenticates r, which must carry credentials.
 func (h *Handler) caller(r *http.Request) (Caller, error) {
-	var id auth.Identity
-	if _, err := auth.Extract(r.Header); !errors.Is(err, auth.ErrNoCredentials) {
-		if id, err = h.o.Auth.Authenticate(r); err != nil {
-			return Caller{}, err
-		}
+	id, err := h.o.Auth.Authenticate(r)
+	if err != nil {
+		return Caller{}, err
+	}
+	if id.Name() == auth.Anonymous {
+		return Caller{}, auth.ErrUnauthenticated
 	}
 	return Caller{Principal: id.Name(), OwnerUserID: id.OwnerUserID(), ClientIP: audit.ClientIP(r, h.o.TrustedProxies),
 		Authorize: func(repo string, a auth.Action, path string) error { return h.o.Auth.Authorize(id, repo, a, path) },
@@ -115,11 +115,6 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		res, err = h.o.Service.Run(r.Context(), c, req)
 	}
-	if err == nil && len(res.Rows) == 0 && c.Principal == "" && len(h.o.Service.repos(c)) == 0 {
-		// Nothing is read anonymously: say that a token is wanted rather
-		// than that nothing matches.
-		err = auth.ErrUnauthenticated
-	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -130,9 +125,6 @@ func (h *Handler) run(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) annotate(w http.ResponseWriter, r *http.Request) {
 	var req BulkRequest
 	c, err := h.caller(r)
-	if err == nil && c.Principal == "" {
-		err = auth.ErrUnauthenticated
-	}
 	if err == nil {
 		err = read(w, r, &req)
 	}
@@ -193,7 +185,11 @@ func Describe() any {
 }
 
 // fields answers FieldsPath. It tells nothing of what is stored.
-func (h *Handler) fields(w http.ResponseWriter, _ *http.Request) {
+func (h *Handler) fields(w http.ResponseWriter, r *http.Request) {
+	if _, err := h.caller(r); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, Describe())
 }
 
@@ -217,7 +213,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, msg = http.StatusTooManyRequests, limited.Message("too many failed attempts; retry later")
 	case errors.Is(err, auth.ErrForbidden):
 		status, msg = http.StatusForbidden, "forbidden"
-	case errors.Is(err, auth.ErrUnauthenticated), errors.Is(err, auth.ErrInvalidToken):
+	case errors.Is(err, auth.ErrUnauthenticated), errors.Is(err, auth.ErrInvalidToken), errors.Is(err, auth.ErrNoCredentials):
 		w.Header().Set("WWW-Authenticate", `Basic realm="`+auth.Realm+`"`)
 		status, msg = http.StatusUnauthorized, "send a token that may read a repository"
 	case errors.As(err, &syntax):
