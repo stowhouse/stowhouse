@@ -2,6 +2,7 @@ package bundle
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stowhouse/stowhouse/internal/bundle/record"
@@ -67,6 +68,11 @@ func TestMisplacedFile(t *testing.T) {
 		{config.FormatHuggingFace, "acme/bert", "main", "acme/bert/resolve/main/../../other/resolve/main/config.json", true},
 		{config.FormatHuggingFace, "acme", "main", "acme/bert/resolve/main/config.json", true},
 		{config.FormatHuggingFace, "acme/bert", "main", "acme/bert/resolve/main/", true},
+		{config.FormatGitLFS, "acme/app", strings.Repeat("ab", 32), "acme/app/objects/" + strings.Repeat("ab", 32), false},
+		{config.FormatGitLFS, "acme/free", strings.Repeat("ab", 32), "acme/app/objects/" + strings.Repeat("ab", 32), true},
+		{config.FormatGitLFS, "acme/app", strings.Repeat("cd", 32), "acme/app/objects/" + strings.Repeat("ab", 32), true},
+		{config.FormatGitLFS, "acme/app", "1.0", "acme/app/objects/1.0", true},
+		{config.FormatGitLFS, "acme/app/objects", strings.Repeat("ab", 32), "acme/app/objects/objects/" + strings.Repeat("ab", 32), true},
 		{config.FormatNuGet, "acme.core", "1.0.0", "v3/flatcontainer/acme.core/1.0.0/acme.core.1.0.0.nupkg", false},
 		{config.FormatNuGet, "free", "1.0.0", "v3/flatcontainer/acme.core/1.0.0/acme.core.1.0.0.nupkg", true},
 		{config.FormatNuGet, "acme.core", "2.0.0", "v3/flatcontainer/acme.core/1.0.0/acme.core.1.0.0.nupkg", true},

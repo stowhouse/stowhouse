@@ -114,6 +114,9 @@ type Deps struct {
 	// it serves by hash. Nil shares nothing: a replica then serves by hash
 	// only the indexes it built itself. Unused by the other handlers.
 	HostedIndexes meta.HostedIndexes
+	// LFSLocks stores the file locks of a gitlfs repository (ADR 0148).
+	// Nil leaves it without the locking API. Unused by the other handlers.
+	LFSLocks meta.LFSLocks
 	// OCI stores an oci hosted repository's manifests, tags and blob
 	// links. Required by the oci format's hosted handler, unused by the
 	// others.

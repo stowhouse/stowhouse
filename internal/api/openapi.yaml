@@ -5976,7 +5976,7 @@ components:
       required: [name, format, type]
       properties:
         name: {type: string, description: 1 to 64 of a-z 0-9 . _ - starting with a letter or digit; the stable identifier.}
-        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk or huggingface.'}
+        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface or gitlfs.'}
         type: {type: string, description: 'proxy, hosted or group.'}
         upstream: {$ref: '#/components/schemas/UpstreamSpec'}
         go:

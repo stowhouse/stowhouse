@@ -66,8 +66,8 @@ func TestLoadExample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if len(cfg.Repositories) != 19 {
-		t.Fatalf("got %d repositories, want 19", len(cfg.Repositories))
+	if len(cfg.Repositories) != 20 {
+		t.Fatalf("got %d repositories, want 20", len(cfg.Repositories))
 	}
 	if r, ok := cfg.Repository("huggingface"); !ok || r.Format != FormatHuggingFace || r.Upstream.MaxArtifactBytes != DefaultHuggingFaceMaxArtifactBytes ||
 		!slices.Contains(r.Upstream.ArtifactHosts, "cdn-lfs.hf.co") || r.HuggingFace == nil || len(r.HuggingFace.RefuseFiles) != 5 {
@@ -78,6 +78,9 @@ func TestLoadExample(t *testing.T) {
 	}
 	if _, refused := r0(cfg, "huggingface").HuggingFace.RefusesFile("onnx/model.safetensors"); refused {
 		t.Error("the example's refuse_files refuses a safetensors file")
+	}
+	if r, ok := cfg.Repository("lfs"); !ok || r.Format != FormatGitLFS || r.Type != TypeHosted || r.Hosted.MaxUploadBytes != DefaultLargeFileMaxUploadBytes {
+		t.Fatalf(`Repository("lfs") = %+v`, r)
 	}
 	if r, ok := cfg.Repository("github-tool"); !ok || r.Format != FormatGeneric || r.Type != TypeProxy || r.Generic == nil || len(r.Generic.Immutable) != 1 {
 		t.Fatalf(`Repository("github-tool") = %+v`, r)

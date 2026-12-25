@@ -230,6 +230,10 @@ Client configuration (STOWHOUSE_TOKEN is the token from line 1):
   huggingface_hub and hf ({{ .name }}):
     export HF_ENDPOINT={{ $repo }}
     export HF_TOKEN="$STOWHOUSE_TOKEN"
+{{- else if eq .format "gitlfs" }}
+
+  git-lfs ({{ .name }}), in the Git repository; git asks for the token as the password:
+    git config -f .lfsconfig lfs.url {{ $repo }}/<project>
 {{- else if eq .format "nuget" }}
 
   dotnet ({{ .name }}), nuget.config:

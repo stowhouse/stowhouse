@@ -20,6 +20,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
+	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
 	"github.com/stowhouse/stowhouse/internal/format/huggingface"
@@ -47,6 +48,7 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatConan:       conan.Format{},
 	config.FormatConda:       conda.Format{},
 	config.FormatGeneric:     generic.Format{},
+	config.FormatGitLFS:      gitlfs.Format{},
 	config.FormatHuggingFace: huggingface.Format{},
 	config.FormatGo:          goproxy.Format{},
 	config.FormatHelm:        helm.Format{},

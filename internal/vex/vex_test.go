@@ -89,6 +89,7 @@ func TestPURL(t *testing.T) {
 		{"apk:libstdc++@14.2.0-r6.x86_64", "", "pkg:apk/alpine/libstdc%2B%2B@14.2.0-r6?arch=x86_64"},
 		{"huggingface:google-bert/bert-base-uncased@86b5e0934494bd15c9632b12f734a8a67f723594", "", "pkg:huggingface/google-bert/bert-base-uncased@86b5e0934494bd15c9632b12f734a8a67f723594"},
 		{"huggingface:datasets/acme/reviews@main", "", "pkg:generic/datasets/acme/reviews@main"},
+		{"gitlfs:acme/app@" + strings.Repeat("ab", 32), "", "pkg:generic/acme/app@" + strings.Repeat("ab", 32)},
 		{"conan:zlib@1.3.1", "", "pkg:conan/zlib@1.3.1"},
 		{"conan:zlib@1.3.1#0123456789abcdef0123456789abcdef", "", "pkg:conan/zlib@1.3.1?rrev=0123456789abcdef0123456789abcdef"},
 		{"conan:acme/stable/zlib@1.3.1#0123456789abcdef0123456789abcdef", "", "pkg:conan/zlib@1.3.1?channel=stable&rrev=0123456789abcdef0123456789abcdef&user=acme"},

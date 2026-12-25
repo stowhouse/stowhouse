@@ -120,6 +120,7 @@ var publishWith = map[string]string{
 	config.FormatConda:       "the package's own PUT",
 	config.FormatAPK:         "the package's own PUT",
 	config.FormatHuggingFace: "the file's own PUT",
+	config.FormatGitLFS:      "git lfs push",
 	config.FormatRubyGems:    "gem push",
 	config.FormatTerraform:   "the provider's or module's own PUT",
 	config.FormatComposer:    "the zip's own PUT",

@@ -40,8 +40,8 @@ var DefaultHuggingFaceArtifactHosts = []string{
 const DefaultHuggingFaceMaxArtifactBytes = 50 << 30
 
 // DefaultLargeFileMaxUploadBytes is the hosted.max_upload_bytes default of
-// a huggingface repository: 10 GiB for one file, since weights are what
-// it holds.
+// a huggingface or gitlfs repository: 10 GiB for one file. Weights and
+// other large files are what both hold.
 const DefaultLargeFileMaxUploadBytes = 10 << 30
 
 // HuggingFaceSettings configures a huggingface proxy or hosted repository

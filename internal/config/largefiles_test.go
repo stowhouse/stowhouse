@@ -70,3 +70,37 @@ func TestHuggingFaceSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestGitLFSRepository(t *testing.T) {
+	cfg := mustParse(t, hostedBase+`  - {name: lfs, format: gitlfs, type: hosted, retention: {unused_for: 720h}, quota: {max_bytes: 1000000}}
+`)
+	r, _ := cfg.Repository("lfs")
+	if r.Hosted == nil || r.Hosted.MaxUploadBytes != DefaultLargeFileMaxUploadBytes || r.Hosted.Deployment != DeployDisableRedeploy {
+		t.Errorf("lfs hosted = %+v", r.Hosted)
+	}
+	for name, tt := range map[string]struct {
+		repo string
+		want []string
+	}{
+		"a proxy":      {`{name: x, format: gitlfs, type: proxy, upstream: {url: 'https://lfs.example'}}`, []string{".type"}},
+		"a group":      {`{name: x, format: gitlfs, type: group, group: {members: [npm-hosted]}}`, []string{".type"}},
+		"policy rules": {`{name: x, format: gitlfs, type: hosted, policy: [age]}`, []string{".policy"}},
+		// No count and no age says that an object is done with.
+		"keep_last":  {`{name: x, format: gitlfs, type: hosted, retention: {keep_last: 5}}`, []string{".retention.keep_last"}},
+		"older_than": {`{name: x, format: gitlfs, type: hosted, retention: {older_than: 720h}}`, []string{".retention.older_than"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse(strings.NewReader(hostedBase + "  - " + tt.repo + "\n"))
+			var want []string
+			for _, w := range tt.want {
+				want = append(want, "repositories[7]"+w)
+			}
+			got := fieldPaths(err)
+			for _, w := range want {
+				if !slices.Contains(got, w) {
+					t.Errorf("paths = %q, want %q among them\n%v", got, w, err)
+				}
+			}
+		})
+	}
+}
