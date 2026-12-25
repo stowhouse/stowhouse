@@ -73,7 +73,7 @@ func (s *Service) ClientConfig(ctx context.Context, id session.Identity, name st
 			out.Publishes = false
 		}
 	}
-	out.URL, out.Snippets = clientconfig.Snippets(s.cfg.Server.BaseURL, cfg, out.Publishes)
+	out.URL, out.Snippets = clientconfig.SnippetsOn(s.cfg.Server.BaseURL, ociHost(s.cfg, cfg), cfg, out.Publishes)
 	if out.Snippets == nil {
 		out.Snippets = []clientconfig.Snippet{}
 	}
@@ -95,4 +95,13 @@ func (h *Handler) clientConfig(w http.ResponseWriter, r *http.Request, id sessio
 		return
 	}
 	writeJSON(w, http.StatusOK, cc)
+}
+
+// ociHost returns the hostname of oci.hosts that names repo, an oci
+// repository (ADR 0144), "" for none and for any other format.
+func ociHost(cfg *config.Config, repo config.Repository) string {
+	if repo.Format != config.FormatOCI {
+		return ""
+	}
+	return cfg.OCIRepositoryHost(repo.Name)
 }

@@ -12,6 +12,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -93,6 +94,16 @@ const hostedOnlyNote = " A hosted repository serves only what was published to i
 // other local users can read while the command runs: it goes through a
 // pipe from the shell's own printf (authHeader) or the environment.
 func Snippets(baseURL string, repo config.Repository, pub bool) (string, []Snippet) {
+	return SnippetsOn(baseURL, "", repo, pub)
+}
+
+// SnippetsOn is Snippets for an oci repository that ociHost, a hostname
+// of oci.hosts, names (config.OCIRepositoryHost; ADR 0144): images are
+// then shown as <ociHost>/<image>, without the repository's name. The
+// hostname is taken to be served where server.base_url is: with its
+// scheme, and its port when it names one. "" and any other format are as
+// Snippets.
+func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (string, []Snippet) {
 	base := strings.TrimSuffix(baseURL, "/")
 	scheme := "https"
 	// host is the base URL's host with its port; hostPath adds the base
@@ -267,11 +278,21 @@ func Snippets(baseURL string, repo config.Repository, pub bool) (string, []Snipp
 		return repoURL + "/", out
 	case config.FormatOCI:
 		reg := dockerHost(scheme, host)
-		image := reg + "/" + name + "/<image>:<tag>"
+		prefix := reg + "/" + name + "/"
 		note := "The username is ignored. crane auth login, oras login and helm registry login take the same host and token."
-		if reg != host {
+		if ociHost != "" {
+			// The hostname names the repository. It has a dot, so no
+			// client reads it as a Docker Hub namespace.
+			long := prefix
+			if _, port, err := net.SplitHostPort(host); err == nil {
+				ociHost = net.JoinHostPort(ociHost, port)
+			}
+			reg, prefix = ociHost, ociHost+"/"
+			note += " This hostname names the repository, so image names do not start with it; " + long + "<image> names the same images."
+		} else if reg != host {
 			note += " The port is written out because a name with no dot and no colon is read as a Docker Hub namespace, not as a registry: without it a pull would go to Docker Hub."
 		}
+		image := prefix + "<image>:<tag>"
 		out := []Snippet{
 			{ID: "docker-login", Title: "docker, podman, crane, oras and helm", Where: "shell",
 				Text:  "printf '%s\\n' \"$STOWHOUSE_TOKEN\" | docker login " + shq(reg) + " --username token --password-stdin\n",
@@ -283,7 +304,7 @@ func Snippets(baseURL string, repo config.Repository, pub bool) (string, []Snipp
 			out = append(out, Snippet{ID: "docker-push", Title: "Push", Where: "shell",
 				Text: "docker tag '<image>:<tag>' " + shq(image) + "\ndocker push " + shq(image) + "\n"})
 		}
-		return reg + "/" + name + "/", out
+		return prefix, out
 	case config.FormatApt:
 		return repoURL, aptSnippets(repo, repoURL, scheme, hostPath)
 	case config.FormatRPM:
