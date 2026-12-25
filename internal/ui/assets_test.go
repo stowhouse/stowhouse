@@ -62,9 +62,14 @@ func TestAssetsPage(t *testing.T) {
 	}
 	h1 := sha1.Sum([]byte("pad")) //nolint:gosec // As above.
 	sum1, sum256 := hex.EncodeToString(h1[:]), blob.Sum([]byte("pad"))
-	want := []string{`href="/ui/repositories/npm/versions?package=%40acme%2Fpad">@acme/pad</a>`, "1.3.0", "pad-&lt;1.3.0&gt;.tgz", "2.0 KiB", sum256.String(), sum1}
+	want := []string{`href="/ui/repositories/npm/versions?package=%40acme%2Fpad">@acme/pad</a>`, "1.3.0", "pad-&lt;1.3.0&gt;.tgz", "2.0 KiB", sum256.String(), sum1,
+		`<table class="search" role="table">`, `<th scope="col" role="columnheader" class="num">Size</th>`, `<a class="button quiet clear-link" href="/ui/search/assets">Clear</a>`}
 	for _, q := range []string{"checksum=" + sum1, "checksum=" + sum256.Hex(), "checksum=+" + sum256.String() + "+", "name=pad&group=@acme&version=1.*&format=npm&repo=npm&sort=-size"} {
-		expect(t, q, e.get(t, "/ui/search/assets?"+q, viewer), http.StatusOK, want...)
+		r := e.get(t, "/ui/search/assets?"+q, viewer)
+		expect(t, q, r, http.StatusOK, want...)
+		if strings.Contains(r.body, `class="pager"`) {
+			t.Errorf("%s: one page of files has page links", q)
+		}
 	}
 	expect(t, "what was asked", e.get(t, "/ui/search/assets?name=PAD&format=npm&repo=npm&sort=-size", viewer), http.StatusOK, `value="PAD"`,
 		`<option value="npm" selected>`, `<option value="-size" selected>`)
