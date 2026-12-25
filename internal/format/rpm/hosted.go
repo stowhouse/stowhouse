@@ -84,6 +84,9 @@ type HostedHandler struct {
 
 	mu   sync.Mutex // serializes metadata builds and guards snap
 	snap *snapshot
+	// outage remembers a key management service that could not sign
+	// (ADR 0155); mu guards it.
+	outage format.SignOutage
 }
 
 // snapshot is a hosted repository's generated metadata for one set of
@@ -468,12 +471,22 @@ func (h *HostedHandler) metadata(ctx context.Context) (*snapshot, error) {
 	var key [sha256.Size]byte
 	kh.Sum(key[:0])
 	if h.snap != nil && h.snap.key == key {
+		h.outage.Signed(ctx, h.deps, h.repo)
+		return h.snap, nil
+	}
+	if h.snap != nil && h.outage.Hold(h.now()) {
 		return h.snap, nil
 	}
 	s, err := h.build(ctx, key, files, docs, changed)
 	if err != nil {
+		// A key management service that is down leaves the metadata
+		// signed last, never unsigned metadata (ADR 0155).
+		if h.outage.Failed(ctx, h.deps, h.repo, err, h.snap != nil, h.now()) {
+			return h.snap, nil
+		}
 		return nil, err
 	}
+	h.outage.Signed(ctx, h.deps, h.repo)
 	h.snap = s
 	return s, nil
 }

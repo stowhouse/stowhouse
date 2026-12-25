@@ -41,6 +41,9 @@ type Metrics struct {
 	credentialReloads  *CounterVec
 	credentialFiles    *GaugeVec
 	tlsReloads         *CounterVec
+	kmsRequests        *CounterVec
+	kmsDuration        *HistogramVec
+	staleIndexes       *GaugeVec
 	tlsExpiry          *GaugeVec
 	clientCAReloads    *CounterVec
 	clientCerts        *CounterVec
@@ -115,6 +118,12 @@ func New(r *Registry) *Metrics {
 			"Files in upstream_credentials.dir, by state: usable, with the present content or the one before it, and invalid, whose present content cannot be used.", "state"),
 		tlsReloads: r.NewCounterVec("stowhouse_tls_certificate_reloads_total",
 			"Readings of the files of server.tls: ok when they changed and are in use, error when they cannot be used (the certificate before them stays in use).", "outcome"),
+		kmsRequests: r.NewCounterVec("stowhouse_kms_requests_total",
+			"Requests to the key management service that holds a signing key of signing_keys, by key, operation (public_key, sign) and outcome: ok, unavailable (no answer, or a server that cannot serve now) and error (refused: configuration or permission).", "key", "operation", "outcome"),
+		kmsDuration: r.NewHistogramVec("stowhouse_kms_request_duration_seconds",
+			"Time a request to the key management service took, by operation.", durationBuckets, "operation"),
+		staleIndexes: r.NewGaugeVec("stowhouse_signed_index_stale",
+			"Whether the repository serves the last index it could sign because its key management service is unavailable: 1 while it does, 0 once it signs again.", "repo"),
 		tlsExpiry: r.NewGaugeVec("stowhouse_tls_certificate_expiry_timestamp_seconds",
 			"Unix time the certificate the listener presents expires; absent without server.tls."),
 		clientCAReloads: r.NewCounterVec("stowhouse_tls_client_ca_reloads_total",
@@ -399,6 +408,29 @@ func (m *Metrics) ObserveCredentialDir(changed, failed bool, usable, invalid int
 	}
 	m.credentialFiles.With("usable").Set(float64(usable))
 	m.credentialFiles.With("invalid").Set(float64(invalid))
+}
+
+// ObserveKMS records one request to the key management service that
+// holds the signing key named key.
+func (m *Metrics) ObserveKMS(key, operation, outcome string, d time.Duration) {
+	if m == nil {
+		return
+	}
+	m.kmsRequests.With(key, operation, outcome).Inc()
+	m.kmsDuration.With(operation).Observe(d.Seconds())
+}
+
+// SetSignedIndexStale records whether repo serves the last index it could
+// sign instead of the one its content calls for.
+func (m *Metrics) SetSignedIndexStale(repo string, stale bool) {
+	if m == nil {
+		return
+	}
+	v := 0.0
+	if stale {
+		v = 1
+	}
+	m.staleIndexes.With(repo).Set(v)
 }
 
 // ObserveTLSCertificate records one reading of the files of server.tls that

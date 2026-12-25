@@ -76,6 +76,17 @@ func CheckSigningKeyKind(format, kind string) error {
 // expired and is therefore left out.
 func (d Deps) Signers(repo config.Repository) (*pgp.Signers, error) {
 	now := time.Now()
+	if k, ok := d.SigningKeys.VaultFor(repo); ok {
+		rk, err := d.RemoteKeys.lookup(k.Name)
+		if err == nil {
+			err = CheckSigningKeyKind(repo.Format, rk.kind)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)
+		}
+		d.logSigners(repo, rk.pgp, now)
+		return rk.pgp, nil
+	}
 	s, err := pgp.ReadSigners(d.SigningKeys.EnvsFor(repo), os.Getenv, now)
 	if err != nil {
 		return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)
@@ -86,6 +97,17 @@ func (d Deps) Signers(repo config.Repository) (*pgp.Signers, error) {
 
 // RSASigners is Signers for an apk repository.
 func (d Deps) RSASigners(repo config.Repository) (*apksign.Signers, error) {
+	if k, ok := d.SigningKeys.VaultFor(repo); ok {
+		rk, err := d.RemoteKeys.lookup(k.Name)
+		if err == nil {
+			err = CheckSigningKeyKind(repo.Format, rk.kind)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)
+		}
+		d.logSigners(repo, rk.rsa, time.Now())
+		return rk.rsa, nil
+	}
 	s, err := apksign.ReadSigners(d.SigningKeys.EnvsFor(repo), os.Getenv)
 	if err != nil {
 		return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)

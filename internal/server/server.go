@@ -337,6 +337,9 @@ type Server struct {
 	// jobs lists and starts the background jobs, whose runs jobRuns records
 	// (ADR 0116).
 	jobs *jobs.Service
+	// remoteKeys are the keys of signing_keys that Vault holds (ADR 0155),
+	// opened once at start; nil without one.
+	remoteKeys *format.RemoteKeys
 	// logLevel changes the level of log at runtime (ADR 0155).
 	logLevel *loglevel.Controller
 	jobRuns  *jobs.Recorder
@@ -481,6 +484,11 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	s.registry = metrics.NewRegistry()
 	metrics.RegisterRuntime(s.registry, versionOrDev(o.Version))
 	s.metrics = metrics.New(s.registry)
+	if slices.ContainsFunc(cfg.SigningKeys, func(k config.SigningKey) bool { return k.Vault != nil }) {
+		// Before any repository is built: one that signs with a key in
+		// Vault takes its signers from here.
+		s.remoteKeys = format.OpenRemoteKeys(ctx, cfg.SigningKeys, format.RemoteKeyOptions{Observe: s.metrics.ObserveKMS, Logger: s.log})
+	}
 	s.search.obs = s.metrics
 	s.cert.observe(s.metrics)
 	if s.clientCerts != nil {
@@ -677,7 +685,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		passwords = hasher
 	}
 	if s.admin, err = admin.New(admin.Options{
-		Config: cfg, Store: s.meta, Applier: s, Logger: s.log, Credentials: s.credentials,
+		Config: cfg, Store: s.meta, Applier: s, Logger: s.log, Credentials: s.credentials, RemoteKeys: s.remoteKeys,
 		Tokens: s.meta, TokenAuthority: s.authn, Audit: s.audit, Hosted: s.meta, Search: s.meta, Trash: s.trash,
 		Federation: s.meta, FederationAuthority: s.authn, HeldNames: s.meta, HeldNameAuthority: s.held,
 		Rescans:   rescans,
@@ -1260,7 +1268,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		h, err := gf.NewGroupHandler(repo, format.Deps{
 			Members: routerMembers{s}, GroupMemory: s.groupMemory, Metrics: s.metrics, BaseURL: s.cfg.Server.BaseURL, Search: s.meta, Hosted: s.meta,
 			TrustedProxies: s.cfg.Server.TrustedProxyPrefixes(), Logger: s.log, Auth: s.authn,
-			SigningKeys: s.cfg.SigningKeys,
+			SigningKeys: s.cfg.SigningKeys, RemoteKeys: s.remoteKeys,
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("server: repository %q: %w", repo.Name, err)
@@ -1337,6 +1345,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		Provenance:     recorder,
 		Access:         s.access,
 		SigningKeys:    s.cfg.SigningKeys,
+		RemoteKeys:     s.remoteKeys,
 	}
 	var h http.Handler
 	if hf != nil {

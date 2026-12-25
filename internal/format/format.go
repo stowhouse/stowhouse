@@ -183,6 +183,9 @@ type Deps struct {
 	// SigningKeys is the configuration's signing_keys, of which an apt,
 	// rpm or apk repository may name one (Signers, RSASigners).
 	SigningKeys config.SigningKeys
+	// RemoteKeys are those of SigningKeys that a key management service
+	// holds (ADR 0155), opened at start. Nil when there is none.
+	RemoteKeys *RemoteKeys
 	// Access records uses for retention's last use (ADR 0040) and counts
 	// downloads (ADR 0081). Handlers call Deps.Touch or Deps.Downloaded
 	// with the unit's key as the store holds it.

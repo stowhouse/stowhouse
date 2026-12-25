@@ -481,6 +481,12 @@ func printCredentials(stdout io.Writer, cfg *config.Config) {
 func printSigningKeys(stdout io.Writer, cfg *config.Config) {
 	now := time.Now()
 	for _, k := range cfg.SigningKeys {
+		if v := k.Vault; v != nil {
+			// Not asked here: check-config makes no request to anything.
+			fmt.Fprintf(stdout, "# signing key %s is held by Vault (%s, %s/%s, versions %v): the server opens it when it starts\n",
+				k.Name, v.Address, v.MountPath(), v.Key, v.Versions)
+			continue
+		}
 		s, kind, err := format.ReadSigningKeys(k.KeyEnvs, os.Getenv, now)
 		if err != nil {
 			fmt.Fprintf(stdout, "# signing key %s cannot be used: %s\n", k.Name, strings.ReplaceAll(err.Error(), "\n", "; "))
@@ -605,6 +611,9 @@ func secretEnv(cfg *config.Config) []envRef {
 	for _, k := range cfg.SigningKeys {
 		for _, name := range k.KeyEnvs {
 			refs = append(refs, envRef{"signing key " + k.Name, name})
+		}
+		if k.Vault != nil && k.Vault.TokenEnv != "" {
+			refs = append(refs, envRef{"Vault token of signing key " + k.Name, k.Vault.TokenEnv})
 		}
 	}
 	for _, r := range cfg.Repositories {

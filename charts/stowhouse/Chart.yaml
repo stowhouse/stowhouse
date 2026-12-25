@@ -14,6 +14,8 @@ annotations:
   # Changes since chart 0.3.0.
   artifacthub.io/changes: |
     - kind: added
+      description: config.signing_keys[].vault (a signing key that stays in a HashiCorp Vault Transit mount; ADR 0155) needs an image newer than 0.11.0, and the chart refuses an older release tag. The token comes from the environment (token_env, with extraEnv from a Secret) or from a file a Vault Agent sidecar writes (token_file); Vault's address needs a rule in networkPolicy.egress.extra. Set it only after every replica runs a release that knows the key.
+    - kind: added
       description: config.ui.oidc_providers (more identity providers to choose from at sign-in), with each one's client secret from oidc.existingSecret under the key <oidc.key>-<name>. Set it only after every replica runs a release that knows the key.
     - kind: added
       description: config.ui.ldap (sign-in with an LDAP or Active Directory account), with the service account's password from ldap.existingSecret and the servers in networkPolicy.egress.ldap. Set it only after every replica runs a release that knows the key.

@@ -1411,6 +1411,9 @@ func (c *Config) reservedSecretEnv() map[string]string {
 		for _, name := range k.KeyEnvs {
 			add(name, fmt.Sprintf("signing key %q (signing_keys[].key_envs)", k.Name))
 		}
+		if k.Vault != nil {
+			add(k.Vault.TokenEnv, fmt.Sprintf("Vault token of signing key %q (signing_keys[].vault.token_env)", k.Name))
+		}
 	}
 	for _, w := range c.Webhooks.Endpoints {
 		add(w.SecretEnv, fmt.Sprintf("signing secret of webhook %q (webhooks.endpoints[].secret_env)", w.Name))

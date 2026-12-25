@@ -580,6 +580,19 @@ key signing_keys list of struct
 key signing_keys[].key_envs list of string
 key signing_keys[].name string
 key signing_keys[].repositories list of string
+key signing_keys[].vault block
+key signing_keys[].vault.address string
+key signing_keys[].vault.ca_file string
+key signing_keys[].vault.key string
+key signing_keys[].vault.mount string
+key signing_keys[].vault.namespace string
+key signing_keys[].vault.openpgp block
+key signing_keys[].vault.openpgp.created string
+key signing_keys[].vault.openpgp.user_id string
+key signing_keys[].vault.timeout duration
+key signing_keys[].vault.token_env string
+key signing_keys[].vault.token_file string
+key signing_keys[].vault.versions list of int
 key storage block
 key storage.blob block
 key storage.blob.azure block
