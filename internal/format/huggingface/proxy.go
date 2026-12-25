@@ -133,7 +133,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if msg, refused := h.deps.RefuseUpstream(r, h.repo, h.patterns, coord.Coordinates{Ecosystem: config.FormatHuggingFace, Name: rf.name()}); refused {
-		writeError(w, http.StatusForbidden, "", msg)
+		writeError(w, http.StatusForbidden, codeGated, msg)
 		return
 	}
 	info, err := h.info(r.Context(), rf, rf.rev)
@@ -385,7 +385,7 @@ func (h *Handler) judge(w http.ResponseWriter, r *http.Request, rf ref, info *re
 	}
 	if res.Refused() {
 		h.auditDecision(r, res)
-		writeError(w, http.StatusForbidden, "", fmt.Sprintf("%s at %s is refused by policy rule %s: %s", rf.name(), info.SHA, res.Rule, res.Reason))
+		writeError(w, http.StatusForbidden, codeGated, fmt.Sprintf("%s at %s is refused by policy rule %s: %s", rf.name(), info.SHA, res.Rule, res.Reason))
 		return res, false
 	}
 	return res, true
@@ -439,7 +439,7 @@ func (h *Handler) serveFile(w http.ResponseWriter, r *http.Request, rf ref, info
 		res := policy.Result{Coordinates: c, Verdict: policy.Deny, Rule: config.RuleHuggingFaceFile,
 			Reason: fmt.Sprintf("the file %s matches %q of huggingface.refuse_files", f.path, pat)}
 		h.auditDecision(r, res)
-		writeError(w, http.StatusForbidden, "", name+": "+res.Reason+", which this repository does not serve")
+		writeError(w, http.StatusForbidden, codeGated, name+": "+res.Reason+", which this repository does not serve")
 		return
 	}
 	hdr := w.Header()

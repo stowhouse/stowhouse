@@ -48,7 +48,11 @@ const (
 	codeRepo     = "RepoNotFound"
 	codeRevision = "RevisionNotFound"
 	codeEntry    = "EntryNotFound"
-	codeGated    = "GatedRepo"
+	// codeGated is also the code of a refusal by this repository's policy,
+	// upstream patterns or refuse_files: of the codes the client knows it
+	// is the only one of a 403, and the only one with which the client
+	// shows the server's reason instead of reporting a lost connection.
+	codeGated = "GatedRepo"
 )
 
 // Limits of what a request may name.
@@ -315,11 +319,11 @@ func writeError(w http.ResponseWriter, status int, code, msg string) {
 	format.WriteJSONError(w, status, msg)
 }
 
-// writeStatusError is writeError with the code a status alone tells: a
-// missing file for a 404.
+// writeStatusError is writeError with the code the caller set already, or
+// the one a status alone tells: a missing file for a 404.
 func writeStatusError(w http.ResponseWriter, status int, msg string) {
-	code := ""
-	if status == http.StatusNotFound {
+	code := w.Header().Get("X-Error-Code")
+	if code == "" && status == http.StatusNotFound {
 		code = codeEntry
 	}
 	writeError(w, status, code, msg)
