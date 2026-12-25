@@ -99,6 +99,7 @@ func testStore(t *testing.T, open func(t *testing.T) Store) {
 		{"SecurityKeys", testSecurityKeys},
 		{"Hosted", testHosted},
 		{"HostedIndexes", testHostedIndexes},
+		{"LFSLocks", testLFSLocks},
 		{"HostedIndexValidation", testHostedIndexValidation},
 		{"HostedDelete", testHostedDelete},
 		{"HostedFolders", testHostedFolders},
