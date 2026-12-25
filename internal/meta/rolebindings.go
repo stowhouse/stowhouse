@@ -171,6 +171,11 @@ type BoundRoles struct {
 	// grants are the other bindings, in the order given: those of a custom
 	// role and those with a scope (ADR 0139).
 	grants []boundGrant
+	// projects are the user's memberships of projects (ADR 0156), whose
+	// roles are merged into the fields above already; own is the value
+	// without them, nil without any membership.
+	projects boundProjects
+	own      *BoundRoles
 }
 
 // boundGrant is a Grant with where its one repository is declared, or
@@ -227,6 +232,7 @@ func (b BoundRoles) Access(inFile func(repo string) bool) Access {
 			a.Grants = append(a.Grants, g.Grant)
 		}
 	}
+	a.Projects = b.projects.access(inFile)
 	return a
 }
 
@@ -249,14 +255,15 @@ func (b BoundRoles) Resolve(inFile func(repo string) bool) map[string]Repository
 // Empty reports whether there is no binding at all, not even one that
 // grants nothing now.
 func (b BoundRoles) Empty() bool {
-	return len(b.file) == 0 && len(b.runtime) == 0 && len(b.grants) == 0
+	return len(b.file) == 0 && len(b.runtime) == 0 && len(b.grants) == 0 && len(b.projects.grants) == 0
 }
 
 // Equal reports whether b and o give the same roles whatever the file
 // declares, for noticing a change.
 func (b BoundRoles) Equal(o BoundRoles) bool {
 	return maps.Equal(b.file, o.file) && maps.Equal(b.runtime, o.runtime) &&
-		slices.EqualFunc(b.grants, o.grants, func(x, y boundGrant) bool { return x.source == y.source && x.equal(y.Grant) })
+		slices.EqualFunc(b.grants, o.grants, func(x, y boundGrant) bool { return x.source == y.source && x.equal(y.Grant) }) &&
+		b.projects.equal(o.projects)
 }
 
 // SignInRoles is what the bindings say of a person signing in.

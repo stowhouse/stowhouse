@@ -375,6 +375,9 @@ func (s *Postgres) DeleteUser(ctx context.Context, id int64, at time.Time, g Adm
 		if _, err := tx.Exec(ctx, `DELETE FROM user_group_members WHERE user_id = $1`, id); err != nil {
 			return fmt.Errorf("meta: %s: group memberships: %w", what, err)
 		}
+		if _, err := tx.Exec(ctx, `DELETE FROM project_members WHERE user_id = $1`, id); err != nil {
+			return fmt.Errorf("meta: %s: project memberships: %w", what, err)
+		}
 		revoked, err = revokeTokensByOwner(ctx, tx, what, id, at)
 		return err
 	})

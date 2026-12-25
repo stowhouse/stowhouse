@@ -293,6 +293,7 @@ func (s *Store) DeleteRuntimeRepository(_ context.Context, w meta.RuntimeReposit
 	delete(s.rt.repos, w.Name)
 	s.users.mu.Lock()
 	s.users.bindings.dropRuntime(w.Name)
+	s.users.projects.dropRuntime(w.Name)
 	s.users.mu.Unlock()
 	s.record(meta.ChangeKindRepository, meta.ChangeDelete, w.Name, w.Actor, w.Time, 0, r.Spec)
 	return nil

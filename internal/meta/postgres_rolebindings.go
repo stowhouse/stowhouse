@@ -76,8 +76,8 @@ const (
 			WHERE gp.issuer = u.issuer AND gp.claim_value = ANY (u.claim_values) AND u.claims_as_of = u.last_sign_in_at`
 	groupBindings = ` FROM role_bindings WHERE group_id IN (` + userGroups + `)`
 
-	boundRoleColumns = `bound.bindings`
-	joinBoundRoles   = ` LEFT JOIN LATERAL (
+	boundRoleColumns  = `bound.bindings, proj.project_grants, proj.project_repositories`
+	joinBoundBindings = ` LEFT JOIN LATERAL (
 		SELECT jsonb_agg(jsonb_build_object('source', b.source, 'repository', b.repository, 'role', b.role,
 			'actions', b.actions, 'repositories', b.repositories, 'paths', b.paths, 'exclude', b.exclude_paths) ORDER BY b.id) AS bindings
 		FROM (
@@ -90,13 +90,29 @@ const (
 	) bound ON true`
 )
 
+// joinBoundRoles is joinBoundBindings with the project memberships of u
+// (ADR 0156).
+var joinBoundRoles = joinBoundBindings + joinBoundProjects
+
 // boundRolesScan reads boundRoleColumns: the bindings as a JSON array, or
 // NULL without any.
-type boundRolesScan struct{ bindings []byte }
+type boundRolesScan struct {
+	bindings []byte
+	projects boundProjectsScan
+}
 
-func (s *boundRolesScan) dest() []any { return []any{&s.bindings} }
+func (s *boundRolesScan) dest() []any { return append([]any{&s.bindings}, s.projects.dest()...) }
 
+// roleSet returns the bindings read, with the project memberships.
 func (s *boundRolesScan) roleSet() (BoundRoles, error) {
+	b, err := s.ownRoleSet()
+	if err != nil {
+		return BoundRoles{}, err
+	}
+	return s.projects.add(b)
+}
+
+func (s *boundRolesScan) ownRoleSet() (BoundRoles, error) {
 	if len(s.bindings) == 0 {
 		return BoundRoles{}, nil
 	}
@@ -364,7 +380,16 @@ func (s *Postgres) SignInRoles(ctx context.Context, issuer, subject string, valu
 			return err
 		}
 		out = NewMappedSignInRoles(bs, mapped)
-		return nil
+		var projects boundProjectsScan
+		err = tx.QueryRow(ctx, boundProjectsSQL(`pm.user_id = `+me+` OR pm.group_id IN (
+				SELECT group_id FROM user_group_mappings WHERE issuer = $1 AND claim_value = ANY ($3::text[])
+				UNION
+				SELECT group_id FROM user_group_members WHERE user_id = `+me+`)`), issuer, subject, values).Scan(projects.dest()...)
+		if err != nil {
+			return err
+		}
+		out.Bound, err = projects.add(out.Bound)
+		return err
 	})
 	if err != nil {
 		return SignInRoles{}, fmt.Errorf("meta: roles of a sign-in: %w", err)

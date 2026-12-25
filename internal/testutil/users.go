@@ -31,6 +31,9 @@ type users struct {
 	groups userGroups
 	// scim are the attributes of the provisioned users (ADR 0141).
 	scim scimUsers
+	// projects are the projects, their repositories and members (ADR
+	// 0156).
+	projects projects
 }
 
 // get returns a pointer to the user of id, or nil. Call with mu held.
@@ -295,6 +298,8 @@ func (s *Store) DeleteUser(_ context.Context, id int64, at time.Time, g meta.Adm
 	for _, g := range s.users.groups.list {
 		delete(g.members, id)
 	}
+	pm := &s.users.projects
+	pm.members = slices.DeleteFunc(pm.members, func(m meta.ProjectMember) bool { return m.Subject.UserID == id })
 	s.robots.gen++
 	return *u, s.robots.revokeByOwner(id, at), nil
 }
