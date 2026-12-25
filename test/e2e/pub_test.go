@@ -53,7 +53,7 @@ auth:
 
 // pubDo sends a request with token as `dart pub` sends it, and returns the
 // status and the body.
-func pubDo(t *testing.T, method, url, token string, body io.Reader, contentType string) (int, []byte, http.Header) {
+func pubDo(t *testing.T, method, url, token string, body io.Reader) (int, []byte, http.Header) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), method, url, body)
 	if err != nil {
@@ -62,9 +62,6 @@ func pubDo(t *testing.T, method, url, token string, body io.Reader, contentType 
 	req.Header.Set("Accept", "application/vnd.pub.v2+json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
@@ -83,7 +80,7 @@ func pubDo(t *testing.T, method, url, token string, body io.Reader, contentType 
 // URL of the archive of the last.
 func pubVersions(t *testing.T, repo, name, token string) (versions, archive string) {
 	t.Helper()
-	status, b, _ := pubDo(t, http.MethodGet, repo+"/api/packages/"+name, token, nil, "")
+	status, b, _ := pubDo(t, http.MethodGet, repo+"/api/packages/"+name, token, nil)
 	if status != http.StatusOK {
 		t.Fatalf("GET %s of %s = %d %s", name, repo, status, b)
 	}
@@ -128,18 +125,18 @@ func TestPub(t *testing.T) {
 	if vs != "1.2.0 1.9.0" || archive != repo("dart-up")+"/packages/web/versions/1.9.0.tar.gz" {
 		t.Errorf("the proxy lists %s, the last at %s", vs, archive)
 	}
-	if status, got, _ := pubDo(t, http.MethodGet, archive, readTok, nil, ""); status != http.StatusOK || !bytes.Equal(got, web) {
+	if status, got, _ := pubDo(t, http.MethodGet, archive, readTok, nil); status != http.StatusOK || !bytes.Equal(got, web) {
 		t.Errorf("the proxy serves other bytes than the upstream's (%d)", status)
 	}
-	status, _, hdr := pubDo(t, http.MethodGet, repo("dart-up")+"/api/packages/web", "", nil, "")
+	status, _, hdr := pubDo(t, http.MethodGet, repo("dart-up")+"/api/packages/web", "", nil)
 	if challenge := hdr.Get("WWW-Authenticate"); status != http.StatusUnauthorized || !strings.HasPrefix(challenge, `Bearer realm="pub", message="`) {
 		t.Errorf("without a token: %d, challenge %q", status, challenge)
 	}
 	own, _ := fakeupstream.PubPackage(t, "own", "1.0.0", nil)
-	if status, body, _ := pubDo(t, http.MethodPut, repo("dart-int")+"/packages/own/versions/1.0.0.tar.gz", readTok, bytes.NewReader(own), ""); status != http.StatusForbidden {
+	if status, body, _ := pubDo(t, http.MethodPut, repo("dart-int")+"/packages/own/versions/1.0.0.tar.gz", readTok, bytes.NewReader(own)); status != http.StatusForbidden {
 		t.Errorf("a PUT with a token that may only read = %d %s", status, body)
 	}
-	if status, body, _ := pubDo(t, http.MethodPut, repo("dart-int")+"/packages/own/versions/1.0.0.tar.gz", pushTok, bytes.NewReader(own), ""); status != http.StatusCreated {
+	if status, body, _ := pubDo(t, http.MethodPut, repo("dart-int")+"/packages/own/versions/1.0.0.tar.gz", pushTok, bytes.NewReader(own)); status != http.StatusCreated {
 		t.Fatalf("PUT = %d %s", status, body)
 	}
 	if vs, _ := pubVersions(t, repo("dart"), "own", readTok); vs != "1.0.0" {
@@ -150,7 +147,7 @@ func TestPub(t *testing.T) {
 		"dart-up/api/packages/web/versions/1.10.0": http.StatusForbidden, "dart/api/packages/web/advisories": http.StatusOK,
 		"dart-up/api/packages/versions/new": http.StatusMethodNotAllowed,
 	} {
-		if status, body, _ := pubDo(t, http.MethodGet, repo(path), readTok, nil, ""); status != want {
+		if status, body, _ := pubDo(t, http.MethodGet, repo(path), readTok, nil); status != want {
 			t.Errorf("GET %s = %d %s, want %d", path, status, body, want)
 		}
 	}

@@ -86,8 +86,9 @@ func TestCreateHostedForm(t *testing.T) {
 		t.Errorf("oci defaults = %+v, %v", got.Config.Hosted, err)
 	}
 
-	// go and cargo have hosted repositories (ADR 0053).
-	for _, f := range []string{config.FormatGo, config.FormatCargo} {
+	// go and cargo have hosted repositories (ADR 0053); pub and swift ones
+	// sign nothing, so the form asks for no key.
+	for _, f := range []string{config.FormatGo, config.FormatCargo, config.FormatPub, config.FormatSwift} {
 		r = e.post(t, "/ui/new/hosted", url.Values{"csrf": {csrf}, "format": {f}, "name": {f + "-int"}}, admin)
 		if r.code != http.StatusSeeOther {
 			t.Fatalf("create %s hosted = %d\n%s", f, r.code, r.body)

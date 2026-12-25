@@ -137,7 +137,7 @@ func (f createForm) spec(typ string, rules []admin.Rule) (config.Repository, map
 // distributions. A value another format has no use for is an error, not
 // dropped.
 func (f createForm) signing(r *config.Repository, errs map[string]string) {
-	signs, apt := slices.Contains([]string{config.FormatApt, config.FormatRPM, config.FormatAPK, config.FormatPub, config.FormatSwift}, f.Format), f.Format == config.FormatApt
+	signs, apt := slices.Contains([]string{config.FormatApt, config.FormatRPM, config.FormatAPK}, f.Format), f.Format == config.FormatApt
 	switch {
 	case signs && f.SigningKey == "":
 		errs["signing_key"] = "required: an " + f.Format + " repository signs its indexes"

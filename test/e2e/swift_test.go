@@ -121,9 +121,10 @@ func swiftReleases(t *testing.T, repo, pkg, token string) string {
 }
 
 // swiftPublish publishes a release as `swift package-registry publish`
-// does: one multipart request.
-func swiftPublish(t *testing.T, repo, pkg, version, token string, archive []byte, metadata string) (int, []byte, http.Header) {
+// does, as version 1.0.0: one multipart request.
+func swiftPublish(t *testing.T, repo, pkg, token string, archive []byte, metadata string) (int, []byte, http.Header) {
 	t.Helper()
+	const version = "1.0.0"
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	for _, p := range [][3]string{{"source-archive", "application/zip", string(archive)}, {"metadata", "application/json", metadata}} {
@@ -198,17 +199,17 @@ func TestSwift(t *testing.T) {
 
 	// Publishing, to the hosted registry and through the group.
 	own := fakeupstream.SwiftPackage(t, "own", "1.0.0")
-	if status, b, _ := swiftPublish(t, repo("spm-int"), "corp/own", "1.0.0", readTok, own, `{}`); status != http.StatusForbidden {
+	if status, b, _ := swiftPublish(t, repo("spm-int"), "corp/own", readTok, own, `{}`); status != http.StatusForbidden {
 		t.Errorf("a publish with a token that may only read = %d %s", status, b)
 	}
-	status, b, hdr = swiftPublish(t, repo("spm-int"), "corp/own", "1.0.0", pushTok, own, `{"description":"Our own."}`)
+	status, b, hdr = swiftPublish(t, repo("spm-int"), "corp/own", pushTok, own, `{"description":"Our own."}`)
 	if status != http.StatusCreated || hdr.Get("Location") != repo("spm-int")+"/corp/own/1.0.0" {
 		t.Fatalf("publish = %d %s, Location %s", status, b, hdr.Get("Location"))
 	}
-	if status, b, _ := swiftPublish(t, repo("spm-int"), "corp/own", "1.0.0", pushTok, own, `{}`); status != http.StatusConflict {
+	if status, b, _ := swiftPublish(t, repo("spm-int"), "corp/own", pushTok, own, `{}`); status != http.StatusConflict {
 		t.Errorf("a second publish = %d %s", status, b)
 	}
-	status, b, hdr = swiftPublish(t, repo("spm"), "corp/app", "1.0.0", pushTok, fakeupstream.SwiftPackage(t, "app", "1.0.0"), `{}`)
+	status, b, hdr = swiftPublish(t, repo("spm"), "corp/app", pushTok, fakeupstream.SwiftPackage(t, "app", "1.0.0"), `{}`)
 	if status != http.StatusCreated || hdr.Get("Location") != repo("spm")+"/corp/app/1.0.0" {
 		t.Fatalf("publish through the group = %d %s, Location %s", status, b, hdr.Get("Location"))
 	}
@@ -242,7 +243,7 @@ func TestSwift(t *testing.T) {
 	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusUnsupportedMediaType {
 		t.Errorf("version 2 of the API: %v, %v", resp, err)
 	} else {
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 
 	// A cached release is promoted with its manifests.
@@ -292,7 +293,7 @@ func testSwiftPM(t *testing.T, n *node, pushTok string) {
 		return
 	}
 	registry := n.url + "/repository/spm-open"
-	if status, b, _ := swiftPublish(t, registry, "corp/own", "1.0.0", pushTok, fakeupstream.SwiftPackage(t, "own", "1.0.0"), `{}`); status != http.StatusCreated {
+	if status, b, _ := swiftPublish(t, registry, "corp/own", pushTok, fakeupstream.SwiftPackage(t, "own", "1.0.0"), `{}`); status != http.StatusCreated {
 		t.Fatalf("publish = %d %s", status, b)
 	}
 	home, dir := t.TempDir(), t.TempDir()
