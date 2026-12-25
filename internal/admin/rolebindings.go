@@ -187,14 +187,15 @@ func (s *Service) CreateRoleBinding(ctx context.Context, actor string, spec Role
 	}
 	var errs []error
 	var scope *meta.RoleScope
-	source, err := meta.RepositoryPatterns, error(nil)
+	source := meta.RepositoryPatterns
+	var err error
 	if spec.scoped() {
 		scope = &meta.RoleScope{Repositories: spec.Repositories, Paths: spec.Paths, ExcludePaths: spec.ExcludePaths}
 		if spec.Repository != "" {
 			errs = append(errs, &config.FieldError{Path: "repository", Msg: "give repository, for a binding on one repository, or repositories, for one with patterns or paths, not both"})
 		}
 		errs = append(errs, scopePatterns(*scope))
-		_, err = s.checkRole(ctx, spec.Role)
+		err = s.checkRole(ctx, spec.Role)
 	} else {
 		source, err = s.checkBoundRepository(ctx, spec.Repository, spec.Role)
 	}
@@ -216,7 +217,7 @@ func (s *Service) CreateRoleBinding(ctx context.Context, actor string, spec Role
 		return RoleBinding{}, fmt.Errorf("admin: create role binding on %q: %w", spec.Repository, ErrRoleBindingConflict)
 	case errors.Is(err, meta.ErrInvalid):
 		// The custom role, deleted since it was checked.
-		if _, err := s.checkRole(ctx, spec.Role); err != nil {
+		if err := s.checkRole(ctx, spec.Role); err != nil {
 			return RoleBinding{}, err
 		}
 		return RoleBinding{}, fmt.Errorf("admin: create role binding: %w", err)
@@ -248,7 +249,7 @@ func (s *Service) SetRoleBindingRole(ctx context.Context, actor string, id int64
 	gone := fmt.Errorf("admin: change role binding %d: %w", id, ErrRoleBindingRepository)
 	if b.Source == meta.RepositoryPatterns {
 		// On names, not on a repository that can be gone.
-		if _, err := s.checkRole(ctx, role); err != nil {
+		if err := s.checkRole(ctx, role); err != nil {
 			return RoleBinding{}, err
 		}
 	} else {
@@ -265,7 +266,7 @@ func (s *Service) SetRoleBindingRole(ctx context.Context, actor string, id int64
 	b, was, err := s.roles.SetRoleBindingRole(ctx, id, role)
 	if errors.Is(err, meta.ErrInvalid) {
 		// The custom role, deleted since it was checked.
-		if _, err := s.checkRole(ctx, role); err != nil {
+		if err := s.checkRole(ctx, role); err != nil {
 			return RoleBinding{}, err
 		}
 	}
@@ -313,7 +314,7 @@ func (s *Service) rolesWritable(actor string) error {
 // and returns where the repository is declared. Every problem of the
 // request is a *config.FieldError.
 func (s *Service) checkBoundRepository(ctx context.Context, name string, role meta.RepositoryRole) (meta.RepositorySource, error) {
-	_, roleErr := s.checkRole(ctx, role)
+	roleErr := s.checkRole(ctx, role)
 	if roleErr != nil && !errors.Is(roleErr, config.ErrInvalid) {
 		return "", roleErr
 	}
@@ -372,25 +373,23 @@ func (s *Service) checkGroupBindings(ctx context.Context, r config.Repository) e
 	}
 }
 
-// checkRole returns what role allows: a built-in role's actions, or those
-// of the custom role of that name. A role that is neither is a
-// *config.FieldError at "role".
-func (s *Service) checkRole(ctx context.Context, role meta.RepositoryRole) (meta.RoleActions, error) {
+// checkRole checks that role is a built-in role or the name of a custom
+// one. A role that is neither is a *config.FieldError at "role".
+func (s *Service) checkRole(ctx context.Context, role meta.RepositoryRole) error {
 	if role.Valid() {
-		return role.Actions(), nil
+		return nil
 	}
 	unknown := &config.FieldError{Path: "role", Msg: "must be reader, publisher, maintainer or the name of a custom role"}
 	if s.customRoles == nil || !meta.ValidRoleName(string(role)) {
-		return 0, unknown
+		return unknown
 	}
-	r, err := s.customRoles.GetCustomRole(ctx, string(role))
-	switch {
+	switch _, err := s.customRoles.GetCustomRole(ctx, string(role)); {
 	case errors.Is(err, meta.ErrNotFound):
-		return 0, unknown
+		return unknown
 	case err != nil:
-		return 0, fmt.Errorf("admin: custom role %q: %w", role, err)
+		return fmt.Errorf("admin: custom role %q: %w", role, err)
 	}
-	return r.Actions, nil
+	return nil
 }
 
 func noRepository(name string) error {
@@ -685,13 +684,14 @@ func (s *Service) auditRoleBinding(ctx context.Context, action, actor string, b 
 		reason += " was=" + string(was)
 		attrs = append(attrs, slog.String("was", string(was)))
 	}
-	if b.Subject.UserID != 0 {
+	switch {
+	case b.Subject.UserID != 0:
 		reason += fmt.Sprintf(" user_id=%d", b.Subject.UserID)
 		attrs = append(attrs, slog.Int64("user_id", b.Subject.UserID))
-	} else if b.Subject.GroupID != 0 {
+	case b.Subject.GroupID != 0:
 		reason += fmt.Sprintf(" group_id=%d", b.Subject.GroupID)
 		attrs = append(attrs, slog.Int64("group_id", b.Subject.GroupID))
-	} else {
+	default:
 		reason += fmt.Sprintf(" claim_value=%q issuer=%s", b.Subject.ClaimValue, b.Subject.Issuer)
 		attrs = append(attrs, slog.String("claim_value", b.Subject.ClaimValue), slog.String("issuer", b.Subject.Issuer))
 	}
