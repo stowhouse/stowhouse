@@ -39,7 +39,11 @@ type ssoProvider struct {
 	// name is config.OIDCProvider.Name, label what people are shown, and key
 	// the place in the configuration, for the log.
 	name, label, key string
-	client           *oidc.Client
+	// client is the relying party of an OpenID Connect provider, and saml
+	// the service provider of one of ui.saml_providers (saml.go): exactly
+	// one is set.
+	client *oidc.Client
+	saml   *samlSignIn
 }
 
 // newSSOProvider returns the provider c describes. ui.oidc keeps what it had
@@ -108,6 +112,18 @@ func (m *Manager) principalOf(l liveSession) string {
 // choose is whether LoginPath asks how to sign in: single sign-on starts by
 // itself only where it is the one way that needs no form of its own.
 func (m *Manager) choose() bool { return len(m.sso) > 1 || len(m.sso) == 1 && m.proxy != nil }
+
+// relyingParties is how many of the providers speak OpenID Connect: an answer
+// can be mixed up only among those.
+func (m *Manager) relyingParties() int {
+	n := 0
+	for i := range m.sso {
+		if m.sso[i].client != nil {
+			n++
+		}
+	}
+	return n
+}
 
 // loginLink is the address that starts a sign-in with p.
 func (m *Manager) loginLink(p *ssoProvider, ret string) string {

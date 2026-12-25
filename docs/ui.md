@@ -273,6 +273,7 @@ ui:
     admin_groups: [stowhouse-admins]
     viewer_groups: [stowhouse-viewers]
   # oidc_providers:           # more identity providers to choose from (ADR 0114); see below
+  # saml_providers:           # SAML 2.0 identity providers (ADR 0138); see "SAML"
   # ldap:                     # LDAP or Active Directory accounts (ADR 0087); see below
   # proxy_sign_in:            # people a reverse proxy has authenticated (ADR 0136); see below
   local_users:                # username and password sign-in (ADR 0062); default off
@@ -756,6 +757,138 @@ For `posixGroup` groups set `group_filter: (memberUid={username})`.
 - Package clients cannot use a directory password. Make a token.
 
 Set the block after every replica runs a release that knows it.
+
+## SAML
+
+With `ui.saml_providers`, people sign in with a SAML 2.0 identity provider
+([ADR 0138](adr/0138-saml-single-sign-on.md)). Each entry is on the sign-in
+page beside the OpenID Connect providers, and can stand alone. Where the
+identity provider speaks OpenID Connect too, use that: it is the simpler
+protocol.
+
+```yaml
+ui:
+  enabled: true
+  saml_providers:
+    - name: corp                 # required; do not change it later
+      display_name: Corp         # what the sign-in page calls it; default: the name
+      idp_entity_id: https://idp.example.com/saml   # required: the entityID of its metadata
+      idp_metadata_file: /etc/stowhouse/saml/corp.xml
+      admin_groups: [stowhouse-admins]
+      viewer_groups: [stowhouse-viewers]
+```
+
+Give the identity provider either the metadata this server serves at
+`<server.base_url>/ui/auth/saml/<name>/metadata`, or by hand:
+
+| It asks for | Value |
+|---|---|
+| Assertion consumer service, reply URL, single sign-on URL | `<server.base_url>/ui/auth/saml/<name>/acs`, binding HTTP-POST |
+| Entity ID, audience, identifier of the service provider | `<server.base_url>/ui/auth/saml/<name>/metadata`, or `entity_id` |
+| Signature | On the assertion, the response, or both. RSA-SHA256 or better |
+| Encryption of assertions | **Off.** Encrypted assertions are not read |
+| Name ID | One that is never given to somebody else. Not transient |
+
+| Key | Default | |
+|---|---|---|
+| `name` | required | The users' issuer is `saml:<name>`, and `saml:<name>:<subject>` is how the audit log names them. A new name makes everybody a new user. Not a name of `ui.oidc_providers` |
+| `display_name` | the name | What the sign-in page calls it |
+| `idp_entity_id` | required | The identity provider's entity ID, exactly as its metadata has it. Answers of another issuer are refused |
+| `idp_metadata_file` | | The identity provider's metadata, read at start: where to send people, and the certificates its signatures are checked with. One of the two is required |
+| `idp_metadata_url` | | The same from an https URL: read at the first sign-in, then every hour. Redirects are not followed. If it cannot be read the last good one serves, or the file if there is one |
+| `entity_id` | the metadata URL of this entry | This server's entity ID, which the answer's audience must name |
+| `subject_attribute` | none: the `NameID` | The attribute, with one value, that says who somebody is |
+| `name_attribute`, `email_attribute` | none | For display only |
+| `groups_attribute` | `groups` | The attribute whose values pick the role |
+| `admin_groups`, `viewer_groups` | one is required | As in [Roles](#roles); role bindings work too, with `"issuer": "saml:<name>"` |
+| `clock_skew` | `1m` | How far the two clocks may differ, 1s to 5m |
+| `request_signing_key_env`, `request_signing_key_file` | none | A PEM RSA key of 2048 bits or more, in a variable or a file, never in this file. Requests are then signed (RSA-SHA256), and the metadata carries a certificate made from the key. The server does not start without the key |
+| `allow_idp_initiated` | `false` | Takes sign-ins started at the identity provider. See below before turning it on |
+
+Attributes are matched by their `Name` exactly, not by a friendly name.
+
+**What is checked.** The assertion must be signed, or the response around it,
+with a certificate of the metadata that is valid now; a certificate in the
+answer itself counts for nothing. SHA-1, RSA keys under 2048 bits, more than
+one assertion, an encrypted assertion, a document type, and a comment anywhere
+in the answer are refused. The answer must be for this server (audience,
+recipient), in time, an answer to the request this browser made, and new: an
+assertion signs in once, on whichever replica. A refused answer is in the
+audit log as `user_sign_in_refuse` with `SAML sign-in (<name>): SAML response
+rejected`; the server log has the reason.
+
+**When the identity provider changes its signing certificate**, give it the
+new metadata first if it comes from a file: put both certificates in the file,
+restart, and take the old one out later. With `idp_metadata_url` the new
+certificate is picked up within the hour, as long as the provider publishes it
+before it signs with it. An expired certificate verifies nothing.
+
+**Sign-in started at the identity provider** (a tile on its portal) is off.
+Nothing ties such an answer to the browser that brings it, so whoever has a
+valid one, their own included, can sign another person's browser in with it,
+and that person then works in the wrong account without noticing. Where the
+portal can take a link instead, give it
+`<server.base_url>/ui/auth/login?provider=<name>`, which starts the sign-in
+here and is as quick. `allow_idp_initiated: true` accepts the risk; such
+answers are still checked in every other way and used once.
+
+**Not there:** encrypted assertions, single logout (signing out here ends
+the session here), the POST binding for requests, and the Helm chart's values
+for all of this.
+
+### Okta
+
+Create an app integration of type *SAML 2.0*. *Single sign-on URL* is the
+assertion consumer service above, *Audience URI (SP Entity ID)* the entity ID.
+For *Name ID format* and *Application username* choose a pair that does not
+change when somebody is renamed; where the username is an e-mail address that
+is reused for a successor, add an attribute statement with the Okta user ID
+(`user.id`) and name it in `subject_attribute`. Add a *group attribute
+statement* called `groups` with a filter for the groups that matter. Leave
+*Assertion Encryption* on *Unencrypted*. The metadata URL on the *Sign On* tab
+is `idp_metadata_url`, and its `entityID` is `idp_entity_id`.
+
+### Microsoft Entra ID
+
+Create an *Enterprise application* (not from the gallery) and set up single
+sign-on with SAML. *Identifier (Entity ID)* and *Reply URL* are the two values
+above; put `<server.base_url>/ui/auth/login?provider=<name>` in *Sign on URL*
+so that the My Apps tile starts the sign-in here. *App Federation Metadata Url*
+is `idp_metadata_url`; `idp_entity_id` is the `entityID` in it, which looks
+like `https://sts.windows.net/<tenant id>/`.
+
+```yaml
+      subject_attribute: http://schemas.microsoft.com/identity/claims/objectidentifier
+      name_attribute: http://schemas.microsoft.com/identity/claims/displayname
+      email_attribute: http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress
+      groups_attribute: http://schemas.microsoft.com/ws/2008/06/identity/claims/groups
+      admin_groups: ["4f0c6f1e-0000-0000-0000-000000000000"]   # object IDs of groups
+```
+
+The default Name ID is the user principal name, which changes with a rename
+and can be given to somebody else later; the object ID does neither. Add the
+group claim under *Attributes & Claims*, and choose *Groups assigned to the
+application*: somebody in more groups than Entra ID puts in a SAML token gets
+a link in place of the list, which is no group here, so they would lose their
+role. Leave token encryption off.
+
+### Keycloak
+
+Create a client of type *SAML* in the realm; importing this server's metadata
+fills in most of it. The *Client ID* is the entity ID, and the assertion
+consumer service goes in *Valid redirect URIs* and *Master SAML Processing
+URL*. `idp_entity_id` is `https://<host>/realms/<realm>` and
+`idp_metadata_url` is that with `/protocol/saml/descriptor`.
+
+- *Sign documents* or *Sign assertions*, either or both, with `RSA_SHA256` or
+  better. *Encrypt assertions* off.
+- *Client signature required* is on for a new client: turn it off, or set
+  `request_signing_key_env` and import the metadata again so that Keycloak has
+  the certificate.
+- *Name ID format* `username` or `persistent`. Not `transient`.
+- Add a mapper of type *Group list* with the attribute name `groups` and
+  *Single Group Attribute* on. With *Full group path* on, the values start
+  with `/`, and so must the entries of `admin_groups`.
 
 ## Sign-in by a reverse proxy
 

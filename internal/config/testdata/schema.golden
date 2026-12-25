@@ -723,6 +723,23 @@ key ui.proxy_sign_in.secret_header string
 key ui.proxy_sign_in.sign_out_url string
 key ui.proxy_sign_in.user_header string
 key ui.proxy_sign_in.viewer_groups list of string
+key ui.saml_providers list of struct
+key ui.saml_providers[].admin_groups list of string
+key ui.saml_providers[].allow_idp_initiated bool
+key ui.saml_providers[].clock_skew duration
+key ui.saml_providers[].display_name string
+key ui.saml_providers[].email_attribute string
+key ui.saml_providers[].entity_id string
+key ui.saml_providers[].groups_attribute string
+key ui.saml_providers[].idp_entity_id string
+key ui.saml_providers[].idp_metadata_file string
+key ui.saml_providers[].idp_metadata_url string
+key ui.saml_providers[].name string
+key ui.saml_providers[].name_attribute string
+key ui.saml_providers[].request_signing_key_env string
+key ui.saml_providers[].request_signing_key_file string
+key ui.saml_providers[].subject_attribute string
+key ui.saml_providers[].viewer_groups list of string
 key ui.session_idle_timeout duration
 key ui.session_ttl duration
 key ui.title string

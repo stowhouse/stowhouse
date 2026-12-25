@@ -63,7 +63,7 @@ type RoleBindingSpec struct {
 	ClaimValue string
 	// Issuer is whose value ClaimValue is: that of ui.oidc or of one of
 	// ui.oidc_providers, "ldap:<name>" of ui.ldap, whose values are the
-	// DNs of groups, or "proxy:<name>" of ui.proxy_sign_in. Empty means that of ui.oidc, or without it the only one
+	// DNs of groups, "saml:<name>" of an entry of ui.saml_providers, or "proxy:<name>" of ui.proxy_sign_in. Empty means that of ui.oidc, or without it the only one
 	// there is.
 	Issuer string
 	Role   meta.RepositoryRole
@@ -335,11 +335,11 @@ func (s *Service) bindingSubject(ctx context.Context, spec RoleBindingSpec) (met
 	case v == "":
 		return invalid("claim_value", "a user or a claim value is required")
 	case len(issuers) == 0:
-		return invalid("claim_value", "claim values need single sign-on or a directory, and none of ui.oidc, ui.oidc_providers, ui.ldap and ui.proxy_sign_in is configured; name a user instead")
+		return invalid("claim_value", "claim values need single sign-on or a directory, and none of ui.oidc, ui.oidc_providers, ui.saml_providers, ui.ldap and ui.proxy_sign_in is configured; name a user instead")
 	case iss == "":
 		return invalid("issuer", "is required: several identity providers are configured, and none of them is ui.oidc")
 	case !slices.Contains(issuers, iss):
-		return invalid("issuer", "is neither the issuer of ui.oidc or of one of ui.oidc_providers nor the directory of ui.ldap nor the reverse proxy of ui.proxy_sign_in")
+		return invalid("issuer", "is neither the issuer of ui.oidc or of one of ui.oidc_providers nor saml:<name> of one of ui.saml_providers nor the directory of ui.ldap nor the reverse proxy of ui.proxy_sign_in")
 	case len(v) > meta.MaxBindingClaimValue:
 		return invalid("claim_value", fmt.Sprintf("is longer than %d bytes", meta.MaxBindingClaimValue))
 	case strings.TrimSpace(v) != v:
@@ -376,11 +376,15 @@ func (s *Service) claimIssuers() []string {
 	return slices.DeleteFunc(append([]string{s.issuer(), s.directory()}, s.providers()...), func(iss string) bool { return iss == "" })
 }
 
-// providers are the issuers of ui.oidc_providers and of ui.proxy_sign_in.
+// providers are the issuers of ui.oidc_providers, of ui.saml_providers and of
+// ui.proxy_sign_in.
 func (s *Service) providers() []string {
 	var out []string
 	for _, o := range s.cfg.UI.OIDCProviders {
 		out = append(out, o.Issuer)
+	}
+	for i := range s.cfg.UI.SAMLProviders {
+		out = append(out, s.cfg.UI.SAMLProviders[i].Issuer())
 	}
 	if p := s.cfg.UI.ProxySignIn; p != nil {
 		out = append(out, p.Issuer())
@@ -460,6 +464,8 @@ func (s *Service) bindingNote(b RoleBinding) string {
 		return "the group is of directory " + b.Subject.Issuer + ", which is not the one of ui.ldap now" + kept
 	case b.Subject.ClaimValue != "" && strings.HasPrefix(b.Subject.Issuer, config.ProxyIssuerPrefix):
 		return "the group is of reverse proxy " + b.Subject.Issuer + ", which is not the one of ui.proxy_sign_in now" + kept
+	case b.Subject.ClaimValue != "" && strings.HasPrefix(b.Subject.Issuer, config.SAMLIssuerPrefix):
+		return "the group is of SAML provider " + b.Subject.Issuer + ", which is not one of ui.saml_providers now" + kept
 	case b.Subject.ClaimValue != "" && len(s.cfg.UI.SSO()) == 0:
 		return "single sign-on (ui.oidc) is not configured" + kept
 	case b.Subject.ClaimValue != "":

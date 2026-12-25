@@ -62,6 +62,13 @@
 // victim, signing the victim in as them (login CSRF; RFC 6749 section
 // 10.12 binds the state to the user agent for this reason).
 //
+// With ui.saml_providers, people of a SAML 2.0 identity provider (ADR 0138)
+// start at /ui/auth/login like those of an OpenID Connect one, and have:
+//
+//   - POST /ui/auth/saml/<name>/acs, where the identity provider's page posts
+//     its signed answer, and GET /ui/auth/saml/<name>/metadata, the service
+//     provider's metadata (saml.go).
+//
 // CSRF: a state-changing request that carries the session cookie must
 // present the session's CSRF token (form field "csrf" or header
 // X-CSRF-Token, compared in constant time) and an Origin, or failing that a
@@ -92,6 +99,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/mfa"
 	"github.com/stowhouse/stowhouse/internal/oidc"
+	"github.com/stowhouse/stowhouse/internal/saml"
 	"github.com/stowhouse/stowhouse/internal/users"
 )
 
@@ -272,6 +280,9 @@ type Options struct {
 	// OIDCProviders are the relying parties of ui.oidc_providers, by name.
 	// Required exactly for those there are.
 	OIDCProviders map[string]*oidc.Client
+	// SAMLProviders are the service providers of ui.saml_providers, by name
+	// (ADR 0138). Required exactly for those there are.
+	SAMLProviders map[string]*saml.Provider
 	// Directory checks passwords for ui.ldap. Required exactly when that is
 	// set.
 	Directory Directory
@@ -346,8 +357,8 @@ type Manager struct {
 // New checks o and returns a Manager.
 func New(o Options) (*Manager, error) {
 	switch {
-	case o.Config == nil || (len(o.Config.UI.SSO()) == 0 && o.Config.UI.LDAP == nil && o.Config.UI.ProxySignIn == nil && !o.Config.UI.LocalUsers.Enabled):
-		return nil, errors.New("session: Options.Config with ui.oidc, ui.oidc_providers, ui.ldap, ui.proxy_sign_in or ui.local_users is required")
+	case o.Config == nil || (len(o.Config.UI.SSO()) == 0 && len(o.Config.UI.SAMLProviders) == 0 && o.Config.UI.LDAP == nil && o.Config.UI.ProxySignIn == nil && !o.Config.UI.LocalUsers.Enabled):
+		return nil, errors.New("session: Options.Config with ui.oidc, ui.oidc_providers, ui.saml_providers, ui.ldap, ui.proxy_sign_in or ui.local_users is required")
 	case o.Store == nil:
 		return nil, errors.New("session: Options.Store is required")
 	case (o.Config.UI.OIDC == nil) != (o.OIDC == nil):
@@ -381,6 +392,16 @@ func New(o Options) (*Manager, error) {
 			return nil, fmt.Errorf("session: no relying party for %s", c.Key())
 		}
 		m.sso = append(m.sso, newSSOProvider(c, client))
+	}
+	if len(o.SAMLProviders) != len(ui.SAMLProviders) {
+		return nil, errors.New("session: Options.SAMLProviders must be those of ui.saml_providers")
+	}
+	for _, c := range ui.SAMLProviders {
+		sp := o.SAMLProviders[c.Name]
+		if sp == nil {
+			return nil, fmt.Errorf("session: no service provider for %s", c.Key())
+		}
+		m.sso = append(m.sso, newSAMLProvider(c, sp, base.Scheme == "https"))
 	}
 	if o.Config.Auth.RepositoryRoles.Enabled {
 		m.inFile = o.Config.DeclaresRepository
@@ -437,6 +458,11 @@ func (m *Manager) Mount(mount func(pattern string, h http.Handler)) {
 	mount("GET "+LoginPath, http.HandlerFunc(m.serveLogin))
 	for i := range m.sso {
 		p := &m.sso[i]
+		if p.saml != nil {
+			mount("POST "+samlACSPath(p.name), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { m.serveSAMLACS(w, r, p) }))
+			mount("GET "+samlMetadataPath(p.name), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { m.serveSAMLMetadata(w, r, p) }))
+			continue
+		}
 		mount("GET "+callbackPath(p.name), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { m.serveCallback(w, r, p) }))
 	}
 	mount("POST "+LogoutPath, http.HandlerFunc(m.serveLogout))
@@ -527,6 +553,10 @@ func (m *Manager) serveLogin(w http.ResponseWriter, r *http.Request) {
 	if !m.allowLogin(w, r, p) {
 		return
 	}
+	if p.saml != nil {
+		m.startSAML(w, r, p, ret)
+		return
+	}
 	state, err1 := oidc.RandomString()
 	nonce, err2 := oidc.RandomString()
 	verifier, err3 := oidc.RandomString()
@@ -608,7 +638,7 @@ func (m *Manager) serveCallback(w http.ResponseWriter, r *http.Request, p *ssoPr
 		return
 	}
 	// Before anything of the answer is used, the error included.
-	switch err := p.client.CheckResponseIssuer(ctx, q["iss"], len(m.sso) > 1); {
+	switch err := p.client.CheckResponseIssuer(ctx, q["iss"], m.relyingParties() > 1); {
 	case errors.Is(err, oidc.ErrResponseIssuer):
 		m.log.LogAttrs(ctx, slog.LevelWarn, "sign-in: answer of another issuer refused", slog.String("provider", p.name), slog.String("error", err.Error()))
 		m.refuseSSO(r, p, "", "the answer is not from the issuer")
@@ -702,7 +732,7 @@ type person struct {
 // somebody who may not sign in: one with no role and no role binding is
 // disabled if they have a user.
 func (m *Manager) admit(w http.ResponseWriter, r *http.Request, p provider, who person) (_ meta.User, _ oidc.Role, ok bool) {
-	if m.imitatesProxy(p, who.subject) {
+	if m.imitatesProxy(p, who.subject) || m.imitatesSAML(p, who.subject) {
 		return m.refuseImitation(w, r, p)
 	}
 	ctx := r.Context()

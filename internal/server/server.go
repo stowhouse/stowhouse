@@ -152,6 +152,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/replication"
 	"github.com/stowhouse/stowhouse/internal/requestid"
 	"github.com/stowhouse/stowhouse/internal/retention"
+	"github.com/stowhouse/stowhouse/internal/saml"
 	"github.com/stowhouse/stowhouse/internal/sbom"
 	"github.com/stowhouse/stowhouse/internal/scan"
 	"github.com/stowhouse/stowhouse/internal/session"
@@ -976,7 +977,7 @@ func (s *Server) disableRoleless(ctx context.Context, userID int64) error {
 	return err
 }
 
-// newSessions builds the OIDC relying parties, the LDAP directory and the
+// newSessions builds the OIDC relying parties, the SAML service providers, the LDAP directory and the
 // session manager. The client secret, the directory's bind password and the
 // reverse proxy's secret are
 // read from the environment variables the client_secret_env keys,
@@ -1005,6 +1006,10 @@ func newSessions(cfg *config.Config, store meta.Store, authn *auth.Authenticator
 			providers[oc.Name] = c
 		}
 	}
+	samlProviders, err := newSAMLProviders(cfg, hc, log)
+	if err != nil {
+		return nil, err
+	}
 	var directory session.Directory
 	if l := cfg.UI.LDAP; l != nil {
 		d, err := newDirectory(l, log)
@@ -1024,11 +1029,78 @@ func newSessions(cfg *config.Config, store meta.Store, authn *auth.Authenticator
 			return nil, fmt.Errorf("server: environment variable %s, which should hold the secret of the reverse proxy that signs people in (ui.proxy_sign_in), %w", p.SecretEnv, err)
 		}
 	}
-	m, err := session.New(session.Options{Config: cfg, MFAKeys: keys, ProxySecret: proxySecret, Store: store, OIDC: client, OIDCProviders: providers, Directory: directory, Tokens: authn, Logger: log, Page: ui.PageWriter(cfg), Audit: rec, DisableUser: disable, Hasher: hasher})
+	m, err := session.New(session.Options{Config: cfg, MFAKeys: keys, ProxySecret: proxySecret, Store: store, OIDC: client, OIDCProviders: providers, SAMLProviders: samlProviders, Directory: directory, Tokens: authn, Logger: log, Page: ui.PageWriter(cfg), Audit: rec, DisableUser: disable, Hasher: hasher})
 	if err != nil {
 		return nil, fmt.Errorf("server: %w", err)
 	}
 	return m, nil
+}
+
+// newSAMLProviders builds the service providers of ui.saml_providers (ADR
+// 0138). The metadata file and the request signing key, from the file or
+// the environment variable the provider names, are read here; an error names
+// the file or the variable, never the key. A metadata URL is not fetched
+// until the first sign-in.
+func newSAMLProviders(cfg *config.Config, hc *http.Client, log *slog.Logger) (map[string]*saml.Provider, error) {
+	out := map[string]*saml.Provider{}
+	for i := range cfg.UI.SAMLProviders {
+		c := &cfg.UI.SAMLProviders[i]
+		o := saml.Options{EntityID: c.ServiceEntityID(cfg.Server.BaseURL), ACSURL: c.ACSURL(cfg.Server.BaseURL), IDPEntityID: c.IDPEntityID,
+			MetadataURL: c.IDPMetadataURL, Skew: c.ClockSkew.Std(), HTTPClient: hc, Logger: log}
+		if c.IDPMetadataFile != "" {
+			md, err := readBounded(c.IDPMetadataFile, saml.MaxMetadata)
+			if err != nil {
+				return nil, fmt.Errorf("server: %s.idp_metadata_file: %w", c.Key(), err)
+			}
+			o.Metadata = md
+		}
+		var pemKey []byte
+		var from string
+		switch {
+		case c.RequestSigningKeyFile != "":
+			from = "file " + c.RequestSigningKeyFile
+			k, err := readBounded(c.RequestSigningKeyFile, 64<<10)
+			if err != nil {
+				return nil, fmt.Errorf("server: %s.request_signing_key_file: %w", c.Key(), err)
+			}
+			pemKey = k
+		case c.RequestSigningKeyEnv != "":
+			from = "environment variable " + c.RequestSigningKeyEnv
+			if pemKey = []byte(os.Getenv(c.RequestSigningKeyEnv)); len(pemKey) == 0 {
+				return nil, fmt.Errorf("server: environment variable %s, which should hold the SAML request signing key (%s), is unset or empty", c.RequestSigningKeyEnv, c.Key())
+			}
+		}
+		if from != "" {
+			key, err := saml.ParseSigningKey(pemKey)
+			if err != nil {
+				return nil, fmt.Errorf("server: the SAML request signing key of %s in %s %w", c.Key(), from, err)
+			}
+			o.SigningKey = key
+		}
+		p, err := saml.New(o)
+		if err != nil {
+			return nil, fmt.Errorf("server: %s: %w", c.Key(), err)
+		}
+		out[c.Name] = p
+	}
+	return out, nil
+}
+
+// readBounded reads the file at path, which may have at most limit bytes.
+func readBounded(path string, limit int64) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // A path of the operator's configuration.
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("%s is larger than %d bytes", path, limit)
+	}
+	return b, nil
 }
 
 // newDirectory returns the client of ui.ldap. It contacts no server.

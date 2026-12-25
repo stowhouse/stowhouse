@@ -1531,7 +1531,7 @@ func (t Token) AllRepositories() bool {
 // When Enabled is false neither is mounted.
 type UI struct {
 	// Enabled mounts the admin API and the web UI and makes / redirect to
-	// /ui/. Default false. When true, OIDC, OIDCProviders, LDAP, ProxySignIn or LocalUsers.Enabled and
+	// /ui/. Default false. When true, OIDC, OIDCProviders, SAMLProviders, LDAP, ProxySignIn or LocalUsers.Enabled and
 	// Server.BaseURL must be set (https unless loopback).
 	Enabled bool `yaml:"enabled"`
 	// SessionTTL is the absolute lifetime of a signed-in session, however
@@ -1556,6 +1556,11 @@ type UI struct {
 	// MaxOIDCProviders. Validated and defaulted even if Enabled is false.
 	// Default none.
 	OIDCProviders []OIDCProvider `yaml:"oidc_providers"`
+	// SAMLProviders are SAML 2.0 identity providers people may sign in with
+	// (ADR 0138), beside the OpenID Connect ones or in place of them. At
+	// most MaxSAMLProviders. Validated and defaulted even if Enabled is
+	// false. Default none.
+	SAMLProviders []SAMLProvider `yaml:"saml_providers,omitempty"`
 	// LocalUsers configures sign-in with a username and a password
 	// (ADR 0062). Off by default.
 	LocalUsers LocalUsers `yaml:"local_users"`
@@ -2008,6 +2013,9 @@ func (c *Config) applyDefaults() {
 	}
 	for i := range c.UI.OIDCProviders {
 		applyOIDCDefaults(&c.UI.OIDCProviders[i].OIDC)
+	}
+	for i := range c.UI.SAMLProviders {
+		applySAMLDefaults(&c.UI.SAMLProviders[i])
 	}
 	if l := c.UI.LDAP; l != nil {
 		applyLDAPDefaults(l)
