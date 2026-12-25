@@ -241,6 +241,11 @@ auth:
   `ui.oidc_providers` decides who is in its groups, so give one that is not
   yours no `admin_groups`. Register each redirect URI in full, without a wildcard
   ([ui.md](ui.md#several-identity-providers)).
+- **SAML** ([ui.md](ui.md#saml)). Prefer OpenID Connect where the identity
+  provider has both. With `ui.saml_providers`: have the assertion signed with
+  RSA-SHA256 or better, keep `allow_idp_initiated` off, send a name ID that is
+  never given to a second person, and guard the metadata file as you guard a
+  key, since it says whose signatures are believed.
 - **Personal tokens.** `auth.personal_token_owner_idle_timeout` (default off,
   at least `24h`) suspends the tokens of a person who has not signed in for
   that long. Read [Tokens](operations.md#tokens) first if CI uses tokens that

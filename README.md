@@ -141,7 +141,7 @@ providers and modules.
 
 - **Tokens** are scoped to repositories and package paths. They can expire, be
   rotated with an overlap, and be limited to address ranges.
-- **Sign-in** to the web UI works with OIDC, LDAP, Active Directory or local users,
+- **Sign-in** to the web UI works with OIDC, SAML 2.0, LDAP, Active Directory or local users,
   or through a [reverse proxy](docs/ui.md#sign-in-by-a-reverse-proxy) that signs people in. `npm login`
   works through it.
 - **Closed by default.** Anonymous read is opt-in.

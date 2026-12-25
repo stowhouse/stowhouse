@@ -115,6 +115,32 @@ Residual: whoever has the secret and a listed address, so whoever controls the
 proxy, is anybody. A proxy that passes on a client's header in place of its own
 cannot be told from an honest one. A session outlives the person's at the proxy.
 
+## Sign-in with SAML (ADR 0138)
+
+New boundary: the form another site posts to `/ui/auth/saml/<name>/acs`, which
+anybody can send, and the identity provider's metadata.
+
+| STRIDE | Threat | Mitigation |
+|---|---|---|
+| S/E | Signature wrapping: the signed assertion is moved and a forged one is put where it is read | Exactly one assertion, as the child of the response; a signature only as the child of what it signs, referring to it by an ID that is there once; the person is read from the bytes that were verified, not from the document |
+| S/E | An unsigned assertion in a signed-looking answer, or a second assertion | The assertion or the response around it must verify; any other assertion anywhere refuses the answer |
+| S | A comment in the name ID cuts it short for one reader (`ada@example.com<!---->.evil.example`) | A comment anywhere refuses the answer, before any XML parser reads it; values with child elements are refused |
+| S/E | A forged signature with a weak algorithm or key | SHA-1, DSA and HMAC are refused by name; RSA under 2048 bits is dropped from the metadata |
+| S/E | The answer brings its own certificate | Only certificates of the metadata verify, while they are valid |
+| I/D | Entities: files read, or a small document that expands | A document type refuses the answer; size, depth and element count are bounded |
+| S | An answer made for another service, another address or another time | Audience, recipient, destination and issuer are compared exactly; times allow `clock_skew` |
+| S | A captured answer is posted again | Each assertion ID signs in once on any replica, kept until the assertion has expired |
+| S | Another site signs the victim in as the attacker (login CSRF), or an answer is used in another browser | The answer must come with the cookie of the sign-in, match its stored state, and answer its request; unsolicited answers are off by default |
+| S | A person of a SAML provider passes for another kind of user | The issuer is `saml:<name>`; a bare subject that begins so is refused |
+| E | The cross-site form does something as a signed-in user | It reads no session; all it can do is start one for whom a verified assertion names |
+| D | A stranger posts garbage, or fills the audit log | Bodies are bounded and refused before any signature work unless shaped right; unsolicited answers count against the sign-in limit; refusals are summed up as all others (threat 30) |
+
+Residual: whoever has the identity provider's signing key, or can change the
+metadata file or what the metadata URL answers, is anybody. With
+`allow_idp_initiated` a valid answer signs in whichever browser posts it. A
+session outlives the person's at the identity provider; there is no single
+logout. The signature check is a library's (goxmldsig), behind the checks above.
+
 ## Roles per repository (ADR 0063)
 
 Someone may hold a role on single repositories through a binding, on their

@@ -1116,6 +1116,7 @@ func (v *validator) ui(c *Config) {
 		v.oidc("ui.oidc.", u.OIDC)
 	}
 	v.oidcProviders(u)
+	v.samlProviders(c)
 	if u.LDAP != nil {
 		v.ldap(u.LDAP)
 	}
@@ -1126,8 +1127,8 @@ func (v *validator) ui(c *Config) {
 	if !u.Enabled {
 		return
 	}
-	if len(u.SSO()) == 0 && u.LDAP == nil && u.ProxySignIn == nil && !u.LocalUsers.Enabled {
-		v.add("ui.oidc", "required when ui.enabled is true, unless ui.oidc_providers, ui.ldap or ui.proxy_sign_in is set or ui.local_users.enabled is true (local sign-in only)")
+	if len(u.SSO()) == 0 && len(u.SAMLProviders) == 0 && u.LDAP == nil && u.ProxySignIn == nil && !u.LocalUsers.Enabled {
+		v.add("ui.oidc", "required when ui.enabled is true, unless ui.oidc_providers, ui.saml_providers, ui.ldap or ui.proxy_sign_in is set or ui.local_users.enabled is true (local sign-in only)")
 	}
 	switch base := c.Server.BaseURL; {
 	case base == "":
@@ -1337,6 +1338,9 @@ func (c *Config) reservedSecretEnv() map[string]string {
 	}
 	for _, o := range c.UI.SSO() {
 		add(o.ClientSecretEnv, "OIDC client secret ("+o.Key()+".client_secret_env)")
+	}
+	for _, sp := range c.UI.SAMLProviders {
+		add(sp.RequestSigningKeyEnv, "SAML request signing key ("+sp.Key()+".request_signing_key_env)")
 	}
 	if l := c.UI.LDAP; l != nil {
 		add(l.BindPasswordEnv, "LDAP service account's password (ui.ldap.bind_password_env)")

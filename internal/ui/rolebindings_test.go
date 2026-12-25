@@ -13,6 +13,7 @@ import (
 
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/meta"
+	"github.com/stowhouse/stowhouse/internal/saml/samltest"
 	"github.com/stowhouse/stowhouse/internal/session"
 	"github.com/stowhouse/stowhouse/internal/testutil"
 	"github.com/stowhouse/stowhouse/internal/ui"
@@ -356,4 +357,33 @@ func TestRoleBindingProxyForm(t *testing.T) {
 	}
 	wantIn(t, "users", e.get(t, "/ui/users", sc).body, `<span class="badge muted">Proxy</span>`)
 	wantIn(t, "disable page", e.get(t, "/ui/users/"+id(u.ID)+"/disable", sc).body, "Reverse proxy user with subject")
+}
+
+// TestRoleBindingSAMLForm: beside an identity provider the form offers a
+// SAML provider's groups, and the users page says who is the provider's.
+func TestRoleBindingSAMLForm(t *testing.T) {
+	md := filepath.Join(t.TempDir(), "idp.xml")
+	if err := os.WriteFile(md, samltest.NewIDP("https://idp.example.com/saml", "https://idp.example.com/sso").Metadata(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := newEnvConfig(t, true, nil, func(c *config.Config) {
+		rolesOn(c)
+		c.UI.SAMLProviders = []config.SAMLProvider{{Name: "corp", DisplayName: "Corp SAML", IDPEntityID: "https://idp.example.com/saml",
+			IDPMetadataFile: md, GroupsAttribute: "memberOf", AdminGroups: []string{"admins"}, ClockSkew: config.Duration(time.Minute)}}
+	})
+	sc, csrf := e.signIn(t, "alice", "admins")
+	e.createRemote(t, sc, csrf)
+	wantIn(t, "form", e.get(t, ui.NewRoleBindingPath, sc).body, `<option value="saml:corp">Corp SAML</option>`, "<code>memberOf</code> (Corp SAML)")
+	form := url.Values{"csrf": {csrf}, "repository": {"npm2"}, "role": {"reader"}, "issuer": {"saml:corp"}, "claim_value": {"team"}}
+	r := e.post(t, ui.NewRoleBindingPath, form, sc)
+	if r.code != http.StatusSeeOther {
+		t.Fatalf("create = %d\n%s", r.code, r.body)
+	}
+	wantIn(t, "binding", e.get(t, r.header.Get("Location"), sc).body, "team", "saml:corp")
+	u, err := e.store.UpsertSSOUser(t.Context(), meta.User{Issuer: "saml:corp", Subject: "ada@example.com", Role: meta.UserRoleViewer}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantIn(t, "users", e.get(t, "/ui/users", sc).body, `<span class="badge muted">SAML</span>`)
+	wantIn(t, "disable page", e.get(t, "/ui/users/"+id(u.ID)+"/disable", sc).body, "Single sign-on user with subject")
 }
