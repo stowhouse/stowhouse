@@ -5,6 +5,8 @@ package e2e
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -53,12 +55,14 @@ repositories:
   - {name: channel, format: conda, type: hosted%[2]s}
   - {name: gems, format: rubygems, type: hosted%[2]s}
   - {name: php, format: composer, type: hosted%[2]s}
+  - {name: dart, format: pub, type: hosted%[2]s}
+  - {name: spm, format: swift, type: hosted%[2]s}
   - {name: cpp, format: conan, type: hosted%[2]s}
   - {name: tf, format: terraform, type: hosted, terraform: {signing_key_env: %[1]s}%[2]s}
 `
 
 // replFmtNames are the names of replFmtRepos.
-var replFmtNames = []string{"mvn", "debs", "rpms", "alpine", "nuget", "charts", "channel", "gems", "php", "cpp", "tf"}
+var replFmtNames = []string{"mvn", "debs", "rpms", "alpine", "nuget", "charts", "channel", "gems", "php", "dart", "spm", "cpp", "tf"}
 
 // replFmtConfig is an installation of TestReplicationFormats: %[1]s its
 // address, %[2]s its repositories, %[3]s its replication and auth blocks,
@@ -438,6 +442,68 @@ auth:
 		if _, serr := os.Stat(filepath.Join(dir, "vendor", "corp", "db", "src", "value.php")); err != nil || serr != nil {
 			t.Errorf("composer update against the target: %v %v\n%s", err, serr, out)
 		}
+	})
+
+	t.Run("pub", func(t *testing.T) {
+		archive, _ := fakeupstream.PubPackage(t, "corp_db", "1.0.0", nil)
+		put("dart/packages/corp_db/versions/1.0.0.tar.gz", archive)
+		doc := lists("dart/api/packages/corp_db", `"1.0.0"`)
+		var listing struct {
+			Versions []struct {
+				ArchiveURL string `json:"archive_url"`
+				SHA256     string `json:"archive_sha256"`
+			}
+		}
+		if err := json.Unmarshal([]byte(doc), &listing); err != nil || len(listing.Versions) != 1 {
+			t.Fatalf("the target's list of versions: %v\n%s", err, doc)
+		}
+		// The list the target generates leads to the target.
+		at := listing.Versions[0].ArchiveURL
+		if !strings.HasPrefix(at, tgt.url+"/repository/dart/") {
+			t.Fatalf("the archive is at %q, not on the target", at)
+		}
+		if sum := sha256.Sum256(archive); listing.Versions[0].SHA256 != hex.EncodeToString(sum[:]) {
+			t.Errorf("the target states the SHA-256 %s", listing.Versions[0].SHA256)
+		}
+		same(strings.TrimPrefix(at, tgt.url+"/repository/"), archive)
+
+		dart, ok := client("dart", "STOWHOUSE_REQUIRE_DART")
+		if !ok {
+			return
+		}
+		dir, home := t.TempDir(), t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "pubspec.yaml"), []byte("name: app\nenvironment:\n  sdk: '>=3.0.0 <4.0.0'\ndependencies:\n  corp_db: ^1.0.0\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run := func(args ...string) {
+			t.Helper()
+			cmd := exec.CommandContext(t.Context(), dart, args...) //nolint:gosec // Test runs the client under test.
+			cmd.Dir = dir
+			cmd.Env = slices.Concat([]string{"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config"), "PUB_CACHE=" + filepath.Join(home, "cache"),
+				"PATH=" + os.Getenv("PATH"), "PUB_HOSTED_URL=" + tgt.url + "/repository/dart", "CI=true", "STOW_READ=" + reader}, testutil.LoaderEnv())
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("dart %v against the target: %v\n%s", args, err, out)
+			}
+		}
+		run("pub", "token", "add", tgt.url+"/repository/dart", "--env-var", "STOW_READ")
+		run("pub", "get")
+		if lock, err := os.ReadFile(filepath.Join(dir, "pubspec.lock")); err != nil || !strings.Contains(string(lock), "corp_db") { //nolint:gosec // The test's own directory.
+			t.Errorf("dart pub get against the target locked no corp_db: %v\n%s", err, lock)
+		}
+	})
+
+	// No Swift toolchain is installed for these tests: the target is asked
+	// what SwiftPM asks.
+	t.Run("swift", func(t *testing.T) {
+		archive := fakeupstream.SwiftPackage(t, "db", "1.0.0")
+		put("spm/corp/db/1.0.0.zip", archive)
+		// The list the target generates leads to the target.
+		lists("spm/corp/db", `"url":"`+tgt.url+`/repository/spm/corp/db/1.0.0"`)
+		sum := sha256.Sum256(archive)
+		lists("spm/corp/db/1.0.0", `"checksum":"`+hex.EncodeToString(sum[:])+`"`)
+		// The manifest, which the source read out of the archive.
+		lists("spm/corp/db/1.0.0/Package.swift", "// db 1.0.0")
+		same("spm/corp/db/1.0.0.zip", archive)
 	})
 
 	t.Run("conan", func(t *testing.T) {

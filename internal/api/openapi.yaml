@@ -2177,7 +2177,7 @@ paths:
         - name: format
           in: query
           description: Only repositories of this format.
-          schema: {type: string, enum: [npm, pypi, go, cargo, maven, generic, oci, apt, rpm, helm, nuget, conda, rubygems, terraform, composer, conan, apk]}
+          schema: {type: string, enum: [npm, pypi, go, cargo, maven, generic, oci, apt, rpm, helm, nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift]}
         - name: repo
           in: query
           description: Only this repository; a group searches its members.
@@ -5876,7 +5876,7 @@ components:
       properties:
         id: {type: string, description: 'Required in a create; in a replace absent or the id of the path. Same syntax as a repository name.'}
         repository: {type: string, description: 'A repository''s name, file or runtime, or "*".'}
-        ecosystem: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan or apk; absent or empty for any.'}
+        ecosystem: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, pub or swift; absent or empty for any.'}
         package: {type: string}
         versions:
           type: array
@@ -6077,7 +6077,7 @@ components:
       required: [name, format, type]
       properties:
         name: {type: string, description: 1 to 64 of a-z 0-9 . _ - starting with a letter or digit; the stable identifier.}
-        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface or gitlfs.'}
+        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface, gitlfs, pub or swift.'}
         type: {type: string, description: 'proxy, hosted or group.'}
         upstream: {$ref: '#/components/schemas/UpstreamSpec'}
         go:

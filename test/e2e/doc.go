@@ -111,6 +111,24 @@
 // unlists in a hosted repository, and restores from a group of both, in
 // which a hosted package's id is never the upstream's.
 //
+// pub_test.go is the pub repositories' test (ADR 0150): a proxy that leaves
+// out what policy refuses and checks each archive against the SHA-256 its
+// upstream states, a hosted repository and a group of both, over HTTP. When
+// dart is on PATH it then runs dart pub get through the proxy, dart pub
+// publish to the hosted repository and through the group, and dart pub get
+// through the group; without it those steps are skipped with a log line
+// (STOWHOUSE_REQUIRE_DART=1 makes that a failure, as in CI). `make tools-dart`
+// installs the pinned SDK into ./bin.
+//
+// swift_test.go is the Swift registries' test (ADR 0149): a proxy, a hosted
+// registry and a group of both, asked over HTTP what SwiftPM asks, with its
+// media types: the releases, a manifest, a release with its checksum, the
+// source archive, a lookup by a source repository's URL, a login, a publish,
+// and the promotion of a cached release. When swift is on PATH it then
+// resolves and builds a package against an open hosted registry; no
+// toolchain was at hand when that part was written, so it has not run
+// (STOWHOUSE_REQUIRE_SWIFT=1 makes its absence a failure; CI does not set it).
+//
 // helm_test.go is the Helm chart repositories' test (ADR 0067): the real
 // helm adds, searches, pulls and renders charts of a proxy, verifies a
 // signed chart uploaded to a hosted repository and takes dependencies from

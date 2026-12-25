@@ -396,6 +396,10 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		return repoURL, composerSnippets(repoURL, scheme, host, hosted, pub)
 	case config.FormatConan:
 		return repoURL, conanSnippets(name, repoURL, hosted, pub)
+	case config.FormatPub:
+		return repoURL, pubSnippets(repoURL, hosted, pub)
+	case config.FormatSwift:
+		return repoURL, swiftSnippets(repoURL, scheme, hosted, pub)
 	case config.FormatNuGet:
 		index, insecure := repoURL+"/index.json", ""
 		if scheme != "https" {
@@ -421,6 +425,51 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 
 // composerSnippets are the settings of Composer. The zips are on the
 // repository's host, so one entry of auth.json is for them and the metadata.
+// swiftSnippets are the blocks of a Swift package registry, for SwiftPM
+// 5.9 and later.
+func swiftSnippets(repoURL, scheme string, hosted, pub bool) []Snippet {
+	insecure := ""
+	if scheme != "https" {
+		insecure = " --allow-insecure-http"
+	}
+	note := "In the package's directory: it writes .swiftpm/configuration/registries.json there, to be committed. With --global it is for every package of the user. A dependency is then named by its identifier, .package(id: \"<scope>.<name>\", from: \"1.0.0\"), or, when it is named by the URL of its source repository, taken from here with swift build --replace-scm-with-registry."
+	if hosted {
+		note += " A hosted registry serves only what was published to it. To take one scope from here, add --scope <scope>."
+	}
+	if scheme != "https" {
+		note += " SwiftPM refuses a registry at an http URL without --allow-insecure-http, which SwiftPM 5.10 and later have, and sends no credentials to one."
+	}
+	out := []Snippet{
+		{ID: "swift-registry", Title: "SwiftPM", Where: "shell", Text: "swift package-registry set" + insecure + " " + shq(repoURL) + "\n", Note: note},
+		{ID: "swift-login", Title: "Credentials", Where: "shell", Text: "swift package-registry login " + shq(repoURL) + " --token \"$" + TokenEnv + "\" --no-confirm\n",
+			Note: "SwiftPM checks the token with the registry and stores it in the keychain on macOS, and in ~/.netrc elsewhere. It wants an https URL."},
+	}
+	if pub {
+		out = append(out, Snippet{ID: "swift-publish", Title: "Publish", Where: "shell",
+			Text: "swift package-registry publish '<scope>.<name>' '<version>' --url " + shq(repoURL) + "\n",
+			Note: "In the package's directory, with a token that has the read and write scopes stored as above. SwiftPM makes the source archive and sends it with the metadata of a package-metadata.json beside Package.swift, if there is one. A release is published once."})
+	}
+	return out
+}
+
+// pubSnippets are the blocks of a pub repository, for dart and flutter.
+func pubSnippets(repoURL string, hosted, pub bool) []Snippet {
+	note := "dart and flutter then ask this repository for every package that names no other, in place of pub.dev. A pubspec.lock written before names pub.dev for each package, and pub get keeps to it: delete the lock file once, or run dart pub upgrade."
+	if hosted {
+		note = "A hosted repository serves only what was published to it: to also resolve public packages, use a group with a proxy. To take single packages from here and the rest from pub.dev, leave the variable unset and name the repository in the pubspec: hosted: " + repoURL + " below the dependency."
+	}
+	out := []Snippet{
+		{ID: "pub-hosted-url", Title: "dart and flutter", Where: "shell", Text: "export PUB_HOSTED_URL=" + shq(repoURL) + "\ndart pub get\n", Note: note},
+		{ID: "pub-token", Title: "Credentials", Where: "shell", Text: "dart pub token add " + shq(repoURL) + " --env-var " + TokenEnv + "\n",
+			Note: "pub then sends the value of " + TokenEnv + " with every request to this repository, and stores the variable's name, not the token. Without --env-var it asks for the token and stores it in pub-tokens.json in dart's configuration directory. pub sends a token only over https, or to localhost."},
+	}
+	if pub {
+		out = append(out, Snippet{ID: "pub-publish", Title: "Publish", Where: "pubspec.yaml", Text: "publish_to: " + repoURL + "\n",
+			Note: "Then run dart pub publish in the package's directory, with a token that has the read and write scopes added as above. A version is published once."})
+	}
+	return out
+}
+
 func composerSnippets(repoURL, scheme, host string, hosted, pub bool) []Snippet {
 	note := "In the project's composer.json, or in the config.json of Composer's home for every project. The second entry turns packagist.org off: without it Composer asks there for packages this repository does not have. A composer.lock written before has GitHub's URLs, and an install takes those: run composer update --lock once, which keeps the versions."
 	if hosted {

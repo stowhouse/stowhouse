@@ -124,6 +124,8 @@ var publishWith = map[string]string{
 	config.FormatRubyGems:    "gem push",
 	config.FormatTerraform:   "the provider's or module's own PUT",
 	config.FormatComposer:    "the zip's own PUT",
+	config.FormatPub:         "dart pub publish",
+	config.FormatSwift:       "swift package-registry publish",
 }
 
 // requireGeneric refuses a repository put and rm do not write to.

@@ -726,6 +726,8 @@ func OSVEcosystem(format string) string {
 		return "Packagist"
 	case FormatNuGet:
 		return "NuGet"
+	case FormatPub:
+		return "Pub"
 	default:
 		return ""
 	}
@@ -2198,6 +2200,9 @@ func applyRepositoryDefaults(r *Repository) {
 	}
 	if r.Format == FormatRubyGems && u.URL == "" {
 		u.URL = DefaultRubyGemsURL
+	}
+	if r.Format == FormatPub && u.URL == "" {
+		u.URL = DefaultPubURL
 	}
 	if r.Format == FormatNuGet && u.URL == "" {
 		u.URL = DefaultNuGetURL

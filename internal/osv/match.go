@@ -28,6 +28,8 @@ const (
 	EcosystemPackagist = "Packagist"
 	// EcosystemNuGet is nuget.org; package ids compare without case.
 	EcosystemNuGet = "NuGet"
+	// EcosystemPub is pub.dev, the registry of Dart and Flutter packages.
+	EcosystemPub = "Pub"
 )
 
 // OSV range types.
@@ -183,7 +185,7 @@ func orderFor(ecosystem, rangeType string) (*order, error) {
 		return nugetOrder, nil
 	case rangeType == RangeSemVer:
 		return semVerOrder, nil
-	case rangeType == RangeEcosystem && (ecosystem == EcosystemNPM || ecosystem == EcosystemGo || ecosystem == EcosystemCratesIO):
+	case rangeType == RangeEcosystem && (ecosystem == EcosystemNPM || ecosystem == EcosystemGo || ecosystem == EcosystemCratesIO || ecosystem == EcosystemPub):
 		return semVerOrder, nil
 	case rangeType == RangeEcosystem && ecosystem == EcosystemPyPI:
 		return pep440Order, nil

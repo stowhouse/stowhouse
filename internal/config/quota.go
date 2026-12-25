@@ -137,7 +137,7 @@ func (v *validator) namespaceQuotas(path, format string, limits map[string]int64
 	}
 	switch format {
 	case FormatNPM, FormatOCI, FormatGeneric, FormatMaven:
-	case FormatTerraform, FormatComposer, FormatConan:
+	case FormatTerraform, FormatComposer, FormatConan, FormatSwift:
 		v.add(path, "not supported on %s repositories: use quota.max_bytes", format)
 		return
 	default:
