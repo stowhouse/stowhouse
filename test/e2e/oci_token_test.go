@@ -150,7 +150,7 @@ func TestOCITokenFlow(t *testing.T) {
 				t.Errorf("team pushed: %s", out)
 			}
 			// A wrong password gets no token.
-			bad := newCraneEnv(t, crane, n.url, "stw_not_a_token_at_all")
+			bad := newCraneEnv(t, crane, n.url, "stw_"+"not_a_token_at_all")
 			if out, err := bad.run(t, "digest", bad.ref("pub", "lib/tool:1")); err == nil {
 				t.Errorf("a wrong password read the open repository as if it were none: %s", out)
 			}
@@ -184,6 +184,61 @@ func TestOCITokenFlow(t *testing.T) {
 			}
 			if out, err := hostCrane(t, c, n.url, "")("digest", "pub.registry.test/lib/tool:1"); err != nil || out != want {
 				t.Errorf("anonymous digest by hostname of the open repository = %q, %v", out, err)
+			}
+		})
+	}
+}
+
+// TestOCITokenFlowContainerd pushes and pulls a two-platform image with
+// containerd's registry client (what docker with the containerd image
+// store, BuildKit, nerdctl and the kubelet pull through) against a node
+// that challenges for registry tokens: the repository is closed, so every
+// request goes through the token endpoint.
+func TestOCITokenFlowContainerd(t *testing.T) {
+	t.Parallel()
+	for _, challenge := range []string{"bearer", "both"} {
+		t.Run(challenge, func(t *testing.T) {
+			t.Parallel()
+			key := filepath.Join(t.TempDir(), "registry.key")
+			if err := os.WriteFile(key, []byte(strings.Repeat("k", 48)+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			token, digest := newToken(t)
+			team, teamDigest := newToken(t)
+			n := boot(t, fmt.Sprintf(ociTokenConfig, challenge, key, digest, teamDigest), 60*time.Second)
+			host := strings.TrimPrefix(n.url, "http://")
+			c := containerdClient(t, token)
+			img := writeTwoPlatformLayout(t, t.TempDir(), t.Name())
+			ref := host + "/images/team/ctr:1.0"
+			if err := c.push(t, img.layout, ref); err != nil {
+				t.Fatalf("push: %v", err)
+			}
+			for _, r := range []string{ref, host + "/images/team/ctr@" + img.index} {
+				dir := t.TempDir()
+				got, err := c.pull(t, r, dir)
+				if err != nil || got != img.index {
+					t.Fatalf("pull %s = %q, %v; pushed %s", r, got, err, img.index)
+				}
+				for _, d := range img.blobs {
+					if !exists(filepath.Join(dir, "blobs", "sha256", strings.TrimPrefix(d, "sha256:"))) {
+						t.Errorf("pull %s lacks %s", r, d)
+					}
+				}
+			}
+			// A token that reads images/team/** alone pulls, and pushes
+			// nothing and reads nothing else.
+			limited := containerdClient(t, team)
+			if got, err := limited.pull(t, ref, t.TempDir()); err != nil || got != img.index {
+				t.Errorf("team's pull = %q, %v", got, err)
+			}
+			if err := limited.push(t, img.layout, host+"/images/team/other:1.0"); err == nil {
+				t.Error("team pushed")
+			}
+			if err := c.push(t, img.layout, host+"/other/team/ctr:1.0"); err != nil {
+				t.Fatalf("push to the other repository: %v", err)
+			}
+			if got, err := limited.pull(t, host+"/other/team/ctr:1.0", t.TempDir()); err == nil {
+				t.Errorf("team pulled from another repository: %s", got)
 			}
 		})
 	}

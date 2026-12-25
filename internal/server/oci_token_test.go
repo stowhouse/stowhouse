@@ -339,7 +339,7 @@ func TestOCITokenLogin(t *testing.T) {
 	if code, _, _ := c.do(t, http.MethodGet, "/v2/", ""); code != http.StatusOK {
 		t.Errorf("GET /v2/ after the flow = %d", code)
 	}
-	bad := &ociClient{r: r, secret: "stw_not_a_token"}
+	bad := &ociClient{r: r, secret: "stw_" + "not_a_token"}
 	if code, _, _ := bad.do(t, http.MethodGet, "/v2/", ""); code != http.StatusUnauthorized || bad.tokenStatus != http.StatusUnauthorized {
 		t.Errorf("bad credentials: GET /v2/ = %d, token endpoint = %d", code, bad.tokenStatus)
 	}

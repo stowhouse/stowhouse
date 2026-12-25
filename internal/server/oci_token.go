@@ -287,7 +287,7 @@ func (q *ociRequest) realm() (realm, service string) {
 // for credentials, or nil to leave the Basic challenge the handler set.
 func (q *ociRequest) challenges(r *http.Request) []string {
 	t := q.o.s.cfg.OCI.TokenAuth
-	if q.kind == ociToken || !q.o.s.authn.RegistryTokensEnabled() || !(t.Bearer() || q.presented) {
+	if q.kind == ociToken || !q.o.s.authn.RegistryTokensEnabled() || (!t.Bearer() && !q.presented) {
 		return nil
 	}
 	realm, service := q.realm()
@@ -503,7 +503,7 @@ func (q *ociRequest) token(w http.ResponseWriter, r *http.Request) {
 		oci.WriteError(w, http.StatusInternalServerError, oci.CodeUnknown, "the token could not be issued")
 		return
 	}
-	b, _ := json.Marshal(tokenResponse{Token: tok.Token, AccessToken: tok.Token,
+	b, _ := json.Marshal(tokenResponse{Token: tok.Token, AccessToken: tok.Token, //nolint:gosec // The answer is the token.
 		ExpiresIn: int(tok.ExpiresAt.Sub(tok.IssuedAt) / time.Second), IssuedAt: tok.IssuedAt.UTC().Format(time.RFC3339)})
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(append(b, '\n'))

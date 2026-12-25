@@ -5965,6 +5965,8 @@ repositories:
   `metrics.path` may not be under it. OCI clients expect `/v2/` at the root
   of the host, so behind a reverse proxy stowhouse needs a host of its own
   for them (a `server.base_url` with a path does not help).
+  A hostname can name one repository, so that images are
+  `<host>/<image>`: see [Hostnames for a repository](#hostnames-for-a-repository).
 - **Credentials.** `docker login`, `crane auth login`, `oras login` and
   `helm registry login` with any username and a stowhouse token as the
   password. `GET /v2/` tells clients whether they need credentials (401
@@ -5972,7 +5974,9 @@ repositories:
   [anonymous reads](#anonymous-read-per-repository)). Reads need `read`, pushes `write` and
   deletes `delete`, each with the image name as the path for token path
   patterns: `paths: ["acme/*"]` covers `images/acme/app` but not
-  `images/other/app`.
+  `images/other/app`. Clients that want the registry token flow (a Bearer
+  challenge and a token endpoint) get it with
+  [Registry tokens](#registry-tokens); Basic keeps working beside it.
 - **Pushing.** `docker push`, `crane push`/`append`/`copy`, `oras push`
   and `attach`, `helm push oci://<host>/<repository>` and `cosign sign`
   work as against any registry. Blobs arrive monolithically or through an
@@ -6018,7 +6022,10 @@ repositories:
   image. A manifest or blob still referenced by another manifest of the
   image (an index's child, an image's layer) is 409 `DENIED` naming it;
   delete the referencing manifest first. Deleted content stays in the
-  blob store until blob garbage collection (M5).
+  blob store until blob garbage collection (M5). The
+  [trash can](#trash-can) does not cover oci repositories: a deleted tag
+  or manifest is final, and can be pushed again without uploading layers
+  while garbage collection has not removed them (`gc.sweep_delay`).
 - **Referrers.** `GET /v2/<repository>/<image>/referrers/<digest>` (used
   by `oras discover` and cosign) lists the image's manifests whose
   `subject` is the digest, with their artifact type and annotations,
@@ -6106,6 +6113,121 @@ repositories:
 - **docker** itself is tested by hand before a release (the CI runners
   have no Docker daemon); crane, oras, helm, cosign and notation run in CI
   ([ADR 0005](adr/0005-formats-ship-with-real-client-tests.md)).
+
+### Registry tokens
+
+Off by default. With a key, stowhouse serves the token endpoint of the
+distribution token specification and accepts the tokens it issues
+([ADR 0144](adr/0144-registry-tokens-and-repository-hostnames.md)):
+
+```yaml
+oci:
+  token_auth:
+    key_file: /etc/stowhouse/registry/key   # at least 32 random bytes, the same on every replica
+    challenge: basic                        # basic (default), bearer or both
+    token_lifetime: 5m                      # 1m to 1h
+    # previous_key_file: /etc/stowhouse/registry/previous-key
+    # service: stowhouse                    # the challenge's service; the host by default
+```
+
+Make the key with `head -c 48 /dev/urandom | base64 > key`, readable by
+stowhouse alone. It is another key than `auth.token_exchange`'s and
+`auth.download_links`'s.
+
+- **Turning it on takes two restarts.** First set `key_file` on every
+  replica and leave `challenge: basic`: the endpoint exists and tokens are
+  accepted, and no client sees a difference. Then set `challenge`. In the
+  other order a replica would send clients for tokens that another cannot
+  check.
+- **`challenge`** is what a 401 under `/v2/` carries. `bearer` sends clients
+  to `GET <host>/v2/token`; `both` sends the Bearer challenge and then the
+  Basic one, for a client that knows only Basic. Credentials sent as Basic
+  are accepted in every mode: `docker login` and existing pipelines need no
+  change.
+- **What a token may do** is the scopes the client asked for
+  (`repository:<repository>/<image>:pull,push`, `delete`,
+  `registry:catalog:*`), cut to what the credential it presented may do at
+  that moment: its scopes, repositories and `paths`, the roles and bindings
+  of its owner, and the anonymous-read settings. A scope the credential may
+  not have is left out, and the request that needs it is 401 with
+  `error="insufficient_scope"`.
+- **A token ends with the credential it was issued for.** Every request
+  with a registry token looks that credential up again: revoke or rotate
+  the token, end the agent run, change the federation rule or take the
+  owner's rights away, and the registry token stops or narrows at the next
+  request, on every replica. It is also never good for longer than the
+  credential's own expiry, and it is checked against the credential's
+  `allowed_cidrs`. The audit log and the access log name the credential,
+  not the registry token; issuing one is logged (`registry token issued`)
+  with the principal, the token's id and its expiry.
+- **`token_lifetime`** bounds what that lookup cannot see: a token issued
+  for a CI platform's JWT lives until the JWT would have expired at most,
+  and a token copied out of a log is useless soon after. Clients fetch
+  another when one expires.
+- **Without credentials** the endpoint issues a token for what anonymous may
+  pull ([anonymous reads](#anonymous-read-per-repository)), and for nothing
+  else. A wrong password is 401, not anonymous.
+- **Only `GET` is served.** The OAuth2 form (`POST`) is 404 and no refresh
+  token is issued; docker then asks with `GET`, as it does of registries
+  without that form.
+- **Registry tokens work under `/v2/` only**, not for `/repository/`, the
+  admin API or the token endpoint itself.
+- **Rotating the key.** Put the current key in `previous_key_file` and a
+  new one in `key_file`, restart every replica, and remove
+  `previous_key_file` after `token_lifetime`. Tokens signed with the
+  previous key are accepted meanwhile; none is signed with it.
+- **Failed attempts.** A wrong password at the endpoint and a token with a
+  wrong signature count against the failure limit of the client's address,
+  as other failed authentications do. An expired token does not.
+- **Behind a reverse proxy** the challenge's realm is built from
+  `server.base_url`, or from the request's host as
+  [`server.trusted_proxies`](#a-proxy-on-a-bare-host) lets it be known. The
+  proxy must pass `/v2/token` on, which the `/v2/*` of the examples does.
+- **Clients.** crane (go-containerregistry, which ko, cosign and kaniko
+  use) and containerd's registry client (which BuildKit, nerdctl and the
+  kubelet pull through) run against `bearer` and `both` in the end-to-end
+  tests. The docker daemon, podman and skopeo were not run with it: try the
+  client you depend on with `challenge: both` before switching to `bearer`.
+
+### Hostnames for a repository
+
+`oci.hosts` lets a hostname stand for one oci repository, so that an image
+is `images.example.com/team/app` instead of
+`stowhouse.example.com/images/team/app`
+([ADR 0144](adr/0144-registry-tokens-and-repository-hostnames.md)):
+
+```yaml
+oci:
+  hosts:
+    - {host: images.example.com, repository: images}
+    - {host: "*.registry.example.com"}   # <name>.registry.example.com is the repository <name>
+```
+
+- An entry is a hostname and its repository, or a wildcard, whose first
+  label is the repository's name. One wildcard at most, for one label; a
+  listed hostname wins over it. Up to 256 entries. A hostname may not be
+  the host of `server.base_url`.
+- Only `/v2/` is mapped: on such a host `/v2/<image>/...` is the
+  repository's `/v2/<repository>/<image>/...`, for hosted repositories,
+  proxies and groups. The long form keeps working on the main host, and
+  both name the same images, tags and digests.
+- `GET /v2/_catalog` on a mapped host lists that repository's images. The
+  token endpoint is on the mapped host too, so `docker login
+  images.example.com` is what a client needs.
+- A cross-repository mount on a mapped host names an image of the same
+  repository. To mount from another stowhouse repository use the long form.
+- **DNS, TLS and the proxy are yours.** The names must resolve to stowhouse
+  or its proxy, and the certificate must cover them (a wildcard certificate
+  for a wildcard entry). A reverse proxy or ingress must route the names to
+  stowhouse and pass the `Host` header on, or set `X-Forwarded-Host` and be
+  listed in `server.trusted_proxies`; a forwarded host from any other
+  address is ignored. The nginx and Caddy examples pass both, and need the
+  names added to `server_name` or the site address. In the Helm chart add
+  the names to `ingress.hosts` and to the certificate.
+- The client set-up snippets of the UI show the hostname when one names
+  the repository. Sandbox profiles use the long form.
+- There is no port per repository: a hostname needs a DNS record and a
+  certificate name, a port a listener, a Service and a firewall rule each.
 
 ### OCI proxies
 
