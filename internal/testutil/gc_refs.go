@@ -18,6 +18,7 @@ func (s *Store) storeRefs() []blob.Digest {
 	for _, f := range h.files {
 		out = append(out, f.Digest)
 	}
+	out = append(out, h.trashRefs()...)
 	h.mu.Unlock()
 	o := &s.oci
 	o.mu.Lock()
@@ -57,6 +58,9 @@ func (s *Store) storeRefsBy(d blob.Digest) []string {
 			out = append(out, "hosted_files.digest")
 			break
 		}
+	}
+	if slices.Contains(h.trashRefs(), d) {
+		out = append(out, "trash_blobs.digest")
 	}
 	h.mu.Unlock()
 	o := &s.oci

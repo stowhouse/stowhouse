@@ -151,7 +151,8 @@ providers and modules.
 - **High availability.** Replicas share PostgreSQL and an object store: S3, Azure
   Blob Storage or Google Cloud Storage. A single node can use a filesystem.
 - **Storage control.** [Retention policies](docs/operations.md#retention-policies),
-  [quotas](docs/operations.md#storage-quotas), online
+  [quotas](docs/operations.md#storage-quotas), a
+  [trash can](docs/operations.md#trash-can) to restore deleted versions from, online
   [garbage collection](docs/operations.md#blob-garbage-collection) and integrity
   checks.
 - **Several sites.** [Replicate](docs/operations.md#replication) repositories to

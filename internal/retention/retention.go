@@ -28,7 +28,9 @@ import (
 	"github.com/stowhouse/stowhouse/internal/audit"
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/coord"
 	"github.com/stowhouse/stowhouse/internal/meta"
+	"github.com/stowhouse/stowhouse/internal/trash"
 )
 
 // Errors a run fails with.
@@ -115,6 +117,10 @@ type Options struct {
 	// Without it no build counts and keep_snapshot_builds deletes
 	// nothing.
 	Blobs BlobReader
+	// Trash, when set, keeps what a run deletes from a hosted repository
+	// the trash is on for (ADR 0137), restorable until it expires there.
+	// Nil: a retention delete is final.
+	Trash *trash.Service
 	// Audit records deletions and runs. Optional.
 	Audit *audit.Recorder
 	// Metrics receives the run's metrics. Optional.
@@ -134,6 +140,7 @@ type Retention struct {
 	latest  func([]string) string
 	blobs   BlobReader
 	flush   func(context.Context) error
+	trash   *trash.Service
 	audit   *audit.Recorder
 	metrics *Metrics
 	log     *slog.Logger
@@ -173,7 +180,7 @@ func New(o Options) (*Retention, error) {
 		return nil, errors.New("retention: Options.Store and Options.Repositories are required")
 	}
 	r := &Retention{cfg: o.Config, store: o.Store, repos: o.Repositories, latest: o.Latest, blobs: o.Blobs, flush: o.Flush,
-		audit: o.Audit, metrics: o.Metrics, log: o.Logger, now: o.Now, complete: o.RepositoriesComplete}
+		trash: o.Trash, audit: o.Audit, metrics: o.Metrics, log: o.Logger, now: o.Now, complete: o.RepositoriesComplete}
 	if r.log == nil {
 		r.log = slog.New(slog.DiscardHandler)
 	}
@@ -775,7 +782,11 @@ func (run *Run) repository(repo config.Repository) (meta.RetentionRepoSummary, e
 				continue
 			}
 		}
-		err := u.apply(ctx)
+		// What a hosted repository loses goes to its trash when that is
+		// on: a retention block is a rule somebody wrote, and a rule can
+		// be wrong.
+		tctx := r.trash.Context(ctx, repo.Name, meta.AuditPrincipalSystem, meta.TrashCauseRetention)
+		err := u.apply(tctx)
 		var k *meta.RetentionKeptError
 		switch {
 		case errors.As(err, &k):
@@ -792,6 +803,8 @@ func (run *Run) repository(repo config.Repository) (meta.RetentionRepoSummary, e
 		sum.Deleted++
 		r.metrics.deleted(repo.Name, u.kind, u.bytes)
 		items.add(u, meta.RetentionDeleted, u.deleteReason)
+		r.trash.MovedFiles(tctx, audit.Request{Repo: repo.Name, Principal: meta.AuditPrincipalSystem},
+			coord.Coordinates{Ecosystem: u.eco, Name: u.name, Version: u.version}, len(u.files), u.bytes)
 		run.pruneSearch(repo, u)
 		if perPackage {
 			t := packages[u.eco+"\x00"+u.name]

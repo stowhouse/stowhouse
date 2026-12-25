@@ -2,7 +2,9 @@
 
 Date: 2026-11-26
 Status: Accepted (implemented; see "Implementation notes" for where the
-implementation differs from the text below). Builds on ADR 0018 (hosted repositories), ADR 0021 (OCI),
+implementation differs from the text below). Amended by ADR 0137: what
+retention deletes from a hosted repository can go to a trash can and be
+restored (section 7). Builds on ADR 0018 (hosted repositories), ADR 0021 (OCI),
 ADR 0025 (attestations), ADR 0035 (promotion) and ADR 0038 (blob garbage
 collection).
 
@@ -58,8 +60,8 @@ The facts in the code that shape the design:
 
 Retention is the second most dangerous thing stowhouse does, after GC. A
 wrong rule deletes the version a production lockfile pins. GC cannot undo
-it: the bytes may still exist for a day, but no row points at them, and no
-API brings a row back.
+it: the bytes may still exist for a day, but no row points at them. Only
+the trash can of ADR 0137, where it is on, brings a row back.
 
 ## Decision
 
@@ -563,18 +565,23 @@ that names a manifest that its own `oci_manifests` row keeps alive. Both
 go into `NotBlobRefColumns` with that reason (ADR 0038, section 1) if the
 schema test flags them.
 
-### 7. Nothing is undoable
+### 7. What is undoable
 
-A retention delete is final, the same as an admin delete. There is no
-trash, no soft-delete and no restore endpoint.
+A retention delete is as final as an admin delete: final by default, and
+restorable where the trash can of ADR 0137 is on for the repository
+(hosted repositories of every format but oci). There the deleted version
+or file is kept as a trash entry until the trash's own retention has
+passed, and one request puts it back. Everything below is about deletes
+the trash does not hold: with it off, in a proxy, in an oci repository,
+or after the entry was purged.
 
 - **The rows are gone at commit.** Clients stop seeing the version at
   once. A lockfile that pins it fails to install.
 - **The bytes go later, but that does not help.** GC frees the blobs at
   least `gc.min_age` after the last reference went. Until then the bytes
-  exist, but no API makes a row point at them again, and the row's
-  metadata (an npm version manifest, PyPI core metadata, an OCI tag) is
-  gone with it.
+  exist, but nothing outside the trash makes a row point at them again,
+  and the row's metadata (an npm version manifest, PyPI core metadata, an
+  OCI tag) is gone with it.
 - **Recovery depends on what the content was:**
   - **Proxy content** comes back from the upstream on the next request,
     *unless the upstream has removed it*. A proxy cache is sometimes the
@@ -591,12 +598,13 @@ trash, no soft-delete and no restore endpoint.
     point-in-time restore of Postgres brings rows back, and after one,
     GC must be paused and `stowhouse gc check` run (ADR 0038).
 
-A soft-delete was considered and rejected. Every read path of every
-format would have to filter deleted rows, GC would have to count trash
-rows as references, and quotas would have to decide whether trash counts.
-That is a large, permanent cost for a rare event. The guards are placed
-before the delete instead: per-repository opt-in, AND-combined criteria,
-floors, default protections, a dry-run default, arming and the brake.
+A soft-delete flag on the live rows was not built: every read path of
+every format would have to filter deleted rows. ADR 0137 moves deleted
+rows out of the live tables instead, so no read path changes, and decides
+the two questions that remained: trash entries are blob references for
+GC, and they count toward no quota. The guards before the delete stay as
+they are: per-repository opt-in, AND-combined criteria, floors, default
+protections, a dry-run default, arming and the brake.
 
 ### 8. Considered and deferred
 

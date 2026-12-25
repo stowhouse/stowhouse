@@ -516,6 +516,12 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- $repositoryTrash := false -}}
+{{- range $cfg.repositories -}}
+{{- if and (kindIs "map" .) (hasKey . "trash") -}}
+{{- $repositoryTrash = true -}}
+{{- end -}}
+{{- end -}}
 {{- if $new -}}
 {{- $new = printf "storage.%s" $new -}}
 {{- else if include "stowhouse.tls" . -}}
@@ -540,6 +546,10 @@ broken or unsafe release. It renders nothing.
 {{- $new = "replication.serve_config" -}}
 {{- else if $retentionVersions -}}
 {{- $new = "repositories[].retention.versions" -}}
+{{- else if hasKey $cfg "trash" -}}
+{{- $new = "trash" -}}
+{{- else if $repositoryTrash -}}
+{{- $new = "repositories[].trash" -}}
 {{- else if dig "releases" "signing_key_envs" "" $cfg -}}
 {{- $new = "releases.signing_key_envs" -}}
 {{- else if dig "profiles" "" $cfg -}}

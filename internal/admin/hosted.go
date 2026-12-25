@@ -207,17 +207,21 @@ func (s *Service) packageFiles(ctx context.Context, repo, name string) ([]meta.H
 // naming it from the hosted repository repo, whatever the repository's
 // deployment policy or the policy's decision on the version, and audits
 // it as actor. It returns the files removed. Their blobs stay until blob
-// garbage collection (M5).
+// garbage collection (M5). When the trash is on for the repository (ADR
+// 0137) the version goes there, restorable until it expires.
 func (s *Service) DeleteHostedVersion(ctx context.Context, actor, repo, name, version string) ([]meta.HostedFile, error) {
 	r, err := s.hostedRepository(ctx, repo)
 	if err != nil {
 		return nil, err
 	}
-	files, err := s.hosted.DeleteHostedVersion(ctx, repo, name, version)
+	tctx := s.trash.Context(ctx, repo, actor, meta.TrashCauseAdmin)
+	files, err := s.hosted.DeleteHostedVersion(tctx, repo, name, version)
 	if err != nil {
 		return nil, hostedStoreError(err, "delete version %s of %q in %q", version, name, repo)
 	}
-	s.auditHostedDelete(ctx, actor, repo, coord.Coordinates{Ecosystem: r.Config.Ecosystem(), Name: name, Version: version}, files)
+	c := coord.Coordinates{Ecosystem: r.Config.Ecosystem(), Name: name, Version: version}
+	s.auditHostedDelete(ctx, actor, repo, c, files)
+	s.trash.Moved(tctx, audit.Request{Repo: repo, Principal: actor}, c, files)
 	s.pruneSearch(ctx, repo, name)
 	return files, nil
 }
@@ -243,11 +247,14 @@ func (s *Service) DeleteHostedFile(ctx context.Context, actor, repo, path string
 		}
 		return meta.HostedFile{}, fmt.Errorf("admin: delete file %q in %q: %w", path, repo, ErrVersionedFile)
 	}
-	f, err := s.hosted.DeleteHostedFile(ctx, repo, path)
+	tctx := s.trash.Context(ctx, repo, actor, meta.TrashCauseAdmin)
+	f, err := s.hosted.DeleteHostedFile(tctx, repo, path)
 	if err != nil {
 		return meta.HostedFile{}, hostedStoreError(err, "delete file %q in %q", path, repo)
 	}
-	s.auditHostedDelete(ctx, actor, repo, coord.Coordinates{Ecosystem: r.Config.Ecosystem(), Name: f.Name, Version: f.Version}, []meta.HostedFile{f})
+	c := coord.Coordinates{Ecosystem: r.Config.Ecosystem(), Name: f.Name, Version: f.Version}
+	s.auditHostedDelete(ctx, actor, repo, c, []meta.HostedFile{f})
+	s.trash.Moved(tctx, audit.Request{Repo: repo, Principal: actor}, c, []meta.HostedFile{f})
 	s.pruneSearch(ctx, repo, f.Name)
 	return f, nil
 }

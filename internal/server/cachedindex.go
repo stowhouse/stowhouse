@@ -259,3 +259,16 @@ func (s *Server) unindexed(repo config.Repository) (list func(ctx context.Contex
 	}
 	return nil, nil
 }
+
+// indexRestored indexes the package name of the hosted repository repo
+// for search again after a restore from the trash put content back: the
+// delete removed its entry when it left the package with nothing. A
+// failure is logged; the search backfill indexes what is missing.
+func (s *Server) indexRestored(ctx context.Context, repo config.Repository, name string) {
+	if !searchindex.Indexes(repo.Format) {
+		return
+	}
+	if _, err := searchindex.Hosted(ctx, s.meta, s.blobs, repo.Format, repo.Name, name); err != nil {
+		s.log.WarnContext(ctx, "search: index restored package", "repo", repo.Name, "name", name, "err", err)
+	}
+}

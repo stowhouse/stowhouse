@@ -659,6 +659,12 @@ repositories:
     # Limits per namespace as well (an npm scope; for OCI and generic the
     # first path segment, for Maven the groupId); max_bytes is then optional.
     # quota: {max_bytes: 53687091200, namespaces: {"@acme": 10737418240}}
+    # Trash can (ADR 0137; the top-level trash block has the defaults):
+    # this repository's own switch and time. Hosted repositories of every
+    # format but oci; refused on a replication target.
+    # trash:
+    #   enabled: true            # unset: as trash.enabled says
+    #   retention: 30d           # unset: trash.retention; 1h to 3650d
 
   # Plain files at paths clients choose (Nexus "raw", Artifactory
   # "generic"): curl -T file .../repository/files/<path>.
@@ -1609,6 +1615,18 @@ auth:
 #   facts_grace: 24h            # attestations of a deleted version are swept after this; at least 1h
 #   batch: 200                  # packages or images listed per page, 1 to 10000
 #   history: 720h               # retention of retention_runs and their items
+#
+# Trash can (ADR 0137): a version or file deleted from a hosted repository
+# (by a client, an administrator or retention) is kept, restorable with
+# `stowhouse trash restore`, the admin API or the UI, until its retention
+# has passed; it is purged then. Off by default: a delete is final. Not
+# for oci repositories, proxies or replication targets. What is in the
+# trash keeps its blobs from garbage collection and counts toward no
+# quota. Read at startup only. See docs/operations.md.
+# trash:
+#   enabled: false              # on for every hosted repository whose own trash block does not say otherwise
+#   retention: 14d              # how long an entry is kept, fixed when it is made; 1h to 3650d
+#   purge_interval: 1h          # time between runs of the job that purges expired entries; at least 1m
 #
 # Storage usage (ADR 0044): one replica recomputes each repository's
 # usage on this interval and corrects drift. Quotas and cache budgets are
