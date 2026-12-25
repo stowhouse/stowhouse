@@ -521,6 +521,15 @@ What someone with role `none` sees:
 Promoting to, from or into a repository you lack the role on is a 403 that
 does not say whether the repository exists.
 
+A custom role ([ADR 0139](adr/0139-groups-custom-roles-and-scoped-bindings.md))
+gives the rows of the table whose action it has: `read` the first, `write`
+the upload, `promote` the promotion, `delete` the fourth, `audit` the last;
+`annotate` lets its holder change [custom properties](#custom-properties),
+as a publisher may. A role held through a user group or on a pattern of
+repository names counts like one bound directly. **A role limited to paths
+counts for package clients and tokens only**: these pages show a repository
+as a whole, so they show its holder nothing of it.
+
 ## Local users
 
 With `ui.local_users.enabled`, people can also sign in with a username and
@@ -1587,6 +1596,40 @@ who may do what. Set-up with Entra ID, the upgrade order and rollback are in
   the repository as the name and the role and subject in the reason. The
   bindings a repository's delete removes have no event of their own.
 
+## User groups and custom roles
+
+With `auth.repository_roles.enabled`
+([ADR 0139](adr/0139-groups-custom-roles-and-scoped-bindings.md)) a role
+binding can name more than a user and one of three roles. The pages are for
+admins only.
+
+- **Roles** (`/ui/roles`) lists the built-in roles and the custom ones with
+  what each allows. *New custom role* takes a name, which cannot change later
+  because bindings hold it, and the actions: `read` (always), `write`,
+  `annotate`, `promote`, `delete`, `audit`. `write` needs `annotate` and
+  `promote`. A change holds from the next request for everyone the role is
+  bound to. A role that a binding names cannot be deleted. No role changes a
+  repository's settings, rules or members.
+- **User groups** (`/ui/user-groups`) lists the groups. A group's page has
+  its settings, the members added there with a button to remove each, a form
+  to add a user, and the role bindings on the group. *Members from an
+  identity provider* takes one group or app role per line (with several
+  providers, `issuer | value`): whoever held it at their last sign-in is a
+  member, and is not listed on the group's page; their own page shows the
+  group. **Whoever controls that group in the identity provider controls what
+  the user group gives.** Deleting a group deletes the bindings on it.
+- **The role binding form** offers the user groups beside a user and a group
+  or app role, and the custom roles beside the three. Under *Or several
+  repositories by name, or only some paths* it takes names or patterns
+  (`npm-*`, or `*` for every repository) in place of the one repository, and
+  patterns of packages or paths to include and to leave out, as on a token.
+  A binding on names covers a repository created later under a matching name.
+- **A user's page** shows the groups whose bindings count for them, and each
+  binding with where it comes from.
+- **Audit.** `custom_role_create`, `custom_role_update`, `custom_role_delete`,
+  `user_group_create`, `user_group_update`, `user_group_delete`,
+  `user_group_member_add` and `user_group_member_remove`.
+
 ## Admin API
 
 JSON under `/api/v1/`, authenticated by the session cookie (browsers) or
@@ -1679,9 +1722,19 @@ on any replica sees a write at once.
 | `POST /api/v1/users/{id}/enable` | admin | Enable a disabled user again; no body. 200 with the user. Only the right to sign in comes back: sessions stay ended, revoked tokens stay revoked (mint new ones), and a local user keeps the password and any lockout (unlock clears that). A deleted SSO user comes back too; a deleted local user answers 409 `conflict`. An SSO user's role is computed at the next sign-in as always, so one with no matching role is disabled again. Audited as `user_enable`; enabling an enabled user changes nothing and is not audited. 404 if unknown |
 | `GET /api/v1/role-bindings?repository=&user_id=&claim_value=&after=&limit=` | admin | Roles on single repositories by id (ADR 0063): `id`, `repository`, `source` (`file` or `runtime`), `role` (`reader`, `publisher`, `maintainer`), `user_id` or `issuer` and `claim_value`, `grants`, `problem` (why it grants nothing now), `note` (why nobody new gets it, while tokens and open sessions keep it), `created_at`, `created_by`. Filter by `user_id` or `claim_value` (of any issuer), not both. Pass `next_after` as `after`. Viewers get 403: the list says who may do what |
 | `POST /api/v1/role-bindings` | admin | Create one: `{"repository", "role", "claim_value"}` or `{"repository", "role", "user_id"}`. `issuer` says whose value `claim_value` is: that of an entry of `ui.oidc_providers`, or `ldap:<name>` for the DN of a directory's group. Without it the value is that of `ui.oidc`, or of the only provider or directory there is. The server decides `source`. Audited as `role_binding_create`. 201; 400 (with `field`) for an unknown repository or user, a role other than `reader` on a group, or a claim value without `ui.oidc` or `ui.ldap`; 409 `exists` when the subject has a binding on that name, `disabled` with `auth.repository_roles.enabled` off |
+| `POST /api/v1/role-bindings` with a group, a custom role or a scope | admin | ADR 0139: `group_id` in place of `user_id` or `claim_value`; a custom role's name as `role`; and in place of `repository`, `repositories` (names or patterns), with optional `paths` and `exclude_paths`. The answer has `source` `pattern`, `actions`, and a `note` when it is limited to paths. The list takes `group_id=`, `role=` and `scoped=true` |
 | `GET /api/v1/role-bindings/{id}` | admin | One binding; 404 if unknown |
 | `PUT /api/v1/role-bindings/{id}` | admin | Change its role in one step: `{"role": "publisher"}`. No `If-Match`. Audited as `role_binding_update`; the role it has already changes nothing. 200 with the binding; 409 `disabled` with the key off, `conflict` when its repository is gone; 404 if unknown |
 | `DELETE /api/v1/role-bindings/{id}` | admin | Delete it, also with the key off. Audited as `role_binding_delete`. 204; 404 if unknown |
+| `GET /api/v1/roles`, `GET /api/v1/roles/{name}` | admin | The roles a binding can name (ADR 0139): `name`, `description`, `actions`, `built_in` |
+| `POST /api/v1/roles` | admin | Create a custom role: `{"name", "description", "actions"}`, actions among `read`, `write`, `annotate`, `promote`, `delete`, `audit`. Audited as `custom_role_create`. 201; 400 for a name that is taken by a built-in or global role, no `read`, or `write` without `annotate` and `promote`; 409 `exists`, `disabled` with the key off |
+| `PUT /api/v1/roles/{name}` | admin | Change its `description` and `actions`; every binding that names it follows at once. Audited as `custom_role_update`. 400 for a built-in role |
+| `DELETE /api/v1/roles/{name}` | admin | Delete it, also with the key off. Audited as `custom_role_delete`. 204; 409 `in_use` while a binding names it |
+| `GET /api/v1/user-groups?name=&external_id=&after=&limit=`, `GET /api/v1/user-groups/{id}` | admin | Groups of users by id: `id`, `name`, `description`, `external_id`, `mappings` (`issuer`, `claim_value`), `members` (how many were added) |
+| `POST /api/v1/user-groups`, `PUT /api/v1/user-groups/{id}` | admin | Create one, or replace everything but its members: `{"name", "description", "external_id", "mappings"}`. Audited as `user_group_create` and `user_group_update`. 409 `exists` for a name or external id that is taken, `disabled` with the key off |
+| `DELETE /api/v1/user-groups/{id}` | admin | Delete it with its members and the role bindings on it, also with the key off. Audited as `user_group_delete`. 204 |
+| `GET /api/v1/user-groups/{id}/members?after=&limit=` | admin | The users added to it, by user id |
+| `PUT /api/v1/user-groups/{id}/members/{user_id}`, `DELETE` of the same | admin | Add or remove a user; no body, idempotent. Audited as `user_group_member_add` and `user_group_member_remove`. 204; removing works with the key off |
 | `GET /api/v1/hosted/{repo}/packages?prefix=&after=&limit=` | any, reader | Package names of a hosted repository in byte order (a generic file's name is its path); paged as cached packages. 404 if `repo` is not a hosted repository |
 | `GET /api/v1/hosted/{repo}/packages/{name}/versions` | any, reader | Every stored version of the package, oldest first, including versions the policy refuses: `version`, `deprecated`, `created_at`, `created_by`, the stored `metadata` and its `files` (`path`, `size`, `sha256`, `sha1`, `sha512`, `content_type`, ...); the package's `files` without a version (generic); npm `dist_tags`; `downloads` and `last_downloaded` per version or generic file, and `downloads_since` (ADR 0081). `{name}` is one path segment: send a scoped npm name's `/` as `%2F` (`@acme%2Fwidget`). 404 if unknown |
 | `GET /api/v1/hosted/{repo}/packages/{name}/latest?prerelease=&prefix=&file=&arch=&distribution=&classifier=&extension=` | repository token | The newest version of the package in its format's order and the files to choose from (ADR 0094): `repository`, `format`, `name`, `version`, `prerelease`, `deprecated`, `created_at`, `files` (`name`, `path`, `url`, `size`, `sha256`, and `architecture`, `distribution`, `component`, `classifier`, `extension` where the format has them). The credentials are the repository's (none where it is read anonymously), not a session's, and it is served with the UI off. Policy is not asked. ETag. 400 for a parameter the format does not have, or a generic or OCI repository; 404 for no such package, version or file, or a repository that is not hosted. See [operations.md](operations.md#the-latest-version-of-a-package) |

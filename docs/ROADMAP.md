@@ -239,7 +239,9 @@ Conan 2 (ADR 0110: proxy, hosted and group, no Conan 1 client);
 Alpine apk (ADR 0118: proxy, hosted and group, `APKINDEX.tar.gz` and no ADB); download counts and the
 last download per version in the API and web UI (ADR 0081); audit events of
 sign-ins, refused sign-ins, lockouts and sign-outs (ADR 0085); sign-in with an LDAP
-or Active Directory account (ADR 0087) or by a header of a reverse proxy (ADR 0136); apt and
+or Active Directory account (ADR 0087) or by a header of a reverse proxy (ADR 0136); groups of
+users, custom roles made of single actions, and role bindings on a group, on patterns of
+repository names and on paths (ADR 0139; no SCIM, no projects); apt and
 rpm read gzip, bzip2, xz and zstd metadata and control archives.
 
 M5 exit: both halves are met. The air-gap half: `test/e2e/airgap_test.go`
