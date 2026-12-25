@@ -100,6 +100,8 @@ func newUserRow(u meta.User, id session.Identity) userRow {
 		r.Kind, r.Login = "LDAP", u.Subject
 	case strings.HasPrefix(u.Issuer, config.ProxyIssuerPrefix):
 		r.Kind, r.Login = "Proxy", u.Subject
+	case strings.HasPrefix(u.Issuer, config.SAMLIssuerPrefix):
+		r.Kind, r.Login = "SAML", u.Subject
 	default:
 		r.Kind, r.Login = "SSO", u.Subject
 	}

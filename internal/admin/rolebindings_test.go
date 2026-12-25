@@ -313,6 +313,41 @@ func TestRoleBindingProxy(t *testing.T) {
 	}
 }
 
+// TestRoleBindingSAML: a group can be a SAML provider's, which is the one
+// meant when it is the only provider, and its admins count for the rule that
+// the last admin stays, while it is configured.
+func TestRoleBindingSAML(t *testing.T) {
+	e := newBindingEnv(t)
+	ctx := t.Context()
+	corp := func(c *config.Config) {
+		c.UI.SAMLProviders = []config.SAMLProvider{{Name: "corp", GroupsAttribute: "groups"}}
+	}
+	e.edit(t, corp)
+	b, err := e.svc.CreateRoleBinding(ctx, "ada", RoleBindingSpec{Repository: "npm", ClaimValue: "team", Issuer: "saml:corp", Role: meta.RepositoryReader})
+	if err != nil || b.Subject != meta.ClaimSubject("saml:corp", "team") || b.Note != "" {
+		t.Fatalf("create = %+v, %v", b, err)
+	}
+	if _, err := e.svc.CreateRoleBinding(ctx, "ada", RoleBindingSpec{Repository: "npm", ClaimValue: "team", Issuer: "saml:other", Role: meta.RepositoryReader}); err == nil {
+		t.Error("a group of a provider that is not configured was bound")
+	}
+	e.edit(t, func(c *config.Config) { c.UI.OIDC = nil; corp(c) })
+	if b2, err := e.svc.CreateRoleBinding(ctx, "ada", RoleBindingSpec{Repository: "npm", ClaimValue: "ops", Role: meta.RepositoryReader}); err != nil || b2.Subject.Issuer != "saml:corp" {
+		t.Errorf("without an issuer, with one provider = %+v, %v", b2, err)
+	}
+	person := meta.User{Issuer: "saml:corp", Subject: "ada", Role: meta.UserRoleAdmin}
+	guard := func() meta.AdminGuard { e.svc.cfg.UI.Enabled = true; return e.svc.adminGuard() }
+	if !guard().Counts(person) {
+		t.Error("the provider's admin does not count")
+	}
+	e.edit(t, nil)
+	if guard().Counts(person) {
+		t.Error("an admin who cannot sign in counts")
+	}
+	if b, err = e.svc.GetRoleBinding(ctx, b.ID); err != nil || !strings.Contains(b.Note, "ui.saml_providers") {
+		t.Errorf("without the provider: note %q, %v", b.Note, err)
+	}
+}
+
 // TestRoleBindingDirectory: with ui.ldap a claim value can be the DN of a
 // group in the directory, which is stored as sign-ins have it.
 func TestRoleBindingDirectory(t *testing.T) {

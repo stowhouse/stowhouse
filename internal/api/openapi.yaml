@@ -5748,7 +5748,7 @@ components:
         id: {type: integer}
         kind: {type: string, enum: [local, sso]}
         username: {type: string, description: A local user's sign-in name.}
-        issuer: {type: string, description: 'An SSO user''s identity provider issuer, ldap:<name> for a user of the directory of ui.ldap, or proxy:<name> for one of the reverse proxy of ui.proxy_sign_in.'}
+        issuer: {type: string, description: 'An SSO user''s identity provider issuer, saml:<name> for a user of an entry of ui.saml_providers, ldap:<name> for a user of the directory of ui.ldap, or proxy:<name> for one of the reverse proxy of ui.proxy_sign_in.'}
         subject: {type: string, description: 'An SSO user''s sub claim, or their identifier in the directory.'}
         role: {type: string, enum: [admin, viewer, none], description: 'The role on the whole registry; none has only the roles of role bindings.'}
         display_name: {type: string, description: For display only; never links users.}
@@ -5854,8 +5854,8 @@ components:
         repository: {type: string}
         role: {type: string, enum: [reader, publisher, maintainer], description: A group repository takes only reader.}
         user_id: {type: integer}
-        claim_value: {type: string, description: 'A value of the identity provider''s groups_claim, compared exactly, or the DN of a group in the directory of ui.ldap, which is stored in one spelling, or a group the reverse proxy of ui.proxy_sign_in sends.'}
-        issuer: {type: string, description: 'Whose value claim_value is: the issuer of ui.oidc or of an entry of ui.oidc_providers, ldap:<ui.ldap.name> or proxy:<ui.proxy_sign_in.name>. Left out, it is that of ui.oidc, or without it the only one configured; with several it is then required. Not with user_id.'}
+        claim_value: {type: string, description: 'A value of the identity provider''s groups_claim, compared exactly, or the DN of a group in the directory of ui.ldap, which is stored in one spelling, or a group the reverse proxy of ui.proxy_sign_in sends, or a value of the groups_attribute of an entry of ui.saml_providers.'}
+        issuer: {type: string, description: 'Whose value claim_value is: the issuer of ui.oidc or of an entry of ui.oidc_providers, saml:<name> of an entry of ui.saml_providers, ldap:<ui.ldap.name> or proxy:<ui.proxy_sign_in.name>. Left out, it is that of ui.oidc, or without it the only one configured; with several it is then required. Not with user_id.'}
     RoleBindingRoleChange:
       type: object
       required: [role]

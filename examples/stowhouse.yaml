@@ -1360,6 +1360,43 @@ auth:
 #       client_id: stowhouse
 #       client_secret_env: STOWHOUSE_PARTNER_CLIENT_SECRET  # required, one for each
 #       viewer_groups: [stowhouse]  # admin_groups makes its operator an admin here
+#   # SAML 2.0 identity providers (ADR 0138), beside the others or in place
+#   # of them. Give the identity provider the metadata that this server
+#   # serves at <base_url>/ui/auth/saml/<name>/metadata, or these by hand:
+#   # the assertion consumer service <base_url>/ui/auth/saml/<name>/acs
+#   # (HTTP-POST) and the entity ID below. Assertions must be signed, or the
+#   # response around the one assertion, with RSA of 2048 bits or more or
+#   # ECDSA, and SHA-256 or better; encrypted assertions are not read, so
+#   # turn encryption off. docs/ui.md, "SAML", has every key.
+#   saml_providers:
+#     - name: corp              # "saml:corp:<subject>" in the audit log; do not change it later
+#       display_name: Corp      # on the sign-in page
+#       idp_entity_id: "https://idp.example.com/saml"  # required: the entityID of its metadata
+#       # The identity provider's metadata: its sign-in address and the
+#       # certificates its signatures are checked with. A file, read at start,
+#       # or an https URL, read at the first sign-in and again every hour; with
+#       # both, the file serves until the URL answers.
+#       idp_metadata_file: /etc/stowhouse/saml/corp.xml
+#       # idp_metadata_url: "https://idp.example.com/saml/metadata"
+#       # entity_id: "https://stowhouse.example.com/ui/auth/saml/corp/metadata"  # the default
+#       # Who somebody is: the assertion's NameID, which must be one that is
+#       # never reassigned (transient ones are refused), or one attribute.
+#       # subject_attribute: uid
+#       # name_attribute: displayName   # shown only, as is email_attribute
+#       # email_attribute: mail
+#       groups_attribute: groups        # the default; its values pick the role
+#       admin_groups: [stowhouse-admins]
+#       viewer_groups: [stowhouse-viewers]
+#       # clock_skew: 1m                # 1s to 5m: how far the clocks may differ
+#       # Sign the authentication requests (RSA-SHA256) with this PEM key: a
+#       # variable, or request_signing_key_file. The metadata then carries
+#       # its certificate.
+#       # request_signing_key_env: STOWHOUSE_SAML_CORP_KEY
+#       # Take answers nobody here asked for (a tile on the identity
+#       # provider's portal). Off by default: such an answer is not tied to
+#       # a browser, so whoever holds one, their own included, can sign
+#       # another person's browser in with it.
+#       # allow_idp_initiated: false
 #   # LDAP or Active Directory accounts, at /ui/auth/ldap (ADR 0087), in place
 #   # of oidc or beside it. Prefer oidc where there is an identity provider.
 #   # docs/ui.md, "LDAP and Active Directory", has every key and both kinds.

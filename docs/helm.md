@@ -154,7 +154,7 @@ The chart refuses to render (with a message naming the fix) when:
   `oidc.existingSecret` (`secrets.oidcClientSecret` with `secrets.create`),
   or with a NetworkPolicy that has no egress rule that could reach the
   issuer (`egress.upstream.cidrs`, `egress.oidc` and `egress.extra` all
-  empty). `ui.oidc` may be missing with `ui.oidc_providers`, `ui.ldap`, `ui.proxy_sign_in` or `ui.local_users.enabled`;
+  empty). `ui.oidc` may be missing with `ui.oidc_providers`, `ui.ldap`, `ui.proxy_sign_in` or `ui.local_users.enabled`. The chart's values do not take `ui.saml_providers` yet ([ADR 0138](adr/0138-saml-single-sign-on.md));
 - `ui.local_users.mfa` or `ui.local_users.password_max_age` is set with a release
   tag of the image up to 0.11.0, which does not know the key. The variables of
   `mfa.key_envs` come from a Secret of yours, through `extraEnv`;
