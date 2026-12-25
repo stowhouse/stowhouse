@@ -59,6 +59,33 @@ func TestBuildPages(t *testing.T) {
 	expect(t, "compared with none", e.get(t, "/ui/builds/acme%2Fweb/2?compare=9", viewer), http.StatusNotFound, "There is no such build")
 	expect(t, "missing", e.get(t, "/ui/builds/acme%2Fweb/9", viewer), http.StatusNotFound, "There is no such build")
 
+	// What a build says of itself and of what it used (ADR 0145).
+	detailed := func(number string, deps ...meta.BuildDependency) {
+		t.Helper()
+		start := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		b := meta.Build{Name: "acme/web", Number: number, Artifacts: []meta.BuildArtifact{widget("1.1.0")}, StartedAt: start, CreatedAt: time.Now(), CreatedBy: "ci-token",
+			BuildDetails: meta.BuildDetails{FinishedAt: start.Add(150 * time.Second), VCSURL: "javascript:alert(2)", Branch: "main<b>", AgentName: "jenkins", AgentVersion: "2.4",
+				Environment: map[string]string{"RUNNER_OS": "<script>x</script>"}, Dependencies: deps,
+				Issues: []meta.BuildIssue{{Key: "WEB-7", URL: "https://issues.example/WEB-7", Summary: "Ship"}, {Key: "WEB-8", URL: "javascript:alert(3)"}}}}
+		if _, created, err := e.store.PutBuild(t.Context(), b, meta.BuildClaim{Repo: "npm-int", Package: "@acme/widget"}); err != nil || !created {
+			t.Fatal(created, err)
+		}
+	}
+	pad := blob.Sum([]byte("pad"))
+	detailed("3", meta.BuildDependency{Module: "ui", Name: "left-pad", Version: "1.3.0", Scope: "dev", Digest: pad}, meta.BuildDependency{Module: "ui", Name: "log4j-core", Version: "2.14.1"},
+		meta.BuildDependency{Name: "gone", Version: "1"})
+	detailed("4", meta.BuildDependency{Module: "ui", Name: "left-pad", Version: "1.3.0", Scope: "dev", Digest: pad}, meta.BuildDependency{Module: "ui", Name: "log4j-core", Version: "2.17.1"},
+		meta.BuildDependency{Module: "ui", Repo: "npm-int", Name: "new", Version: "2"})
+	r = e.get(t, "/ui/builds/acme%2Fweb/4", viewer)
+	expect(t, "details", r, http.StatusOK, "<dt>Finished</dt>", "<dt>CI system</dt><dd>jenkins 2.4</dd>", `<a href="https://issues.example/WEB-7" rel="noopener noreferrer">WEB-7</a>`,
+		`<h2 id="used-h">Used</h2>`, "log4j-core", "2.17.1", `title="`+pad.String(), `<a href="/ui/repositories/npm-int">npm-int</a>`,
+		`<h2 id="env-h">Environment</h2>`, "<code>RUNNER_OS</code>", "&lt;script&gt;x&lt;/script&gt;", "main&lt;b&gt;")
+	hpAbsent(t, "details", r, `href="javascript:`)
+	hpAbsent(t, "details", r, "<script>x")
+	r = e.get(t, "/ui/builds/acme%2Fweb/4?compare=3", viewer)
+	expect(t, "dependencies compared", r, http.StatusOK, "<h3>Used</h3>", "<p>1 changed, 1 added, 1 removed, 1 unchanged.</p>", "<td>2.14.1</td><td>2.17.1</td>")
+	hpAbsent(t, "a build without details", e.get(t, "/ui/builds/acme%2Fweb/2", viewer), `id="used-h"`)
+
 	if _, err := e.store.DeleteHostedVersion(t.Context(), "npm-int", "@acme/widget", "1.0.0"); err != nil {
 		t.Fatal(err)
 	}
