@@ -45,8 +45,11 @@ var (
 // RoleBinding is a role binding as the API and UI show it.
 type RoleBinding struct {
 	meta.RoleBinding
-	// User is the subject's user; nil for a claim value.
+	// User is the subject's user; nil for a claim value and for a group.
 	User *meta.User
+	// Group is the subject's group of users (ADR 0139); nil for the other
+	// subjects.
+	Group *meta.UserGroup
 	// Problem says why the binding grants nothing now, or is "".
 	Problem string
 	// Note says of a binding that nobody new gets it now, although those
@@ -55,18 +58,36 @@ type RoleBinding struct {
 	Note string
 }
 
-// RoleBindingSpec is a binding to create. Exactly one of UserID and
-// ClaimValue is set.
+// RoleBindingSpec is a binding to create. Exactly one of UserID,
+// ClaimValue and GroupID is set. It is on one repository (Repository) or,
+// with a scope, on patterns of repository names (Repositories) and, in
+// them, on the paths Paths and ExcludePaths leave (ADR 0139).
 type RoleBindingSpec struct {
 	Repository string
 	UserID     int64
 	ClaimValue string
+	// GroupID is a group of users.
+	GroupID int64
+	// Repositories are names or patterns of names of repositories, in the
+	// syntax of a token's path patterns: "npm-*", or "*" for every one.
+	// Paths limit the binding to the packages or paths that match one of
+	// them, and ExcludePaths take those that match one of them out again.
+	// A binding with any of the three has a scope and no Repository.
+	Repositories []string
+	Paths        []string
+	ExcludePaths []string
 	// Issuer is whose value ClaimValue is: that of ui.oidc or of one of
 	// ui.oidc_providers, "ldap:<name>" of ui.ldap, whose values are the
 	// DNs of groups, or "proxy:<name>" of ui.proxy_sign_in. Empty means that of ui.oidc, or without it the only one
 	// there is.
 	Issuer string
-	Role   meta.RepositoryRole
+	// Role is a built-in role or the name of a custom one.
+	Role meta.RepositoryRole
+}
+
+// scoped reports whether spec asks for a binding with a scope.
+func (spec RoleBindingSpec) scoped() bool {
+	return len(spec.Repositories) > 0 || len(spec.Paths) > 0 || len(spec.ExcludePaths) > 0
 }
 
 // RoleBindingQuery selects bindings. Zero fields do not filter.
@@ -76,6 +97,12 @@ type RoleBindingQuery struct {
 	// ClaimValue matches a value of any issuer, so that bindings left from
 	// an earlier issuer are found too.
 	ClaimValue string
+	// GroupID selects the bindings on a group of users.
+	GroupID int64
+	// Scoped selects the bindings with a scope.
+	Scoped bool
+	// Role selects the bindings of a role, built in or custom.
+	Role string
 }
 
 // RoleBindingsEnabled reports whether roles may be given.
@@ -90,11 +117,21 @@ func (s *Service) ListRoleBindings(ctx context.Context, q RoleBindingQuery, afte
 	if err := errors.Join(checkText("repository", q.Repository), checkText("claim_value", q.ClaimValue)); err != nil {
 		return nil, err
 	}
-	if q.UserID != 0 && q.ClaimValue != "" {
-		return nil, &config.FieldError{Path: "claim_value", Msg: "a binding is on a user or on a claim value; filter by one of them"}
+	if q.UserID != 0 && q.ClaimValue != "" || q.GroupID != 0 && (q.UserID != 0 || q.ClaimValue != "") {
+		return nil, &config.FieldError{Path: "claim_value", Msg: "a binding is on a user, on a group or on a claim value; filter by one of them"}
 	}
-	bs, err := s.roles.ListRoleBindings(ctx, meta.RoleBindingFilter{Repository: q.Repository,
-		Subject: meta.UserSubject(q.UserID), ClaimValue: q.ClaimValue, After: after, Limit: limit})
+	if err := checkText("role", q.Role); err != nil {
+		return nil, err
+	}
+	f := meta.RoleBindingFilter{Repository: q.Repository, Subject: meta.UserSubject(q.UserID), ClaimValue: q.ClaimValue,
+		Role: meta.RepositoryRole(q.Role), After: after, Limit: limit}
+	if q.GroupID != 0 {
+		f.Subject = meta.GroupSubject(q.GroupID)
+	}
+	if q.Scoped {
+		f.Source = meta.RepositoryPatterns
+	}
+	bs, err := s.roles.ListRoleBindings(ctx, f)
 	if err != nil {
 		return nil, fmt.Errorf("admin: list role bindings: %w", err)
 	}
@@ -149,7 +186,18 @@ func (s *Service) CreateRoleBinding(ctx context.Context, actor string, spec Role
 		return RoleBinding{}, err
 	}
 	var errs []error
-	source, err := s.checkBoundRepository(ctx, spec.Repository, spec.Role)
+	var scope *meta.RoleScope
+	source, err := meta.RepositoryPatterns, error(nil)
+	if spec.scoped() {
+		scope = &meta.RoleScope{Repositories: spec.Repositories, Paths: spec.Paths, ExcludePaths: spec.ExcludePaths}
+		if spec.Repository != "" {
+			errs = append(errs, &config.FieldError{Path: "repository", Msg: "give repository, for a binding on one repository, or repositories, for one with patterns or paths, not both"})
+		}
+		errs = append(errs, scopePatterns(*scope))
+		_, err = s.checkRole(ctx, spec.Role)
+	} else {
+		source, err = s.checkBoundRepository(ctx, spec.Repository, spec.Role)
+	}
 	if err != nil && !errors.Is(err, config.ErrInvalid) {
 		return RoleBinding{}, err
 	}
@@ -162,12 +210,19 @@ func (s *Service) CreateRoleBinding(ctx context.Context, actor string, spec Role
 		return RoleBinding{}, err
 	}
 	b, err := s.roles.CreateRoleBinding(ctx, meta.RoleBinding{Subject: subject, Repository: spec.Repository, Source: source,
-		Role: spec.Role, CreatedAt: s.now(), CreatedBy: actor})
+		Role: spec.Role, Scope: scope, CreatedAt: s.now(), CreatedBy: actor})
 	switch {
 	case errors.Is(err, meta.ErrConflict):
 		return RoleBinding{}, fmt.Errorf("admin: create role binding on %q: %w", spec.Repository, ErrRoleBindingConflict)
+	case errors.Is(err, meta.ErrInvalid):
+		// The custom role, deleted since it was checked.
+		if _, err := s.checkRole(ctx, spec.Role); err != nil {
+			return RoleBinding{}, err
+		}
+		return RoleBinding{}, fmt.Errorf("admin: create role binding: %w", err)
 	case errors.Is(err, meta.ErrNotFound):
-		// The user or the runtime repository, deleted since it was checked.
+		// The user, the group or the runtime repository, deleted since it
+		// was checked.
 		if _, err := s.bindingSubject(ctx, spec); err != nil {
 			return RoleBinding{}, err
 		}
@@ -191,16 +246,29 @@ func (s *Service) SetRoleBindingRole(ctx context.Context, actor string, id int64
 		return RoleBinding{}, roleBindingError(err, "change", id)
 	}
 	gone := fmt.Errorf("admin: change role binding %d: %w", id, ErrRoleBindingRepository)
-	if _, err := s.Get(ctx, b.Repository); errors.Is(err, ErrNotFound) {
-		return RoleBinding{}, gone
-	}
-	switch source, err := s.checkBoundRepository(ctx, b.Repository, role); {
-	case err != nil:
-		return RoleBinding{}, err
-	case source != b.Source:
-		return RoleBinding{}, gone
+	if b.Source == meta.RepositoryPatterns {
+		// On names, not on a repository that can be gone.
+		if _, err := s.checkRole(ctx, role); err != nil {
+			return RoleBinding{}, err
+		}
+	} else {
+		if _, err := s.Get(ctx, b.Repository); errors.Is(err, ErrNotFound) {
+			return RoleBinding{}, gone
+		}
+		switch source, err := s.checkBoundRepository(ctx, b.Repository, role); {
+		case err != nil:
+			return RoleBinding{}, err
+		case source != b.Source:
+			return RoleBinding{}, gone
+		}
 	}
 	b, was, err := s.roles.SetRoleBindingRole(ctx, id, role)
+	if errors.Is(err, meta.ErrInvalid) {
+		// The custom role, deleted since it was checked.
+		if _, err := s.checkRole(ctx, role); err != nil {
+			return RoleBinding{}, err
+		}
+	}
 	if err != nil {
 		return RoleBinding{}, roleBindingError(err, "change", id)
 	}
@@ -245,9 +313,9 @@ func (s *Service) rolesWritable(actor string) error {
 // and returns where the repository is declared. Every problem of the
 // request is a *config.FieldError.
 func (s *Service) checkBoundRepository(ctx context.Context, name string, role meta.RepositoryRole) (meta.RepositorySource, error) {
-	var roleErr error
-	if !role.Valid() {
-		roleErr = &config.FieldError{Path: "role", Msg: "must be reader, publisher or maintainer"}
+	_, roleErr := s.checkRole(ctx, role)
+	if roleErr != nil && !errors.Is(roleErr, config.ErrInvalid) {
+		return "", roleErr
 	}
 	if name == "" {
 		return "", errors.Join(&config.FieldError{Path: "repository", Msg: "is required"}, roleErr)
@@ -304,6 +372,27 @@ func (s *Service) checkGroupBindings(ctx context.Context, r config.Repository) e
 	}
 }
 
+// checkRole returns what role allows: a built-in role's actions, or those
+// of the custom role of that name. A role that is neither is a
+// *config.FieldError at "role".
+func (s *Service) checkRole(ctx context.Context, role meta.RepositoryRole) (meta.RoleActions, error) {
+	if role.Valid() {
+		return role.Actions(), nil
+	}
+	unknown := &config.FieldError{Path: "role", Msg: "must be reader, publisher, maintainer or the name of a custom role"}
+	if s.customRoles == nil || !meta.ValidRoleName(string(role)) {
+		return 0, unknown
+	}
+	r, err := s.customRoles.GetCustomRole(ctx, string(role))
+	switch {
+	case errors.Is(err, meta.ErrNotFound):
+		return 0, unknown
+	case err != nil:
+		return 0, fmt.Errorf("admin: custom role %q: %w", role, err)
+	}
+	return r.Actions, nil
+}
+
 func noRepository(name string) error {
 	return &config.FieldError{Path: "repository", Msg: fmt.Sprintf("there is no repository %q", name)}
 }
@@ -313,13 +402,24 @@ func (s *Service) bindingSubject(ctx context.Context, spec RoleBindingSpec) (met
 	invalid := func(path, msg string) (meta.RoleSubject, error) {
 		return meta.RoleSubject{}, &config.FieldError{Path: path, Msg: msg}
 	}
-	v, iss := spec.ClaimValue, cmp.Or(spec.Issuer, s.issuer())
-	issuers := s.claimIssuers()
-	if iss == "" && len(issuers) == 1 {
-		iss = issuers[0]
-	}
 	switch {
-	case spec.UserID != 0 && v != "":
+	case spec.GroupID != 0 && (spec.UserID != 0 || spec.ClaimValue != ""):
+		return invalid("group_id", "give a user, a group or a claim value, not several")
+	case spec.GroupID < 0:
+		return invalid("group_id", "must be a group's numeric id")
+	case spec.GroupID != 0 && spec.Issuer != "":
+		return invalid("issuer", "is for a claim value; a group has its own mappings")
+	case spec.GroupID != 0:
+		if s.groups == nil {
+			return invalid("group_id", "groups of users are not available")
+		}
+		if _, err := s.groups.GetUserGroup(ctx, spec.GroupID); errors.Is(err, meta.ErrNotFound) {
+			return invalid("group_id", fmt.Sprintf("there is no user group %d", spec.GroupID))
+		} else if err != nil {
+			return meta.RoleSubject{}, userGroupError(err, "bind", spec.GroupID)
+		}
+		return meta.GroupSubject(spec.GroupID), nil
+	case spec.UserID != 0 && spec.ClaimValue != "":
 		return invalid("claim_value", "give a user or a claim value, not both")
 	case spec.UserID < 0:
 		return invalid("user_id", "must be a user's numeric id")
@@ -332,8 +432,28 @@ func (s *Service) bindingSubject(ctx context.Context, spec RoleBindingSpec) (met
 			return meta.RoleSubject{}, userStoreError(err, "bind", spec.UserID)
 		}
 		return meta.UserSubject(spec.UserID), nil
+	case spec.ClaimValue == "":
+		return invalid("claim_value", "a user, a group or a claim value is required")
+	}
+	return s.claimSubject(spec.Issuer, spec.ClaimValue)
+}
+
+// claimSubject returns the subject that is the claim value v of the
+// issuer asked for, checked and as a sign-in has it: a binding's subject,
+// and what a mapping of a group of users names. Problems are
+// *config.FieldError at "issuer" or "claim_value".
+func (s *Service) claimSubject(issuer, v string) (meta.RoleSubject, error) {
+	invalid := func(path, msg string) (meta.RoleSubject, error) {
+		return meta.RoleSubject{}, &config.FieldError{Path: path, Msg: msg}
+	}
+	iss := cmp.Or(issuer, s.issuer())
+	issuers := s.claimIssuers()
+	if iss == "" && len(issuers) == 1 {
+		iss = issuers[0]
+	}
+	switch {
 	case v == "":
-		return invalid("claim_value", "a user or a claim value is required")
+		return invalid("claim_value", "is required")
 	case len(issuers) == 0:
 		return invalid("claim_value", "claim values need single sign-on or a directory, and none of ui.oidc, ui.oidc_providers, ui.ldap and ui.proxy_sign_in is configured; name a user instead")
 	case iss == "":
@@ -418,11 +538,23 @@ func (s *Service) explainBindings(ctx context.Context, bs []meta.RoleBinding) ([
 	if err != nil {
 		return nil, err
 	}
+	groups := map[int64]*meta.UserGroup{}
 	out := make([]RoleBinding, len(bs))
 	for i, b := range bs {
 		out[i] = RoleBinding{RoleBinding: b}
 		if u, ok := users[b.Subject.UserID]; ok {
 			out[i].User = &u
+		}
+		if id := b.Subject.GroupID; id != 0 && s.groups != nil {
+			if _, read := groups[id]; !read {
+				groups[id] = nil
+				if g, err := s.groups.GetUserGroup(ctx, id); err == nil {
+					groups[id] = &g
+				} else if !errors.Is(err, meta.ErrNotFound) {
+					return nil, userGroupError(err, "read", id)
+				}
+			}
+			out[i].Group = groups[id]
 		}
 		if out[i].Problem = s.bindingProblem(out[i]); out[i].Problem == "" {
 			out[i].Note = s.bindingNote(out[i])
@@ -437,6 +569,11 @@ func (s *Service) bindingProblem(b RoleBinding) string {
 	switch {
 	case !s.RoleBindingsEnabled():
 		return "auth.repository_roles.enabled is off"
+	case !b.Role.Valid() && b.Actions == 0:
+		return "the custom role has no action this release knows"
+	case b.Source == meta.RepositoryPatterns:
+		// On names: no repository to be gone.
+		return ""
 	case !b.Grants(s.cfg.DeclaresRepository) && b.Source == meta.RepositoryInFile:
 		return "the configuration file no longer declares this repository"
 	case !b.Grants(s.cfg.DeclaresRepository):
@@ -451,10 +588,16 @@ func (s *Service) bindingProblem(b RoleBinding) string {
 // an admin may have kept.
 const NoteDisabled = "the user is disabled and cannot sign in; any tokens of theirs that were not revoked keep this access"
 
+// NoteLimitedToPaths is the Note of a binding limited to paths.
+const NoteLimitedToPaths = "limited to paths: it counts for package clients and for the tokens of the people it is given to, " +
+	"not in the web UI and the API, which show a repository as a whole; on a proxy it does not limit reads"
+
 // bindingNote returns b's Note.
 func (s *Service) bindingNote(b RoleBinding) string {
 	const kept = "; people who signed in before keep this access in their tokens and open sessions until they are disabled or it is deleted"
 	switch {
+	case b.Source == meta.RepositoryPatterns && b.Scope != nil && (len(b.Scope.Paths) > 0 || len(b.Scope.ExcludePaths) > 0):
+		return NoteLimitedToPaths
 	case b.Subject.ClaimValue != "" && slices.Contains(s.claimIssuers(), b.Subject.Issuer):
 	case b.Subject.ClaimValue != "" && strings.HasPrefix(b.Subject.Issuer, config.DirectoryIssuerPrefix):
 		return "the group is of directory " + b.Subject.Issuer + ", which is not the one of ui.ldap now" + kept
@@ -521,6 +664,23 @@ func (s *Service) auditRoleBinding(ctx context.Context, action, actor string, b 
 	}
 	attrs := []slog.Attr{slog.Int64("binding_id", b.ID), slog.String("source", string(b.Source)), slog.String("role", string(b.Role))}
 	reason := fmt.Sprintf("binding=%d role=%s", b.ID, b.Role)
+	name := b.Repository
+	if b.Scope != nil {
+		// The event's name is one string: the patterns as they were typed.
+		if name = strings.Join(b.Scope.Repositories, ","); len(name) > meta.MaxBindingRepository {
+			name = name[:strings.LastIndexByte(name[:meta.MaxBindingRepository], ',')] + ",..."
+		}
+		reason += fmt.Sprintf(" repositories=%q", b.Scope.Repositories)
+		attrs = append(attrs, slog.Any("repositories", b.Scope.Repositories))
+		if len(b.Scope.Paths) > 0 {
+			reason += fmt.Sprintf(" paths=%q", b.Scope.Paths)
+			attrs = append(attrs, slog.Any("paths", b.Scope.Paths))
+		}
+		if len(b.Scope.ExcludePaths) > 0 {
+			reason += fmt.Sprintf(" exclude_paths=%q", b.Scope.ExcludePaths)
+			attrs = append(attrs, slog.Any("exclude_paths", b.Scope.ExcludePaths))
+		}
+	}
 	if was != "" {
 		reason += " was=" + string(was)
 		attrs = append(attrs, slog.String("was", string(was)))
@@ -528,12 +688,15 @@ func (s *Service) auditRoleBinding(ctx context.Context, action, actor string, b 
 	if b.Subject.UserID != 0 {
 		reason += fmt.Sprintf(" user_id=%d", b.Subject.UserID)
 		attrs = append(attrs, slog.Int64("user_id", b.Subject.UserID))
+	} else if b.Subject.GroupID != 0 {
+		reason += fmt.Sprintf(" group_id=%d", b.Subject.GroupID)
+		attrs = append(attrs, slog.Int64("group_id", b.Subject.GroupID))
 	} else {
 		reason += fmt.Sprintf(" claim_value=%q issuer=%s", b.Subject.ClaimValue, b.Subject.Issuer)
 		attrs = append(attrs, slog.String("claim_value", b.Subject.ClaimValue), slog.String("issuer", b.Subject.Issuer))
 	}
 	err := s.audit.Activity(ctx, audit.Request{Principal: actor}, audit.Activity{
-		Action: action, Coordinates: coord.Coordinates{Ecosystem: meta.AuditEcosystemRoleBinding, Name: b.Repository},
+		Action: action, Coordinates: coord.Coordinates{Ecosystem: meta.AuditEcosystemRoleBinding, Name: name},
 		Reason: reason, Attrs: attrs,
 	})
 	if err != nil {

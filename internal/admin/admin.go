@@ -310,6 +310,12 @@ type Options struct {
 	// without Users: the role binding operations fail, and so does creating
 	// a personal token while auth.repository_roles is on.
 	RoleBindings meta.RoleBindings
+	// CustomRoles and UserGroups store the custom roles and the groups of
+	// users that bindings can name (ADR 0139). Nil: RoleBindings itself
+	// when it is such a store, as the metadata store is; else their
+	// operations fail and a binding names neither.
+	CustomRoles meta.CustomRoles
+	UserGroups  meta.UserGroups
 }
 
 // PasswordHasher hashes a new password; *users.Hasher is one.
@@ -352,6 +358,9 @@ type Service struct {
 	documents meta.Documents
 	packager  func(format string) format.CachedPackager
 	roles     meta.RoleBindings
+	// customRoles and groups are nil without roles.
+	customRoles meta.CustomRoles
+	groups      meta.UserGroups
 }
 
 // New returns a Service for o.
@@ -369,6 +378,15 @@ func New(o Options) (*Service, error) {
 		documents: o.Documents, packager: o.CachedPackager}
 	if o.Users != nil {
 		s.roles = o.RoleBindings
+	}
+	if s.roles != nil {
+		s.customRoles, s.groups = o.CustomRoles, o.UserGroups
+		if cr, ok := s.roles.(meta.CustomRoles); ok && s.customRoles == nil {
+			s.customRoles = cr
+		}
+		if ug, ok := s.roles.(meta.UserGroups); ok && s.groups == nil {
+			s.groups = ug
+		}
 	}
 	if s.now == nil {
 		s.now = time.Now

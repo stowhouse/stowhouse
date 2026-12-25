@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -281,7 +282,7 @@ func (a *Authenticator) ReadableRepositories(id Identity) []string {
 	}
 	out := []string{}
 	if id.e != nil {
-		own := id.e.rights.readable()
+		own := id.e.rights.readable(maps.Keys(a.openRepositories()))
 		if own == nil {
 			return nil
 		}
