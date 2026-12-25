@@ -61,7 +61,7 @@ type Session struct {
 	// DeleteSessionsByUser remove sessions by it.
 	UserID int64
 	// MFA is the second factor the session was signed in with (ADR 0120),
-	// SessionMFATOTP or SessionMFARecovery; empty for none, and for every
+	// SessionMFATOTP, SessionMFARecovery or SessionMFAKey; empty for none, and for every
 	// session a previous-release replica made.
 	MFA string
 	// ClientIP and Browser are where the session was signed in from: the
@@ -168,7 +168,7 @@ func (s Session) validate() error {
 	case s.UserID < 0:
 		return invalid("session %q: user ID is negative", s.Subject)
 	}
-	if s.MFA != "" && s.MFA != SessionMFATOTP && s.MFA != SessionMFARecovery {
+	if s.MFA != "" && s.MFA != SessionMFATOTP && s.MFA != SessionMFARecovery && s.MFA != SessionMFAKey {
 		return invalid("session %q: second factor %q is unknown", s.Subject, s.MFA)
 	}
 	if !storable(s.CSRFToken) {

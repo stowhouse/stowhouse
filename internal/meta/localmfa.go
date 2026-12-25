@@ -60,6 +60,9 @@ type MFASignIn struct {
 // sessions of a user removes their sign-ins in progress too, DeleteUser the
 // factors, and UnlockUser clears the lockout of codes as well.
 type LocalMFA interface {
+	// SecurityKeys are the keys a user has beside the authenticator.
+	SecurityKeys
+
 	// EnrolTOTP makes t, with recovery as the only recovery codes, the
 	// second factor of a local user, in place of any they have, and sets
 	// their MFAEnrolledAt to t.EnrolledAt; t.LastStep is the step of the

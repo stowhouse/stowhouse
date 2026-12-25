@@ -683,6 +683,8 @@ type message struct {
 	RecoveryCodes []string
 	Links         []session.Link
 	Next          *session.Link
+	Keys          []session.KeyRow
+	Key           *session.KeyForm
 }
 
 // PageWriter returns the function that writes a message page (an error, "not
@@ -696,7 +698,7 @@ func PageWriter(cfg *config.Config) session.PageFunc {
 		var buf bytes.Buffer
 		if err := pages["message.html"].ExecuteTemplate(&buf, "layout", view{Title: p.Title, Site: st,
 			Page: message{Title: p.Title, Message: p.Message, SignIn: p.SignIn, Choices: p.Choices, Form: p.Form,
-				Authenticator: p.Authenticator, RecoveryCodes: p.RecoveryCodes, Links: p.Links, Next: p.Next}}); err != nil {
+				Authenticator: p.Authenticator, RecoveryCodes: p.RecoveryCodes, Links: p.Links, Next: p.Next, Keys: p.Keys, Key: p.Key}}); err != nil {
 			session.WritePlainPage(w, status, p)
 			return
 		}
