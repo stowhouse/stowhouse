@@ -433,3 +433,40 @@ func TestDeny(t *testing.T) {
 		t.Errorf("failures %v", obs.failures)
 	}
 }
+
+// TestProvisionsOnly checks which identities a SCIM client may be: a token
+// whose only scope is scim, and nothing that holds more or stands for a
+// person. The scope itself opens no repository and no admin action.
+func TestProvisionsOnly(t *testing.T) {
+	cfg := testConfig(t, false, fmt.Sprintf("    - {name: p-scim, sha256: %s, repositories: [\"*\"], scopes: [scim]}\n"+
+		"    - {name: p-admin, sha256: %s, repositories: [\"*\"], scopes: [admin]}\n"+
+		"    - {name: p-reader, sha256: %s, repositories: [\"*\"], scopes: [read]}\n"+
+		"    - {name: p-most, sha256: %s, repositories: [\"*\"], scopes: [read, write, delete]}\n",
+		Hash("stw_p_scim"), Hash("stw_p_admin"), Hash("stw_p_reader"), Hash("stw_p_all")))
+	a, err := New(Options{Config: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for token, want := range map[string]bool{"scim": true, "admin": false, "reader": false, "all": false} {
+		if got := identity(t, a, "stw_p_"+token).ProvisionsOnly(); got != want {
+			t.Errorf("ProvisionsOnly of %s = %v, want %v", token, got, want)
+		}
+	}
+	if (Identity{}).ProvisionsOnly() {
+		t.Errorf("the anonymous identity provisions")
+	}
+	id := identity(t, a, "stw_p_scim")
+	for _, action := range []Action{ActionRead, ActionWrite, ActionDelete, ActionAdmin} {
+		for _, repo := range []string{"npm", "pypi", ""} {
+			if err := a.Authorize(id, repo, action, "x"); !errors.Is(err, ErrForbidden) {
+				t.Errorf("a provisioning token: %s on %q = %v, want forbidden", action, repo, err)
+			}
+		}
+	}
+	// A person's token never has the scope, whatever their role.
+	for _, role := range []string{"admin", "viewer", "none"} {
+		if PersonalTokenScope(role, config.ScopeSCIM) {
+			t.Errorf("a personal token of role %s may hold the scim scope", role)
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/ui"
@@ -150,5 +151,62 @@ func TestCustomRoleAndUserGroupPages(t *testing.T) {
 	}
 	if r := post(ui.RolesPath+"/janitor/delete", url.Values{}); r.code != http.StatusSeeOther || r.header.Get("Location") != ui.RolesPath+"?done=deleted" {
 		t.Errorf("delete role = %d to %q\n%s", r.code, r.header.Get("Location"), r.body)
+	}
+}
+
+// TestProvisionedBySCIM checks that the pages say which users and groups
+// an identity provider provisioned (ADR 0141), and offer no change of a
+// provisioned group's settings or members: only its role bindings.
+func TestProvisionedBySCIM(t *testing.T) {
+	e := newEnvConfig(t, true, nil, rolesOn)
+	sc, csrf := e.signIn(t, "alice", "admins")
+	now := time.Now()
+	p, _, err := e.store.ProvisionSCIMUser(t.Context(), meta.SCIMProvision{Client: "okta", Issuer: e.idp.URL, Subject: "pat-sub",
+		UserName: "pat@example.com", DisplayName: "Pat " + hostile, At: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := e.store.CreateUserGroup(t.Context(), meta.UserGroup{Name: "payments", ExternalID: "00g-pay", ManagedBy: "okta", CreatedAt: now, CreatedBy: "scim:okta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.store.ChangeSCIMGroupMembers(t.Context(), meta.SCIMMemberChange{GroupID: g.ID, ManagedBy: "okta", Issuer: e.idp.URL,
+		Add: []int64{p.User.ID}, At: now, By: "scim:okta"}); err != nil {
+		t.Fatal(err)
+	}
+
+	users := mainContent(t, e.get(t, ui.UsersPath, sc).body)
+	wantIn(t, "users", users, "pat-sub", `title="Provisioned over SCIM by the client okta">SCIM</span>`)
+	if strings.Count(users, ">SCIM</span>") != 1 {
+		t.Errorf("the users page marks somebody else as provisioned:\n%s", users)
+	}
+	r := e.get(t, ui.UsersPath+"/"+id(p.User.ID), sc)
+	wantIn(t, "user", r.body, "Provisioned by SCIM, by the client <code>okta</code>", "payments")
+	wantNotIn(t, "user", r.body, "<script>alert")
+
+	wantIn(t, "groups", mainContent(t, e.get(t, ui.UserGroupsPath, sc).body), "payments", `title="Provisioned over SCIM by the client okta">SCIM</span>`)
+	group := ui.UserGroupsPath + "/" + id(g.ID)
+	r = e.get(t, group, sc)
+	wantHeaders(t, "group", r)
+	wantIn(t, "group", r.body, "Provisioned by SCIM.", "<code>okta</code>", `href="/ui/users/`+id(p.User.ID)+`"`, "00g-pay", "/ui/role-bindings/new?group_id="+id(g.ID))
+	wantNotIn(t, "group", r.body, `name="mappings"`, `id="name"`, group+"/members/"+id(p.User.ID)+"/remove", `name="user_id"`, ">Save<")
+
+	// A crafted form changes nothing either.
+	post := func(path string, v url.Values) reply {
+		t.Helper()
+		v.Set("csrf", csrf)
+		return e.post(t, path, v, sc)
+	}
+	if r := post(group, url.Values{"name": {"mine-now"}}); r.code != http.StatusConflict {
+		t.Errorf("rename a provisioned group = %d", r.code)
+	}
+	if r := post(group+"/members/"+id(p.User.ID)+"/remove", url.Values{}); r.code != http.StatusConflict {
+		t.Errorf("remove a member of a provisioned group = %d", r.code)
+	}
+	if r := post(group+"/members", url.Values{"user_id": {id(p.User.ID)}}); r.code != http.StatusConflict {
+		t.Errorf("add a member to a provisioned group = %d", r.code)
+	}
+	if got, err := e.store.GetUserGroup(t.Context(), g.ID); err != nil || got.Name != "payments" || got.Members != 1 {
+		t.Errorf("the group after the refused changes = %+v, %v", got, err)
 	}
 }

@@ -151,7 +151,7 @@
 
 {{define "tokenowner"}}{{if not .OwnerUserID}}<span class="muted">service token</span>{{else if .Owner}}{{with .Owner}}<a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> <span class="muted">{{.Kind}}</span>{{if .Disabled}} <span class="badge warn">disabled</span>{{end}}{{end}}{{else if .Mine}}you{{else}}user {{.OwnerUserID}}{{end}}{{end}}
 
-{{define "userkind"}}{{if .Local}}<span class="badge accent">local</span>{{else}}<span class="badge muted">{{.Kind}}</span>{{end}}{{end}}
+{{define "userkind"}}{{if .Local}}<span class="badge accent">local</span>{{else}}<span class="badge muted">{{.Kind}}</span>{{end}}{{if .ProvisionedBy}} <span class="badge muted" title="Provisioned over SCIM by the client {{.ProvisionedBy}}">SCIM</span>{{end}}{{end}}
 
 {{define "userstate"}}{{if .Deleted}}<span class="badge bad">deleted</span>{{else if .Disabled}}<span class="badge bad">disabled</span>{{else}}<span class="badge good">enabled</span>{{end}}{{end}}
 

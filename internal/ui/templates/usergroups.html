@@ -10,7 +10,7 @@
   <thead><tr><th scope="col">Group</th><th scope="col">Members added</th><th scope="col">Mapped from</th><th scope="col">Created</th></tr></thead>
   <tbody>
   {{range .Groups}}<tr>
-    <th scope="row"><a href="/ui/user-groups/{{.ID}}"><bdi>{{.Name}}</bdi></a>{{with .Description}}<br><span class="muted">{{.}}</span>{{end}}</th>
+    <th scope="row"><a href="/ui/user-groups/{{.ID}}"><bdi>{{.Name}}</bdi></a>{{if .ManagedBy}} <span class="badge muted" title="Provisioned over SCIM by the client {{.ManagedBy}}">SCIM</span>{{end}}{{with .Description}}<br><span class="muted">{{.}}</span>{{end}}</th>
     <td>{{.Members}}</td>
     <td>{{range $i, $m := .Mappings}}{{if $i}}<br>{{end}}<code>{{$m.ClaimValue}}</code>{{else}}<span class="muted">nothing</span>{{end}}</td>
     <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> <span class="muted">by {{.CreatedBy}}</span></td>

@@ -114,14 +114,16 @@ type tokenOwner struct {
 }
 
 // PersonalTokenScope reports whether a personal token of a user with role
-// (meta.UserRoleAdmin or UserRoleViewer) may carry scope: an admin's any,
+// (meta.UserRoleAdmin or UserRoleViewer) may carry scope: an admin's any but scim,
 // a viewer's reads only (read and viewer; not replicate, which bypasses
 // read-time policy). Role none and an unknown role may carry none. It is
 // about the role alone; OwnerRights adds the roles on repositories.
 func PersonalTokenScope(role, scope string) bool {
 	switch role {
 	case meta.UserRoleAdmin:
-		return true
+		// Not scim: the token of a provisioning client is a service token,
+		// which does not stop when the admin who made it leaves.
+		return scope != config.ScopeSCIM
 	case meta.UserRoleViewer:
 		return scope == config.ScopeRead || scope == config.ScopeViewer
 	}
