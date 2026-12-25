@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/blob"
@@ -314,7 +315,7 @@ func (b Build) Normalize() (Build, error) {
 		b.StartedAt = toDB(b.StartedAt)
 	}
 	var err error
-	if b.BuildDetails, err = b.BuildDetails.normalize(b.StartedAt); err != nil {
+	if b.BuildDetails, err = b.normalize(b.StartedAt); err != nil {
 		return b, err
 	}
 	return b, nil
@@ -379,4 +380,40 @@ func checkArtifactFiles(as []BuildArtifact, limit int) error {
 
 func errBuildNotFound(name, number string) error {
 	return fmt.Errorf("meta: build %q %q: %w", name, number, ErrNotFound)
+}
+
+// RedactedEnvironmentValue stands for the value of an environment variable
+// whose name looks like a secret's.
+const RedactedEnvironmentValue = "[redacted]"
+
+// secretEnvironmentWords are the parts of a name that mark a variable as a
+// secret: a build record is read by everyone who reads its artifacts.
+var secretEnvironmentWords = []string{"TOKEN", "SECRET", "PASSWORD", "PASSWD", "PASSPHRASE", "PWD", "CREDENTIAL", "KEY", "AUTH", "COOKIE",
+	"SESSION", "PRIVATE", "SIGNATURE", "CERT", "DSN", "CONNECTION_STRING", "NETRC", "BEARER", "SAS"}
+
+// SecretEnvironment reports whether an environment variable of this name,
+// or with this value, is not for a build record: the name has a word that
+// marks a secret, or the value looks like a key, an authorization header or
+// a URL with a password.
+func SecretEnvironment(name, value string) bool {
+	upper := strings.ToUpper(name)
+	if upper == "PWD" || upper == "OLDPWD" { // The working directory.
+		return false
+	}
+	for _, w := range secretEnvironmentWords {
+		if strings.Contains(upper, w) {
+			return true
+		}
+	}
+	lower := strings.ToLower(value)
+	if strings.Contains(value, "-----BEGIN") || strings.HasPrefix(lower, "bearer ") || strings.HasPrefix(lower, "basic ") {
+		return true
+	}
+	if i := strings.Index(value, "://"); i > 0 {
+		rest := value[i+3:]
+		if at := strings.IndexByte(rest, '@'); at > 0 && !strings.ContainsAny(rest[:at], "/?#") && strings.Contains(rest[:at], ":") {
+			return true
+		}
+	}
+	return false
 }

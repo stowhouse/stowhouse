@@ -8580,7 +8580,75 @@ components:
         artifacts:
           type: array
           description: What the build published, 1 to 500 artifacts with at most 5000 files together. The first of a new build name decides whose the name is.
-          items: {$ref: '#/components/schemas/BuildArtifactRef'}
+          items: {$ref: '#/components/schemas/BuildRecordedArtifactRef'}
+        finished_at: {type: string, format: date-time, description: 'When the CI run ended; not before `started_at` (ADR 0145).'}
+        vcs: {$ref: '#/components/schemas/BuildVCS'}
+        agent: {$ref: '#/components/schemas/BuildAgent'}
+        environment:
+          type: object
+          description: |
+            Environment variables the job chose to record, at most 64, by name. A value
+            whose name or content looks like a secret's (a name with TOKEN, SECRET, KEY,
+            PASSWORD and the like; a private key, an authorization header, a URL with a
+            password) is stored as `[redacted]`. Shown only to a caller that may read every
+            artifact of the build.
+          additionalProperties: {type: string}
+        issues:
+          type: array
+          description: Tickets the build resolves or pages about it, at most 100.
+          items: {$ref: '#/components/schemas/BuildIssue'}
+        dependencies:
+          type: array
+          description: |
+            What the build used, at most 5000, as the job says: nothing is checked against
+            what is stored. One with a `repository` is shown only to who may read that
+            package there.
+          items: {$ref: '#/components/schemas/BuildDependency'}
+    BuildRecordedArtifactRef:
+      type: object
+      description: 'A stored version (`package` and `version`) or a generic repository''s file (`path`), and the module of the build that made it.'
+      required: [repository]
+      additionalProperties: false
+      properties:
+        repository: {type: string}
+        package: {type: string, description: 'The package as its clients spell it; an image without the repository.'}
+        version: {type: string, description: 'The version as its clients spell it; of an image, a tag or a manifest digest.'}
+        path: {type: string}
+        sha256: {type: string, description: 'With `path`: refuse the build (409) when the file has another digest.'}
+        module: {type: string, description: 'The part of the build that made it, at most 1024 bytes.'}
+    BuildVCS:
+      type: object
+      description: Where the source is; `revision` is its commit.
+      additionalProperties: false
+      properties:
+        url: {type: string, description: A URL without a user name or password.}
+        branch: {type: string}
+    BuildAgent:
+      type: object
+      description: The CI system that ran the build.
+      additionalProperties: false
+      properties:
+        name: {type: string}
+        version: {type: string}
+    BuildIssue:
+      type: object
+      description: A ticket or a page; `key` or `url` is required.
+      additionalProperties: false
+      properties:
+        key: {type: string}
+        url: {type: string}
+        summary: {type: string}
+    BuildDependency:
+      type: object
+      required: [package]
+      additionalProperties: false
+      properties:
+        module: {type: string, description: The part of the build that used it.}
+        repository: {type: string, description: 'The repository it was taken from, when the job knows.'}
+        package: {type: string}
+        version: {type: string}
+        sha256: {type: string, description: The SHA-256 of its file. `used_by(...)` of a query finds stored artifacts by it.}
+        scope: {type: string, description: 'How it was used, in the build tool''s word: compile, dev, test.'}
     BuildArtifactRef:
       type: object
       description: 'A stored version (`package` and `version`) or a generic repository''s file (`path`).'
@@ -8610,6 +8678,7 @@ components:
         tag: {type: string, description: The tag an image was recorded by.}
         path: {type: string, description: The path of a generic repository's file.}
         state: {type: string, enum: [present, changed, gone], description: 'What the repository holds now: what was recorded, other bytes, or nothing.'}
+        module: {type: string, description: The part of the build that made it.}
         files:
           type: array
           description: The files when the build was recorded; none for an image.
@@ -8726,6 +8795,22 @@ components:
           type: array
           items: {$ref: '#/components/schemas/BuildArtifact'}
         hidden_artifacts: {type: integer, description: How many artifacts the caller may not read. Absent for none.}
+        finished_at: {type: string, format: date-time, description: 'Absent from a list, as is all that follows.'}
+        duration_seconds: {type: number, description: 'From `started_at` to `finished_at`, when both are known.'}
+        vcs: {$ref: '#/components/schemas/BuildVCS'}
+        agent: {$ref: '#/components/schemas/BuildAgent'}
+        environment:
+          type: object
+          description: Absent when some artifacts are hidden.
+          additionalProperties: {type: string}
+        issues:
+          type: array
+          items: {$ref: '#/components/schemas/BuildIssue'}
+        dependencies:
+          type: array
+          description: By module, package and version.
+          items: {$ref: '#/components/schemas/BuildDependency'}
+        hidden_dependencies: {type: integer, description: How many dependencies name a repository the caller may not read. Absent for none.}
     BuildsPage:
       type: object
       required: [builds]
@@ -8766,6 +8851,27 @@ components:
           description: Packages and paths both builds published once, with another version or content.
           items: {$ref: '#/components/schemas/BuildDiffChange'}
         unchanged: {type: integer}
+        dependencies:
+          type: object
+          description: 'What differs in what the builds used, by module and package (ADR 0145).'
+          required: [added, removed, changed, unchanged]
+          properties:
+            added:
+              type: array
+              items: {$ref: '#/components/schemas/BuildDependency'}
+            removed:
+              type: array
+              items: {$ref: '#/components/schemas/BuildDependency'}
+            changed:
+              type: array
+              description: Used by both under one module and name, in another version or with other content.
+              items:
+                type: object
+                required: [from, to]
+                properties:
+                  from: {$ref: '#/components/schemas/BuildDependency'}
+                  to: {$ref: '#/components/schemas/BuildDependency'}
+            unchanged: {type: integer}
     BuildPromotionRequest:
       type: object
       required: [promotions]

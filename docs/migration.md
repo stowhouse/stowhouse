@@ -254,7 +254,10 @@ that holds it.
 ### What is not carried over
 
 - Metadata of the old server's own: Artifactory properties and build info,
-  Nexus tags, download counts, staging and release bundles.
+  Nexus tags, download counts, staging and release bundles. A Build Info
+  document saved from the old server can be recorded afterwards, one at a
+  time, with `stowhouse build import` (see
+  [What a build used and where it ran](operations.md#what-a-build-used-and-where-it-ran)).
 - Files a hosted repository here makes itself (`maven-metadata.xml`,
   checksum files, `index.yaml`, `repodata/`, `dists/`). They are counted as
   generated.

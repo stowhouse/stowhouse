@@ -6770,6 +6770,63 @@ tree; a group asks all its proxies. npm does this with every install unless
   registry is configured**, so its names do leave; block
   `registry.yarnpkg.com` or do not run it.
 
+### What a build used and where it ran
+
+A [build record](#build-records) can also say what the run used and where it ran
+([ADR 0145](adr/0145-query-language-and-build-details.md)). All of it is
+optional:
+
+```json
+{
+  "started_at": "2026-12-01T10:00:00Z", "finished_at": "2026-12-01T10:02:30Z",
+  "revision": "0f343b0",
+  "vcs": {"url": "https://git.example.com/acme/web.git", "branch": "main"},
+  "agent": {"name": "github-actions", "version": "2.330"},
+  "issues": [{"key": "WEB-12", "url": "https://issues.example.com/WEB-12"}],
+  "environment": {"RUNNER_OS": "Linux"},
+  "artifacts": [{"repository": "npm-staging", "package": "@acme/web", "version": "2.1.0", "module": "ui"}],
+  "dependencies": [
+    {"module": "ui", "package": "left-pad", "version": "1.3.0", "scope": "dev",
+     "sha256": "…", "repository": "npm"}
+  ]
+}
+```
+
+`stowhouse build` writes it for you:
+
+```sh
+stowhouse artifact put -json dist/ files/web/2.1.0/ > put.json
+stowhouse build publish -ci -from-put put.json -sbom bom.cdx.json \
+  -env RUNNER_OS -env NODE_VERSION web "$GITHUB_RUN_NUMBER" npm-staging/@acme/web@2.1.0
+stowhouse build show web 1432
+stowhouse build diff web 1431 1432          # what was published and what was used
+stowhouse build promote web 1432 npm-staging=npm-prod
+stowhouse build import build-info.json      # a JFrog Build Info document
+```
+
+- **Dependencies are what the job says.** Nothing is checked against what is
+  stored. One with a `repository` is shown only to who may read that package
+  there; `hidden_dependencies` counts the others.
+- **Environment.** `publish` sends only the variables named with `-env`, never
+  the whole environment. A value whose name has `TOKEN`, `SECRET`, `KEY`,
+  `PASSWORD` or the like, or that looks like a key, an authorization header or a
+  URL with a password, is sent and stored as `[redacted]`; the server does the
+  same for other clients. This is a net and not a guarantee: name only what is
+  not secret. The environment is shown only to a caller that may read every
+  artifact of the build.
+- **`-from-put`** takes the `-json` output of `artifact put` and pins each file
+  by the digest that was uploaded. **`-sbom`** takes CycloneDX JSON; its
+  components become dependencies. **`-ci`** fills the run's URL, the revision,
+  the branch and the CI system from the variables GitHub Actions or GitLab CI
+  set.
+- **`import`** finds each artifact of the document by its SHA-256 with the
+  [file search](#file-search), which takes the `viewer` or `admin` scope, in
+  `-repo` if given. What it cannot carry over is named on stderr: artifacts the
+  server does not store or that have no SHA-256, properties and environment
+  variables not named with `-env`, and fields a record has no place for.
+  `-dry-run` shows the report and records nothing. Upload the artifacts first.
+- A list of builds does not have these fields; one build and its diff do.
+
 ## Query language
 
 With `query.enabled`, `POST /api/v1/query` finds stored files and build records

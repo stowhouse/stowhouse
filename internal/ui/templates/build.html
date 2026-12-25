@@ -4,10 +4,15 @@
   <h1>{{.Name}} {{.Number}}</h1>
   <p class="lede">Recorded <time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time>{{if .CreatedBy}} by {{.CreatedBy}}{{end}}.</p></div>
 </div>
-{{if or .URL .Revision (not .StartedAt.IsZero)}}<dl class="ledger">
+{{if or .URL .Revision (not .StartedAt.IsZero) (not .FinishedAt.IsZero) .VCSURL .Branch .AgentName .Issues}}<dl class="ledger">
   {{if not .StartedAt.IsZero}}<div><dt>Started</dt><dd><time datetime="{{iso .StartedAt}}">{{when .StartedAt}}</time></dd></div>{{end}}
+  {{if not .FinishedAt.IsZero}}<div><dt>Finished</dt><dd><time datetime="{{iso .FinishedAt}}">{{when .FinishedAt}}</time>{{if not .StartedAt.IsZero}} <span class="muted">after {{duration (.FinishedAt.Sub .StartedAt)}}</span>{{end}}</dd></div>{{end}}
+  {{if .VCSURL}}<div><dt>Source</dt><dd><code>{{.VCSURL}}</code></dd></div>{{end}}
+  {{if .Branch}}<div><dt>Branch</dt><dd><code>{{.Branch}}</code></dd></div>{{end}}
   {{if .Revision}}<div><dt>Revision</dt><dd><code>{{.Revision}}</code></dd></div>{{end}}
   {{if .URL}}<div><dt>CI run</dt><dd><a href="{{.URL}}" rel="noopener noreferrer">{{.URL}}</a></dd></div>{{end}}
+  {{if .AgentName}}<div><dt>CI system</dt><dd>{{.AgentName}}{{if .AgentVersion}} {{.AgentVersion}}{{end}}</dd></div>{{end}}
+  {{if .Issues}}<div><dt>Issues</dt><dd>{{range .Issues}}<div>{{if .URL}}<a href="{{.URL}}" rel="noopener noreferrer">{{if .Key}}{{.Key}}{{else}}{{.URL}}{{end}}</a>{{else}}{{.Key}}{{end}}{{if .Summary}} <span class="muted">{{.Summary}}</span>{{end}}</div>{{end}}</dd></div>{{end}}
 </dl>{{end}}
 <section class="panel" aria-labelledby="artifacts-h">
   <h2 id="artifacts-h">Published</h2>
@@ -25,6 +30,34 @@
   </table></div>
   {{if .Hidden}}<p class="muted">{{.Hidden}} more in repositories you may not read.</p>{{end}}
 </section>
+{{if or .Dependencies .HiddenDependencies}}<section class="panel" aria-labelledby="used-h">
+  <h2 id="used-h">Used</h2>
+  <p class="muted">What the build says it used. Nothing of it is checked against what is stored.</p>
+  {{if .Dependencies}}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Dependency</th><th scope="col">Version</th><th scope="col">Module</th><th scope="col">Scope</th><th scope="col">From</th><th scope="col">SHA-256</th></tr></thead>
+    <tbody>
+    {{range .Dependencies}}<tr>
+      <th scope="row" class="pkg">{{.Name}}</th>
+      <td>{{.Version}}</td>
+      <td>{{.Module}}</td>
+      <td>{{.Scope}}</td>
+      <td>{{if .Repo}}<a href="/ui/repositories/{{pathseg .Repo}}">{{.Repo}}</a>{{end}}</td>
+      <td>{{if not .Digest.IsZero}}<code title="{{.Digest}}">{{digest .Digest}}</code>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>{{end}}
+  {{if .HiddenDependencies}}<p class="muted">{{.HiddenDependencies}} more from repositories you may not read.</p>{{end}}
+</section>{{end}}
+{{if .Environment}}<section class="panel" aria-labelledby="env-h">
+  <h2 id="env-h">Environment</h2>
+  <p class="muted">The variables the job chose to record. A value that looked like a secret was not stored.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Variable</th><th scope="col">Value</th></tr></thead>
+    <tbody>
+    {{range $k, $v := .Environment}}<tr><th scope="row"><code>{{$k}}</code></th><td><code>{{$v}}</code></td></tr>{{end}}
+    </tbody>
+  </table></div>
+</section>{{end}}
 <section class="panel" aria-labelledby="compare-h">
   <h2 id="compare-h">Compare</h2>
   <form class="filters" method="get" action="{{.Path}}#compare-h">
@@ -42,6 +75,18 @@
     {{range .Removed}}<tr><th scope="row" class="pkg">{{template "buildartifact" .}}</th><td>{{.Repo}}</td><td>{{template "buildversion" .}}</td><td><span class="badge muted">removed</span></td></tr>{{end}}
     </tbody>
   </table></div>{{end}}
+  {{with .Used}}{{if or .DependenciesChanged .DependenciesAdded .DependenciesRemoved .DependenciesUnchanged}}
+  <h3>Used</h3>
+  <p>{{len .DependenciesChanged}} changed, {{len .DependenciesAdded}} added, {{len .DependenciesRemoved}} removed, {{.DependenciesUnchanged}} unchanged.</p>
+  {{if or .DependenciesChanged .DependenciesAdded .DependenciesRemoved}}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Dependency</th><th scope="col">Module</th><th scope="col">Before</th><th scope="col">After</th></tr></thead>
+    <tbody>
+    {{range .DependenciesChanged}}<tr><th scope="row" class="pkg">{{.To.Name}}</th><td>{{.To.Module}}</td><td>{{.From.Version}}</td><td>{{.To.Version}}{{if eq .From.Version .To.Version}} <span class="badge warn">other content or scope</span>{{end}}</td></tr>{{end}}
+    {{range .DependenciesAdded}}<tr><th scope="row" class="pkg">{{.Name}}</th><td>{{.Module}}</td><td><span class="muted">none</span></td><td>{{.Version}} <span class="badge good">added</span></td></tr>{{end}}
+    {{range .DependenciesRemoved}}<tr><th scope="row" class="pkg">{{.Name}}</th><td>{{.Module}}</td><td>{{.Version}}</td><td><span class="badge muted">removed</span></td></tr>{{end}}
+    </tbody>
+  </table></div>{{end}}
+  {{end}}{{end}}
   {{end}}
 </section>
 {{end}}{{end}}
