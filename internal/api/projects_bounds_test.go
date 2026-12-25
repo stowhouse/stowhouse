@@ -278,14 +278,14 @@ func TestProjectsRepositoryLimits(t *testing.T) {
 			for k, v := range base {
 				out[k] = v
 			}
-			for i := 0; i < len(kv); i += 2 {
+			for i := 0; i+1 < len(kv); i += 2 {
 				out[kv[i].(string)] = kv[i+1]
 			}
 			return out
 		}
 		proxy := func(name, url string, more ...any) map[string]any {
 			up := map[string]any{"url": url}
-			for i := 0; i < len(more); i += 2 {
+			for i := 0; i+1 < len(more); i += 2 {
 				up[more[i].(string)] = more[i+1]
 			}
 			return map[string]any{"name": name, "format": "npm", "type": "proxy", "policy": []string{"week"}, "upstream": up}

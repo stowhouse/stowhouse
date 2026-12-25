@@ -32,11 +32,9 @@ const (
 	// and whoever reads the registry.
 	projectRead projectLevel = iota
 	// projectManage is the project's administration: its administrators
-	// and admins.
+	// and admins. Making and deleting projects, their limits and
+	// assigning existing repositories need ActionProjects instead.
 	projectManage
-	// projectOwn makes and deletes projects, sets their limits and
-	// assigns existing repositories: admins only.
-	projectOwn
 )
 
 // AdministersProject reports whether id administers the project key: an
@@ -425,21 +423,21 @@ func (s *Service) checkProjectRole(ctx context.Context, role meta.RepositoryRole
 	return nil
 }
 
-// projectBinding returns the binding bindingID, which must be on a single
+// projectBinding checks that the binding bindingID is on a single
 // repository of the project key.
-func (s *Service) projectBinding(ctx context.Context, key string, bindingID int64) (admin.RoleBinding, error) {
+func (s *Service) projectBinding(ctx context.Context, key string, bindingID int64) error {
 	b, err := s.admin.GetRoleBinding(ctx, bindingID)
 	if err != nil {
-		return admin.RoleBinding{}, err
+		return err
 	}
 	repos, err := s.projectBindable(ctx, key)
 	if err != nil {
-		return admin.RoleBinding{}, err
+		return err
 	}
 	if source, ok := repos[b.Repository]; !ok || b.Scope != nil || b.Source != source {
-		return admin.RoleBinding{}, fmt.Errorf("api: role binding %d of project %q: %w", bindingID, key, admin.ErrRoleBindingNotFound)
+		return fmt.Errorf("api: role binding %d of project %q: %w", bindingID, key, admin.ErrRoleBindingNotFound)
 	}
-	return b, nil
+	return nil
 }
 
 // SetProjectRoleBindingRole gives a binding on a repository of the project
@@ -448,7 +446,7 @@ func (s *Service) SetProjectRoleBindingRole(ctx context.Context, id session.Iden
 	if err := authorizeProject(id, key, projectManage); err != nil {
 		return admin.RoleBinding{}, err
 	}
-	if _, err := s.projectBinding(ctx, key, bindingID); err != nil {
+	if err := s.projectBinding(ctx, key, bindingID); err != nil {
 		return admin.RoleBinding{}, err
 	}
 	if err := s.checkProjectRole(ctx, role); err != nil {
@@ -463,7 +461,7 @@ func (s *Service) DeleteProjectRoleBinding(ctx context.Context, id session.Ident
 	if err := authorizeProject(id, key, projectManage); err != nil {
 		return err
 	}
-	if _, err := s.projectBinding(ctx, key, bindingID); err != nil {
+	if err := s.projectBinding(ctx, key, bindingID); err != nil {
 		return err
 	}
 	return s.admin.DeleteRoleBinding(ctx, id.Principal, bindingID)

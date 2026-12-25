@@ -260,7 +260,7 @@ func (s *Service) DeleteProject(ctx context.Context, actor, key string) error {
 // runtime repository has now, or the reverse, is in none.
 func (s *Service) ProjectOf(ctx context.Context, name string) (string, meta.RepositorySource, error) {
 	if s.projectsReadable() != nil {
-		return "", "", nil
+		return "", "", nil //nolint:nilerr // Projects are off: no repository is in one.
 	}
 	r, err := s.projects.GetProjectRepository(ctx, name)
 	switch {
@@ -551,7 +551,7 @@ func (s *Service) UpdateProjectRepository(ctx context.Context, actor, key, name 
 	if err := s.writable(actor); err != nil {
 		return Repository{}, err
 	}
-	if _, err := s.delegatedRepository(ctx, key, name); err != nil {
+	if err := s.delegatedRepository(ctx, key, name); err != nil {
 		return Repository{}, err
 	}
 	if spec.Name == "" {
@@ -581,26 +581,26 @@ func (s *Service) DeleteProjectRepository(ctx context.Context, actor, key, name 
 	if err := s.projectsWritable(actor); err != nil {
 		return err
 	}
-	if _, err := s.delegatedRepository(ctx, key, name); err != nil {
+	if err := s.delegatedRepository(ctx, key, name); err != nil {
 		return err
 	}
 	return s.Delete(ctx, actor, name, version)
 }
 
-// delegatedRepository returns the row of name, which must be a runtime
-// repository of the project key now.
-func (s *Service) delegatedRepository(ctx context.Context, key, name string) (meta.ProjectRepository, error) {
+// delegatedRepository checks that name is a runtime repository of the
+// project key now.
+func (s *Service) delegatedRepository(ctx context.Context, key, name string) error {
 	row, err := s.projectRepository(ctx, key, name)
 	if err != nil {
-		return meta.ProjectRepository{}, err
+		return err
 	}
 	switch {
 	case row.Source != meta.RepositoryAtRuntime:
-		return meta.ProjectRepository{}, fmt.Errorf("admin: change %q: %w", name, ErrReadOnly)
+		return fmt.Errorf("admin: change %q: %w", name, ErrReadOnly)
 	case !row.Counts(s.cfg.DeclaresRepository):
-		return meta.ProjectRepository{}, fmt.Errorf("admin: repository %q of project %q: %w", name, key, ErrNotFound)
+		return fmt.Errorf("admin: repository %q of project %q: %w", name, key, ErrNotFound)
 	}
-	return row, nil
+	return nil
 }
 
 // guarded returns what of r a project's administrator may not set, as one

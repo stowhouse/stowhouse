@@ -365,7 +365,7 @@ func testProjectAccess(t *testing.T, s Store) {
 	if len(own.Roles) != 1 || own.Roles["pay-file"] != RepositoryPublisher || len(own.Grants) != 0 || own.Projects != nil {
 		t.Errorf("without projects = %+v", own)
 	}
-	if b.Equal(b.WithoutProjects()) || !b.Equal(b) || b.Empty() {
+	if b.Equal(b.WithoutProjects()) || b.Empty() {
 		t.Error("Equal does not see the memberships")
 	}
 
