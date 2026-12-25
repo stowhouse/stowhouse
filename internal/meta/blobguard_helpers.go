@@ -271,3 +271,32 @@ func insertBundleImport(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, b 
 		b.Actor).Scan(&id)
 	return id, err
 }
+
+// insertTrashEntry writes e, an entry of the trash (ADR 0137), with the
+// rows that reference its files' blobs, and returns its id. The token
+// must cover every one of them: a delete proves each by the reference of
+// the hosted_files row it is about to remove.
+func insertTrashEntry(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, e TrashEntry) (int64, error) {
+	ds := e.Content.Digests()
+	if err := tok.Check(tx, ds...); err != nil {
+		return 0, err
+	}
+	content, err := encodeTrashContent(e.Content)
+	if err != nil {
+		return 0, err
+	}
+	var id int64
+	err = tx.QueryRow(ctx, `INSERT INTO trash_entries
+		(repo, kind, name, version, deleted_at, deleted_by, cause, expires_at, files, size, content)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+		e.Repo, e.Kind, e.Name, e.Version, toDB(e.DeletedAt), e.DeletedBy, e.Cause, toDB(e.ExpiresAt), e.Files, e.Size, content).Scan(&id)
+	if err != nil {
+		return 0, err
+	}
+	raw := make([][]byte, len(ds))
+	for i, d := range ds {
+		raw[i] = d[:]
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO trash_blobs (entry, repo, digest) SELECT $1, $2, unnest($3::bytea[])`, id, e.Repo, raw)
+	return id, err
+}

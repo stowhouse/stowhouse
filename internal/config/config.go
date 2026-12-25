@@ -291,6 +291,9 @@ type Config struct {
 	// runs are off by default; each repository opts in with its own
 	// retention block.
 	Retention Retention `yaml:"retention"`
+	// Trash configures the trash can for deletes in hosted repositories
+	// (ADR 0137). Off by default.
+	Trash Trash `yaml:"trash"`
 	// Access configures download tracking, which unused_for retention
 	// rules read (ADR 0040). On by default.
 	Access Access `yaml:"access"`
@@ -667,6 +670,9 @@ type Repository struct {
 	// the least recently used content of a proxy over it (ADR 0044). Nil:
 	// no budget.
 	Cache *RepositoryCache `yaml:"cache,omitempty"`
+	// Trash, when set on a hosted repository, overrides the trash block
+	// for it (ADR 0137). Nil: the installation's trash block applies.
+	Trash *RepositoryTrash `yaml:"trash,omitempty"`
 }
 
 // Ecosystem returns the coordinates ecosystem (see internal/coord) for the
@@ -1901,6 +1907,7 @@ func Default() *Config {
 		SupplyChain:         defaultSupplyChain(),
 		GC:                  defaultGC(),
 		Retention:           defaultRetention(),
+		Trash:               defaultTrash(),
 		Access:              defaultAccess(),
 		Usage:               defaultUsage(),
 		Scan:                defaultScan(),

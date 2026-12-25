@@ -729,6 +729,7 @@ type Store interface {
 	LocalMFA
 	RoleBindings
 	Hosted
+	Trash
 	HostedProperties
 	HostedFolders
 	HostedIndexes

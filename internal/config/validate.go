@@ -96,6 +96,7 @@ func (c *Config) validate(v *validator) error {
 	v.webhooks(&c.Webhooks)
 	v.observability(c)
 	v.retention(c)
+	v.trash(&c.Trash)
 	v.usage(&c.Usage)
 	v.scan(&c.Scan)
 	return errors.Join(v.errs...)
@@ -624,6 +625,7 @@ func (v *validator) repositories(c *Config) {
 		v.repositoryRetention(path, r)
 		v.replication(path, r)
 		v.repositoryQuota(path, r)
+		v.repositoryTrash(path, r)
 		switch r.Type {
 		case TypeProxy:
 			v.upstream(path+".upstream", r.Format, &r.Upstream)

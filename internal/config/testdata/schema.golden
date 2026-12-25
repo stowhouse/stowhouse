@@ -85,6 +85,8 @@ default storage.metadata.postgres.schema = public
 default storage.metadata.type = postgres
 default supply_chain.sigstore.tuf_refresh_interval = 24h0m0s
 default supply_chain.sigstore.tuf_url = https://tuf-repo-cdn.sigstore.dev
+default trash.purge_interval = 1h0m0s
+default trash.retention = 336h0m0s
 default ui.local_users.bootstrap_admin_env = STOWHOUSE_BOOTSTRAP_ADMIN
 default ui.local_users.max_concurrent_hashes = 2
 default ui.local_users.mfa.required_for = none
@@ -354,6 +356,9 @@ key repositories[].rpm.verify_repomd bool
 key repositories[].terraform block
 key repositories[].terraform.hostname string
 key repositories[].terraform.signing_key_env string
+key repositories[].trash block
+key repositories[].trash.enabled bool
+key repositories[].trash.retention duration
 key repositories[].type string
 key repositories[].upstream block
 key repositories[].upstream.artifact_hosts list of string
@@ -654,6 +659,10 @@ key supply_chain.sigstore.tuf_refresh bool
 key supply_chain.sigstore.tuf_refresh_interval duration
 key supply_chain.sigstore.tuf_root_file string
 key supply_chain.sigstore.tuf_url string
+key trash block
+key trash.enabled bool
+key trash.purge_interval duration
+key trash.retention duration
 key ui block
 key ui.banner block
 key ui.banner.level config.BannerLevel

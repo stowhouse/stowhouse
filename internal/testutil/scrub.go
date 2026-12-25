@@ -133,6 +133,11 @@ func (s *Store) storeReferrers(d blob.Digest) []meta.BlobReferrer {
 			add("hosted_files.digest", f.Repo, f.Path)
 		}
 	}
+	for _, e := range h.trash {
+		if slices.Contains(e.Content.Digests(), d) {
+			add("trash_blobs.digest", e.Repo, fmt.Sprint("trash entry ", e.ID))
+		}
+	}
 	h.mu.Unlock()
 	o := &s.oci
 	o.mu.Lock()
