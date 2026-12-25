@@ -1380,6 +1380,27 @@ auth:
   #     paths: ["@acme/*"]
   #     # allowed_cidrs: ["10.0.0.0/8"]
 
+# SCIM 2.0 provisioning (ADR 0141): serves /scim/v2, where an identity
+# provider creates, changes and deactivates users and groups (RFC 7643 and
+# 7644; no bulk operations, no passwords). Deactivating or deleting a user
+# there disables them here, ends their sessions and revokes their personal
+# tokens. Needs auth.repository_roles.enabled and ui.enabled. A provisioned
+# user has no role on the registry until they sign in; a provisioned group
+# gives what the role bindings an admin puts on it give. See
+# docs/operations.md, "Provisioning with SCIM".
+# scim:
+#   enabled: false
+#   clients:                           # at most 20
+#     - name: okta                     # in the audit log and the UI; unique
+#       token: scim-okta               # name of the token the client presents: its only
+#                                      # scope is scim, repositories ["*"], no paths;
+#                                      # a token of this file or a service token
+#       issuer: https://example.okta.com   # whose users: ui.oidc.issuer, an issuer of
+#                                      # ui.oidc_providers, or saml:<name>; one client each
+#       subject_attribute: externalId  # externalId or userName: the SCIM attribute that
+#                                      # holds the subject sent at sign-in (OIDC sub, SAML
+#                                      # NameID). Required, no default.
+
 # Admin API (/api/v1) and web UI (/ui/), ADR 0015, with OIDC sign-in
 # (ADR 0016). Off by default; when off neither is mounted. Enabling it needs
 # server.base_url, https unless its host is loopback. Setup with Microsoft
@@ -1644,27 +1665,6 @@ auth:
 # with the viewer or admin scope. `stowhouse mcp` works without it.
 # mcp:
 #   enabled: false
-
-# SCIM 2.0 provisioning (ADR 0141): serves /scim/v2, where an identity
-# provider creates, changes and deactivates users and groups (RFC 7643 and
-# 7644; no bulk operations, no passwords). Deactivating or deleting a user
-# there disables them here, ends their sessions and revokes their personal
-# tokens. Needs auth.repository_roles.enabled and ui.enabled. A provisioned
-# user has no role on the registry until they sign in; a provisioned group
-# gives what the role bindings an admin puts on it give. See
-# docs/operations.md, "Provisioning with SCIM".
-# scim:
-#   enabled: false
-#   clients:                           # at most 20
-#     - name: okta                     # in the audit log and the UI; unique
-#       token: scim-okta               # name of the token the client presents: its only
-#                                      # scope is scim, repositories ["*"], no paths;
-#                                      # a token of this file or a service token
-#       issuer: https://example.okta.com   # whose users: ui.oidc.issuer, an issuer of
-#                                      # ui.oidc_providers, or saml:<name>; one client each
-#       subject_attribute: externalId  # externalId or userName: the SCIM attribute that
-#                                      # holds the subject sent at sign-in (OIDC sub, SAML
-#                                      # NameID). Required, no default.
 
 # Online blob garbage collection (ADR 0038): deletes blobs no metadata
 # references any more. Read at startup only. Validated even when disabled,

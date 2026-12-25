@@ -592,16 +592,6 @@ func TestSCIMUsers(t *testing.T) {
 	}
 }
 
-func grepLines(s, sub string) string {
-	var out []string
-	for _, l := range strings.Split(s, "\n") {
-		if strings.Contains(l, sub) {
-			out = append(out, l)
-		}
-	}
-	return strings.Join(out, "\n")
-}
-
 // provision creates a user through SCIM and returns their id.
 func (w *scimWorld) provision(t *testing.T, token, userName, externalID string) string {
 	t.Helper()
