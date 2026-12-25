@@ -301,6 +301,9 @@ type Config struct {
 	// /v2/ (ADR 0144): the registry token flow and hostnames that name a
 	// repository.
 	OCI OCIRegistry `yaml:"oci"`
+	// Query configures the query language over artifacts and build
+	// records (ADR 0145). Off by default.
+	Query Query `yaml:"query"`
 	// Access configures download tracking, which unused_for retention
 	// rules read (ADR 0040). On by default.
 	Access Access `yaml:"access"`
@@ -1967,6 +1970,7 @@ func Default() *Config {
 		Retention:           defaultRetention(),
 		Trash:               defaultTrash(),
 		OCI:                 OCIRegistry{TokenAuth: OCITokenAuth{TokenLifetime: Duration(DefaultOCITokenLifetime), Challenge: OCIChallengeBasic}},
+		Query:               defaultQuery(),
 		Access:              defaultAccess(),
 		Usage:               defaultUsage(),
 		Scan:                defaultScan(),

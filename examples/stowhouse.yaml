@@ -1776,6 +1776,15 @@ auth:
 #   #   - {host: images.example.com, repository: images}
 #   #   - {host: "*.registry.example.com"}
 #
+# Query language (ADR 0145): POST /api/v1/query finds stored files and
+# build records by conditions on their fields ("repository = libs and
+# published older than 30d"), for scripts and `stowhouse artifact query`.
+# A caller finds only what it may read. Off by default: the endpoint then
+# answers 404. Read at startup only. See docs/operations.md.
+# query:
+#   enabled: false              # serve POST /api/v1/query and what is below it
+#   max_concurrent: 4           # queries one replica runs at once, 1 to 64; one more is answered 429
+#
 # Storage usage (ADR 0044): one replica recomputes each repository's
 # usage on this interval and corrects drift. Quotas and cache budgets are
 # set per repository.

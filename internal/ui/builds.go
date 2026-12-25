@@ -155,6 +155,8 @@ type buildDiff struct {
 	Removed   []buildArtifactRow
 	Changed   []buildChangeRow
 	Unchanged int
+	// Used is what differs in what the builds used.
+	Used builds.Diff
 }
 
 type buildChangeRow struct{ From, To buildArtifactRow }
@@ -191,7 +193,7 @@ func (h *Handler) build(w http.ResponseWriter, r *http.Request, id session.Ident
 			return
 		}
 		p.View = d.To
-		p.Diff = &buildDiff{From: d.From, FromPath: buildPath(name, from), Added: buildArtifactRows(d.Added), Removed: buildArtifactRows(d.Removed), Unchanged: d.Unchanged}
+		p.Diff = &buildDiff{From: d.From, FromPath: buildPath(name, from), Added: buildArtifactRows(d.Added), Removed: buildArtifactRows(d.Removed), Unchanged: d.Unchanged, Used: d}
 		for _, ch := range d.Changed {
 			rows := buildArtifactRows([]meta.BuildArtifact{ch.From, ch.To})
 			p.Diff.Changed = append(p.Diff.Changed, buildChangeRow{rows[0], rows[1]})

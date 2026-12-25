@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 
@@ -23,6 +24,9 @@ type builds struct {
 
 func cloneBuild(b meta.Build) meta.Build {
 	b.Artifacts = cloneArtifacts(b.Artifacts)
+	b.Environment = maps.Clone(b.Environment)
+	b.Issues = slices.Clone(b.Issues)
+	b.Dependencies = slices.Clone(b.Dependencies)
 	return b
 }
 
@@ -190,6 +194,7 @@ func (s *Store) ListBuilds(_ context.Context, f meta.BuildFilter) ([]meta.Build,
 			continue
 		}
 		b = cloneBuild(b)
+		b.BuildDetails = meta.BuildDetails{} // As Postgres: GetBuild reads them.
 		b.Matched = []string{}
 		found := false
 		for i, a := range b.Artifacts {

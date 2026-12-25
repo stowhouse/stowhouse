@@ -120,7 +120,7 @@ func TestArtifact(t *testing.T) {
 		{"no command", nil, "", 2, "", "usage:"},
 		{"another command", []string{"copy"}, "", 2, "", "unknown artifact command"},
 		{"help", []string{"help"}, "", 0, "usage:", ""},
-		{"no arguments", []string{"get"}, "", 2, "", "0 arguments"},
+		{"no arguments", []string{"get"}, "", 2, "", "name a SPEC"},
 		{"no url", []string{"ls", "-url", "", "files"}, "", 2, "", "STOWHOUSE_URL"},
 		{"a password in the url", []string{"ls", "-url", "https://u:p@x.example", "files"}, "", 2, "", "takes no user"},
 		{"too parallel", []string{"get", "-parallel", "99", "files/a"}, "", 2, "", "-parallel is 1 to 32"},

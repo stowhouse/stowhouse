@@ -5808,7 +5808,7 @@ to theirs.
 - **It is a statement, not proof**, by a token that may publish the artifacts.
   For proof of where a package came from, use
   [attestations](#uploading-an-attestation).
-- **Limits.** 500 artifacts with 5000 files, and 512 KiB of document.
+- **Limits.** 500 artifacts with 5000 files, 5000 dependencies, and 2 MiB of document.
 - **Not carried along.** Bundles and replication do not have build records.
 
 **Promoting a build** promotes each of its versions as [Promotion](#promotion)
@@ -6769,6 +6769,147 @@ tree; a group asks all its proxies. npm does this with every install unless
 - pnpm works too. **yarn 1 sends its audit to the public registry whatever
   registry is configured**, so its names do leave; block
   `registry.yarnpkg.com` or do not run it.
+
+### What a build used and where it ran
+
+A [build record](#build-records) can also say what the run used and where it ran
+([ADR 0145](adr/0145-query-language-and-build-details.md)). All of it is
+optional:
+
+```json
+{
+  "started_at": "2026-12-01T10:00:00Z", "finished_at": "2026-12-01T10:02:30Z",
+  "revision": "0f343b0",
+  "vcs": {"url": "https://git.example.com/acme/web.git", "branch": "main"},
+  "agent": {"name": "github-actions", "version": "2.330"},
+  "issues": [{"key": "WEB-12", "url": "https://issues.example.com/WEB-12"}],
+  "environment": {"RUNNER_OS": "Linux"},
+  "artifacts": [{"repository": "npm-staging", "package": "@acme/web", "version": "2.1.0", "module": "ui"}],
+  "dependencies": [
+    {"module": "ui", "package": "left-pad", "version": "1.3.0", "scope": "dev",
+     "sha256": "…", "repository": "npm"}
+  ]
+}
+```
+
+`stowhouse build` writes it for you:
+
+```sh
+stowhouse artifact put -json dist/ files/web/2.1.0/ > put.json
+stowhouse build publish -ci -from-put put.json -sbom bom.cdx.json \
+  -env RUNNER_OS -env NODE_VERSION web "$GITHUB_RUN_NUMBER" npm-staging/@acme/web@2.1.0
+stowhouse build show web 1432
+stowhouse build diff web 1431 1432          # what was published and what was used
+stowhouse build promote web 1432 npm-staging=npm-prod
+stowhouse build import build-info.json      # a JFrog Build Info document
+```
+
+- **Dependencies are what the job says.** Nothing is checked against what is
+  stored. One with a `repository` is shown only to who may read that package
+  there; `hidden_dependencies` counts the others.
+- **Environment.** `publish` sends only the variables named with `-env`, never
+  the whole environment. A value whose name has `TOKEN`, `SECRET`, `KEY`,
+  `PASSWORD` or the like, or that looks like a key, an authorization header or a
+  URL with a password, is sent and stored as `[redacted]`; the server does the
+  same for other clients. This is a net and not a guarantee: name only what is
+  not secret. The environment is shown only to a caller that may read every
+  artifact of the build.
+- **`-from-put`** takes the `-json` output of `artifact put` and pins each file
+  by the digest that was uploaded. **`-sbom`** takes CycloneDX JSON; its
+  components become dependencies. **`-ci`** fills the run's URL, the revision,
+  the branch and the CI system from the variables GitHub Actions or GitLab CI
+  set.
+- **`import`** finds each artifact of the document by its SHA-256 with the
+  [file search](#file-search), which takes the `viewer` or `admin` scope, in
+  `-repo` if given. What it cannot carry over is named on stderr: artifacts the
+  server does not store or that have no SHA-256, properties and environment
+  variables not named with `-env`, and fields a record has no place for.
+  `-dry-run` shows the report and records nothing. Upload the artifacts first.
+- A list of builds does not have these fields; one build and its diff do.
+
+## Query language
+
+With `query.enabled`, `POST /api/v1/query` finds stored files and build records
+by a condition ([ADR 0145](adr/0145-query-language-and-build-details.md)). It
+is off by default; the routes then answer 404.
+
+```yaml
+query:
+  enabled: true
+  max_concurrent: 4     # queries one replica runs at once, 1 to 64; one more is answered 429
+```
+
+```sh
+stowhouse artifact query 'repository = libs and size > 10mb and published older than 30d'
+stowhouse artifact query -select repository,path,properties -sort -size 'properties.team in (web, mobile)'
+stowhouse artifact query 'not build(recorded newer than 90d)'          # in no build for 90 days
+stowhouse artifact query -find builds \
+  'dependency(package = "org.apache.logging.log4j:log4j-core" and version = 2.14.1)'
+curl -fsS -H @header -H 'Content-Type: application/json' \
+  -d '{"where": "sha256 = 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}' \
+  "$STOWHOUSE/api/v1/query"
+```
+
+**The language.** Conditions joined with `and`, `or`, `not` and parentheses.
+A condition is a field, an operator and a value: `=`, `!=`, `<`, `<=`, `>`,
+`>=`, `in (a, b)`, `not in (a, b)`, `~` for a pattern (`*` any run of
+characters, `?` one), and `exists`. A value with a space or a character of the
+grammar goes in double quotes. Sizes take `kb`, `mb`, `gb`, `tb`; a time is RFC
+3339 or an age, `older than 30d` and `newer than 12h` (`m`, `h`, `d`, `w`).
+
+| `find` | Fields | Relations |
+|---|---|---|
+| `artifacts` (the default): files of hosted versions, files of generic repositories, what proxies have cached | `repository`, `format`, `type` (`hosted`, `proxy`), `package`, `version`, `path`, `size`, `sha256`, `published`, `publisher`, `downloads`, `last_download`, `properties.<key>` | `build(…)`: a build recorded it; `used_by(…)`: a build used a file with this SHA-256. Both take the fields of a build. |
+| `builds` | `name`, `number`, `recorded`, `started`, `finished`, `duration`, `revision`, `branch`, `url`, `vcs_url`, `agent`, `agent_version` | `artifact(repository, package, version)`, `dependency(repository, package, version, sha256, scope, module)` |
+
+`GET /api/v1/query/fields` is the list as the server has it, with which fields
+sort. A field without a value matches no comparison, so `not properties.team =
+web` also finds what has no team. Text is compared exactly, by bytes. Images of
+hosted OCI repositories are not artifacts of a query; a build's `artifact(…)`
+finds them.
+
+**Pages.** `limit` is at most 1000 (100 without it). An answer with more has
+`next`; send it as `after` with the same `where` and `sort`.
+
+**Who finds what.** Every route takes a token, also where repositories are
+read anonymously, and never a web UI session. A caller finds what it may
+download: rows of other repositories, and of paths that a token's `paths` or a
+grant limited to paths leaves out, are dropped before a page is counted.
+Builds, `build(…)` and `used_by(…)` count only repositories the caller reads
+whole. What is in the [trash can](#trash-can) is not found.
+
+**Bounds.** 4096 bytes of condition, 64 terms, 8 levels; a statement timeout
+(the answer is then a 400 that says to add a condition on the repository, the
+package, the digest or a property); `max_concurrent` queries at once. A query
+that reads far more than its caller may see is refused with the same advice.
+
+**Acting on an answer.**
+
+```sh
+stowhouse artifact get -out ./mirror -query 'repository = files and path ~ "web/2.1.0/*"'
+stowhouse artifact rm -query 'repository = files and published older than 365d'          # names them
+stowhouse artifact rm -apply -query 'repository = files and published older than 365d'   # deletes them
+stowhouse artifact props set -query 'repository = libs and package = app and version = 1.0.0' reviewed=yes
+stowhouse artifact props set -apply -query 'build(name = web and number = 1432)' released=2026-12
+stowhouse artifact props rm -apply -query 'properties.reviewed exists' reviewed
+stowhouse artifact props get libs app 1.0.0
+```
+
+- `rm -query` and `props` **change nothing without `-apply`**. They touch at
+  most `-limit` files or versions (1000 for `rm`, 100 for `props`) and do
+  nothing at all when the query selects more.
+- `rm -query` deletes a file of a generic repository by its path and, of any
+  other hosted repository, the whole version a file belongs to, through the
+  admin API (`ui.enabled`, and the rights a single delete takes). The trash can
+  and the audit log see each delete as they see a single one.
+- `props` goes through `POST /api/v1/query/properties`: each version is
+  changed as its caller, with the permission and the audit event of a single
+  change, and one that the caller may read and not write is reported
+  `forbidden`. What a proxy cached has no properties and is left alone.
+- `get -query` writes each file below the name of its repository. What a proxy
+  cached is named and not downloaded.
+
+Retention rules are not driven by queries.
 
 ## Package search
 
