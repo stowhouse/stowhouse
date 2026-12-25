@@ -8,13 +8,14 @@
   </div>{{end}}
 </div>
 {{if not (or .RuntimeEnabled $limited)}}<p class="muted">Runtime repositories are off (runtime_repositories.enabled: false); every repository is managed in the configuration file.</p>{{end}}
+<div class="panel">
 <form method="get" action="/ui/repositories" class="filters">
-  <div class="field"><label for="repo-name">Repository name</label>
+  <div class="field wide"><label for="repo-name">Repository name</label>
     <input id="repo-name" type="search" name="q" value="{{.Query}}" placeholder="Filter by name"></div>
-  <button type="submit">Filter</button>
-  {{if .Query}}<a href="/ui/repositories">Clear filter</a>{{end}}
+  <div class="field submit"><button type="submit">Filter</button>{{if .Query}} <a class="button quiet clear-link" href="/ui/repositories">Clear filter</a>{{end}}</div>
 </form>
-{{if and .Query (not .Repos)}}<div class="empty"><p>No repositories match “{{.Query}}”. <a href="/ui/repositories">Show all repositories</a></p></div>
+</div>
+{{if and .Query (not .Repos)}}<div class="empty"><p>No repositories match “{{.Query}}”.</p><p><a class="button secondary" href="/ui/repositories">Show all repositories</a></p></div>
 {{else if not .Repos}}<div class="empty"><p>{{if $limited}}You have no role on any repository. Ask an administrator for one.{{else}}No repositories yet. {{if and $canWrite .RuntimeEnabled}}Create a remote to proxy an upstream registry, or declare repositories in the configuration file.{{else}}Declare them in the configuration file's <code>repositories:</code> list.{{end}}{{end}}</p></div>
 {{else}}
 <div class="table-wrap"><table>

@@ -71,7 +71,9 @@
       <input type="checkbox" id="fixable" name="fixable" value="true"{{if .Query.Fixable}} checked{{end}}>
       <label for="fixable">Fix available</label>
     </div>
-    <div class="field submit"><button type="submit">Show</button>{{if .Filtered}} <a href="/ui/vulnerabilities">Clear</a>{{end}}</div>
+    <div class="field submit">
+      <button type="submit">Show</button>{{if .Filtered}} <span class="clear-link"><a href="/ui/vulnerabilities">Clear</a></span>{{end}}
+    </div>
   </form>
   </div>
   {{if .Findings}}

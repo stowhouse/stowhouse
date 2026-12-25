@@ -6,7 +6,7 @@
 </div>
 <div class="panel">
 <form method="get" action="/ui/search" class="filters" role="search" aria-label="Search packages">
-  <div class="field">
+  <div class="field wide">
     <label for="q">Package</label>
     <input id="q" name="q" type="search" value="{{.Query.Text}}" autocomplete="off" spellcheck="false" aria-describedby="q-hint">
     <p class="hint" id="q-hint">Words from the name, keywords or description; -word excludes.</p>
@@ -23,7 +23,7 @@
     <input id="repo" name="repo" list="repos" value="{{.Query.Repo}}" autocomplete="off">
     <datalist id="repos">{{range .Repos}}<option value="{{.}}"></option>{{end}}</datalist>
   </div>
-  <div class="field submit"><button type="submit">Search</button>{{if .Searched}} <a href="/ui/search">Clear</a>{{end}}</div>
+  <div class="field submit"><button type="submit">Search</button>{{if .Searched}} <a class="button quiet clear-link" href="/ui/search">Clear</a>{{end}}</div>
 </form>
 </div>
 
@@ -40,7 +40,7 @@
   </tr>{{end}}
   </tbody>
 </table></div>
-{{else if .Searched}}<div class="empty"><p>No package matches. Search finds what hosted repositories hold and what proxies have fetched, not everything upstream has: try fewer words, or <a href="/ui/search">clear the filters</a>.</p></div>
+{{else if .Searched}}<div class="empty"><p>No package matches.</p><p class="muted">Search finds what hosted repositories hold and what proxies have fetched, not everything upstream has: try fewer words, or <a href="/ui/search">clear the filters</a>.</p></div>
 {{else}}<div class="empty"><p>Type a package name or a word from its description above to search every repository you can read.</p></div>{{end}}
 <nav class="pager" aria-label="Search pages">
   {{if .Query.Offset}}<a href="/ui/search?q={{.Query.Text}}&amp;format={{.Query.Format}}&amp;repo={{.Query.Repo}}">First page</a>{{end}}

@@ -50,8 +50,10 @@
   {{end}}
   <div class="field{{if $fe}} invalid{{end}}">
     <label for="files">Files</label>
-    <input id="files" name="files" type="file" multiple{{if .Accept}} accept="{{.Accept}}"{{end}}
-      {{- if $fe}} aria-invalid="true"{{end}} aria-describedby="files-hint{{if $fe}} files-error{{end}}">
+    <div class="file-drop">
+      <input id="files" name="files" type="file" multiple{{if .Accept}} accept="{{.Accept}}"{{end}}
+        {{- if $fe}} aria-invalid="true"{{end}} aria-describedby="files-hint{{if $fe}} files-error{{end}}">
+    </div>
     {{if $fe}}<p class="field-error" id="files-error">{{$fe}}</p>{{end}}
     <p class="hint" id="files-hint">{{.Hint}} At most {{.MaxFiles}} files of up to {{size .MaxBytes}} each. They are published one after the other; if one is refused, those before it stay.</p>
   </div>

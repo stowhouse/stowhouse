@@ -5,13 +5,19 @@
   <p class="lede">Choose the type of repository. It is stored in the database and served by every replica within a few seconds, without a restart.</p></div>
 </div>
 <ul class="choices">
-  <li><h2>Remote (proxy)</h2>
+  <li>
+    <div class="choice-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></div>
+    <h2>Remote (proxy)</h2>
     <p>Fetches from an upstream registry, caches what it serves and applies the policy rules you choose.</p>
     <a class="button" href="{{.RemotePath}}">Create a remote</a></li>
-  <li><h2>Hosted</h2>
+  <li>
+    <div class="choice-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/><path d="M12 12 4 7.5M12 12l8-4.5M12 12v9"/></svg></div>
+    <h2>Hosted</h2>
     <p>Stores the packages you publish to it, under a deployment policy and an upload limit.</p>
     <a class="button" href="{{.HostedPath}}">Create a hosted repository</a></li>
-  <li><h2>Group</h2>
+  <li>
+    <div class="choice-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12.5 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg></div>
+    <h2>Group</h2>
     <p>Serves several repositories of one format under one URL, asking its members in order.</p>
     <a class="button" href="{{.GroupPath}}">Create a group</a></li>
 </ul>

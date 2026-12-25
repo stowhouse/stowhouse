@@ -11,14 +11,22 @@
 <p>The runtime repositories and rules in the configuration file's schema. Paste them into the file to manage them there; delete the runtime copies first, since a file repository or rule may not share a runtime one's name, and a file repository may only name the file's rules.</p>
 
 <section aria-labelledby="export-repos-h">
-  <h2 id="export-repos-h">Repositories</h2>
+  <div class="copy-row">
+    <h2 id="export-repos-h">Repositories</h2>
+    <button type="button" class="button secondary copy-btn" data-copy="export-repositories-yaml" hidden>Copy YAML</button>
+    <span class="copy-status muted" role="status" aria-live="polite"></span>
+  </div>
   <p>A <code>repositories:</code> list.</p>
-  <pre class="yaml" tabindex="0" aria-label="Exported repositories">{{.YAML}}</pre>
+  <pre id="export-repositories-yaml" class="yaml" tabindex="0" aria-label="Exported repositories">{{.YAML}}</pre>
 </section>
 
 <section aria-labelledby="export-rules-h">
-  <h2 id="export-rules-h">Policy rules</h2>
+  <div class="copy-row">
+    <h2 id="export-rules-h">Policy rules</h2>
+    <button type="button" class="button secondary copy-btn" data-copy="export-policies-yaml" hidden>Copy YAML</button>
+    <span class="copy-status muted" role="status" aria-live="polite"></span>
+  </div>
   <p>A <code>policy:</code> block with a <code>rules:</code> list; merge the entries into the file's <code>policy.rules</code>.</p>
-  <pre class="yaml" tabindex="0" aria-label="Exported policy rules">{{.RulesYAML}}</pre>
+  <pre id="export-policies-yaml" class="yaml" tabindex="0" aria-label="Exported policy rules">{{.RulesYAML}}</pre>
 </section>
 {{end}}{{end}}
