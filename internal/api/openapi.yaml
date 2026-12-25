@@ -107,6 +107,8 @@ tags:
   - name: approvals
   - name: users
   - name: role-bindings
+  - name: roles
+  - name: user-groups
   - name: webhooks
 paths:
   /api/v1/openapi.yaml:
@@ -1307,6 +1309,18 @@ paths:
           in: query
           description: Only bindings on this claim value, of any issuer; not with user_id.
           schema: {type: string}
+        - name: group_id
+          in: query
+          description: Only bindings on this user group (ADR 0139); not with user_id or claim_value.
+          schema: {type: integer}
+        - name: role
+          in: query
+          description: Only bindings of this role, built in or custom.
+          schema: {type: string}
+        - name: scoped
+          in: query
+          description: With true, only bindings with a scope (source pattern).
+          schema: {type: string, enum: ['true']}
         - name: after
           in: query
           description: The cursor of the next page, the previous page's next_after.
@@ -1334,6 +1348,16 @@ paths:
         a second one answers 409 `exists`. With `auth.repository_roles.enabled` off the
         answer is 409 `disabled`. A person who holds the claim value has the role from their
         next sign-in, a user from their next request.
+
+        ADR 0139 adds three things. The subject can be a user group (`group_id`). The role
+        can be the name of a custom role (`GET /api/v1/roles`); a group repository still takes
+        only `reader`. And in place of `repository` the binding can have a scope:
+        `repositories`, names or patterns of names such as `npm-*` in the syntax of a token's
+        path patterns, with optional `paths` and `exclude_paths`. A binding with a scope is on
+        names: it needs no repository to exist and covers one created later, and a subject can
+        have several. One limited to paths counts for package clients and for the tokens of
+        the people it is given to, not in this API and the web UI, which show a repository as
+        a whole.
       requestBody:
         required: true
         content:
@@ -1413,6 +1437,330 @@ paths:
       responses:
         '204':
           description: Removed.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/roles:
+    get:
+      operationId: listRoles
+      tags: [roles]
+      summary: The roles a binding can name (admin; ADR 0139).
+      description: The built-in roles, least first, then the custom roles by name.
+      responses:
+        '200':
+          description: The roles.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [roles]
+                properties:
+                  roles:
+                    type: array
+                    items: {$ref: '#/components/schemas/Role'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createRole
+      tags: [roles]
+      summary: Create a custom role (admin); audited as custom_role_create.
+      description: |
+        A custom role is a name and a set of actions on a repository: `read`, `write`
+        (publish), `annotate` (change custom properties), `promote` (promote into the
+        repository), `delete` (delete content, yank, move versions out) and `audit` (read the
+        repository's audit log). `read` is required, and `write` needs `annotate` and
+        `promote`, because a token's write scope does both. Changing a repository's
+        settings, rules and members stays with admins. 409 `disabled` with
+        `auth.repository_roles.enabled` off, 409 `exists` for a second role of the name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RoleRequest'}
+      responses:
+        '201':
+          description: The new role.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Role'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/roles/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        description: The role's name.
+        schema: {type: string}
+    get:
+      operationId: getRole
+      tags: [roles]
+      summary: One role, built in or custom (admin).
+      responses:
+        '200':
+          description: The role.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Role'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    put:
+      operationId: updateRole
+      tags: [roles]
+      summary: Change a custom role's description and actions (admin); audited as custom_role_update.
+      description: |
+        Every binding that names the role allows the new actions at once, in sessions at the
+        next request and in tokens within one poll. A built-in role answers 400. The name
+        does not change. Needs no If-Match. 409 `disabled` with
+        `auth.repository_roles.enabled` off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RoleRequest'}
+      responses:
+        '200':
+          description: The role as changed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Role'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteRole
+      tags: [roles]
+      summary: Delete a custom role (admin); audited as custom_role_delete.
+      description: |
+        A role that a binding names is not deleted: 409 `in_use`. Also works with
+        `auth.repository_roles.enabled` off. A built-in role answers 400.
+      responses:
+        '204':
+          description: Deleted.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/user-groups:
+    get:
+      operationId: listUserGroups
+      tags: [user-groups]
+      summary: A page of the groups of users, by id (admin; ADR 0139).
+      parameters:
+        - name: name
+          in: query
+          description: Only the group of this name.
+          schema: {type: string}
+        - name: external_id
+          in: query
+          description: Only the group with this external ID.
+          schema: {type: string}
+        - name: after
+          in: query
+          description: The cursor of the next page, the previous page's next_after.
+          schema: {type: integer}
+        - {$ref: '#/components/parameters/PageLimit'}
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_groups]
+                properties:
+                  user_groups:
+                    type: array
+                    items: {$ref: '#/components/schemas/UserGroup'}
+                  next_after: {type: integer}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createUserGroup
+      tags: [user-groups]
+      summary: Create a group of users (admin); audited as user_group_create.
+      description: |
+        A group has members that an admin adds, and optionally `mappings`: groups of an
+        identity provider whose members are members here from their next sign-in, for as long
+        as their last sign-in had the value. A role binding can name the group. 409
+        `disabled` with `auth.repository_roles.enabled` off, 409 `exists` for a second group
+        of the name or the external ID.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserGroupRequest'}
+      responses:
+        '201':
+          description: The new group.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserGroup'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/user-groups/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/UserGroupID'}
+    get:
+      operationId: getUserGroup
+      tags: [user-groups]
+      summary: One group of users (admin).
+      responses:
+        '200':
+          description: The group.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserGroup'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    put:
+      operationId: updateUserGroup
+      tags: [user-groups]
+      summary: Replace a group's name, description, external ID and mappings (admin); audited as user_group_update.
+      description: |
+        Members and bindings stay. The body is the whole group: a mapping left out is
+        removed, and the people it covered lose the group at their next request. Needs no
+        If-Match. 409 `disabled` with `auth.repository_roles.enabled` off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UserGroupRequest'}
+      responses:
+        '200':
+          description: The group as changed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserGroup'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteUserGroup
+      tags: [user-groups]
+      summary: Delete a group with its members and the role bindings on it (admin); audited as user_group_delete.
+      description: Also works with `auth.repository_roles.enabled` off. Its members lose what it gave at their next request.
+      responses:
+        '204':
+          description: Deleted.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/user-groups/{id}/members:
+    parameters:
+      - {$ref: '#/components/parameters/UserGroupID'}
+    get:
+      operationId: listUserGroupMembers
+      tags: [user-groups]
+      summary: A page of the users added to a group, by user id (admin).
+      description: People who are members through a mapping are not listed; a user's groups show both.
+      parameters:
+        - name: after
+          in: query
+          description: The cursor of the next page, the previous page's next_after.
+          schema: {type: integer}
+        - {$ref: '#/components/parameters/PageLimit'}
+      responses:
+        '200':
+          description: The page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items: {$ref: '#/components/schemas/UserGroupMember'}
+                  next_after: {type: integer}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/user-groups/{id}/members/{user_id}:
+    parameters:
+      - {$ref: '#/components/parameters/UserGroupID'}
+      - name: user_id
+        in: path
+        required: true
+        description: The user's numeric id.
+        schema: {type: integer}
+    put:
+      operationId: addUserGroupMember
+      tags: [user-groups]
+      summary: Add a user to a group (admin); idempotent, audited as user_group_member_add.
+      description: No body. The user has what the group gives from their next request. 409 `disabled` with `auth.repository_roles.enabled` off.
+      responses:
+        '204':
+          description: A member now.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: removeUserGroupMember
+      tags: [user-groups]
+      summary: Remove a user from a group (admin); idempotent, audited as user_group_member_remove.
+      description: |
+        Also works with `auth.repository_roles.enabled` off. The user loses what the group
+        gave at their next request, and their tokens within one poll.
+      responses:
+        '204':
+          description: No member now.
         '400': {$ref: '#/components/responses/Invalid'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -4828,6 +5176,12 @@ components:
       required: true
       description: The role binding's numeric id.
       schema: {type: integer}
+    UserGroupID:
+      name: id
+      in: path
+      required: true
+      description: The user group's numeric id.
+      schema: {type: integer}
     ApprovalID:
       name: id
       in: path
@@ -5148,6 +5502,19 @@ components:
             properties:
               repository: {type: string}
               role: {type: string, enum: [reader, publisher, maintainer]}
+        grants:
+          type: array
+          description: >-
+            What the signed-in user has beyond repository_roles (ADR 0139): through a
+            custom role, or on patterns of repository names. Absent without any.
+          items:
+            type: object
+            required: [repositories, actions]
+            properties:
+              repositories: {type: array, items: {type: string}, description: Names or patterns of names of repositories.}
+              actions: {type: array, items: {$ref: '#/components/schemas/RoleAction'}}
+              paths: {type: array, items: {type: string}, description: 'With paths or exclude_paths the grant counts for package clients and tokens only.'}
+              exclude_paths: {type: array, items: {type: string}}
         auth: {type: string, description: session or token.}
         can_write: {type: boolean}
         expires_at: {type: string, format: date-time}
@@ -5821,18 +6188,88 @@ components:
         revoked_tokens:
           type: array
           items: {$ref: '#/components/schemas/Token'}
+    RoleAction:
+      type: string
+      enum: [read, write, annotate, promote, delete, audit]
+      description: >-
+        What a role allows on a repository (ADR 0139): read it; write, that is publish;
+        annotate, change custom properties; promote into it; delete content, yank and move
+        versions out; audit, read its audit log.
+    Role:
+      type: object
+      required: [name, actions, built_in]
+      properties:
+        name: {type: string}
+        description: {type: string}
+        actions: {type: array, items: {$ref: '#/components/schemas/RoleAction'}}
+        built_in: {type: boolean, description: 'reader, publisher and maintainer, which cannot be changed or deleted.'}
+        created_at: {type: string, format: date-time, description: Absent for a built-in role.}
+        created_by: {type: string}
+        updated_at: {type: string, format: date-time}
+    RoleRequest:
+      type: object
+      required: [actions]
+      properties:
+        name: {type: string, description: 'Required to create: 1 to 64 lowercase letters, digits, ".", "_" and "-", starting with a letter or digit; not the name of a built-in or a global role. In a change, left out or the name in the path.'}
+        description: {type: string}
+        actions: {type: array, items: {$ref: '#/components/schemas/RoleAction'}, description: 'read is required; write needs annotate and promote.'}
+    GroupMapping:
+      type: object
+      required: [claim_value]
+      properties:
+        issuer: {type: string, description: 'As issuer of RoleBindingRequest. Always present in an answer.'}
+        claim_value: {type: string, description: As claim_value of RoleBindingRequest.}
+    UserGroup:
+      type: object
+      description: A group of users (ADR 0139) that role bindings can name.
+      required: [id, name, mappings, members, created_at, created_by, updated_at]
+      properties:
+        id: {type: integer, description: Stable; never reused.}
+        name: {type: string}
+        description: {type: string}
+        external_id: {type: string, description: 'The group''s identifier in another system, unique when set.'}
+        mappings: {type: array, items: {$ref: '#/components/schemas/GroupMapping'}}
+        members: {type: integer, description: 'How many users were added to the group; those a mapping covers are not counted.'}
+        created_at: {type: string, format: date-time}
+        created_by: {type: string}
+        updated_at: {type: string, format: date-time}
+    UserGroupRequest:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        description: {type: string}
+        external_id: {type: string}
+        mappings: {type: array, items: {$ref: '#/components/schemas/GroupMapping'}}
+    UserGroupMember:
+      type: object
+      required: [user_id, added_at, added_by]
+      properties:
+        user_id: {type: integer}
+        name: {type: string, description: 'How the user is shown: a username, a display name or a subject.'}
+        added_at: {type: string, format: date-time}
+        added_by: {type: string}
     RoleBinding:
       type: object
-      description: A role on one repository, for the user user_id or for everyone whose last sign-in had claim_value from issuer.
-      required: [id, repository, source, role, grants, created_at, created_by]
+      description: >-
+        A role for the user user_id, for everyone whose last sign-in had claim_value from
+        issuer, or for the members of the user group group_id; on one repository or, with
+        source pattern, on the repositories whose names match repositories.
+      required: [id, repository, source, role, actions, grants, created_at, created_by]
       properties:
         id: {type: integer}
-        repository: {type: string}
-        source: {type: string, enum: [file, runtime], description: Where the repository was declared when the binding was made.}
-        role: {type: string, enum: [reader, publisher, maintainer], description: Each role contains the one before it.}
+        repository: {type: string, description: Empty for a binding with a scope.}
+        source: {type: string, enum: [file, runtime, pattern], description: 'Where the repository was declared when the binding was made; pattern for a binding with a scope, which is on names.'}
+        role: {type: string, description: 'reader, publisher or maintainer, each containing the one before it, or the name of a custom role.'}
+        actions: {type: array, items: {$ref: '#/components/schemas/RoleAction'}, description: What the role allows now.}
         user_id: {type: integer}
         issuer: {type: string, description: The issuer configured when the binding was made.}
         claim_value: {type: string}
+        group_id: {type: integer}
+        group: {type: string, description: The user group's name now.}
+        repositories: {type: array, items: {type: string}, description: 'Names or patterns of names of repositories; "*" is every one.'}
+        paths: {type: array, items: {type: string}, description: 'Only packages or paths that match one of these, in the syntax of a token''s path patterns.'}
+        exclude_paths: {type: array, items: {type: string}, description: Not those that match one of these.}
         grants: {type: boolean, description: Whether the binding is in effect now.}
         problem: {type: string, description: 'Why it is not, for people; absent when it is.'}
         note: {type: string, description: 'Why nobody new gets the role, while tokens and open sessions that have it keep it: the user is disabled, or the issuer is no longer the configured one. For people; absent otherwise.'}
@@ -5848,19 +6285,25 @@ components:
         next_after: {type: integer}
     RoleBindingRequest:
       type: object
-      description: Exactly one of user_id and claim_value. The server decides the source.
-      required: [repository, role]
+      description: >-
+        Exactly one of user_id, claim_value and group_id; and repository, or repositories
+        with optional paths and exclude_paths. The server decides the source.
+      required: [role]
       properties:
         repository: {type: string}
-        role: {type: string, enum: [reader, publisher, maintainer], description: A group repository takes only reader.}
+        role: {type: string, description: 'reader, publisher, maintainer or the name of a custom role. A group repository takes only reader.'}
         user_id: {type: integer}
+        group_id: {type: integer, description: A user group (ADR 0139).}
+        repositories: {type: array, items: {type: string}, description: 'In place of repository: up to 50 names or patterns of names, such as "npm-*"; "*" is every repository.'}
+        paths: {type: array, items: {type: string}, description: 'Up to 50 patterns of packages or paths, in the syntax of a token''s path patterns.'}
+        exclude_paths: {type: array, items: {type: string}, description: Up to 50 patterns taken out again.}
         claim_value: {type: string, description: 'A value of the identity provider''s groups_claim, compared exactly, or the DN of a group in the directory of ui.ldap, which is stored in one spelling, or a group the reverse proxy of ui.proxy_sign_in sends, or a value of the groups_attribute of an entry of ui.saml_providers.'}
         issuer: {type: string, description: 'Whose value claim_value is: the issuer of ui.oidc or of an entry of ui.oidc_providers, saml:<name> of an entry of ui.saml_providers, ldap:<ui.ldap.name> or proxy:<ui.proxy_sign_in.name>. Left out, it is that of ui.oidc, or without it the only one configured; with several it is then required. Not with user_id.'}
     RoleBindingRoleChange:
       type: object
       required: [role]
       properties:
-        role: {type: string, enum: [reader, publisher, maintainer]}
+        role: {type: string, description: 'reader, publisher, maintainer or the name of a custom role.'}
     TokenRequest:
       type: object
       required: [name]

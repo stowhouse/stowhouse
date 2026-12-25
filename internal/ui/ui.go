@@ -414,6 +414,7 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 	routes = append(routes, h.userRoutes()...)
 	routes = append(routes, h.sessionRoutes()...)
 	routes = append(routes, h.roleBindingRoutes()...)
+	routes = append(routes, h.accessRoutes()...)
 	routes = append(routes, h.npmLoginRoutes()...)
 	routes = append(routes, h.uploadRoutes()...)
 	for _, rt := range routes {

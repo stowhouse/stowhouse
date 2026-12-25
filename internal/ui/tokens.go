@@ -13,7 +13,6 @@ import (
 
 	"github.com/stowhouse/stowhouse/internal/admin"
 	"github.com/stowhouse/stowhouse/internal/api"
-	"github.com/stowhouse/stowhouse/internal/auth"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/session"
@@ -298,8 +297,8 @@ type grantChoice struct {
 // box per repository and scope, checked as in f. The service checks the
 // database again.
 func (h *Handler) grantChoices(ctx context.Context, id session.Identity, f tokenForm) ([]grantChoice, error) {
-	rights := auth.NewOwnerRights(string(id.Role), id.RepositoryRoles)
-	names := slices.Collect(maps.Keys(id.RepositoryRoles))
+	rights := id.OwnerRights()
+	names := slices.Concat(slices.Collect(maps.Keys(id.RepositoryRoles)), id.GrantRepositories)
 	if rights.Holds(config.WildcardRepositories, config.ScopeRead) {
 		// They read every repository, and may want a token for just one.
 		repos, err := h.svc.ListRepositories(ctx, id)

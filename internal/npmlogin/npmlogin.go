@@ -163,7 +163,7 @@ func (s *Service) Pending(ctx context.Context, caller session.Identity, id strin
 	if !ok {
 		return Pending{}, ErrGone
 	}
-	rights := auth.NewOwnerRights(string(caller.Role), caller.RepositoryRoles)
+	rights := caller.OwnerRights()
 	if to := publishTo(repo); to != "" && rights.Holds(to, config.ScopeWrite) {
 		p.PublishTo = to
 	}

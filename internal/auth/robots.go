@@ -161,7 +161,7 @@ func (rt *robotTokens) ownerRights(o tokenOwner) OwnerRights {
 	if rt.inFile == nil {
 		return NewOwnerRights(o.role, nil)
 	}
-	return NewOwnerRights(o.role, o.bound.Resolve(rt.inFile))
+	return NewOwnerAccess(o.role, o.bound.Access(rt.inFile))
 }
 
 // tokenRights returns what t itself grants, before its owner is considered.

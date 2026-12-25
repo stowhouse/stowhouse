@@ -25,6 +25,10 @@ type users struct {
 	used map[[sha256.Size]byte]bool
 	// bindings are the role bindings, which reads of a user join.
 	bindings roleBindings
+	// roles and groups are the custom roles and the groups of users (ADR
+	// 0139), which reads of a user's bindings join too.
+	roles  customRoles
+	groups userGroups
 }
 
 // get returns a pointer to the user of id, or nil. Call with mu held.
@@ -285,6 +289,9 @@ func (s *Store) DeleteUser(_ context.Context, id int64, at time.Time, g meta.Adm
 	s.mfa.remove(id)
 	x := &s.users.bindings
 	x.list = slices.DeleteFunc(x.list, func(b meta.RoleBinding) bool { return b.Subject.UserID == id })
+	for _, g := range s.users.groups.list {
+		delete(g.members, id)
+	}
 	s.robots.gen++
 	return *u, s.robots.revokeByOwner(id, at), nil
 }

@@ -1,7 +1,7 @@
 {{define "content"}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$p := .}}{{with .Binding}}
 <div class="heading">
   <div class="title"><p class="crumbs"><a href="/ui/role-bindings">Role bindings</a> / {{.ID}}</p>
-  <h1>{{.Role}} on {{.Repository}}</h1></div>
+  <h1>{{.Role}} on {{if .Scope}}{{range $i, $x := .Scope.Repositories}}{{if $i}}, {{end}}{{$x}}{{end}}{{else}}{{.Repository}}{{end}}</h1></div>
   <div class="actions"><button type="button" class="danger" popovertarget="confirm-delete">Delete role binding</button></div>
 </div>
 {{template "rolesoff" $p}}
@@ -22,6 +22,7 @@
     {{if .Subject.Issuer}}<dt>Issuer</dt><dd><code>{{.Subject.Issuer}}</code></dd>{{end}}
     <dt>Repository</dt><dd>{{template "bindingrepo" .}} {{template "source" (print .Source)}}</dd>
     <dt>Role</dt><dd>{{.Role}}</dd>
+    <dt>Allows</dt><dd>{{.Allows}}</dd>
     <dt>Effect</dt><dd>{{template "bindingeffect" .}}</dd>
     <dt>Created</dt><dd><time datetime="{{iso .CreatedAt}}">{{when .CreatedAt}}</time> by {{.CreatedBy}}</dd>
   </dl>
@@ -45,5 +46,5 @@
   {{else if not .Enabled}}<p class="muted">Not while roles on repositories are off. The binding can be deleted.</p>
   {{else}}<p class="muted">The repository it was made for is not there now, so the role cannot change. The binding can be deleted.</p>{{end}}
 </section>
-<p class="muted">Creating, changing and deleting a role binding are recorded in the <a href="/ui/audit?package={{.Binding.Repository}}">audit log</a>.</p>
+<p class="muted">Creating, changing and deleting a role binding are recorded in the <a href="/ui/audit{{if .Binding.Repository}}?package={{.Binding.Repository}}{{end}}">audit log</a>.</p>
 {{end}}{{end}}

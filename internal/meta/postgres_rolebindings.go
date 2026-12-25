@@ -2,6 +2,7 @@ package meta
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,56 +13,115 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const roleBindingColumns = `id, user_id, issuer, claim_value, repository, source, role, created_at, created_by`
+// roleBindingColumns are a binding's columns, the actions of its custom
+// role last. The subquery, not a join, so that the statements that write a
+// binding can return them too.
+const roleBindingColumns = `id, user_id, issuer, claim_value, repository, source, role, created_at, created_by,
+	group_id, repositories, paths, exclude_paths,
+	(SELECT c.actions FROM custom_roles c WHERE c.id = custom_role_id) AS actions`
+
+// customRoleID is the ID of the custom role a statement's parameter names,
+// NULL for a built-in role and for a name no custom role has; the latter
+// fails the table's role CHECK.
+const customRoleID = `(SELECT c.id FROM custom_roles c WHERE c.name = $%d)`
 
 func scanRoleBinding(row pgx.Row) (RoleBinding, error) { return scanRoleBindingAnd(row) }
 
 // scanRoleBindingAnd scans roleBindingColumns and the columns after them.
 func scanRoleBindingAnd(row pgx.Row, more ...any) (RoleBinding, error) {
 	var b RoleBinding
-	var user pgtype.Int8
+	var user, group pgtype.Int8
 	var issuer, value pgtype.Text
 	var created time.Time
-	dest := append([]any{&b.ID, &user, &issuer, &value, &b.Repository, &b.Source, &b.Role, &created, &b.CreatedBy}, more...)
+	var repositories, paths, exclude, actions []string
+	dest := append([]any{&b.ID, &user, &issuer, &value, &b.Repository, &b.Source, &b.Role, &created, &b.CreatedBy,
+		&group, &repositories, &paths, &exclude, &actions}, more...)
 	if err := row.Scan(dest...); err != nil {
 		return RoleBinding{}, err
 	}
-	b.Subject = RoleSubject{UserID: user.Int64, Issuer: issuer.String, ClaimValue: value.String}
+	b.Subject = RoleSubject{UserID: user.Int64, Issuer: issuer.String, ClaimValue: value.String, GroupID: group.Int64}
 	b.CreatedAt = fromDB(created)
+	b.Actions = NewRoleActions(actions...)
+	if b.Source == RepositoryPatterns {
+		// The column holds the first pattern only because it may not be
+		// empty.
+		b.Repository = ""
+		b.Scope = &RoleScope{Repositories: repositories, Paths: emptyAsNil(paths), ExcludePaths: emptyAsNil(exclude)}
+	}
 	return b, nil
 }
 
-// userBindings and claimBindings say which bindings count for a row "u" of
-// users. They are the one place that does; every read that needs them
-// shares it. joinBoundRoles joins u to them, aggregated so that u stays one
-// row: the columns boundRoleColumns, which a boundRolesScan reads.
+func emptyAsNil(ss []string) []string {
+	if len(ss) == 0 {
+		return nil
+	}
+	return ss
+}
+
+// userBindings, claimBindings and groupBindings say which bindings count
+// for a row "u" of users, and userGroups which groups of users u is in.
+// They are the one place that does; every read that needs them shares it.
+// joinBoundRoles joins u to them, aggregated so that u stays one row: the
+// column boundRoleColumns, which a boundRolesScan reads.
 const (
 	userBindings  = ` FROM role_bindings WHERE user_id = u.id`
 	claimBindings = ` FROM role_bindings
 			WHERE user_id IS NULL AND issuer = u.issuer AND claim_value = ANY (u.claim_values)
 				AND u.claims_as_of = u.last_sign_in_at`
+	// The groups u was added to, and those that map a claim value of u's
+	// last sign-in, under the rule of claimBindings.
+	userGroups = `SELECT gm.group_id FROM user_group_members gm WHERE gm.user_id = u.id
+			UNION
+			SELECT gp.group_id FROM user_group_mappings gp
+			WHERE gp.issuer = u.issuer AND gp.claim_value = ANY (u.claim_values) AND u.claims_as_of = u.last_sign_in_at`
+	groupBindings = ` FROM role_bindings WHERE group_id IN (` + userGroups + `)`
 
-	boundRoleColumns = `bound.sources, bound.repositories, bound.roles`
+	boundRoleColumns = `bound.bindings`
 	joinBoundRoles   = ` LEFT JOIN LATERAL (
-		SELECT array_agg(b.source) AS sources, array_agg(b.repository) AS repositories, array_agg(b.role) AS roles
+		SELECT jsonb_agg(jsonb_build_object('source', b.source, 'repository', b.repository, 'role', b.role,
+			'actions', b.actions, 'repositories', b.repositories, 'paths', b.paths, 'exclude', b.exclude_paths) ORDER BY b.id) AS bindings
 		FROM (
-			SELECT source, repository, role` + userBindings + `
+			SELECT ` + roleBindingColumns + userBindings + `
 			UNION ALL
-			SELECT source, repository, role` + claimBindings + `
+			SELECT ` + roleBindingColumns + claimBindings + `
+			UNION ALL
+			SELECT ` + roleBindingColumns + groupBindings + `
 		) b
 	) bound ON true`
 )
 
-type boundRolesScan struct{ sources, repositories, roles []string }
+// boundRolesScan reads boundRoleColumns: the bindings as a JSON array, or
+// NULL without any.
+type boundRolesScan struct{ bindings []byte }
 
-func (s *boundRolesScan) dest() []any { return []any{&s.sources, &s.repositories, &s.roles} }
+func (s *boundRolesScan) dest() []any { return []any{&s.bindings} }
 
-func (s *boundRolesScan) roleSet() BoundRoles {
-	bs := make([]RoleBinding, len(s.sources))
-	for i := range bs {
-		bs[i] = RoleBinding{Source: RepositorySource(s.sources[i]), Repository: s.repositories[i], Role: RepositoryRole(s.roles[i])}
+func (s *boundRolesScan) roleSet() (BoundRoles, error) {
+	if len(s.bindings) == 0 {
+		return BoundRoles{}, nil
 	}
-	return NewBoundRoles(bs)
+	var rows []struct {
+		Source       string   `json:"source"`
+		Repository   string   `json:"repository"`
+		Role         string   `json:"role"`
+		Actions      []string `json:"actions"`
+		Repositories []string `json:"repositories"`
+		Paths        []string `json:"paths"`
+		Exclude      []string `json:"exclude"`
+	}
+	if err := json.Unmarshal(s.bindings, &rows); err != nil {
+		return BoundRoles{}, fmt.Errorf("meta: role bindings of a user: %w", err)
+	}
+	bs := make([]RoleBinding, len(rows))
+	for i, r := range rows {
+		bs[i] = RoleBinding{Source: RepositorySource(r.Source), Repository: r.Repository, Role: RepositoryRole(r.Role),
+			Actions: NewRoleActions(r.Actions...)}
+		if bs[i].Source == RepositoryPatterns {
+			bs[i].Repository = ""
+			bs[i].Scope = &RoleScope{Repositories: r.Repositories, Paths: emptyAsNil(r.Paths), ExcludePaths: emptyAsNil(r.Exclude)}
+		}
+	}
+	return NewBoundRoles(bs), nil
 }
 
 // CreateRoleBinding implements RoleBindings. The foreign keys, not a read
@@ -74,8 +134,19 @@ func (s *Postgres) CreateRoleBinding(ctx context.Context, b RoleBinding) (RoleBi
 		return RoleBinding{}, err
 	}
 	var issuer, value any
-	if b.Subject.UserID == 0 {
+	if b.Subject.ClaimValue != "" {
 		issuer, value = b.Subject.Issuer, b.Subject.ClaimValue
+	}
+	// As the table's CHECKs have it: no scope columns without patterns,
+	// and with them the first pattern in the column that may not be empty.
+	repository, custom := b.Repository, any(nil)
+	var repositories, paths, exclude any
+	if b.Scope != nil {
+		repository = b.Scope.Repositories[0]
+		repositories, paths, exclude = b.Scope.Repositories, nonNil(b.Scope.Paths), nonNil(b.Scope.ExcludePaths)
+	}
+	if !b.Role.Valid() {
+		custom = string(b.Role)
 	}
 	var out RoleBinding
 	err := s.inTx(ctx, "create role binding", func(tx pgx.Tx) (err error) {
@@ -90,9 +161,11 @@ func (s *Postgres) CreateRoleBinding(ctx context.Context, b RoleBinding) (RoleBi
 			}
 		}
 		out, err = scanRoleBinding(tx.QueryRow(ctx, `INSERT INTO role_bindings
-			(user_id, issuer, claim_value, repository, source, role, created_at, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING `+roleBindingColumns,
-			nullID(b.Subject.UserID), issuer, value, b.Repository, string(b.Source), string(b.Role), toDB(b.CreatedAt), b.CreatedBy))
+			(user_id, issuer, claim_value, repository, source, role, created_at, created_by,
+				group_id, repositories, paths, exclude_paths, custom_role_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, `+fmt.Sprintf(customRoleID, 13)+`) RETURNING `+roleBindingColumns,
+			nullID(b.Subject.UserID), issuer, value, repository, string(b.Source), string(b.Role), toDB(b.CreatedAt), b.CreatedBy,
+			nullID(b.Subject.GroupID), repositories, paths, exclude, custom))
 		return err
 	})
 	var pgErr *pgconn.PgError
@@ -103,8 +176,12 @@ func (s *Postgres) CreateRoleBinding(ctx context.Context, b RoleBinding) (RoleBi
 		return RoleBinding{}, err
 	case isPgCode(err, "23505"):
 		return RoleBinding{}, fmt.Errorf("meta: create role binding on %q: the subject has one already: %w", b.Repository, ErrConflict)
+	case isPgCode(err, "23514") && errors.As(err, &pgErr) && pgErr.ConstraintName == "role_bindings_role_check":
+		return RoleBinding{}, invalid("role binding on %q: there is no custom role %q", b.Repository, b.Role)
 	case isPgCode(err, "23503") && errors.As(err, &pgErr) && strings.Contains(pgErr.ConstraintName, "user_id"):
 		return RoleBinding{}, fmt.Errorf("meta: create role binding on %q: user %d: %w", b.Repository, b.Subject.UserID, ErrNotFound)
+	case isPgCode(err, "23503") && errors.As(err, &pgErr) && strings.Contains(pgErr.ConstraintName, "group_id"):
+		return RoleBinding{}, fmt.Errorf("meta: create role binding on %q: user group %d: %w", b.Repository, b.Subject.GroupID, ErrNotFound)
 	case isPgCode(err, "23503"):
 		return RoleBinding{}, fmt.Errorf("meta: create role binding: runtime repository %q: %w", b.Repository, ErrNotFound)
 	}
@@ -132,7 +209,12 @@ func (s *Postgres) ListRoleBindings(ctx context.Context, f RoleBindingFilter) ([
 		where = append(where, fmt.Sprintf(cond, len(args)))
 	}
 	if f.Repository != "" {
+		// Not the first pattern of a binding with patterns.
+		where = append(where, "source <> 'pattern'")
 		and("repository = $%d", f.Repository)
+	}
+	if f.Role != "" {
+		and("role = $%d", string(f.Role))
 	}
 	if f.Source != "" {
 		and("source = $%d", string(f.Source))
@@ -140,6 +222,8 @@ func (s *Postgres) ListRoleBindings(ctx context.Context, f RoleBindingFilter) ([
 	switch {
 	case f.Subject.UserID != 0:
 		and("user_id = $%d", f.Subject.UserID)
+	case f.Subject.GroupID != 0:
+		and("group_id = $%d", f.Subject.GroupID)
 	case f.Subject.Issuer != "":
 		where = append(where, "user_id IS NULL")
 		and("issuer = $%d", f.Subject.Issuer)
@@ -165,6 +249,7 @@ func (s *Postgres) ListRoleBindings(ctx context.Context, f RoleBindingFilter) ([
 func (s *Postgres) ListUserRoleBindings(ctx context.Context, userID int64) ([]RoleBinding, error) {
 	rows, err := s.pool.Query(ctx, `SELECT b.* FROM users u CROSS JOIN LATERAL (
 			SELECT `+roleBindingColumns+userBindings+` UNION ALL SELECT `+roleBindingColumns+claimBindings+`
+			UNION ALL SELECT `+roleBindingColumns+groupBindings+`
 		) b WHERE u.id = $1 ORDER BY b.id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("meta: list role bindings of user %d: %w", userID, err)
@@ -179,12 +264,21 @@ func (s *Postgres) ListUserRoleBindings(ctx context.Context, userID int64) ([]Ro
 // SetRoleBindingRole implements RoleBindings. The subquery locks the row,
 // so the role it reports as the one replaced is.
 func (s *Postgres) SetRoleBindingRole(ctx context.Context, id int64, role RepositoryRole) (RoleBinding, RepositoryRole, error) {
+	if !role.Valid() && !ValidRoleName(string(role)) {
+		return RoleBinding{}, "", invalid("role binding %d: role %q is not reader, publisher, maintainer or a custom role", id, role)
+	}
+	var custom any
 	if !role.Valid() {
-		return RoleBinding{}, "", invalid("role binding %d: role %q is not reader, publisher or maintainer", id, role)
+		custom = string(role)
 	}
 	var was RepositoryRole
 	b, err := scanRoleBindingAnd(s.pool.QueryRow(ctx, `WITH old AS (SELECT id AS old_id, role AS old_role FROM role_bindings WHERE id = $1 FOR UPDATE)
-		UPDATE role_bindings SET role = $2 FROM old WHERE id = old_id RETURNING `+roleBindingColumns+`, old_role`, id, string(role)), &was)
+		UPDATE role_bindings SET role = $2, custom_role_id = `+fmt.Sprintf(customRoleID, 3)+`
+		FROM old WHERE id = old_id RETURNING `+roleBindingColumns+`, old_role`, id, string(role), custom), &was)
+	var pgErr *pgconn.PgError
+	if isPgCode(err, "23514") && errors.As(err, &pgErr) && pgErr.ConstraintName == "role_bindings_role_check" {
+		return RoleBinding{}, "", invalid("role binding %d: there is no custom role %q", id, role)
+	}
 	if err != nil {
 		return RoleBinding{}, "", wrapRead(err, "set role of role binding %d", id)
 	}
@@ -221,7 +315,11 @@ func (s *Postgres) GetUserRoles(ctx context.Context, userID int64) (User, BoundR
 	if err != nil {
 		return User{}, BoundRoles{}, wrapRead(err, "user %d", userID)
 	}
-	return u, bound.roleSet(), nil
+	roles, err := bound.roleSet()
+	if err != nil {
+		return User{}, BoundRoles{}, err
+	}
+	return u, roles, nil
 }
 
 // SignInRoles implements RoleBindings.
@@ -229,18 +327,47 @@ func (s *Postgres) SignInRoles(ctx context.Context, issuer, subject string, valu
 	if !storable(issuer) || !storable(subject) {
 		return SignInRoles{}, nil
 	}
-	rows, err := s.pool.Query(ctx, `SELECT `+roleBindingColumns+` FROM role_bindings
-			WHERE user_id IS NULL AND issuer = $1 AND claim_value = ANY ($3::text[])
-		UNION ALL
-		SELECT `+roleBindingColumns+` FROM role_bindings
-			WHERE user_id = (SELECT id FROM users WHERE kind = 'sso' AND issuer = $1 AND subject = $2)`,
-		issuer, subject, storableOnly(values))
+	values = storableOnly(values)
+	var out SignInRoles
+	// One snapshot, so that the values and the bindings are of the same
+	// mappings.
+	err := s.inTx(ctx, "roles of a sign-in", func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT DISTINCT claim_value FROM user_group_mappings
+			WHERE issuer = $1 AND claim_value = ANY ($2::text[])`, issuer, values)
+		if err != nil {
+			return err
+		}
+		mapped, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		const me = `(SELECT id FROM users WHERE kind = 'sso' AND issuer = $1 AND subject = $2)`
+		rows, err = tx.Query(ctx, `SELECT `+roleBindingColumns+` FROM role_bindings
+				WHERE user_id IS NULL AND issuer = $1 AND claim_value = ANY ($3::text[])
+			UNION ALL
+			SELECT `+roleBindingColumns+` FROM role_bindings WHERE user_id = `+me+`
+			UNION ALL
+			SELECT `+roleBindingColumns+` FROM role_bindings WHERE group_id IN (
+				SELECT group_id FROM user_group_mappings WHERE issuer = $1 AND claim_value = ANY ($3::text[])
+				UNION
+				SELECT group_id FROM user_group_members WHERE user_id = `+me+`)
+			ORDER BY 1`,
+			issuer, subject, values)
+		if err != nil {
+			return err
+		}
+		bs, err := collect(rows, scanRoleBinding)
+		if err != nil {
+			return err
+		}
+		out = NewMappedSignInRoles(bs, mapped)
+		return nil
+	})
 	if err != nil {
 		return SignInRoles{}, fmt.Errorf("meta: roles of a sign-in: %w", err)
 	}
-	bs, err := collect(rows, scanRoleBinding)
-	if err != nil {
-		return SignInRoles{}, fmt.Errorf("meta: roles of a sign-in: %w", err)
-	}
-	return NewSignInRoles(bs), nil
+	return out, nil
 }

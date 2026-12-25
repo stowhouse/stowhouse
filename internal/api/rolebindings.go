@@ -40,6 +40,9 @@ func (s *Service) ListRoleBindings(ctx context.Context, id session.Identity, q a
 	if q.UserID < 0 {
 		return RoleBindingPage{}, &InvalidError{Field: "user_id", Msg: "must be a user's numeric id"}
 	}
+	if q.GroupID < 0 {
+		return RoleBindingPage{}, &InvalidError{Field: "group_id", Msg: "must be a user group's numeric id"}
+	}
 	bs, err := s.admin.ListRoleBindings(ctx, q, after, limit+1)
 	if err != nil {
 		return RoleBindingPage{}, err
@@ -106,7 +109,8 @@ func (s *Service) DeleteRoleBinding(ctx context.Context, id session.Identity, bi
 }
 
 // roleBindingJSON is a role binding as the API shows it: user_id, or issuer
-// and claim_value.
+// and claim_value, or group_id; and repository, or with source "pattern"
+// repositories with paths and exclude_paths.
 type roleBindingJSON struct {
 	ID         int64  `json:"id"`
 	Repository string `json:"repository"`
@@ -115,6 +119,14 @@ type roleBindingJSON struct {
 	UserID     int64  `json:"user_id,omitempty"`
 	Issuer     string `json:"issuer,omitempty"`
 	ClaimValue string `json:"claim_value,omitempty"`
+	GroupID    int64  `json:"group_id,omitempty"`
+	// Group is the group's name now, for reading.
+	Group string `json:"group,omitempty"`
+	// Actions are what the role allows now.
+	Actions      []string `json:"actions"`
+	Repositories []string `json:"repositories,omitempty"`
+	Paths        []string `json:"paths,omitempty"`
+	ExcludePaths []string `json:"exclude_paths,omitempty"`
 	// Grants is whether the binding is in effect; Problem says why not.
 	Grants    bool      `json:"grants"`
 	Problem   string    `json:"problem,omitempty"`
@@ -124,9 +136,17 @@ type roleBindingJSON struct {
 }
 
 func toRoleBindingJSON(b admin.RoleBinding) roleBindingJSON {
-	return roleBindingJSON{ID: b.ID, Repository: b.Repository, Source: string(b.Source), Role: string(b.Role),
-		UserID: b.Subject.UserID, Issuer: b.Subject.Issuer, ClaimValue: b.Subject.ClaimValue,
-		Grants: b.Problem == "", Problem: b.Problem, Note: b.Note, CreatedAt: b.CreatedAt, CreatedBy: b.CreatedBy}
+	out := roleBindingJSON{ID: b.ID, Repository: b.Repository, Source: string(b.Source), Role: string(b.Role),
+		UserID: b.Subject.UserID, Issuer: b.Subject.Issuer, ClaimValue: b.Subject.ClaimValue, GroupID: b.Subject.GroupID,
+		Actions: b.Allows().Names(),
+		Grants:  b.Problem == "", Problem: b.Problem, Note: b.Note, CreatedAt: b.CreatedAt, CreatedBy: b.CreatedBy}
+	if b.Group != nil {
+		out.Group = b.Group.Name
+	}
+	if b.Scope != nil {
+		out.Repositories, out.Paths, out.ExcludePaths = b.Scope.Repositories, b.Scope.Paths, b.Scope.ExcludePaths
+	}
+	return out
 }
 
 // roleBindingRequestJSON is the body of a create. The server decides the
@@ -138,6 +158,12 @@ type roleBindingRequestJSON struct {
 	UserID     int64  `json:"user_id"`
 	ClaimValue string `json:"claim_value"`
 	Issuer     string `json:"issuer"`
+	GroupID    int64  `json:"group_id"`
+	// Repositories, Paths and ExcludePaths make a binding with a scope,
+	// in place of Repository.
+	Repositories []string `json:"repositories"`
+	Paths        []string `json:"paths"`
+	ExcludePaths []string `json:"exclude_paths"`
 }
 
 // roleBindingRoleJSON is the body of a change.
@@ -171,7 +197,8 @@ func decodeStrict(b []byte, what string, v any) error {
 }
 
 // listRoleBindings answers GET /api/v1/role-bindings: a page by id (after,
-// limit), filtered by repository and by user_id or claim_value.
+// limit), filtered by repository, by user_id, claim_value or group_id, by
+// role, and with scoped=true to those with a scope.
 func (h *Handler) listRoleBindings(w http.ResponseWriter, r *http.Request, id session.Identity) {
 	q := r.URL.Query()
 	limit, err := queryInt(q, "limit")
@@ -192,8 +219,18 @@ func (h *Handler) listRoleBindings(w http.ResponseWriter, r *http.Request, id se
 		h.fail(w, r, err)
 		return
 	}
+	group, err := queryInt(q, "group_id")
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	scoped := q.Get("scoped")
+	if scoped != "" && scoped != "true" {
+		h.fail(w, r, &InvalidError{Field: "scoped", Msg: "must be true, or left out"})
+		return
+	}
 	page, err := h.svc.ListRoleBindings(r.Context(), id, admin.RoleBindingQuery{Repository: q.Get("repository"), UserID: user,
-		ClaimValue: q.Get("claim_value")}, after, int(min(limit, MaxPageLimit+1)))
+		ClaimValue: q.Get("claim_value"), GroupID: group, Role: q.Get("role"), Scoped: scoped == "true"}, after, boundedLimit(limit))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -241,7 +278,8 @@ func (h *Handler) createRoleBinding(w http.ResponseWriter, r *http.Request, id s
 		return
 	}
 	b, err := h.svc.CreateRoleBinding(r.Context(), id, admin.RoleBindingSpec{Repository: req.Repository, UserID: req.UserID,
-		ClaimValue: req.ClaimValue, Issuer: req.Issuer, Role: meta.RepositoryRole(req.Role)})
+		ClaimValue: req.ClaimValue, Issuer: req.Issuer, GroupID: req.GroupID, Role: meta.RepositoryRole(req.Role),
+		Repositories: req.Repositories, Paths: req.Paths, ExcludePaths: req.ExcludePaths})
 	if err != nil {
 		h.fail(w, r, err)
 		return
