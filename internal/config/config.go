@@ -603,7 +603,7 @@ type Repository struct {
 	// Format is FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt,
 	// FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm,
 	// FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer,
-	// FormatConan or FormatAPK. Required. Go and cargo
+	// FormatConan, FormatAPK, FormatHuggingFace or FormatGitLFS. Required. Go and cargo
 	// repositories are proxy or hosted, never group.
 	Format string `yaml:"format"`
 	// Type is TypeProxy, TypeHosted or TypeGroup. Required, so that adding
@@ -642,6 +642,10 @@ type Repository struct {
 	// 0066); it is set only for FormatGeneric and TypeProxy. Nil: every
 	// cached file is revalidated and none is pinned.
 	Generic *GenericSettings `yaml:"generic,omitempty"`
+	// HuggingFace holds the settings of a huggingface proxy or hosted
+	// repository (ADR 0147); it is set only for FormatHuggingFace. Nil:
+	// every file is served.
+	HuggingFace *HuggingFaceSettings `yaml:"huggingface,omitempty"`
 	// Hosted holds the settings of a hosted repository; it is set only for
 	// TypeHosted, and filled with its defaults when omitted there.
 	Hosted *Hosted `yaml:"hosted"`
@@ -2122,6 +2126,9 @@ func applyRepositoryDefaults(r *Repository) {
 		if omitted && r.Format == FormatOCI {
 			r.Hosted.MaxUploadBytes = DefaultOCIMaxUploadBytes
 		}
+		if omitted && (r.Format == FormatHuggingFace || r.Format == FormatGitLFS) {
+			r.Hosted.MaxUploadBytes = DefaultLargeFileMaxUploadBytes
+		}
 		if deployOmitted && r.Replication != nil {
 			r.Hosted.Deployment = DeployReadOnly
 		}
@@ -2209,6 +2216,17 @@ func applyRepositoryDefaults(r *Repository) {
 	}
 	if r.Format == FormatGeneric && u.MaxArtifactBytes == 0 {
 		u.MaxArtifactBytes = DefaultGenericMaxArtifactBytes
+	}
+	if r.Format == FormatHuggingFace {
+		if u.URL == "" {
+			u.URL = DefaultHuggingFaceURL
+		}
+		if u.ArtifactHosts == nil && isHuggingFaceURL(u.URL) {
+			u.ArtifactHosts = slices.Clone(DefaultHuggingFaceArtifactHosts)
+		}
+		if u.MaxArtifactBytes == 0 {
+			u.MaxArtifactBytes = DefaultHuggingFaceMaxArtifactBytes
+		}
 	}
 	if r.Format == FormatGo {
 		if u.URL == "" {

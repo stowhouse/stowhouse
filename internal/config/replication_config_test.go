@@ -177,7 +177,7 @@ func TestReplicatedRepositoryFields(t *testing.T) {
 	}{
 		{reflect.TypeFor[Repository](), map[string]string{
 			"Name": harmless, "Format": harmless, "Type": harmless, "Upstream": checked, "Go": checked, "Apt": checked, "RPM": checked, "APK": checked,
-			"Maven": checked, "Terraform": harmless, "PyPI": harmless, "Generic": harmless, "Hosted": harmless, "Group": reference, "OCI": harmless,
+			"Maven": checked, "Terraform": harmless, "PyPI": harmless, "Generic": harmless, "HuggingFace": harmless, "Hosted": harmless, "Group": reference, "OCI": harmless,
 			"Policy": reference, "DryRun": checked, "AnonymousRead": checked, "Retention": harmless, "Replication": file, "Quota": harmless, "Cache": harmless, "Trash": harmless,
 		}},
 		{reflect.TypeFor[Upstream](), map[string]string{
