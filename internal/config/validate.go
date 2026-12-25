@@ -97,6 +97,7 @@ func (c *Config) validate(v *validator) error {
 	v.observability(c)
 	v.retention(c)
 	v.trash(&c.Trash)
+	v.query(&c.Query)
 	v.usage(&c.Usage)
 	v.scan(&c.Scan)
 	v.inspect(c)

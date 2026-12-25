@@ -294,6 +294,9 @@ type Config struct {
 	// Trash configures the trash can for deletes in hosted repositories
 	// (ADR 0137). Off by default.
 	Trash Trash `yaml:"trash"`
+	// Query configures the query language over artifacts and build
+	// records (ADR 0145). Off by default.
+	Query Query `yaml:"query"`
 	// Access configures download tracking, which unused_for retention
 	// rules read (ADR 0040). On by default.
 	Access Access `yaml:"access"`
@@ -1953,6 +1956,7 @@ func Default() *Config {
 		GC:                  defaultGC(),
 		Retention:           defaultRetention(),
 		Trash:               defaultTrash(),
+		Query:               defaultQuery(),
 		Access:              defaultAccess(),
 		Usage:               defaultUsage(),
 		Scan:                defaultScan(),

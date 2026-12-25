@@ -550,6 +550,8 @@ broken or unsafe release. It renders nothing.
 {{- $new = "trash" -}}
 {{- else if $repositoryTrash -}}
 {{- $new = "repositories[].trash" -}}
+{{- else if hasKey $cfg "query" -}}
+{{- $new = "query" -}}
 {{- else if dig "releases" "signing_key_envs" "" $cfg -}}
 {{- $new = "releases.signing_key_envs" -}}
 {{- else if dig "profiles" "" $cfg -}}

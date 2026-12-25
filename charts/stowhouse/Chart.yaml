@@ -79,4 +79,6 @@ annotations:
       description: config.profiles (sets of repositories that one command configures the clients of an agent sandbox for) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
     - kind: added
       description: config.trash and the trash block of an entry of config.repositories (deleted versions and files of hosted repositories are kept restorable for a time, off by default) need an image newer than 0.11.0, and the chart refuses an older release tag. Set them only after every replica runs a release that knows the keys.
+    - kind: added
+      description: config.query (a query language over stored files and build records at POST /api/v1/query, off by default) needs an image newer than 0.11.0, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key.
 keywords: [package-proxy, npm, pypi, go, cargo, maven, supply-chain]

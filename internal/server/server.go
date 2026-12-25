@@ -40,6 +40,8 @@
 //   - /api/v1/builds — records of what CI builds published, and the
 //     promotion of a build's versions (ADR 0112, internal/builds), always:
 //     repository credentials, authorized per artifact.
+//   - POST /api/v1/query — the query language over stored files and build
+//     records (ADR 0145), only with query.enabled.
 //   - /api/v1/releases — named, signed sets of versions, promoted as one
 //     unit (ADR 0127, internal/builds), always: repository credentials,
 //     authorized per entry.
@@ -756,6 +758,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	s.mountProfiles(mux)
 	s.mountProperties(mux)
 	s.mountBuilds(mux)
+	s.mountQuery(mux)
 	s.mountReplication(mux)
 	if cfg.OSV.Enabled {
 		s.restoreOSVMetrics(ctx)
