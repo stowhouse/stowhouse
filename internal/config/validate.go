@@ -635,12 +635,6 @@ func (v *validator) repositories(c *Config) {
 		case TypeProxy:
 			v.upstream(path+".upstream", r.Format, &r.Upstream)
 		case TypeHosted, TypeGroup:
-			// Go and Cargo have hosted repositories (ADR 0053) and no
-			// groups: their clients name several registries themselves.
-			if r.Type == TypeGroup && (r.Format == FormatGo || r.Format == FormatCargo) {
-				v.add(path+".type", "%s repositories can only be %s or %s; %s repositories are %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s and %s",
-					r.Format, TypeProxy, TypeHosted, r.Type, FormatNPM, FormatPyPI, FormatMaven, FormatGeneric, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK)
-			}
 			if !r.Upstream.IsZero() {
 				v.add(path+".upstream", "set only when type is %s", TypeProxy)
 			}

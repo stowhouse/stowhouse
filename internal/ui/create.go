@@ -28,7 +28,7 @@ import (
 // configuration's signing_keys (ADR 0111).
 var (
 	hostedFormats = []string{config.FormatNPM, config.FormatPyPI, config.FormatGo, config.FormatCargo, config.FormatMaven, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatApt, config.FormatRPM, config.FormatAPK}
-	groupFormats  = []string{config.FormatNPM, config.FormatPyPI, config.FormatMaven, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatApt, config.FormatRPM, config.FormatAPK}
+	groupFormats  = []string{config.FormatNPM, config.FormatPyPI, config.FormatGo, config.FormatCargo, config.FormatMaven, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatApt, config.FormatRPM, config.FormatAPK}
 )
 
 // deployments are the hosted deployment policies, in the order shown.

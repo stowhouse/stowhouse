@@ -174,6 +174,9 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		if hosted {
 			return repoURL, hostedGoSnippets(repoURL, host, pub)
 		}
+		if repo.Type == config.TypeGroup {
+			return repoURL, groupGoSnippets(repoURL, host, pub)
+		}
 		text, note := "export GOPROXY="+shq(repoURL)+"\n", "List this proxy alone, without ,direct, and leave GOSUMDB at its default."
 		// The file go env -w writes. It is read after the environment.
 		env := "GOPROXY=" + repoURL + "\n"
@@ -216,13 +219,19 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 			"[source.crates-io]\nreplace-with = \"stowhouse\"\n\n" +
 			"[registry]\nglobal-credential-providers = [\"cargo:token\"]\n"
 		credentials := "[registries.stowhouse]\ntoken = \"" + tokenPlaceholder + "\"\n"
-		return repoURL + "/", []Snippet{
+		out := []Snippet{
 			{ID: "cargo-config", Title: "cargo", Where: "~/.cargo/config.toml", Text: settings,
 				Files: []File{{Path: ".cargo/config.toml", Text: settings}}},
 			{ID: "cargo-credentials", Title: "Credentials", Where: "~/.cargo/credentials.toml", Text: credentials,
 				Files: []File{{Path: ".cargo/credentials.toml", Text: credentials}},
 				Note:  "Or set CARGO_REGISTRIES_STOWHOUSE_TOKEN in the environment and keep the file out of it. cargo reads the value in the file as a TOML string: in an imported token that has a backslash or a double quote, write a backslash before each of them. A token Stowhouse generated has neither."},
 		}
+		if pub {
+			out = append(out, Snippet{ID: "cargo-publish", Title: "Publish", Where: "shell",
+				Text: "cargo publish --registry stowhouse\n",
+				Note: "The group hands the publish to its writable member. A publishing token needs the read and write scopes. cargo yank --registry stowhouse marks a version yanked."})
+		}
+		return repoURL + "/", out
 	case config.FormatMaven:
 		mavenNote := "Maven reads the token from the STOWHOUSE_TOKEN environment variable."
 		if hosted {
