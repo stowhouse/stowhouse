@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -48,7 +49,7 @@ import (
 
 // Bounds on what a request sends and is answered.
 const (
-	MaxDocumentBytes  = 512 << 10
+	MaxDocumentBytes  = 2 << 20
 	MaxNameBytes      = 128
 	MaxNumberBytes    = 64
 	maxURLBytes       = 2048
@@ -127,10 +128,110 @@ func may(c Caller, repo string, action auth.Action, name string) bool {
 
 // Document is what a CI job sends to record a build.
 type Document struct {
-	StartedAt *time.Time         `json:"started_at"`
-	URL       string             `json:"url"`
-	Revision  string             `json:"revision"`
-	Artifacts []DocumentArtifact `json:"artifacts"`
+	StartedAt *time.Time `json:"started_at"`
+	// FinishedAt is when the run ended.
+	FinishedAt *time.Time         `json:"finished_at"`
+	URL        string             `json:"url"`
+	Revision   string             `json:"revision"`
+	Artifacts  []RecordedArtifact `json:"artifacts"`
+	// VCS is where the source is; Revision is its commit.
+	VCS *DocumentVCS `json:"vcs"`
+	// Agent is the CI system that ran the build.
+	Agent *DocumentAgent `json:"agent"`
+	// Environment are the variables the job chose to record, by name. One
+	// whose name or value looks like a secret's is stored redacted.
+	Environment map[string]string `json:"environment"`
+	Issues      []DocumentIssue   `json:"issues"`
+	// Dependencies are what the build used, as the job says: they are not
+	// checked against what is stored.
+	Dependencies []DocumentDependency `json:"dependencies"`
+}
+
+// RecordedArtifact is an artifact of a build's document, with the module
+// of the build that made it, if the job says.
+type RecordedArtifact struct {
+	DocumentArtifact
+	Module string `json:"module"`
+}
+
+// DocumentVCS names the source of a build.
+type DocumentVCS struct {
+	URL    string `json:"url"`
+	Branch string `json:"branch"`
+}
+
+// DocumentAgent names a CI system.
+type DocumentAgent struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// DocumentIssue is a ticket a build resolves, or a page about it.
+type DocumentIssue struct {
+	Key     string `json:"key"`
+	URL     string `json:"url"`
+	Summary string `json:"summary"`
+}
+
+// DocumentDependency is one thing a build used.
+type DocumentDependency struct {
+	Module     string `json:"module"`
+	Repository string `json:"repository"`
+	Package    string `json:"package"`
+	Version    string `json:"version"`
+	SHA256     string `json:"sha256"`
+	Scope      string `json:"scope"`
+}
+
+// details returns what d says of the build beyond its artifacts.
+func (d Document) details() (meta.BuildDetails, error) {
+	var out meta.BuildDetails
+	if d.FinishedAt != nil {
+		out.FinishedAt = d.FinishedAt.UTC().Truncate(time.Microsecond)
+	}
+	if d.VCS != nil {
+		// A URL of the source may carry a token: none is stored.
+		if u, err := url.Parse(d.VCS.URL); d.VCS.URL != "" && (err != nil || u.User != nil) {
+			return out, fail(ErrInvalid, "vcs.url must be a URL without a user name or password")
+		}
+		out.VCSURL, out.Branch = d.VCS.URL, d.VCS.Branch
+	}
+	if d.Agent != nil {
+		out.AgentName, out.AgentVersion = d.Agent.Name, d.Agent.Version
+	}
+	if len(d.Environment) > meta.MaxBuildEnvironment {
+		return out, fail(ErrInvalid, "at most %d environment variables are taken", meta.MaxBuildEnvironment)
+	}
+	for k, v := range d.Environment {
+		if out.Environment == nil {
+			out.Environment = map[string]string{}
+		}
+		if meta.SecretEnvironment(k, v) {
+			v = meta.RedactedEnvironmentValue
+		}
+		out.Environment[k] = v
+	}
+	for i, issue := range d.Issues {
+		if err := checkURL(issue.URL); err != nil {
+			return out, inItem("issues", i, err)
+		}
+		out.Issues = append(out.Issues, meta.BuildIssue{Key: issue.Key, URL: issue.URL, Summary: issue.Summary})
+	}
+	if len(d.Dependencies) > meta.MaxBuildDependencies {
+		return out, fail(ErrInvalid, "at most %d dependencies are taken", meta.MaxBuildDependencies)
+	}
+	for i, dep := range d.Dependencies {
+		md := meta.BuildDependency{Module: dep.Module, Repo: dep.Repository, Name: dep.Package, Version: dep.Version, Scope: dep.Scope}
+		if dep.SHA256 != "" {
+			digest, err := blob.ParseHex(dep.SHA256)
+			if err != nil {
+				return out, inItem("dependencies", i, fail(ErrInvalid, "sha256 must have 64 lowercase hex digits"))
+			}
+			md.Digest = digest
+		}
+		out.Dependencies = append(out.Dependencies, md)
+	}
+	return out, nil
 }
 
 // DocumentArtifact names a stored artifact: a package's version (of an image
@@ -212,8 +313,24 @@ func (s *Service) Record(ctx context.Context, c Caller, name, number string, d D
 	if d.StartedAt != nil {
 		b.StartedAt = d.StartedAt.UTC().Truncate(time.Microsecond)
 	}
-	if b.Artifacts, err = s.artifacts(ctx, c, "artifacts", d.Artifacts); err != nil {
+	if b.BuildDetails, err = d.details(); err != nil {
 		return View{}, false, err
+	}
+	named := make([]DocumentArtifact, len(d.Artifacts))
+	for i, a := range d.Artifacts {
+		named[i] = a.DocumentArtifact
+	}
+	if b.Artifacts, err = s.artifacts(ctx, c, "artifacts", named); err != nil {
+		return View{}, false, err
+	}
+	for i := range b.Artifacts {
+		b.Artifacts[i].Module = d.Artifacts[i].Module
+	}
+	// As the store keeps it, so that the same document reads as the same
+	// build when it is sent again.
+	asked, err := b.Normalize()
+	if err != nil {
+		return View{}, false, fail(ErrInvalid, "%s", strings.TrimPrefix(err.Error(), meta.ErrInvalid.Error()+": "))
 	}
 	first := meta.BuildClaim{Repo: b.Artifacts[0].Repo, Package: b.Artifacts[0].Name}
 	var stored meta.Build
@@ -246,7 +363,7 @@ func (s *Service) Record(ctx context.Context, c Caller, name, number string, d D
 	case err != nil:
 		return View{}, false, err
 	}
-	if !created && !sameBuild(b, stored) {
+	if !created && !sameBuild(asked, stored) {
 		return View{}, false, fail(ErrConflict, "build %s %s is recorded already, with other contents; a record does not change", name, number)
 	}
 	if created {
@@ -378,7 +495,15 @@ func imageRef(name, ref string) (version, tag string, err error) {
 
 // sameBuild reports whether asked, a build to record, says what stored does.
 func sameBuild(asked, stored meta.Build) bool {
-	return asked.StartedAt.Equal(stored.StartedAt) && asked.URL == stored.URL && asked.Revision == stored.Revision && sameArtifacts(asked.Artifacts, stored.Artifacts)
+	return asked.StartedAt.Equal(stored.StartedAt) && asked.URL == stored.URL && asked.Revision == stored.Revision && sameArtifacts(asked.Artifacts, stored.Artifacts) &&
+		sameDetails(asked.BuildDetails, stored.BuildDetails)
+}
+
+// sameDetails reports whether two builds, as stores keep them, say the same
+// beyond their artifacts.
+func sameDetails(a, b meta.BuildDetails) bool {
+	return a.FinishedAt.Equal(b.FinishedAt) && a.VCSURL == b.VCSURL && a.Branch == b.Branch && a.AgentName == b.AgentName && a.AgentVersion == b.AgentVersion &&
+		maps.Equal(a.Environment, b.Environment) && slices.Equal(a.Issues, b.Issues) && slices.Equal(a.Dependencies, b.Dependencies)
 }
 
 // sameArtifacts reports whether asked, artifacts to record, name what stored
@@ -396,7 +521,7 @@ func sameArtifacts(asked, stored []meta.BuildArtifact) bool {
 	// Two sets without repeats, of one size.
 	for _, a := range asked {
 		i := slices.IndexFunc(stored, func(b meta.BuildArtifact) bool { return a.Tag == b.Tag && byRef(a, b) == 0 })
-		if i < 0 || len(a.Files) > 0 && a.Files[0].Digest != stored[i].Files[0].Digest {
+		if i < 0 || a.Module != stored[i].Module || len(a.Files) > 0 && a.Files[0].Digest != stored[i].Files[0].Digest {
 			return false
 		}
 	}
@@ -419,8 +544,13 @@ func (s *Service) audited(ctx context.Context, c Caller, b meta.Build, action, v
 type View struct {
 	meta.Build
 	// Hidden is how many artifacts the caller may not read. They are not in
-	// Artifacts, and CreatedBy is "" when there are any.
+	// Artifacts, and CreatedBy is "" when there are any; Environment is
+	// empty then as well: what a job recorded of itself is for those who
+	// may read all it made.
 	Hidden int
+	// HiddenDependencies is how many dependencies name a repository the
+	// caller may not read. They are not in Dependencies.
+	HiddenDependencies int
 }
 
 // view returns b as c sees it; false when c may read none of it.
@@ -430,8 +560,17 @@ func view(c Caller, b meta.Build) (View, bool) {
 	b.Artifacts = kept
 	v := View{Build: b, Hidden: all - len(kept)}
 	if v.Hidden > 0 {
-		v.CreatedBy = ""
+		v.CreatedBy, v.Environment = "", nil
 	}
+	deps := make([]meta.BuildDependency, 0, len(b.Dependencies))
+	for _, d := range b.Dependencies {
+		if d.Repo != "" && !may(c, d.Repo, auth.ActionRead, d.Name) {
+			v.HiddenDependencies++
+			continue
+		}
+		deps = append(deps, d)
+	}
+	v.Dependencies = deps
 	return v, len(kept) > 0
 }
 
@@ -606,6 +745,47 @@ type Diff struct {
 	Added, Removed []meta.BuildArtifact
 	Changed        []Change
 	Unchanged      int
+	// The same for what the builds used, by module and name: a dependency
+	// is changed when its version or content is another.
+	DependenciesAdded, DependenciesRemoved []meta.BuildDependency
+	DependenciesChanged                    []DependencyChange
+	DependenciesUnchanged                  int
+}
+
+// DependencyChange is a dependency both builds used, in another version or
+// with other content.
+type DependencyChange struct{ From, To meta.BuildDependency }
+
+// diffDependencies fills what differs between the dependencies of d's
+// builds. One listed more than once under a module and name (two versions,
+// two scopes) is paired only when all of it is the same.
+func (d *Diff) diffDependencies() {
+	type key struct{ module, name string }
+	olds, news := map[key][]meta.BuildDependency{}, map[key][]meta.BuildDependency{}
+	for _, x := range d.From.Dependencies {
+		olds[key{x.Module, x.Name}] = append(olds[key{x.Module, x.Name}], x)
+	}
+	for _, y := range d.To.Dependencies {
+		news[key{y.Module, y.Name}] = append(news[key{y.Module, y.Name}], y)
+	}
+	for _, x := range d.From.Dependencies {
+		k := key{x.Module, x.Name}
+		was, is := olds[k], news[k]
+		switch {
+		case slices.Contains(is, x):
+			d.DependenciesUnchanged++
+		case len(was) == 1 && len(is) == 1:
+			d.DependenciesChanged = append(d.DependenciesChanged, DependencyChange{x, is[0]})
+		default:
+			d.DependenciesRemoved = append(d.DependenciesRemoved, x)
+		}
+	}
+	for _, y := range d.To.Dependencies {
+		k := key{y.Module, y.Name}
+		if was, is := olds[k], news[k]; !slices.Contains(was, y) && (len(was) != 1 || len(is) != 1) {
+			d.DependenciesAdded = append(d.DependenciesAdded, y)
+		}
+	}
 }
 
 // Change is a package or path that both builds have, with other content.
@@ -622,6 +802,7 @@ func (s *Service) Diff(ctx context.Context, c Caller, name, from, to string) (Di
 		return Diff{}, err
 	}
 	d := Diff{From: a, To: b}
+	d.diffDependencies()
 	same := func(x, y meta.BuildArtifact) bool {
 		return x.Repo == y.Repo && x.Name == y.Name && x.Version == y.Version && slices.Equal(x.Files, y.Files)
 	}

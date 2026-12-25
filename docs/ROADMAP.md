@@ -183,7 +183,9 @@ a hosted package and its download for scripts (ADR 0094:
 properties of hosted versions and generic files, set by pipelines or in the UI
 and searchable (ADR 0098); build records (ADR 0112: `/api/v1/builds` ties
 together what one CI run published, to read, compare and promote in one call,
-and `retention.protect.builds` keeps the last ones); a query language over stored files and
+and `retention.protect.builds` keeps the last ones; ADR 0145 adds what a build
+used, its source, CI system and chosen environment, `stowhouse build` and an
+import of JFrog Build Info documents); a query language over stored files and
 builds (ADR 0145: `POST /api/v1/query` behind `query.enabled`, `stowhouse artifact
 query`, `get -query`, `rm -query` and `props`; retention rules driven by a query,
 GraphQL and properties on cached artifacts are not built); releases (ADR 0127,
