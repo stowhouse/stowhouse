@@ -17,6 +17,10 @@ const FormatHuggingFace = "huggingface"
 // configured rule's name.
 const RuleHuggingFaceFile = "huggingface:file"
 
+// RuleHuggingFaceIntegrity is the built-in rule name of a file refused
+// because its content is not what its repository's description lists.
+const RuleHuggingFaceIntegrity = "huggingface:integrity"
+
 // DefaultHuggingFaceURL is the upstream a huggingface proxy fetches from
 // when it sets none.
 const DefaultHuggingFaceURL = "https://huggingface.co"
