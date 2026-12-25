@@ -6,6 +6,7 @@ import "testing"
 // from package meta_test, TestInMemoryBuilds.
 var BuildConformance = map[string]func(t *testing.T, s Store){
 	"Record":        testBuildRecord,
+	"Details":       testBuildDetails,
 	"Refused":       testBuildRefused,
 	"State":         testBuildState,
 	"Image":         testBuildImage,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -540,6 +541,89 @@ func testBuildRetentionRace(t *testing.T, s Store) {
 		case errors.Is(putErr, ErrNotFound) && delErr == nil && errors.Is(err, ErrNotFound):
 		default:
 			t.Fatalf("%s: delete %v, record %v, version %v", v, delErr, putErr, err)
+		}
+	}
+}
+
+// testBuildDetails: what a build says of itself and of what it used comes
+// back as it was stored, in one order, and too much of it is refused.
+func testBuildDetails(t *testing.T, s Store) {
+	ctx := context.Background()
+	retPublish(t, s, "npm", "web", "1.0.0", t0, nil)
+	a := npmArtifact("npm", "web", "1.0.0")
+	a.Module = "ui"
+	b := newBuild("web", "1", a)
+	d := blob.Sum([]byte("log4j"))
+	b.BuildDetails = BuildDetails{FinishedAt: t0.Add(90*time.Second + 7*time.Nanosecond), VCSURL: "https://git.example/web.git", Branch: "main",
+		AgentName: "jenkins", AgentVersion: "2.4", Environment: map[string]string{"OS": "linux", "EMPTY": ""},
+		Issues: []BuildIssue{{Key: "WEB-2", URL: "https://issues.example/WEB-2", Summary: "second"}, {Key: "WEB-1"}},
+		Dependencies: []BuildDependency{
+			{Module: "ui", Name: "zlib", Version: "1.3"},
+			{Module: "ui", Repo: "npm", Name: "left-pad", Version: "1.3.0", Digest: d, Scope: "dev"},
+			{Module: "ui", Name: "zlib", Version: "1.3"}, // Twice: kept once.
+			{Name: "tool"},
+		}}
+	want := b.BuildDetails
+	want.FinishedAt = us(want.FinishedAt)
+	want.Dependencies = []BuildDependency{{Name: "tool"}, want.Dependencies[1], want.Dependencies[0]}
+	check := func(what string, got Build) {
+		t.Helper()
+		g := got.BuildDetails
+		if !g.FinishedAt.Equal(want.FinishedAt) || g.VCSURL != want.VCSURL || g.Branch != want.Branch || g.AgentName != want.AgentName || g.AgentVersion != want.AgentVersion ||
+			!maps.Equal(g.Environment, want.Environment) || !slices.Equal(g.Issues, want.Issues) || !slices.Equal(g.Dependencies, want.Dependencies) {
+			t.Errorf("%s: details = %+v\nwant %+v", what, g, want)
+		}
+		if len(got.Artifacts) != 1 || got.Artifacts[0].Module != "ui" {
+			t.Errorf("%s: artifacts = %+v", what, got.Artifacts)
+		}
+	}
+	check("stored", putBuild(t, s, b))
+	got, err := s.GetBuild(ctx, "web", "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("read", got)
+	// A build that says nothing reads as one.
+	plain := putBuild(t, s, newBuild("web", "2", npmArtifact("npm", "web", "1.0.0")))
+	if got, err := s.GetBuild(ctx, "web", "2"); err != nil || !got.IsZero() || !plain.IsZero() || got.Artifacts[0].Module != "" {
+		t.Errorf("a plain build = %+v, %v", got.BuildDetails, err)
+	}
+	for name, change := range map[string]func(*BuildDetails){
+		"too many dependencies": func(d *BuildDetails) { d.Dependencies = make([]BuildDependency, MaxBuildDependencies+1) },
+		"a nameless dependency": func(d *BuildDetails) { d.Dependencies = []BuildDependency{{Version: "1"}} },
+		"a long value":          func(d *BuildDetails) { d.Branch = strings.Repeat("b", MaxBuildDetailBytes+1) },
+		"a NUL":                 func(d *BuildDetails) { d.AgentName = "a\x00" },
+		"an empty variable":     func(d *BuildDetails) { d.Environment = map[string]string{"": "x"} },
+		"an empty issue":        func(d *BuildDetails) { d.Issues = []BuildIssue{{Summary: "x"}} },
+		"finished too early":    func(d *BuildDetails) { d.FinishedAt = t0.Add(-time.Second) },
+		"too many variables": func(d *BuildDetails) {
+			d.Environment = map[string]string{}
+			for i := range MaxBuildEnvironment + 1 {
+				d.Environment[fmt.Sprint("V", i)] = "x"
+			}
+		},
+	} {
+		bad := newBuild("web", "3", npmArtifact("npm", "web", "1.0.0"))
+		change(&bad.BuildDetails)
+		if _, _, err := s.PutBuild(ctx, bad, claimOf(bad)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+	if _, err := s.GetBuild(ctx, "web", "3"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a refused build was stored: %v", err)
+	}
+}
+
+func TestSecretEnvironment(t *testing.T) {
+	for name, value := range map[string]string{"NPM_TOKEN": "x", "aws_secret_access_key": "x", "DB_PASSWORD": "", "GITHUB_AUTH": "x", "SIGNING_KEY_ID": "x",
+		"MIRROR": "https://user:" + "pw@host/", "HEADER": "Bearer abc", "PEM": "-----BEGIN PRIVATE KEY-----", "DATABASE_DSN": "x"} {
+		if !SecretEnvironment(name, value) {
+			t.Errorf("%s=%s is taken as no secret", name, value)
+		}
+	}
+	for name, value := range map[string]string{"RUNNER_OS": "Linux", "PWD": "/work", "CI": "true", "URL": "https://host/path@v1", "GIT_URL": "https://git.example/a.git", "NODE_VERSION": "22"} {
+		if SecretEnvironment(name, value) {
+			t.Errorf("%s=%s is taken as a secret", name, value)
 		}
 	}
 }

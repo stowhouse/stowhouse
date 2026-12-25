@@ -53,7 +53,7 @@ ADR 0046, with a schema to keep in step by hand, and its cost is not bounded by
 its shape: a client chooses the depth and the fan-out of a document, and
 limiting that well is a product of its own. It would also need a library; the
 standard library has none. The grammar here has one level of relation, a fixed
-catalogue and a cost known before it runs, and its parser is 400 lines under a
+catalogue and a cost known before it runs, and its parser is some 500 lines under a
 fuzz target.
 
 ### How a condition reaches the database

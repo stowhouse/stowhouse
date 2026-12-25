@@ -102,7 +102,33 @@ type artifactJSON struct {
 	Tag        string     `json:"tag,omitempty"`
 	Path       string     `json:"path,omitempty"`
 	State      string     `json:"state,omitempty"`
+	Module     string     `json:"module,omitempty"`
 	Files      []fileJSON `json:"files,omitempty"`
+}
+
+type dependencyJSON struct {
+	Module     string `json:"module,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Package    string `json:"package"`
+	Version    string `json:"version,omitempty"`
+	SHA256     string `json:"sha256,omitempty"`
+	Scope      string `json:"scope,omitempty"`
+}
+
+func toDependency(d meta.BuildDependency) dependencyJSON {
+	out := dependencyJSON{Module: d.Module, Repository: d.Repo, Package: d.Name, Version: d.Version, Scope: d.Scope}
+	if !d.Digest.IsZero() {
+		out.SHA256 = d.Digest.Hex()
+	}
+	return out
+}
+
+func toDependencies(ds []meta.BuildDependency) []dependencyJSON {
+	out := make([]dependencyJSON, len(ds))
+	for i, d := range ds {
+		out[i] = toDependency(d)
+	}
+	return out
 }
 
 type buildJSON struct {
@@ -115,10 +141,19 @@ type buildJSON struct {
 	RecordedBy string         `json:"recorded_by,omitempty"`
 	Artifacts  []artifactJSON `json:"artifacts"`
 	Hidden     int            `json:"hidden_artifacts,omitempty"`
+	// What follows is absent from a list.
+	FinishedAt         time.Time         `json:"finished_at,omitzero"`
+	DurationSeconds    *float64          `json:"duration_seconds,omitempty"`
+	VCS                *DocumentVCS      `json:"vcs,omitempty"`
+	Agent              *DocumentAgent    `json:"agent,omitempty"`
+	Environment        map[string]string `json:"environment,omitempty"`
+	Issues             []DocumentIssue   `json:"issues,omitempty"`
+	Dependencies       []dependencyJSON  `json:"dependencies,omitempty"`
+	HiddenDependencies int               `json:"hidden_dependencies,omitempty"`
 }
 
 func toArtifact(a meta.BuildArtifact) artifactJSON {
-	out := artifactJSON{Repository: a.Repo, Format: a.Ecosystem, Package: a.Name, Version: a.Version, Tag: a.Tag, State: a.State}
+	out := artifactJSON{Repository: a.Repo, Format: a.Ecosystem, Package: a.Name, Version: a.Version, Tag: a.Tag, State: a.State, Module: a.Module}
 	if a.Ecosystem == config.FormatGeneric {
 		out.Package, out.Path = "", a.Name
 	}
@@ -137,8 +172,25 @@ func toArtifacts(as []meta.BuildArtifact) []artifactJSON {
 }
 
 func toBuild(v View) buildJSON {
-	return buildJSON{Name: v.Name, Number: v.Number, StartedAt: v.StartedAt, URL: v.URL, Revision: v.Revision,
-		RecordedAt: v.CreatedAt, RecordedBy: v.CreatedBy, Artifacts: toArtifacts(v.Artifacts), Hidden: v.Hidden}
+	out := buildJSON{Name: v.Name, Number: v.Number, StartedAt: v.StartedAt, URL: v.URL, Revision: v.Revision,
+		RecordedAt: v.CreatedAt, RecordedBy: v.CreatedBy, Artifacts: toArtifacts(v.Artifacts), Hidden: v.Hidden,
+		FinishedAt: v.FinishedAt, Environment: v.Environment, HiddenDependencies: v.HiddenDependencies}
+	if !v.FinishedAt.IsZero() && !v.StartedAt.IsZero() {
+		out.DurationSeconds = new(v.FinishedAt.Sub(v.StartedAt).Seconds())
+	}
+	if v.VCSURL != "" || v.Branch != "" {
+		out.VCS = &DocumentVCS{URL: v.VCSURL, Branch: v.Branch}
+	}
+	if v.AgentName != "" || v.AgentVersion != "" {
+		out.Agent = &DocumentAgent{Name: v.AgentName, Version: v.AgentVersion}
+	}
+	for _, i := range v.Issues {
+		out.Issues = append(out.Issues, DocumentIssue(i))
+	}
+	if len(v.Dependencies) > 0 {
+		out.Dependencies = toDependencies(v.Dependencies)
+	}
+	return out
 }
 
 func (h *Handler) get(w http.ResponseWriter, r *http.Request, c Caller) error {
@@ -261,6 +313,16 @@ func (h *Handler) diff(w http.ResponseWriter, r *http.Request, c Caller) error {
 		From artifactJSON `json:"from"`
 		To   artifactJSON `json:"to"`
 	}
+	type dependencyChange struct {
+		From dependencyJSON `json:"from"`
+		To   dependencyJSON `json:"to"`
+	}
+	type dependencies struct {
+		Added     []dependencyJSON   `json:"added"`
+		Removed   []dependencyJSON   `json:"removed"`
+		Changed   []dependencyChange `json:"changed"`
+		Unchanged int                `json:"unchanged"`
+	}
 	out := struct {
 		Name      string         `json:"name"`
 		From      side           `json:"from"`
@@ -269,11 +331,18 @@ func (h *Handler) diff(w http.ResponseWriter, r *http.Request, c Caller) error {
 		Removed   []artifactJSON `json:"removed"`
 		Changed   []change       `json:"changed"`
 		Unchanged int            `json:"unchanged"`
+		// Dependencies is what differs in what the builds used.
+		Dependencies dependencies `json:"dependencies"`
 	}{Name: d.To.Name, From: side{d.From.Number, d.From.URL, d.From.Revision, d.From.Hidden},
 		To: side{d.To.Number, d.To.URL, d.To.Revision, d.To.Hidden}, Added: toArtifacts(d.Added), Removed: toArtifacts(d.Removed),
 		Changed: make([]change, len(d.Changed)), Unchanged: d.Unchanged}
 	for i, ch := range d.Changed {
 		out.Changed[i] = change{toArtifact(ch.From), toArtifact(ch.To)}
+	}
+	out.Dependencies = dependencies{Added: toDependencies(d.DependenciesAdded), Removed: toDependencies(d.DependenciesRemoved),
+		Changed: make([]dependencyChange, len(d.DependenciesChanged)), Unchanged: d.DependenciesUnchanged}
+	for i, ch := range d.DependenciesChanged {
+		out.Dependencies.Changed[i] = dependencyChange{toDependency(ch.From), toDependency(ch.To)}
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
