@@ -156,6 +156,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/scan"
 	"github.com/stowhouse/stowhouse/internal/session"
 	"github.com/stowhouse/stowhouse/internal/sigstore"
+	"github.com/stowhouse/stowhouse/internal/trash"
 	"github.com/stowhouse/stowhouse/internal/ui"
 	"github.com/stowhouse/stowhouse/internal/upstream"
 	"github.com/stowhouse/stowhouse/internal/urlguard"
@@ -311,6 +312,8 @@ type Server struct {
 	// events; retention runs retention policies.
 	access    *access.Tracker
 	retention *retention.Retention
+	// trash is the trash can of hosted repositories (ADR 0137).
+	trash *trash.Service
 	// usage reports storage usage and reconciles it (ADR 0044).
 	usage *usage.Usage
 	// scanFacts are the scan results the vulnerability rule reads and
@@ -474,6 +477,12 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		return nil, fmt.Errorf("server: %w", err)
 	}
 	s.jobRuns = jobs.NewRecorder(s.meta, s.log)
+	if s.trash, err = trash.New(trash.Options{
+		Config: cfg, Store: s.meta, Repository: s.repository, Audit: s.audit, Metrics: s.registry,
+		Restored: s.indexRestored, Logger: s.log, Jobs: s.jobRuns,
+	}); err != nil {
+		return nil, fmt.Errorf("server: %w", err)
+	}
 	if err := s.setupWebhooks(ms); err != nil {
 		return nil, err
 	}
@@ -605,7 +614,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	}
 	if s.admin, err = admin.New(admin.Options{
 		Config: cfg, Store: s.meta, Applier: s, Logger: s.log, Credentials: s.credentials,
-		Tokens: s.meta, TokenAuthority: s.authn, Audit: s.audit, Hosted: s.meta, Search: s.meta,
+		Tokens: s.meta, TokenAuthority: s.authn, Audit: s.audit, Hosted: s.meta, Search: s.meta, Trash: s.trash,
 		Federation: s.meta, FederationAuthority: s.authn, HeldNames: s.meta, HeldNameAuthority: s.held,
 		Rescans:   rescans,
 		Approvals: s.meta, ApprovalAuthority: s.approvals, Users: s.meta, Passwords: passwords, RoleBindings: s.meta,
@@ -636,7 +645,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	}
 	if s.retention, err = retention.New(retention.Options{
 		Config: cfg.Retention, Store: s.meta, Blobs: s.blobs, Repositories: s.repositories, Latest: npm.PickLatest,
-		Flush: s.access.Flush, Audit: s.audit, Metrics: retention.NewMetrics(s.registry), Logger: s.log,
+		Flush: s.access.Flush, Audit: s.audit, Trash: s.trash, Metrics: retention.NewMetrics(s.registry), Logger: s.log,
 		RepositoriesComplete: s.repositoriesComplete,
 	}); err != nil {
 		return nil, fmt.Errorf("server: %w", err)
@@ -689,6 +698,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 			return nil, fmt.Errorf("server: %w", err)
 		}
 		s.api.SetEvaluator(versionEvaluator{evaluations})
+		s.api.SetTrash(s.trash)
 		var apiHandler *api.Handler
 		if apiHandler, err = api.NewHandler(s.api, s.sessions, s.log); err != nil {
 			return nil, fmt.Errorf("server: %w", err)
@@ -1167,7 +1177,9 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 	var h http.Handler
 	if hf != nil {
 		// A hosted repository has no upstream, so no breaker gauge.
-		deps.Hosted, deps.OCI, deps.Members, deps.Usage = s.meta, s.meta, routerMembers{s}, s.meta
+		// The handler's deletes go to the trash when it is on for the
+		// repository (ADR 0137).
+		deps.Hosted, deps.OCI, deps.Members, deps.Usage = s.trash.Hosted(s.meta, repo), s.meta, routerMembers{s}, s.meta
 		deps.SBOMs = s.sboms
 		deps.VEX = vex.NewAttacher(s.meta, s.log)
 		deps.HostedIndexes = s.meta
@@ -1301,6 +1313,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	wg.Go(func() { s.retention.RunScheduled(bg) })
 	wg.Go(func() { s.retention.RunEviction(bg) })
 	wg.Go(func() { s.usage.Run(bg) })
+	wg.Go(func() { s.trash.Run(bg) })
 	if s.webhooks != nil {
 		wg.Go(func() { s.webhooks.Run(bg) })
 	}
@@ -1464,6 +1477,18 @@ func versionOrDev(v string) string {
 // once, when the router serves only the file's.
 func (s *Server) repositoriesComplete() bool {
 	return s.runtime == nil || s.runtime.first.Load()
+}
+
+// repository returns the repository name in effect, file or runtime, as
+// the router serves it. Before the router exists it knows the file's.
+func (s *Server) repository(name string) (config.Repository, bool) {
+	if s.router == nil {
+		return s.cfg.Repository(name)
+	}
+	if rt, ok := s.router.snapshot()[name]; ok {
+		return rt.repo, true
+	}
+	return config.Repository{}, false
 }
 
 // repositories returns every repository in effect, the file's and the

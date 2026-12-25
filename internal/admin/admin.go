@@ -40,6 +40,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/netguard"
+	"github.com/stowhouse/stowhouse/internal/trash"
 	"github.com/stowhouse/stowhouse/internal/upstream"
 )
 
@@ -276,6 +277,10 @@ type Options struct {
 	// repository's delete or create removes every entry of its name. Nil
 	// skips it.
 	Search meta.Search
+	// Trash, when set, keeps what DeleteHostedVersion and DeleteHostedFile
+	// remove from a repository the trash is on for (ADR 0137). Nil: those
+	// deletes are final.
+	Trash *trash.Service
 	// HeldNames is the approval queue of held names. Nil: the held name
 	// operations fail.
 	HeldNames meta.HeldNames
@@ -335,6 +340,7 @@ type Service struct {
 	audit     Auditor
 	hosted    HostedStore
 	search    meta.Search
+	trash     *trash.Service
 
 	federation   meta.FederationRules
 	fedAuthority FederationAuthority
@@ -363,7 +369,7 @@ func New(o Options) (*Service, error) {
 		return nil, errors.New("admin: Options.Store is required with runtime repositories enabled")
 	}
 	s := &Service{cfg: o.Config, store: o.Store, applier: o.Applier, resolver: o.Resolver, getenv: o.Getenv, creds: o.Credentials, now: o.Now, log: o.Logger,
-		tokens: o.Tokens, authority: o.TokenAuthority, audit: o.Audit, hosted: o.Hosted, search: o.Search,
+		tokens: o.Tokens, authority: o.TokenAuthority, audit: o.Audit, hosted: o.Hosted, search: o.Search, trash: o.Trash,
 		federation: o.Federation, fedAuthority: o.FederationAuthority, held: o.HeldNames, heldAuthority: o.HeldNameAuthority,
 		rescans: o.Rescans, approvals: o.Approvals, approvalAuthority: o.ApprovalAuthority, users: o.Users, passwords: o.Passwords,
 		documents: o.Documents, packager: o.CachedPackager}

@@ -36,6 +36,25 @@ const (
 	TrashCauseRetention = "retention"
 )
 
+// Audit actions of the trash can. ActionTrashMove records a delete that
+// kept what it removed in the trash (beside the delete's own event),
+// ActionTrashRestore an entry put back and ActionTrashPurge an entry
+// deleted for good: by the purge job when it expired, or by an
+// administrator. Their Coordinates are the entry's, in the repository's
+// ecosystem, or in AuditEcosystemTrash when the repository is gone.
+const (
+	ActionTrashMove    = "trash_move"
+	ActionTrashRestore = "trash_restore"
+	ActionTrashPurge   = "trash_purge"
+	// AuditEcosystemTrash is the Coordinates.Ecosystem of events about
+	// entries whose repository no longer exists.
+	AuditEcosystemTrash = "trash"
+)
+
+// LockTrashPurge serialises the purge of expired trash entries across
+// replicas.
+const LockTrashPurge = "trash-purge"
+
 // TrashCauses are the causes, in the order they are documented.
 var TrashCauses = []string{TrashCauseAdmin, TrashCauseClient, TrashCauseRetention}
 

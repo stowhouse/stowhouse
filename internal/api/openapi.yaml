@@ -35,7 +35,7 @@ info:
     `principal`, `client_ip` or `owner` below maintainer, and one found through a
     group is the verdict alone, under the group's name. A publisher also promotes
     into the repository; a maintainer also deletes its content, moves versions out
-    of it and reads its audit log. The same roles add to those of a `viewer`. Every
+    of it, reads its audit log and lists, restores and purges its trash. The same roles add to those of a `viewer`. Every
     other operation answers 403 unless the global role allows it.
 
     **Identity and concurrency.** Repositories, rules, federation rules and robot
@@ -3381,6 +3381,144 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/trash:
+    get:
+      operationId: listTrash
+      tags: [hosted]
+      summary: What deletes left in the trash, newest first (admin, or maintainer of the repository `repo` names; ADR 0137).
+      description: |
+        With the trash on for a hosted repository (`trash.enabled`, or the
+        repository's own `trash` block), a delete there keeps what it removed:
+        one entry for each version deleted, or for each file that belongs to no
+        version (a generic file). An entry of kind `version` whose version stayed
+        holds the files that were deleted from it. Entries are restorable until
+        `expires_at`, when the `trash-purge` job deletes them for good.
+
+        Covered are deletes through this API and the web UI, a client's own delete
+        or unpublish, and retention, in hosted repositories of every format but
+        oci. What the trash holds counts toward no quota and is not served.
+
+        A maintainer of a repository who is no admin lists that repository's
+        trash only: with `repo` naming it, any other request is a 403.
+      parameters:
+        - {name: repo, in: query, description: Only entries of this repository., schema: {type: string}}
+        - name: package
+          in: query
+          description: Only entries of exactly this package name, or for a file of no version of exactly this path.
+          schema: {type: string}
+        - {name: deleted_by, in: query, description: 'Only entries deleted by exactly this principal (retention: system).', schema: {type: string}}
+        - {name: cause, in: query, schema: {type: string, enum: [admin, client, retention]}}
+        - {name: since, in: query, description: 'Only entries deleted at or after this time: RFC 3339, or a date.', schema: {type: string}}
+        - {name: until, in: query, description: 'Only entries deleted before this time: RFC 3339, or a date.', schema: {type: string}}
+        - {name: before, in: query, description: 'Only entries with a smaller id: `next_before` of the previous page.', schema: {type: integer}}
+        - {name: limit, in: query, description: 1 to 500; 100 without it., schema: {type: integer}}
+      responses:
+        '200':
+          description: A page of entries, without their contents.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrashList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/trash/{repo}:
+    parameters:
+      - {$ref: '#/components/parameters/Repo'}
+    delete:
+      operationId: emptyTrash
+      tags: [hosted]
+      summary: Delete every trash entry of a repository for good (admin, or maintainer of the repository).
+      description: |
+        Each entry is audited as `trash_purge`. The blobs go with the next blob
+        garbage collection, when nothing else links them. The repository need
+        not exist any more, for an admin.
+      responses:
+        '200':
+          description: How much was purged.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrashEmptied'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/trash/{repo}/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/Repo'}
+      - {$ref: '#/components/parameters/TrashID'}
+    get:
+      operationId: getTrashEntry
+      tags: [hosted]
+      summary: A trash entry with the files and dist-tags it restores (admin, or maintainer of the repository).
+      responses:
+        '200':
+          description: The entry.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrashEntry'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: purgeTrashEntry
+      tags: [hosted]
+      summary: Delete a trash entry for good (admin, or maintainer of the repository).
+      description: Audited as `trash_purge`. The repository need not exist any more, for an admin.
+      responses:
+        '200':
+          description: The entry purged.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrashPurged'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/trash/{repo}/{id}/restore:
+    parameters:
+      - {$ref: '#/components/parameters/Repo'}
+      - {$ref: '#/components/parameters/TrashID'}
+    post:
+      operationId: restoreTrashEntry
+      tags: [hosted]
+      summary: Put a trash entry back into its repository (admin, or maintainer of the repository).
+      description: |
+        The files come back at their paths with their publish times and
+        publishers, the version with its metadata, properties and deprecation,
+        and each npm dist-tag that named it unless the tag exists again
+        (`skipped_dist_tags`). All of it or nothing: a restore replaces nothing.
+        409 `exists` when a path of the entry holds a file again or the version
+        was published again, whatever the repository's deployment policy; 409
+        `conflict` when the restore would take the repository or a namespace over
+        its storage quota; 409 `unsupported` for a repository that is gone, is no
+        longer hosted or has become a replication target.
+
+        The repository's policy is not asked at the restore but as for anything
+        it holds, when the version is next requested: cached decisions of the
+        version are dropped. Retention counts its age from the restore. Audited
+        as `trash_restore`; replication targets receive it as a publish.
+      responses:
+        '200':
+          description: What was restored.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrashRestored'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/v1/usage:
     get:
       operationId: listUsage
@@ -4719,6 +4857,12 @@ components:
       required: true
       description: The object's name, its stable identifier.
       schema: {type: string}
+    TrashID:
+      name: id
+      in: path
+      required: true
+      description: The trash entry's id.
+      schema: {type: integer}
     Repo:
       name: repo
       in: path
@@ -5370,6 +5514,12 @@ components:
                     - {type: array, items: {type: string}}
             dry_run: {type: boolean}
             audit: {type: string}
+        trash:
+          type: object
+          description: Overrides the installation's trash block for a hosted repository (ADR 0137); not for oci or a replication target.
+          properties:
+            enabled: {type: boolean, description: 'Whether deletes in the repository keep what they remove; absent inherits trash.enabled.'}
+            retention: {type: string, description: 'How long, a duration of 1h to 3650d such as "30d"; absent inherits trash.retention.'}
         quota:
           type: object
           description: Caps a hosted repository's stored bytes (ADR 0044).
@@ -6301,6 +6451,63 @@ components:
           type: array
           items: {$ref: '#/components/schemas/Asset'}
         next: {type: string, description: 'Pass as after for the next page; absent on the last page.'}
+    TrashEntry:
+      type: object
+      required: [id, repository, kind, package, deleted_at, deleted_by, cause, expires_at, files, size]
+      properties:
+        id: {type: integer}
+        repository: {type: string}
+        kind: {type: string, enum: [version, file], description: 'version: a version, or files of one; file: a file that belongs to no version.'}
+        package: {type: string, description: The package name; for kind file the file's path.}
+        version: {type: string, description: Absent for kind file.}
+        deleted_at: {type: string, format: date-time}
+        deleted_by: {type: string, description: 'The principal of the delete; system for retention.'}
+        cause: {type: string, enum: [admin, client, retention]}
+        expires_at: {type: string, format: date-time, description: When the trash-purge job may delete the entry for good.}
+        files: {type: integer, description: How many files the entry holds.}
+        size: {type: integer, description: Their bytes.}
+        contents:
+          type: object
+          description: What the entry restores; absent in a list.
+          required: [version_deleted, files, dist_tags]
+          properties:
+            version_deleted: {type: boolean, description: 'Whether the delete removed the version itself, or only these files of it.'}
+            files:
+              type: array
+              items: {$ref: '#/components/schemas/HostedFile'}
+            dist_tags:
+              type: array
+              description: The npm dist-tags that named the version and were removed with it.
+              items: {type: string}
+    TrashList:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: {$ref: '#/components/schemas/TrashEntry'}
+        next_before: {type: integer, description: The `before` of the next page; absent at the end.}
+    TrashRestored:
+      type: object
+      required: [restored, skipped_dist_tags]
+      properties:
+        restored: {$ref: '#/components/schemas/TrashEntry'}
+        skipped_dist_tags:
+          type: array
+          description: Dist-tags of the entry that exist again and were left as they are.
+          items: {type: string}
+    TrashPurged:
+      type: object
+      required: [purged]
+      properties:
+        purged: {$ref: '#/components/schemas/TrashEntry'}
+    TrashEmptied:
+      type: object
+      required: [repository, purged, size]
+      properties:
+        repository: {type: string}
+        purged: {type: integer, description: Entries purged.}
+        size: {type: integer, description: Their bytes.}
     HostedFile:
       type: object
       required: [path, package, size, sha256, sha1, created_at, created_by]
