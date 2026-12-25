@@ -295,7 +295,18 @@ func (s *Service) ProjectGroups(ctx context.Context, id session.Identity, key st
 	if _, err := s.admin.GetProject(ctx, key); err != nil {
 		return nil, err
 	}
-	return s.admin.ListUserGroups(ctx, meta.UserGroupFilter{})
+	out := []meta.UserGroup{}
+	for after := int64(0); ; {
+		page, err := s.admin.ListUserGroups(ctx, meta.UserGroupFilter{After: after, Limit: meta.MaxUserGroupList})
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, page...)
+		if len(page) < meta.MaxUserGroupList {
+			return out, nil
+		}
+		after = page[len(page)-1].ID
+	}
 }
 
 // maxProjectBindings bounds what ListProjectRoleBindings returns.
@@ -336,18 +347,24 @@ func (s *Service) ListProjectRoleBindings(ctx context.Context, id session.Identi
 	slices.Sort(names)
 	bs = []admin.RoleBinding{}
 	for _, name := range names {
-		page, err := s.admin.ListRoleBindings(ctx, admin.RoleBindingQuery{Repository: name}, 0, maxProjectBindings+1)
-		if err != nil {
-			return nil, false, err
-		}
-		for _, b := range page {
-			if b.Scope != nil || b.Repository != name || b.Source != repos[name] {
-				continue
+		for after := int64(0); ; {
+			page, err := s.admin.ListRoleBindings(ctx, admin.RoleBindingQuery{Repository: name}, after, meta.MaxRoleBindingList)
+			if err != nil {
+				return nil, false, err
 			}
-			if len(bs) == maxProjectBindings {
-				return bs, true, nil
+			for _, b := range page {
+				if b.Scope != nil || b.Repository != name || b.Source != repos[name] {
+					continue
+				}
+				if len(bs) == maxProjectBindings {
+					return bs, true, nil
+				}
+				bs = append(bs, b)
 			}
-			bs = append(bs, b)
+			if len(page) < meta.MaxRoleBindingList {
+				break
+			}
+			after = page[len(page)-1].ID
 		}
 	}
 	return bs, false, nil
