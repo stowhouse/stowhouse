@@ -256,6 +256,14 @@ or copy: the signature manifest is a referrer and travels with the image.
 
 - CI uploads SBOMs next to the publish
   ([SBOMs](operations.md#sboms), [ADR 0036](adr/0036-sboms.md)).
+- Where CI does not, `inspect.enabled` has stowhouse read the images and
+  hosted archives it stores and write the SBOM itself, and the `osv` scan
+  driver matches SBOMs against OSV's records without a scanner to install
+  ([content inspection](operations.md#content-inspection),
+  [ADR 0140](adr/0140-content-inspection.md)). It also reports secrets left
+  in the files: where, never what. An inventory read from bytes is as
+  complete as the bytes are plain: an image without a package database
+  yields little.
 - A `vulnerability` rule on prod refuses versions with findings above
   its threshold at download, publish and promotion.
 - Rescans pick up new advisories for versions already in prod. A `grace`
@@ -264,7 +272,8 @@ or copy: the signature manifest is a referrer and travels with the image.
   ([operations](operations.md#conditions-cvss-kev-epss-and-a-grace-period)).
 - `on_unscanned` decides what happens to a version with no SBOM, or one
   that is not yet scanned.
-- Proxied versions have no SBOM. An `osv-vulnerability` rule on a proxy
+- Proxied versions have no SBOM, except images of an oci proxy with content
+  inspection on. An `osv-vulnerability` rule on a proxy
   judges them by OSV's records instead
   ([operations](operations.md#known-vulnerabilities-of-proxied-packages)).
 - The weekly online e2e job runs the real Trivy and Grype against

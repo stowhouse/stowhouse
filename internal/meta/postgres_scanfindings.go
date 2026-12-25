@@ -37,6 +37,18 @@ const findingHolders = `LATERAL (
 			WHERE r.content = 'oci-cached' AND r.ecosystem = s.ecosystem AND s.version = 'sha256:' || encode(s.artifact_digest, 'hex')
 	) held`
 
+// secretColumns are what a secret finding (ADR 0140) has beyond the columns
+// of scan_findings, read from the result's own JSON by the finding's
+// position. Only the results of secret detection are opened for it: they
+// are small, where a vulnerability scan's findings can be megabytes that
+// would be decompressed for every row of a page.
+//
+//nolint:gosec // G101: column names.
+const secretColumns = `COALESCE(e.f->>'kind', ''), COALESCE(e.f->>'layer', ''), COALESCE((e.f->>'line')::int, 0), COALESCE(e.f->>'excerpt', '')`
+
+// secretElement is the LATERAL that secretColumns reads from.
+const secretElement = `LATERAL (SELECT CASE WHEN sr.driver = '` + ScanDriverSecrets + `' THEN sr.findings -> (f.ordinal - 1) END AS f) e`
+
 // qualifiedSBOMColumns is sbomColumns of the table aliased s. The
 // encoding column is an expression, so it is qualified by its own text
 // rather than by prefixing a name.
@@ -94,12 +106,13 @@ func (s *Postgres) ListRepositoryFindings(ctx context.Context, f RepositoryFindi
 	q := sbomReposCTE + `
 	SELECT held.repo, held.path, f.scanner, sr.scanner_version, sr.db_version, sr.scanned_at, f.ordinal, f.advisory, f.aliases,
 			f.severity, f.package, f.version, f.purl, f.fixed_versions, f.detected_at,
-			f.cvss_score, f.cvss_version,
+			f.cvss_score, f.cvss_version, ` + secretColumns + `,
 			(SELECT min(k.since) FROM known_advisories k WHERE k.source = '` + knownByScan + `' AND k.id = ANY(f.ids)), ` + qualifiedSBOMColumns + `
 		FROM scan_findings f
 		JOIN scan_results sr ON sr.sbom_id = f.sbom_id AND sr.scanner = f.scanner
 		JOIN sboms s ON s.id = f.sbom_id
 		CROSS JOIN ` + findingHolders + `
+		CROSS JOIN ` + secretElement + `
 		WHERE ` + where + `
 		ORDER BY f.severity DESC, f.sbom_id DESC, f.scanner, f.ordinal, held.repo COLLATE "C"
 		LIMIT ` + arg(limit) + ` OFFSET ` + arg(min(max(f.Offset, 0), MaxFindingOffset))
@@ -120,7 +133,8 @@ func (s *Postgres) ListRepositoryFindings(ctx context.Context, f RepositoryFindi
 		)
 		fd := &r.Finding
 		r.SBOM, err = scanSBOM(prefixRow{row: row, dst: []any{&r.Repo, &r.Path, &r.Scanner, &r.ScannerVersion, &r.DBVersion, &scanned,
-			&r.Ordinal, &fd.ID, &fd.Aliases, &sev, &fd.Package, &fd.Version, &fd.PURL, &fd.FixedVersions, &det, &score, &version, &known}})
+			&r.Ordinal, &fd.ID, &fd.Aliases, &sev, &fd.Package, &fd.Version, &fd.PURL, &fd.FixedVersions, &det, &score, &version,
+			&fd.Kind, &fd.Layer, &fd.Line, &fd.Excerpt, &known}})
 		if err != nil {
 			return r, err
 		}

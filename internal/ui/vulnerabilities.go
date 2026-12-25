@@ -25,7 +25,12 @@ type vulnerabilitiesPage struct {
 	// so and lists nothing.
 	ScanEnabled bool
 	Scanners    []string
-	Summary     api.VulnerabilitySummary
+	// SecretsEnabled is whether content inspection looks for secrets (ADR
+	// 0140), which are then listed with the scanners' findings; SecretsURL
+	// lists them alone.
+	SecretsEnabled bool
+	SecretsURL     string
+	Summary        api.VulnerabilitySummary
 	// Critical and High are the summary's counts of those severities.
 	Critical, High meta.SeverityCount
 	// Bars are the severities with findings, most severe first, for the
@@ -89,7 +94,7 @@ func (h *Handler) vulnerabilityRoutes() []route {
 // findingsURL returns the URL of path with q's filters and offset.
 func findingsURL(path string, q api.FindingQuery, offset int) string {
 	v := url.Values{}
-	for k, s := range map[string]string{"repo": q.Repo, "severity": q.Severity, "package": q.Package, "advisory": q.Advisory} {
+	for k, s := range map[string]string{"repo": q.Repo, "severity": q.Severity, "package": q.Package, "advisory": q.Advisory, "kind": q.Kind} {
 		if s != "" {
 			v.Set(k, s)
 		}
@@ -114,7 +119,7 @@ func vexURL(q api.FindingQuery) string {
 // findingFilter reads the filters and offset of a findings page's URL.
 func findingFilter(q url.Values) (api.FindingQuery, error) {
 	fq := api.FindingQuery{Repo: strings.TrimSpace(q.Get("repo")), Severity: q.Get("severity"), Package: strings.TrimSpace(q.Get("package")),
-		Advisory: strings.TrimSpace(q.Get("advisory"))}
+		Advisory: strings.TrimSpace(q.Get("advisory")), Kind: q.Get("kind")}
 	switch q.Get("fixable") {
 	case "", "false":
 	case "true":
@@ -143,7 +148,7 @@ func findingsCSV(path string, q api.FindingQuery) string {
 
 // filtered reports whether q has any filter.
 func filtered(q api.FindingQuery) bool {
-	return q.Repo != "" || q.Severity != "" || q.Package != "" || q.Advisory != "" || q.Fixable
+	return q.Repo != "" || q.Severity != "" || q.Package != "" || q.Advisory != "" || q.Fixable || q.Kind != ""
 }
 
 func (h *Handler) vulnerabilities(w http.ResponseWriter, r *http.Request, id session.Identity) {
@@ -183,11 +188,12 @@ func (h *Handler) vulnerabilitiesPage(w http.ResponseWriter, r *http.Request, st
 		h.fail(w, r, id, err)
 		return
 	}
-	p := vulnerabilitiesPage{ScanEnabled: page.ScanEnabled, Scanners: page.Scanners, Summary: sum, Query: fq, Alert: alert,
-		Filtered:  filtered(fq),
-		SARIFURL:  findingsURL(api.Prefix+"vulnerabilities.sarif", fq, 0),
-		CSVURL:    findingsCSV("vulnerabilities", fq),
-		CanRescan: h.svc.CanRescan(id)}
+	p := vulnerabilitiesPage{ScanEnabled: page.ScanEnabled, Scanners: page.Scanners, SecretsEnabled: page.SecretsEnabled, Summary: sum, Query: fq, Alert: alert,
+		SecretsURL: findingsURL(VulnerabilitiesPath, api.FindingQuery{Repo: fq.Repo, Kind: api.FindingKindSecret}, 0),
+		Filtered:   filtered(fq),
+		SARIFURL:   findingsURL(api.Prefix+"vulnerabilities.sarif", fq, 0),
+		CSVURL:     findingsCSV("vulnerabilities", fq),
+		CanRescan:  h.svc.CanRescan(id)}
 	for _, c := range cov {
 		p.Versions += c.Versions
 		p.WithSBOM += c.WithSBOM

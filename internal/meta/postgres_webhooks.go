@@ -282,10 +282,14 @@ func (s *Postgres) PruneWebhookDeliveries(ctx context.Context, retention time.Du
 // emitFindings writes the event of the findings a scan reported for the
 // first time: those the scan_findings trigger dated at, the scan's time. A
 // first scan reports all of its findings so.
-func (s *Postgres) emitFindings(ctx context.Context, tx pgx.Tx, sbomID int64, scanner string, at time.Time) error {
+//
+// The index has no column for what only a secret has (ADR 0140), so the
+// event's findings take it from the result being stored.
+func (s *Postgres) emitFindings(ctx context.Context, tx pgx.Tx, r ScanResult, at time.Time) error {
 	if s.webhooks == nil || !s.webhooks.WantsEvent(EventFinding) {
 		return nil
 	}
+	sbomID, scanner := r.SBOMID, r.Scanner
 	fail := func(err error) error {
 		return fmt.Errorf("meta: new findings of sbom %d by %s: %w", sbomID, scanner, err)
 	}
@@ -333,6 +337,20 @@ func (s *Postgres) emitFindings(ctx context.Context, tx pgx.Tx, sbomID int64, sc
 		return f, nil
 	}); err != nil {
 		return fail(err)
+	}
+	if r.Driver == ScanDriverSecrets {
+		type key struct{ id, file string }
+		secrets := make(map[key]ScanFinding, len(r.Findings))
+		for _, f := range r.Findings {
+			if _, ok := secrets[key{f.ID, f.Package}]; !ok {
+				secrets[key{f.ID, f.Package}] = f
+			}
+		}
+		for i := range e.Findings {
+			f := &e.Findings[i]
+			src := secrets[key{f.ID, f.Package}]
+			f.Kind, f.Layer, f.Line, f.Excerpt = src.Kind, src.Layer, src.Line, src.Excerpt
+		}
 	}
 	var digest []byte
 	if err := tx.QueryRow(ctx, `SELECT ecosystem, name, version, artifact_digest FROM sboms WHERE id = $1`, sbomID).

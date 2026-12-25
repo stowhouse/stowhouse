@@ -746,6 +746,7 @@ type Store interface {
 	Scans
 	ScanFindings
 	VEXDocuments
+	Inspections
 	BlobGC
 	BlobScrub
 	BlobStoreSessions

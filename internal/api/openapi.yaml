@@ -2796,7 +2796,7 @@ paths:
           schema: {type: string, enum: [cyclonedx, spdx]}
         - name: source
           in: query
-          schema: {type: string, enum: [upload, attestation, oci-referrer, oci-upstream]}
+          schema: {type: string, enum: [upload, attestation, oci-referrer, oci-upstream, generated]}
         - name: sort
           in: query
           description: >-
@@ -3080,11 +3080,17 @@ paths:
         SBOM by each configured scanner, under each repository that holds
         the bytes the SBOM describes, with the gate status the repository's
         vulnerability rules give it. Without scanning (scan_enabled false)
-        the list is empty.
+        the list has no vulnerabilities.
+        With content inspection looking for secrets (secrets_enabled, ADR
+        0140) the secrets it found in stored artifacts are listed too, as
+        findings of kind secret by the scanner stowhouse-secrets: the id is
+        "secret:" and the rule, the component the file, the severity high,
+        and no rule judges them (the gate is always open). The secret
+        itself is never stored, so no answer holds it.
         format=csv answers with everything the filters select as one CSV
         document, protected against formulas and complete when it ends
-        properly, as that of /api/v1/audit; without scanning it is a
-        400.
+        properly, as that of /api/v1/audit; without scanning and without
+        secret detection it is a 400.
       parameters:
         - name: repo
           in: query
@@ -3110,6 +3116,10 @@ paths:
           in: query
           description: With true, only findings with a fixed version.
           schema: {type: string, enum: ['true', 'false']}
+        - name: kind
+          in: query
+          description: Only vulnerabilities, or only the secrets content inspection found in stored artifacts (ADR 0140). Without it both are listed.
+          schema: {type: string, enum: [vulnerability, secret]}
         - name: offset
           in: query
           description: The previous page's next_offset; at most 100000.
@@ -3133,8 +3143,11 @@ paths:
                   format, package, version, file, artifact_digest, sbom_id, scanner,
                   scanner_version, db_version, scanned_at, id, aliases, severity,
                   component, component_version, component_purl, fixed_versions,
-                  detected_at, gate, gate_rule and gate_decided_at; several values
-                  in one are joined by ", ". Columns may be added at the end.
+                  detected_at, gate, gate_rule and gate_decided_at, then those of
+                  the risk, the waiver and VEX, and last kind (vulnerability or
+                  secret), layer, line and excerpt, which only a secret fills;
+                  several values in one are joined by ", ". Columns may be added
+                  at the end.
         '400': {$ref: '#/components/responses/Invalid'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -3155,7 +3168,9 @@ paths:
       description: >-
         Takes the filters of /api/v1/vulnerabilities. One log holds at most
         limit results, a waived one with a suppression (kind external, status
-        accepted); when more remain, the Stowhouse-Next-Offset
+        accepted). A secret (ADR 0140) is a result whose rule is tagged
+        secret and whose logical location is the file, of kind resource. When
+        more remain, the Stowhouse-Next-Offset
         header and the run's properties.next_offset give the offset of the
         next log.
       parameters:
@@ -3183,6 +3198,10 @@ paths:
           in: query
           description: With true, only findings with a fixed version.
           schema: {type: string, enum: ['true', 'false']}
+        - name: kind
+          in: query
+          description: Only vulnerabilities, or only the secrets content inspection found in stored artifacts (ADR 0140). Without it both are listed.
+          schema: {type: string, enum: [vulnerability, secret]}
         - name: offset
           in: query
           description: The previous page's next_offset; at most 100000.
@@ -3341,6 +3360,9 @@ paths:
       operationId: getVulnerabilitySummary
       tags: [packages]
       summary: Findings by severity, the repositories affected, scan coverage and the promotions a vulnerability rule refused (ADR 0055).
+      description: >-
+        The counts are of vulnerabilities. The secrets content inspection
+        found (ADR 0140) are counted apart, in secrets.
       parameters:
         - name: repo
           in: query
@@ -3465,6 +3487,36 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/inspections:
+    get:
+      operationId: listInspections
+      tags: [operations]
+      summary: The state of content inspection and the artifacts it has looked at (ADR 0140).
+      description: |
+        Content inspection opens stored archives and container images, writes what is
+        inside as an SBOM of source `generated` and, unless `inspect.secrets` is off,
+        reports secrets as findings. One record per artifact says what came of it:
+        `done`, `skipped` (over a limit, malformed, or nothing an inspection reads; not
+        tried again until the inspection itself changes) or `failed` (tried again with
+        a growing delay). The records name packages of every repository, so the route
+        takes the permission the audit log takes.
+      parameters:
+        - name: state
+          in: query
+          description: Only the records in this state.
+          schema: {type: string, enum: [done, skipped, failed]}
+        - {$ref: '#/components/parameters/PageLimit'}
+      responses:
+        '200':
+          description: The state and the latest records, the latest attempt first.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Inspections'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
   /api/v1/jobs:
@@ -7161,6 +7213,10 @@ components:
         severity: {type: string}
         fixed_versions: {type: array, items: {type: string}}
         cvss: {$ref: '#/components/schemas/CVSSScore'}
+        kind: {type: string, enum: [secret], description: 'Present for a secret content inspection found (ADR 0140): the id is then "secret:" and the rule, and the package the file.'}
+        layer: {type: string, description: 'Of a secret in an image: the digest of the layer the file is in.'}
+        line: {type: integer, description: 'Of a secret: the line the match starts on.'}
+        excerpt: {type: string, description: 'Of a secret: what was matched, without the secret.'}
     Scan:
       type: object
       required: [scanner, driver, attempted_at, findings]
@@ -7240,7 +7296,7 @@ components:
         document_size: {type: integer}
         media_type: {type: string, description: 'The media type of the stored document, which names its serialisation: application/spdx+json, text/spdx, application/rdf+xml, application/vnd.cyclonedx+json or application/vnd.cyclonedx+xml.'}
         component_count: {type: integer}
-        source: {type: string, description: 'upload, attestation, oci-referrer or oci-upstream (an oci proxy read it from its upstream, ADR 0131).'}
+        source: {type: string, description: 'upload, attestation, oci-referrer, oci-upstream (an oci proxy read it from its upstream, ADR 0131) or generated (stowhouse wrote it by inspecting the artifact, ADR 0140).'}
         created_at: {type: string, format: date-time}
         created_by: {type: string}
     SBOMsPage:
@@ -7501,6 +7557,10 @@ components:
           description: >-
             When a scan of this SBOM by this scanner first reported the
             finding and has reported it in every successful scan since.
+        kind: {type: string, enum: [secret], description: 'Present, and secret, for a secret content inspection found (ADR 0140); absent for a vulnerability. A secret''s id is "secret:" and the rule that matched, and its component the file.'}
+        layer: {type: string, description: 'Of a secret in an image: the digest of the layer the file is in.'}
+        line: {type: integer, description: 'Of a secret: the line of the file the match starts on.'}
+        excerpt: {type: string, description: 'Of a secret: what was matched, by its kind and the public prefix of its format. Never the secret.'}
         cvss: {$ref: '#/components/schemas/CVSSScore'}
         kev:
           type: object
@@ -7531,6 +7591,7 @@ components:
       properties:
         scan_enabled: {type: boolean}
         scanners: {type: array, items: {type: string}, description: The configured scanners whose results are listed.}
+        secrets_enabled: {type: boolean, description: 'Whether content inspection looks for secrets (inspect.enabled and inspect.secrets, ADR 0140); their findings are then listed too.'}
         findings:
           type: array
           items: {$ref: '#/components/schemas/VulnerabilityFinding'}
@@ -7639,6 +7700,8 @@ components:
       properties:
         scan_enabled: {type: boolean}
         scanners: {type: array, items: {type: string}}
+        secrets_enabled: {type: boolean, description: 'Whether content inspection looks for secrets (ADR 0140).'}
+        secrets: {type: integer, description: 'The secrets content inspection found in what the repositories hold; not among findings and severities. 0 without secret detection.'}
         findings: {type: integer, description: The total over the severities.}
         severities:
           type: array
@@ -7770,6 +7833,41 @@ components:
             error: {type: string, description: 'The kind of failure, or empty.'}
         last_success_at: {type: [string, 'null'], format: date-time}
         next_run_by: {type: [string, 'null'], format: date-time, description: 'The latest time the next run is due while the servers stay up; null when unknown or running.'}
+    Inspection:
+      type: object
+      required: [format, package, version, artifact_digest, state, extractor, components, secrets, attempts, inspected_at]
+      properties:
+        format: {type: string}
+        package: {type: string}
+        version: {type: string, description: 'The version; of an image, its manifest''s digest.'}
+        artifact_digest: {type: string, description: The sha256 of the file or manifest that was inspected.}
+        state: {type: string, enum: [done, skipped, failed]}
+        detail: {type: string, description: Why the artifact was skipped or the attempt failed; absent when done.}
+        extractor: {type: integer, description: The version of the inspection that made the attempt.}
+        components: {type: integer, description: The components of the generated SBOM.}
+        secrets: {type: integer, description: The secrets found.}
+        attempts: {type: integer, description: The failed attempts in a row; 0 unless failed.}
+        inspected_at: {type: string, format: date-time}
+    Inspections:
+      type: object
+      required: [enabled, secrets_enabled, secrets_scanner, repositories, extractor, counts, inspections]
+      properties:
+        enabled: {type: boolean, description: inspect.enabled.}
+        secrets_enabled: {type: boolean, description: Whether secrets are looked for.}
+        secrets_scanner: {type: string, description: 'The scanner name secret findings are listed under (stowhouse-secrets).'}
+        repositories: {type: array, items: {type: string}, description: The repositories whose content is inspected now.}
+        extractor: {type: integer, description: 'The version of the inspection this server runs; records of an older one are due again.'}
+        counts:
+          type: object
+          description: The number of records in each state.
+          required: [done, skipped, failed]
+          properties:
+            done: {type: integer}
+            skipped: {type: integer}
+            failed: {type: integer}
+        inspections:
+          type: array
+          items: {$ref: '#/components/schemas/Inspection'}
     JobList:
       type: object
       required: [jobs]

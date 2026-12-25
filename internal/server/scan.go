@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/stowhouse/stowhouse/internal/coord"
+	"github.com/stowhouse/stowhouse/internal/inspector"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/policy"
 	"github.com/stowhouse/stowhouse/internal/provenance"
@@ -24,11 +25,27 @@ func (s *Server) newScanning() error {
 		names[i] = sc.Name
 	}
 	s.scanFacts = scan.NewFacts(s.meta, names)
-	r, err := scan.New(scan.Options{Config: cfg, Store: s.meta, Blobs: s.blobs, Logger: s.log, Metrics: scan.NewMetrics(s.registry), Jobs: s.jobRuns})
+	r, err := scan.New(scan.Options{Config: cfg, Store: s.meta, Blobs: s.blobs, Logger: s.log, Metrics: scan.NewMetrics(s.registry), Jobs: s.jobRuns,
+		OSV: s.meta, OSVEcosystems: s.cfg.OSV.Ecosystems})
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 	s.rescanner = r
+	return nil
+}
+
+// newInspecting builds content inspection (ADR 0140) when inspect.enabled:
+// the loop Serve runs. Without it nothing stored is ever opened.
+func (s *Server) newInspecting() error {
+	if !s.cfg.Inspect.Enabled {
+		return nil
+	}
+	i, err := inspector.New(inspector.Options{Config: s.cfg.Inspect, Repositories: s.repositories, Store: s.meta, Blobs: s.blobs,
+		Audit: s.audit, Logger: s.log, Metrics: inspector.NewMetrics(s.registry), Jobs: s.jobRuns})
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
+	s.inspector = i
 	return nil
 }
 

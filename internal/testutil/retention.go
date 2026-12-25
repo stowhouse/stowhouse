@@ -832,11 +832,17 @@ func (s *Store) SweepOrphanFacts(_ context.Context, before time.Time) (int64, er
 		facts[d.Coordinates] = true
 	}
 	s.vex.mu.Unlock()
+	s.inspect.mu.Lock()
+	for k := range s.inspect.rows {
+		facts[k.c] = true
+	}
+	s.inspect.mu.Unlock()
 	var n int64
 	for c := range facts {
 		if s.factsHeld(c) {
 			continue
 		}
+		n += s.inspect.deleteOlder(c, dbTime(before))
 		n += s.attest.deleteOlder(c, dbTime(before))
 		if d := s.sboms.deleteOlder(c, dbTime(before)); d > 0 {
 			n += d

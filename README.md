@@ -107,7 +107,10 @@ providers and modules.
   codes for CI.
 - **SBOMs and scans.** stowhouse stores the
   [SBOMs](docs/operations.md#sboms) your CI uploads and scans them with a Trivy or
-  Grype binary that you provide. You can search for every version that contains a
+  Grype binary that you provide. It can also
+  [look inside](docs/operations.md#content-inspection) the images and archives it
+  stores, write the SBOM itself, match it against OSV's records and report
+  secrets left in them. You can search for every version that contains a
   component.
 - **Exceptions.** An administrator can approve a refused version or waive one
   advisory for a package, with a reason and an expiry.

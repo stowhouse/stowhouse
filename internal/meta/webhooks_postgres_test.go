@@ -258,6 +258,36 @@ func TestWebhookFindings(t *testing.T) {
 	}
 }
 
+// TestWebhookSecretFindings: a secret content inspection found (ADR 0140)
+// is a finding.detected event like a scanner's, with what only a secret
+// has and never more of it than the result holds.
+func TestWebhookSecretFindings(t *testing.T) {
+	ctx := context.Background()
+	pg, f := newWebhookStore(t)
+	s := autoPin(pg)
+	sb := putTestSBOM(t, s, "npm:@acme/app@1.0.0", "tarball", "doc-1")
+	if _, err := s.PutHosted(ctx, HostedPublish{Repo: "prod", Name: "@acme/app", Version: &HostedVersion{Version: "1.0.0"},
+		Files: []HostedFile{hostedFile("@acme/app/-/app-1.0.0.tgz", "tarball")}, Actor: "ci", Time: t0}); err != nil {
+		t.Fatal(err)
+	}
+	f.take()
+	secret := ScanFinding{ID: "secret:private-key", Package: "package/id_rsa", Severity: SeverityHigh, Kind: FindingKindSecret,
+		Layer: "sha256:abc", Line: 3, Excerpt: "RSA private key (PEM), body not stored"}
+	if _, err := s.PutScanResult(ctx, ScanResult{SBOMID: sb.ID, Scanner: "stowhouse-secrets", Driver: ScanDriverSecrets,
+		Findings: []ScanFinding{secret}, ScannedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
+	es := f.take()
+	if len(es) != 1 || es[0].Type != EventFinding || es[0].Scanner != "stowhouse-secrets" || len(es[0].Findings) != 1 {
+		t.Fatalf("events = %+v", es)
+	}
+	got := es[0].Findings[0]
+	got.Aliases, got.FixedVersions = nil, nil
+	if !reflect.DeepEqual(got, secret) {
+		t.Errorf("finding = %+v, want %+v", got, secret)
+	}
+}
+
 func TestWebhookOutboxBounds(t *testing.T) {
 	s, _ := newWebhookStore(t)
 	d := func(id string) WebhookEnqueue {

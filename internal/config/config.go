@@ -303,6 +303,10 @@ type Config struct {
 	// Scan configures vulnerability rescans of stored SBOMs with Trivy or
 	// Grype (ADR 0042). Off by default.
 	Scan Scan `yaml:"scan"`
+	// Inspect configures content inspection: SBOMs stowhouse generates by
+	// unpacking what it stores, and secret detection (ADR 0140). Off by
+	// default.
+	Inspect Inspect `yaml:"inspect"`
 	// Replication holds installation-wide replication settings (ADR
 	// 0045): whether this installation is a replication source.
 	Replication ReplicationSource `yaml:"replication"`
@@ -1916,6 +1920,7 @@ func Default() *Config {
 		Access:              defaultAccess(),
 		Usage:               defaultUsage(),
 		Scan:                defaultScan(),
+		Inspect:             defaultInspect(),
 		Webhooks:            defaultWebhooks(),
 		Log:                 Log{Level: LogInfo},
 	}

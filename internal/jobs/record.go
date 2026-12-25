@@ -26,6 +26,7 @@ const (
 	OSVSync           = "osv-sync"
 	ExploitSync       = "exploit-sync"
 	Rescan            = "vulnerability-rescan"
+	ContentInspect    = "content-inspect"
 	Replication       = "replication"
 	ConfigReplication = "replication-config"
 	TombstonePrune    = "replication-tombstone-prune"

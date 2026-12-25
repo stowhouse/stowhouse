@@ -90,7 +90,7 @@ func TestVEXStatements(t *testing.T) {
 		}
 	}
 	rows := csvRows(t, e.do(t, http.MethodGet, "/api/v1/vulnerabilities?format=csv", viewerToken(), nil))
-	if r := rows[1]; !slices.Equal(r[len(r)-3:], []string{"not_affected", "vulnerable_code_not_in_execute_path", "'=never called"}) {
+	if r := rows[1]; !slices.Equal(r[len(r)-7:], []string{"not_affected", "vulnerable_code_not_in_execute_path", "'=never called", "vulnerability", "", "", ""}) {
 		t.Errorf("CSV row %q", r)
 	}
 	var log struct {

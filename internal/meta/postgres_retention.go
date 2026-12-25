@@ -1105,6 +1105,9 @@ func (s *Postgres) SweepOrphanFacts(ctx context.Context, before time.Time) (int6
 		{"attestations", `t.created_at < $1 AND (t.verified_at IS NULL OR t.verified_at < $1)`},
 		{"sboms", `t.created_at < $1`},
 		{"vex_documents", `t.created_at < $1`},
+		// The records of content inspection (ADR 0140) are no facts, but
+		// are keyed like them and are of no use once the version is gone.
+		{"inspections", `t.inspected_at < $1`},
 	}
 	var n int64
 	for _, tb := range tables {
