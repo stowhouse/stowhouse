@@ -196,6 +196,8 @@ var operationAccess = map[string]access{
 	"GET /api/v1/osv":                                       registryWide,
 	"GET /api/v1/settings":                                  registryWide,
 	"GET /api/v1/replication/config/status":                 registryWide,
+	"GET /api/v1/replication/status":                        registryWide,
+	"POST /api/v1/replication/push":                         registryWide,
 	"GET /api/v1/upstream-credentials":                      registryWide,
 	"GET /api/v1/signing-keys":                              registryWide,
 	"DELETE /api/v1/hosted/{repo}/claims/{name}":            registryWide,

@@ -5183,6 +5183,61 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/replication/status:
+    get:
+      operationId: getReplicationStatus
+      tags: [replication]
+      summary: Where each replicated repository is against its source, and whom this installation notifies (ADR 0143).
+      description: |
+        Served on an installation that replicates a repository or is a replication
+        source. `targets` are this installation's replicated repositories, from the
+        state their last round stored, so every replica answers the same. `notify` are
+        the installations of `replication.notify`; their URLs are not shown.
+      responses:
+        '200':
+          description: The state as the last rounds left it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReplicationStatus'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/replication/push:
+    post:
+      operationId: pushReplication
+      tags: [replication]
+      summary: Tell this source's targets to pull now, and report where each is (admin; ADR 0143).
+      description: |
+        "Replicate now". The source sends each target of `replication.notify` a signed
+        notification of the feed position of each repository asked for, whether or not
+        it was told before, and answers with what the targets said: the cursor of each
+        of their repositories that replicates it. Nothing but the position is sent; the
+        targets pull. With `wait_seconds` the source asks again every moment until every
+        target that answered has applied the feed up to that position, or the time has
+        passed: `caught` says which. A target that cannot be reached is a result with an
+        `error`, not a failure of the request. 404 when `replication.notify` names no
+        target, or none for a repository asked for.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReplicationPushRequest'}
+      responses:
+        '200':
+          description: What each target answered.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ReplicationPushResult'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/v1/blobs/{digest}:
     parameters:
       - name: digest
@@ -5993,6 +6048,8 @@ components:
                 At most 8. Files holding the Ed25519 public keys the target requires a feed page to be
                 signed by (ADR 0058); never the keys. Absent when it checks no signature.
             report_access: {type: boolean, description: Send the last download time of what this target's clients fetched back to the source (ADR 0045 section 5).}
+            notify_secret_env: {type: string, description: 'An environment variable holding the secret the source signs its change notifications with (ADR 0143); never the value.'}
+            notify_secret_file: {type: string, description: 'A file holding that secret; never the value.'}
     UpstreamSpec:
       type: object
       properties:
@@ -6147,6 +6204,80 @@ components:
                   `in_use`: something made here names it. More may be added.
               message: {type: string}
               since: {type: string, format: date-time}
+    ReplicationStatus:
+      type: object
+      required: [targets, notify]
+      properties:
+        targets:
+          type: array
+          description: This installation's replicated repositories.
+          items:
+            type: object
+            required: [repository, source_url, source_repo, started, cursor, source_head, behind, failing, notified, interval_seconds]
+            properties:
+              repository: {type: string}
+              source_url: {type: string}
+              source_repo: {type: string, description: The repository's name on the source.}
+              started: {type: boolean, description: False until a first page has been read from the source.}
+              cursor: {type: integer, description: The source sequence number applied up to.}
+              source_head: {type: integer, description: 'The source feed''s highest sequence number when the target last asked; 0 when it was not recorded.'}
+              behind: {type: integer, description: How many sequence numbers the cursor was from the head then.}
+              caught_up_at: {type: string, format: date-time, description: 'When a round last left the target with everything its source''s feed had. Absent for never.'}
+              lag_seconds: {type: number, description: 'Seconds since `caught_up_at`: the replication lag. Absent with it.'}
+              last_success: {type: string, format: date-time, description: 'When a round last completed. Absent for never.'}
+              failing: {type: boolean, description: Whether the last round failed.}
+              last_error: {type: string, description: 'Why it did; only for the admin role.'}
+              notified: {type: boolean, description: Whether the repository takes its source's change notifications (a notify secret is set).}
+              interval_seconds: {type: number, description: The time between two pulls without a notification.}
+        notify:
+          type: array
+          description: The installations this source tells of changes (`replication.notify`).
+          items:
+            type: object
+            required: [name, repositories]
+            properties:
+              name: {type: string}
+              repositories: {type: array, items: {type: string}}
+    ReplicationPushRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        repositories:
+          type: array
+          description: The source repositories to tell of. Absent or empty, every repository some target is told of.
+          items: {type: string}
+        wait_seconds: {type: number, description: 'How long to wait for the targets to catch up, from 0 to 20. Default 0: do not wait.'}
+    ReplicationPushResult:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          description: One entry for each target and repository.
+          items:
+            type: object
+            required: [target, repository, head, caught, repositories]
+            properties:
+              target: {type: string, description: The target's name in `replication.notify`.}
+              repository: {type: string, description: The repository's name on this source.}
+              head: {type: integer, description: The feed position the target was told of.}
+              caught: {type: boolean, description: Whether every repository of the target that replicates this one had applied the feed up to `head` when it last answered.}
+              error: {type: string, description: 'Why the target could not be told. Absent when it was.'}
+              repositories:
+                type: array
+                description: The target's repositories that replicate this one.
+                items:
+                  type: object
+                  required: [repository, cursor, state]
+                  properties:
+                    repository: {type: string, description: The repository's name on the target.}
+                    cursor: {type: integer}
+                    state:
+                      type: string
+                      description: >-
+                        `pulling`: it was behind and pulls now. `current`: it had applied the feed up to
+                        the position. `ignored`: its cursor belongs to another installation than this one.
+                        More may be added.
     RuleList:
       type: object
       required: [rules]

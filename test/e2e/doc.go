@@ -367,4 +367,11 @@
 // installs the one they are told to take instead. The clients are
 // testdata/mcp-client, installed by `make tools-mcp`; it skips without them,
 // and fails with STOWHOUSE_REQUIRE_CLIENTS=1.
+//
+// replication_formats_test.go replicates one package of every hosted format
+// the older replication tests do not cover (ADR 0143) between two
+// installations whose target pulls on the source's notification, and fetches
+// each from the target through the format's protocol, with mvn, gem,
+// composer and conan where they are on PATH (STOWHOUSE_REQUIRE_RUBY,
+// _COMPOSER and _CONAN make a missing one a failure).
 package e2e

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/meta"
@@ -44,6 +45,9 @@ type replicaView struct {
 	// Refusals is how many of the source's records the target's policy
 	// or quota refuses and the puller retries.
 	Refusals int
+	// Behind is how many changes the cursor was from the source's head
+	// when the target last asked (ADR 0143).
+	Behind int64
 }
 
 // feedView is a source repository's change feed.
@@ -51,6 +55,9 @@ type feedView struct {
 	// Retention is replication.tombstone_retention; 0 keeps tombstones.
 	Retention config.Duration
 	Horizon   meta.RepoHorizon
+	// Notify names the targets of replication.notify told of the
+	// repository's changes (ADR 0143).
+	Notify []string
 }
 
 // replicationView returns repo's replication section, or nil when it is
@@ -75,6 +82,7 @@ func (h *Handler) replicationView(ctx context.Context, repo config.Repository) *
 			return warn(err)
 		}
 		v.Found, v.State = true, st
+		v.Behind = max(st.SourceHead-st.Cursor, 0)
 		if st.LastError != "" {
 			v.Reason = replication.ErrorReason(st.LastError)
 		}
@@ -92,5 +100,11 @@ func (h *Handler) replicationView(ctx context.Context, repo config.Repository) *
 	if err != nil {
 		return warn(err)
 	}
-	return &replicationView{Source: &feedView{Retention: h.cfg.Replication.TombstoneRetention, Horizon: hz}}
+	fv := &feedView{Retention: h.cfg.Replication.TombstoneRetention, Horizon: hz}
+	for _, n := range h.cfg.Replication.Notify {
+		if slices.Contains(n.Repositories, repo.Name) {
+			fv.Notify = append(fv.Notify, n.Name)
+		}
+	}
+	return &replicationView{Source: fv}
 }

@@ -374,6 +374,42 @@ func (s *Store) RepoHoldsBlob(ctx context.Context, repo string, d blob.Digest) (
 	return false, nil
 }
 
+// ReplicationHeads implements meta.Replication.
+func (s *Store) ReplicationHeads(ctx context.Context, repos []string) (map[string]meta.RepoHead, error) {
+	if err := meta.CheckReplicationHeads(repos); err != nil {
+		return nil, err
+	}
+	out := make(map[string]meta.RepoHead, len(repos))
+	for _, r := range repos {
+		out[r] = meta.RepoHead{}
+	}
+	s.repl.mu.Lock()
+	enabled := s.repl.enabled
+	s.repl.mu.Unlock()
+	if !enabled {
+		return out, ctx.Err()
+	}
+	snap, err := s.copyTables(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.syncChanges(snap)
+	s.repl.mu.Lock()
+	defer s.repl.mu.Unlock()
+	for _, c := range s.repl.changes {
+		if h, ok := out[c.repo]; ok && c.Seq > h.Head {
+			out[c.repo] = meta.RepoHead{Head: c.Seq, ChangedAt: c.at}
+		}
+	}
+	for r, h := range out {
+		if hz := s.repl.horizons[r]; hz > h.Head {
+			h.Head = hz
+			out[r] = h
+		}
+	}
+	return out, nil
+}
+
 // GetReplicationState implements meta.Replication.
 func (s *Store) GetReplicationState(_ context.Context, repo string) (meta.ReplicationState, error) {
 	s.repl.mu.Lock()
@@ -396,6 +432,9 @@ func (s *Store) PutReplicationState(_ context.Context, st meta.ReplicationState)
 		s.repl.states = map[string]meta.ReplicationState{}
 	}
 	st.LastSuccess, st.UpdatedAt = dbTime(st.LastSuccess), dbTime(st.UpdatedAt)
+	if !st.CaughtUpAt.IsZero() {
+		st.CaughtUpAt = dbTime(st.CaughtUpAt)
+	}
 	s.repl.states[st.Repo] = st
 	return nil
 }
@@ -532,6 +571,9 @@ func (s *Store) PutReplicationProgress(_ context.Context, st meta.ReplicationSta
 		s.repl.refused = map[string][]meta.ReplicationRefusal{}
 	}
 	st.LastSuccess, st.UpdatedAt = dbTime(st.LastSuccess), dbTime(st.UpdatedAt)
+	if !st.CaughtUpAt.IsZero() {
+		st.CaughtUpAt = dbTime(st.CaughtUpAt)
+	}
 	s.repl.states[st.Repo] = st
 	out := make([]meta.ReplicationRefusal, len(refusals))
 	for i, r := range refusals {
