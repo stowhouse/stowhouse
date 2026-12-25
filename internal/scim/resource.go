@@ -235,7 +235,10 @@ func parseID(s string) (int64, bool) {
 		return 0, false
 	}
 	id, err := strconv.ParseInt(s, 10, 64)
-	return id, err == nil && id > 0
+	if err != nil {
+		return 0, false
+	}
+	return id, true
 }
 
 // memberIDs reads the members a client names: a list of objects with a

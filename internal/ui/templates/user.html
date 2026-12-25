@@ -29,6 +29,7 @@
     {{if .Local}}<dt>Username</dt><dd>{{.Login}}{{if .Self}} <span class="muted">(you)</span>{{end}}</dd>
     {{else}}<dt>Subject</dt><dd><code>{{.Login}}</code>{{if .Self}} <span class="muted">(you)</span>{{end}}</dd>
     <dt>Issuer</dt><dd><code>{{.Issuer}}</code></dd>{{end}}
+    {{with .ProvisionedBy}}<dt>Provisioning</dt><dd>Provisioned by SCIM, by the client <code>{{.}}</code>. The identity provider says whether this user is active: it can enable again a user disabled here, so remove their access there.</dd>{{end}}
     <dt>Name</dt><dd>{{template "usertext" .Name}}</dd>
     <dt>Email</dt><dd>{{template "usertext" .Email}}</dd>
     <dt>Role</dt><dd>{{.Role}}{{if not .Local}} <span class="muted">(as of their last sign-in)</span>{{end}}</dd>

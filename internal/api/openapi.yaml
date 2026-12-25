@@ -1660,7 +1660,8 @@ paths:
       description: |
         Members and bindings stay. The body is the whole group: a mapping left out is
         removed, and the people it covered lose the group at their next request. Needs no
-        If-Match. 409 `disabled` with `auth.repository_roles.enabled` off.
+        If-Match. 409 `disabled` with `auth.repository_roles.enabled` off, 409 `read_only`
+        for a group with `managed_by`, which its SCIM client alone changes (ADR 0141).
       requestBody:
         required: true
         content:
@@ -1685,7 +1686,10 @@ paths:
       operationId: deleteUserGroup
       tags: [user-groups]
       summary: Delete a group with its members and the role bindings on it (admin); audited as user_group_delete.
-      description: Also works with `auth.repository_roles.enabled` off. Its members lose what it gave at their next request.
+      description: |
+        Also works with `auth.repository_roles.enabled` off. Its members lose what it gave at their next request.
+        409 `read_only` for a group with `managed_by` while `scim.clients` still has that client, which
+        would only make it again (ADR 0141).
       responses:
         '204':
           description: Deleted.
@@ -1693,6 +1697,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
   /api/v1/user-groups/{id}/members:
@@ -1740,7 +1745,9 @@ paths:
       operationId: addUserGroupMember
       tags: [user-groups]
       summary: Add a user to a group (admin); idempotent, audited as user_group_member_add.
-      description: No body. The user has what the group gives from their next request. 409 `disabled` with `auth.repository_roles.enabled` off.
+      description: |
+        No body. The user has what the group gives from their next request. 409 `disabled` with
+        `auth.repository_roles.enabled` off, 409 `read_only` for a group with `managed_by` (ADR 0141).
       responses:
         '204':
           description: A member now.
@@ -1757,7 +1764,8 @@ paths:
       summary: Remove a user from a group (admin); idempotent, audited as user_group_member_remove.
       description: |
         Also works with `auth.repository_roles.enabled` off. The user loses what the group
-        gave at their next request, and their tokens within one poll.
+        gave at their next request, and their tokens within one poll. 409 `read_only` for a group with `managed_by`
+        (ADR 0141).
       responses:
         '204':
           description: No member now.
@@ -1765,6 +1773,7 @@ paths:
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
   /api/v1/changes:
@@ -6128,6 +6137,7 @@ components:
         disabled_at: {type: string, format: date-time}
         disabled: {type: boolean}
         deleted_at: {type: string, format: date-time, description: Present on a deleted user only.}
+        provisioned_by: {type: string, description: 'The scim.clients entry whose identity provider provisioned the user over SCIM (ADR 0141), which then says whether the user is active. Absent for a user no client provisioned.'}
     SessionList:
       type: object
       required: [sessions]
@@ -6233,6 +6243,7 @@ components:
         created_at: {type: string, format: date-time}
         created_by: {type: string}
         updated_at: {type: string, format: date-time}
+        managed_by: {type: string, description: 'The scim.clients entry that made the group over SCIM (ADR 0141). Such a group and its members are changed by that client alone: a PUT, a DELETE while the client is configured, and a change of members answer 409 `read_only`. Role bindings can name it as any other group. Absent for a group made here.'}
     UserGroupRequest:
       type: object
       required: [name]

@@ -85,6 +85,9 @@ type userRow struct {
 	Deleted            bool
 	// Self is whether the user is the caller's own.
 	Self bool
+	// ProvisionedBy is the SCIM client that provisioned the user (ADR
+	// 0141), "" for none.
+	ProvisionedBy string
 	// Active and Tokens count the robot tokens the user owns: those that
 	// work now, and all of them. Only the user pages fill them.
 	Active, Tokens int
@@ -93,7 +96,7 @@ type userRow struct {
 func newUserRow(u meta.User, id session.Identity) userRow {
 	r := userRow{ID: u.ID, Local: u.Kind == meta.UserLocal, Login: u.Username, Issuer: u.Issuer, Name: u.DisplayName, Email: u.Email,
 		Role: u.Role, MustChangePassword: u.MustChangePassword, MFAEnrolledAt: u.MFAEnrolledAt, CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt,
-		DisabledAt: u.DisabledAt, Disabled: u.Disabled(), DeletedAt: u.DeletedAt, Deleted: u.Deleted(), Self: ownUser(id, u.ID)}
+		DisabledAt: u.DisabledAt, Disabled: u.Disabled(), DeletedAt: u.DeletedAt, Deleted: u.Deleted(), Self: ownUser(id, u.ID), ProvisionedBy: u.ProvisionedBy}
 	switch r.Kind = "local"; {
 	case r.Local:
 	case strings.HasPrefix(u.Issuer, config.DirectoryIssuerPrefix):

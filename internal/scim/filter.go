@@ -480,7 +480,10 @@ func matches(f Filter, v any) bool {
 	sub := func(p AttrPath) (any, bool) {
 		obj, isObj := v.(map[string]any)
 		if !isObj {
-			return v, strings.EqualFold(p.Name, "value")
+			if strings.EqualFold(p.Name, "value") {
+				return v, true
+			}
+			return nil, false
 		}
 		for k, x := range obj {
 			if strings.EqualFold(k, p.Name) {
@@ -501,7 +504,11 @@ func matches(f Filter, v any) bool {
 		x, ok := sub(n.Path)
 		return ok && x != nil && x != ""
 	case *Compare:
-		x, _ := sub(n.Path)
+		x, ok := sub(n.Path)
+		if !ok {
+			// An attribute the value lacks equals nothing, null included.
+			return n.Op == "ne"
+		}
 		return compare(n.Op, x, n.Value)
 	}
 	return false
