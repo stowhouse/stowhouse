@@ -814,6 +814,23 @@ repositories:
     format: cargo
     type: hosted
 
+  # Go and Cargo groups (ADR 0154): the hosted repository and the proxy
+  # behind one GOPROXY URL or one sparse index. A module path or crate a
+  # hosted member has is never the proxy's. The go command reads the
+  # proxy's checksum database through the group; GONOSUMDB still names the
+  # hosted module paths.
+  # - name: go-all
+  #   format: go
+  #   type: group
+  #   group:
+  #     members: [go-internal, go]
+  #     writable_member: go-internal
+  #     exclusive: ["git.example.com/**"]
+  # - name: cargo-all
+  #   format: cargo
+  #   type: group
+  #   group: {members: [cargo-internal, cargo], writable_member: cargo-internal}
+
   # Container images, Helm charts and other OCI artifacts (ADR 0021).
   # Clients address them as <host>/images/<image>, under /v2/ at the root
   # of the host; the name must be a valid OCI name component.

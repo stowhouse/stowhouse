@@ -3302,9 +3302,56 @@ it has directory entries.
   else pseudo-version. Policy coordinates are `go:<module>@<version>`.
 - A token's `paths` match the module path: `git.example.com/acme/*`.
 - Publishing needs only `write`.
-- **Not done:** no checksum database, no group repositories (list the
-  repositories in `GOPROXY`), no version queries (`@branch`), no
-  `retention.order: version`, no namespace quotas.
+- **Not done:** no checksum database (name the modules in `GONOSUMDB`), no
+  version queries (`@branch`), no `retention.order: version`, no namespace
+  quotas.
+
+### Go groups
+
+A `type: group` go repository puts hosted and proxy members behind one
+`GOPROXY` URL ([ADR 0154](adr/0154-format-depth.md)); the rules of
+[Group repositories](#group-repositories) apply.
+
+```yaml
+repositories:
+  - name: go-all
+    format: go
+    type: group
+    group:
+      members: [go-internal, go]      # hosted first; go is the proxy
+      writable_member: go-internal    # optional; PUT and DELETE go to it
+      exclusive: ["git.example.com/**"]
+```
+
+```sh
+export GOPROXY=https://stowhouse.example.com/repository/go-all
+export GONOSUMDB=git.example.com     # the hosted module paths
+```
+
+- `@v/list` is the members' lists merged and sorted. A version comes from
+  the first member that has it; one that a member's policy refuses is left
+  out of the list and is not taken from a later member's list.
+- `.info`, `.mod` and `.zip` come from the first member that has the
+  version, with that member's policy, checksum database verification and
+  audit. A refusal (403) is final.
+- `@latest` is the highest version of the merged list (the highest release,
+  else pre-release). For a module that no member lists a version of, it is
+  the highest of what the members that have the module answer for
+  `@latest`.
+- A module path that a hosted member has, or had (a claim), or that
+  `group.exclusive` matches, is never asked of a proxy: a public module
+  under an internal path is neither listed nor served. Patterns match the
+  module path as the go command spells it, capitals included.
+- `/sumdb/<name>/...` is answered by the first proxy member that proxies
+  that checksum database, so the go command verifies public modules through
+  the group and needs no route to `sum.golang.org`: leave `GOSUMDB` at its
+  default (or set it to the key of the database the proxy names in
+  `go.sumdb`). Hosted modules are in no checksum database. Without
+  `GONOSUMDB` naming them the go command refuses them ("verifying module:
+  ... 404"), which is the safe failure; do not use `GOPRIVATE`, which also
+  bypasses the group.
+- A group takes no `go:` block: `private_patterns` and `sumdb` are the
+  proxy members'.
 
 ## Cargo registry
 
@@ -3415,8 +3462,51 @@ the cargo proxy repository, configured as a source replacement as before.
   came by promotion, replication or a bundle is not found until a version is
   published in the repository itself; it still resolves.
 - **Not done:** `cargo owner` and `cargo login`'s token page answer
-  404; no group repositories; no `retention.order: version`; no namespace
-  quotas.
+  404; no `retention.order: version`; no namespace quotas.
+
+### Cargo groups
+
+A `type: group` cargo repository puts hosted and proxy members behind one
+sparse index ([ADR 0154](adr/0154-format-depth.md)); the rules of
+[Group repositories](#group-repositories) apply.
+
+```yaml
+repositories:
+  - name: cargo-all
+    format: cargo
+    type: group
+    group:
+      members: [crates-internal, crates]   # hosted first
+      writable_member: crates-internal     # optional; publish and yank go to it
+      exclusive: ["acme-*"]
+```
+
+```toml
+# ~/.cargo/config.toml
+[registries.stowhouse]
+index = "sparse+https://stowhouse.example.com/repository/cargo-all/"
+
+[source.crates-io]
+replace-with = "stowhouse"
+```
+
+- `config.json` is the group's: `dl` and `api` point at the group, and
+  `auth-required` follows the group's own anonymous read.
+- An index file holds a line per version, the hosted members' first. A
+  version comes from the first member that lists it, with that member's
+  line and checksum; one that a member's policy refuses is not taken from a
+  later member. When the first member that answers refuses every version,
+  its 403 is the answer.
+- A download goes to the first member that has the version, with that
+  member's policy, checksum verification and audit.
+- A crate that a hosted member has, or had, or that `group.exclusive`
+  matches, is never asked of a proxy. A crate is known as had by the name
+  it was published under in lowercase: one first published with capitals
+  and then deleted entirely is not recognised, so list such names in
+  `group.exclusive`.
+- `cargo publish --registry stowhouse`, `cargo yank` and the delete of a
+  version go to `writable_member`. `cargo search` is answered by the first
+  hosted member; a proxy has no search.
 
 ## apt repositories
 
@@ -5558,9 +5648,19 @@ dotnet nuget push bin/Release/Acme.Core.1.2.0.nupkg --source stowhouse
   `--skip-duplicate` goes on. With `deployment: allow_redeploy` it is
   replaced.
 - A package needs one `.nuspec` at its root, and no file whose path leaves
-  the package or that is there twice. Ids are ASCII. Symbol packages
-  (`.snupkg`) are refused; push with `--no-symbols` if one is beside the
-  package.
+  the package or that is there twice. Ids are ASCII.
+- **Symbol packages** ([ADR 0154](adr/0154-format-depth.md)). The service
+  index names `api/v2/symbolpackage` as `SymbolPackagePublish/4.9.0`, so
+  `dotnet nuget push` sends the `.snupkg` beside a package there after the
+  package. It is taken only for a version that is stored (404 otherwise),
+  needs `write` on the id, follows `hosted.deployment` (409 for a second
+  one without `allow_redeploy`) and the quota, and is checked as a package
+  is. It is served at
+  `v3/flatcontainer/<id>/<version>/<id>.<version>.snupkg`, judged by policy
+  as its package is, and is deleted with the version; `DELETE` of that path
+  (the `delete` scope), the UI or the admin API remove it alone. A
+  `.snupkg` sent to `api/v2/package` is 400. There is no symbol server: a
+  debugger does not find the PDBs by itself (see below).
 - `dotnet nuget delete <id> <version>` **unlists**, as on nuget.org: the
   version is no longer found, still restores, and cannot be pushed again. It
   needs the `write` scope. `POST` to the same URL,
@@ -5581,7 +5681,9 @@ use) covers what the repository holds, and for a proxy what was fetched
 through it; it never asks the upstream. A proxy answers it only to a caller
 with a token.
 
-Not supported: symbol packages, the autocomplete and repository-signature
+Not supported: a symbol server (the `symsrv`/SSQP lookup by PDB id that
+debuggers use: download the `.snupkg` and point the debugger at its PDBs),
+symbols for a proxy or of an upstream, the autocomplete and repository-signature
 resources, V2 (OData) feeds, ids with non-ASCII letters, and packages with
 65,535 files or more.
 
@@ -5960,6 +6062,44 @@ Install from `<repository>/simple/` as from a PyPI proxy (or through a
 group, below). The index's file links are
 `<repository>/files/<project>/<version>/<file>`; `DELETE` on one removes
 that file (delete scope), and the release with its last file.
+
+Each file on the page carries its size and upload time and the page its
+versions (PEP 700). A wheel's core metadata is served at
+`<file>.metadata` (PEP 658), read out of the stored wheel, and the page
+says so (`core-metadata` in JSON, `data-core-metadata` and
+`data-dist-info-metadata` in HTML), so pip and uv resolve without
+downloading wheels. An sdist, and a wheel without a readable `METADATA`,
+has none. The metadata is judged by policy as its wheel is.
+
+**Yanking a release** (PEP 592, [ADR 0154](adr/0154-format-depth.md)).
+PyPI's clients have no yank command, so it is a request to the
+repository, or the package's page in the web UI:
+
+```sh
+stw() { printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- "$@"; }
+R=https://stowhouse.example.com/repository/pypi-internal
+stw -X POST --data-urlencode 'reason=breaks on Python 3.9' "$R/yank/acme-widget/2.0"
+stw -X DELETE "$R/yank/acme-widget/2.0"           # take it back
+```
+
+- Every file of the release is then marked on the page (`"yanked":
+  "<reason>"` or `true` in JSON, `data-yanked="<reason>"` in HTML), also on
+  a group's page and in the JSON API. pip and uv skip a yanked release
+  unless a requirement pins exactly that version (`==2.0`), and pip prints
+  the reason when it installs one. The files stay and are served.
+- A yank needs the `delete` scope on the project and taking it back the
+  `write` scope, as NuGet's unlist and relist do; in the UI, who may delete
+  content in the repository does both. A `read_only` repository refuses
+  both (405). A missing release is 404. Through a group the request goes to
+  its writable member and is authorized against that.
+- The reason is optional: one line of at most 512 bytes of UTF-8 without
+  control characters, else 400. A second yank replaces it.
+- Both are audited as `hosted_deprecate`. The mark is stored where npm's
+  deprecation message is, so it travels with the version through
+  replication, bundles and promotion, and `/api/v1/hosted/.../versions`
+  shows it as `deprecated` (`yanked` or `yanked: <reason>`).
+  [The latest-version API](#the-latest-version-of-a-package) does not look
+  at it yet: it can still name a yanked release.
 
 **Generic.** Any HTTP client; curl:
 
@@ -7008,7 +7148,7 @@ repositories:
 
 ## Group repositories
 
-A group (`type: group`, npm, PyPI, Maven, generic, oci, [helm](#helm-chart-repositories), [nuget](#nuget-repositories), [conda](#conda-channels), [rubygems](#rubygems-repositories), [terraform](#terraform-and-opentofu), [composer](#composer-php), [conan](#conan-cc), [apk](#alpine-apk-repositories), [pub](#pub-repositories-dart-and-flutter), [swift](#swift-package-registries), [apt or rpm](#apt-and-rpm-groups)) serves its `group.members`
+A group (`type: group`, npm, PyPI, [go](#go-groups), [cargo](#cargo-groups), Maven, generic, oci, [helm](#helm-chart-repositories), [nuget](#nuget-repositories), [conda](#conda-channels), [rubygems](#rubygems-repositories), [terraform](#terraform-and-opentofu), [composer](#composer-php), [conan](#conan-cc), [apk](#alpine-apk-repositories), [pub](#pub-repositories-dart-and-flutter), [swift](#swift-package-registries), [apt or rpm](#apt-and-rpm-groups)) serves its `group.members`
 from one URL: one registry or index URL for clients, hosted packages and
 proxied public ones side by side.
 

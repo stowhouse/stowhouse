@@ -244,14 +244,14 @@ and metalink answers, opt-in SHA-1-only repositories and Range requests) and hos
 `updateinfo` and `comps` listed in it, no sqlite metadata), and hosted Go and
 Cargo (ADR 0053: module zips by PUT behind the GOPROXY protocol, `cargo
 publish`, `cargo yank` and `cargo search` (ADR 0132) with a generated sparse index; no checksum database
-and no groups for either); folders of a hosted generic repository as a zip or
+for hosted modules; groups of both since ADR 0154); folders of a hosted generic repository as a zip or
 tar, and listed and deleted recursively (ADR 0018, amendment); apt and rpm groups (ADR 0059: hosted and proxy members
 behind one URL, indexes merged and signed with the group's own key, a public
 package under an internal name never served; source packages, `updateinfo` and `comps`
 merged too, flat and multi-path members, ADR 0123); Helm classic chart
 repositories (ADR 0067: proxy, hosted and group); NuGet over the v3 API
 (ADR 0073: proxy, hosted and group, with vulnerability data passed on for
-`dotnet restore`'s audit; no symbol packages); conda channels (ADR 0092:
+`dotnet restore`'s audit; symbol packages pushed and served since ADR 0154, no symbol server); conda channels (ADR 0092:
 proxy, hosted and group; no sharded repodata and no signatures); RubyGems repositories
 (ADR 0100: proxy, hosted and group; compact index, `gem push` and `gem yank`);
 Terraform and OpenTofu (ADR 0097: providers as proxy, hosted and group, modules hosted only);
@@ -393,7 +393,9 @@ as a way to sign in are ADR 0142.
 PyPI's JSON API (`/pypi/<name>/json`) on proxy, hosted and group repositories,
 consistent with what policy lets the simple API show, and an optional list of
 all projects on a proxy (ADR 0104,
-[#386](https://github.com/stowhouse/stowhouse/issues/386)).
+[#386](https://github.com/stowhouse/stowhouse/issues/386)). Hosted PyPI
+releases are yanked and unyanked (PEP 592) and stored wheels serve their core
+metadata (PEP 658) since ADR 0154.
 
 A command line client: `stowhouse artifact put|get|ls|rm|search|promote` over the
 routes that were there, with patterns and checked digests (ADR 0106,

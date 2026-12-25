@@ -25,6 +25,26 @@ func hostedGoSnippets(repoURL, host string, pub bool) []Snippet {
 	return out
 }
 
+// groupGoSnippets are the blocks of the go group repository at repoURL;
+// pub is whether its writable member takes publishes.
+func groupGoSnippets(repoURL, host string, pub bool) []Snippet {
+	text := "export GOPROXY=" + shq(repoURL) + "\nexport GONOSUMDB='example.com/your/modules'\n"
+	out := []Snippet{
+		{ID: "goproxy", Title: "go", Where: "shell", Text: text,
+			Note: "List this group alone, without ,direct, and leave GOSUMDB at its default: the go command reads the checksum database through the group. Replace the GONOSUMDB value with the path prefix of the modules published to the group's hosted members, which are in no checksum database; drop the line when there are none. Do not use GOPRIVATE for them, which would bypass the group."},
+		{ID: "netrc", Title: "Credentials", Where: "~/.netrc (mode 0600)",
+			Text:  "machine " + host + " login token password " + tokenPlaceholder + "\n",
+			Note:  "The go command sends credentials over https only.",
+			Files: []File{{Path: netrcFile, Text: "machine " + host + " login token password " + tokenPlaceholder + "\n"}}},
+	}
+	if pub {
+		out = append(out, Snippet{ID: "go-publish", Title: "Publish", Where: "shell",
+			Text: authHeader + "-T module.zip \\\n  " + shq(repoURL+"/example.com/your/module/@v/v1.2.3.zip") + "\n",
+			Note: "The group hands the upload to its writable member. module.zip is the version's module zip, every file under example.com/your/module@v1.2.3/, as golang.org/x/mod/zip.CreateFromDir writes it; the operations guide shows how to build one. In the URL an uppercase letter of the module path is written as '!' and its lowercase. A publishing token needs the write scope. " + authHeaderNote})
+	}
+	return out
+}
+
 // cargoRegistryName is a cargo registry name for repository name: cargo
 // allows letters, digits, '-' and '_'.
 func cargoRegistryName(name string) string {

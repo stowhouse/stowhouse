@@ -48,6 +48,10 @@ const (
 //     the version cannot be pushed again. It needs the right to write.
 //   - DELETE of a .nupkg's own path deletes the version. It needs the
 //     right to delete.
+//   - PUT api/v2/symbolpackage stores the symbol package (.snupkg) of a
+//     version that is stored already (`dotnet nuget push` sends it after
+//     the package), served beside the package as <id>.<version>.snupkg.
+//     DELETE of that path removes it alone.
 //
 // The package is stored and served as it was pushed, signature included.
 type HostedHandler struct {
@@ -97,13 +101,16 @@ func (h *HostedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveJSON(w, r, coord.Coordinates{}, body, err)
 	case routeRegistration, routeVersions:
 		h.serveVersions(w, r, rt)
-	case routeLeaf, routePackage, routeNuspec:
+	case routeLeaf, routePackage, routeNuspec, routeSymbols:
 		h.serveVersion(w, r, rt)
 	case routeSearch:
 		h.searcher(r).serve(w, r, h.base(r), h.log)
 	case routePublish:
 		w.Header().Set("Allow", "PUT, POST, DELETE")
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed: PUT a package here")
+	case routeSymbolPublish:
+		w.Header().Set("Allow", "PUT")
+		writeError(w, http.StatusMethodNotAllowed, "method not allowed: PUT a symbol package here")
 	default:
 		writeError(w, http.StatusNotFound, "not found")
 	}
@@ -119,14 +126,18 @@ func (h *HostedHandler) serveWrite(w http.ResponseWriter, r *http.Request, rt ro
 		h.list(w, r, rt, true)
 	case rt.kind == routePackage && r.Method == http.MethodDelete:
 		h.delete(w, r, rt)
+	case rt.kind == routeSymbolPublish && r.Method == http.MethodPut:
+		h.pushSymbols(w, r)
+	case rt.kind == routeSymbols && r.Method == http.MethodDelete:
+		h.deleteSymbols(w, r, rt)
 	case rt.kind == routeNone:
 		writeError(w, http.StatusNotFound, "not found: push packages to "+publishPath)
 	default:
 		allow := "GET, HEAD"
 		switch {
-		case rt.kind == routePackage:
+		case rt.kind == routePackage, rt.kind == routeSymbols:
 			allow = "GET, HEAD, DELETE"
-		case rt.kind == routePublish && rt.id == "":
+		case rt.kind == routePublish && rt.id == "", rt.kind == routeSymbolPublish:
 			allow = "PUT"
 		case rt.kind == routePublish:
 			allow = "POST, DELETE"
@@ -338,6 +349,18 @@ func (h *HostedHandler) serveVersion(w http.ResponseWriter, r *http.Request, rt 
 	switch rt.kind {
 	case routePackage:
 		h.hosted.ServeJudged(w, r, f, c, res)
+	case routeSymbols:
+		// Judged as its package is: the symbols of a refused version are
+		// refused with it.
+		sf, err := h.deps.Hosted.GetHostedFile(ctx, h.repo, HostedSymbolsPath(rt.id, rt.version))
+		switch {
+		case errors.Is(err, meta.ErrNotFound):
+			writeError(w, http.StatusNotFound, "not found: "+rt.id+" "+rt.version+" has no symbol package")
+		case err != nil:
+			fail(err)
+		default:
+			h.hosted.ServeJudged(w, r, sf, c, res)
+		}
 	case routeNuspec:
 		m, err := readStored(ctx, h.deps.Blobs, f.Digest, f.Size)
 		if err != nil {
@@ -392,7 +415,7 @@ func (h *HostedHandler) push(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	case m.symbols:
-		fail(hosted.Invalid("%s %s is a symbol package, which this repository does not take: push the .nupkg alone, or with --no-symbols", m.ID, m.Version))
+		fail(hosted.Invalid("%s %s is a symbol package: push it to %s, which the service index names as SymbolPackagePublish", m.ID, m.Version, symbolPublishPath))
 		return
 	}
 	vers := m.parsed.String()
@@ -600,5 +623,137 @@ func (h *HostedHandler) delete(w http.ResponseWriter, r *http.Request, rt route)
 	}
 	h.hosted.Deleted(ctx, r, c, files)
 	h.reindex(ctx, rt.id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// pushSymbols answers PUT api/v2/symbolpackage: the symbol package of a
+// version that is stored already, kept with it and deleted with it. As on
+// nuget.org the package comes first: `dotnet nuget push` sends the .nupkg
+// and then the .snupkg beside it.
+func (h *HostedHandler) pushSymbols(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var c coord.Coordinates
+	fail := func(err error) { h.hosted.FailUpload(w, r, c, err) }
+	if err := h.hosted.CheckWrite(); err != nil {
+		fail(err)
+		return
+	}
+	if err := h.hosted.CheckSize(r); err != nil {
+		fail(err)
+		return
+	}
+	body, err := pushedFile(r)
+	if err != nil {
+		fail(err)
+		return
+	}
+	f, size, err := spool(body, h.hosted.MaxUploadBytes())
+	switch {
+	case errors.Is(err, errSpoolTooLarge):
+		fail(h.hosted.TooLarge())
+		return
+	case err != nil:
+		fail(err)
+		return
+	}
+	defer discard(f)
+	m, err := readPushed(f, size)
+	switch {
+	case errors.Is(err, errPackage):
+		fail(hosted.Invalid("%v", err))
+		return
+	case err != nil:
+		fail(err)
+		return
+	case !m.symbols:
+		fail(hosted.Invalid("%s %s is not a symbol package (its .nuspec has no packageType SymbolsPackage): push it to %s", m.ID, m.Version, publishPath))
+		return
+	}
+	vers := m.parsed.String()
+	c = coords(m.id, vers)
+	path := HostedSymbolsPath(m.id, vers)
+	if err := h.hosted.Authorize(r, auth.ActionWrite, m.id); err != nil {
+		fail(err)
+		return
+	}
+	switch _, err := h.deps.Hosted.GetHostedVersion(ctx, h.repo, m.id, vers); {
+	case errors.Is(err, meta.ErrNotFound):
+		fail(&hosted.Error{Status: http.StatusNotFound, Result: hosted.ResultInvalid,
+			Msg: fmt.Sprintf("%s %s is not stored here: push the package before its symbols", m.ID, m.parsed.Normalized())})
+		return
+	case err != nil:
+		fail(err)
+		return
+	}
+	if !h.hosted.Redeploy() {
+		if err := h.hosted.CheckQuota(ctx, size); err != nil {
+			fail(err)
+			return
+		}
+		if err := h.hosted.CheckAbsent(ctx, path); err != nil {
+			fail(err)
+			return
+		}
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		fail(fmt.Errorf("nuget: spooled upload: %w", err))
+		return
+	}
+	stored, err := h.hosted.Upload(ctx, f, hosted.Expect{})
+	if err != nil {
+		fail(err)
+		return
+	}
+	check, err := h.hosted.CheckPublish(ctx, policy.VersionInfo{
+		Coordinates: c, ArtifactDigest: stored.Digest.String(), ArtifactName: symbolFile(m.id, vers),
+	})
+	if err != nil {
+		fail(err)
+		return
+	}
+	replaced, err := h.hosted.Publish(ctx, r, c, meta.HostedPublish{
+		Name:         m.id,
+		Version:      &meta.HostedVersion{Version: vers},
+		AddToVersion: true,
+		Files:        []meta.HostedFile{stored.File(path, ContentType)},
+	}, check)
+	if err != nil {
+		fail(err)
+		return
+	}
+	status := http.StatusOK
+	if !replaced {
+		status = http.StatusCreated
+		w.Header().Set("Location", h.mount+path)
+	}
+	b, _ := json.Marshal(map[string]string{"id": m.ID, "version": m.parsed.Normalized(), "path": path, "sha256": stored.Digest.Hex()})
+	w.Header().Set("Content-Type", jsonContentType)
+	w.WriteHeader(status)
+	_, _ = w.Write(append(b, '\n'))
+}
+
+// deleteSymbols removes a version's symbol package and leaves the version.
+func (h *HostedHandler) deleteSymbols(w http.ResponseWriter, r *http.Request, rt route) {
+	ctx := r.Context()
+	c := rt.coords()
+	fail := func(err error) { h.hosted.Fail(w, r, c, err) }
+	if err := h.hosted.Authorize(r, auth.ActionDelete, rt.id); err != nil {
+		fail(err)
+		return
+	}
+	if err := h.hosted.CheckWrite(); err != nil {
+		fail(err)
+		return
+	}
+	f, err := h.deps.Hosted.DeleteHostedFile(ctx, h.repo, HostedSymbolsPath(rt.id, rt.version))
+	switch {
+	case errors.Is(err, meta.ErrNotFound):
+		writeError(w, http.StatusNotFound, "not found: "+rt.id+" "+rt.version+" has no symbol package")
+		return
+	case err != nil:
+		fail(err)
+		return
+	}
+	h.hosted.Deleted(ctx, r, c, []meta.HostedFile{f})
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -126,6 +126,21 @@ func TestHostedNPM(t *testing.T) {
 		t.Errorf("installed %s@stable = %s, want 1.0.0", name, got)
 	}
 
+	// npm dist-tag rm takes a tag away again, and not without write.
+	if out, err := npmRun(t, npm, t.TempDir(), registry, pubTok, "dist-tag", "add", name+"@1.0.0", "old"); err != nil {
+		t.Fatalf("npm dist-tag add old: %v\n%s", err, out)
+	}
+	if out, err := npmRun(t, npm, t.TempDir(), registry, instTok, "dist-tag", "rm", name, "old"); err == nil {
+		t.Errorf("dist-tag rm with a read-only token succeeded:\n%s", out)
+	}
+	if out, err := npmRun(t, npm, t.TempDir(), registry, pubTok, "dist-tag", "rm", name, "old"); err != nil {
+		t.Fatalf("npm dist-tag rm: %v\n%s", err, out)
+	}
+	out, err = npmRun(t, npm, t.TempDir(), registry, instTok, "dist-tag", "ls", name)
+	if err != nil || strings.Contains(out, "old:") || !strings.Contains(out, "stable: 1.0.0") {
+		t.Errorf("npm dist-tag ls after rm: %v\n%s", err, out)
+	}
+
 	// npm deprecate.
 	if out, err := npmRun(t, npm, t.TempDir(), registry, pubTok, "deprecate", name+"@1.0.0", "use 1.1.0"); err != nil {
 		t.Fatalf("npm deprecate: %v\n%s", err, out)

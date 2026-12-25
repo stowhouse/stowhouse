@@ -317,6 +317,23 @@ func TestGroupUploads(t *testing.T) {
 	if rec := e.upload("ro", tokAdmin, d); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("upload to a group without a writable member = %d", rec.Code)
 	}
+	// A yank through the group goes to the writable member, authorized
+	// against it, and shows on the group's page.
+	if rec := e.do(http.MethodPost, "all", "/yank/acme-lib/1.0", tokGroupWriter, nil); rec.Code != http.StatusForbidden {
+		t.Errorf("yank with rights on the group only = %d, want 403", rec.Code)
+	}
+	if rec := e.do(http.MethodPost, "all", "/yank/acme-lib/1.0?reason=broken", tokPublisher, nil); rec.Code != http.StatusOK {
+		t.Errorf("yank through the group = %d %s", rec.Code, rec.Body.String())
+	}
+	if p := e.page("all", "acme-lib"); len(p.Files) != 1 || p.Files[0]["yanked"] != "broken" {
+		t.Errorf("group page after the yank = %v", p.Files)
+	}
+	if rec := e.do(http.MethodDelete, "all", "/yank/acme-lib/1.0", tokPublisher, nil); rec.Code != http.StatusOK {
+		t.Errorf("unyank through the group = %d %s", rec.Code, rec.Body.String())
+	}
+	if p := e.page("all", "acme-lib"); len(p.Files) != 1 || p.Files[0]["yanked"] != false {
+		t.Errorf("group page after the unyank = %v", p.Files)
+	}
 	if rec := e.do(http.MethodDelete, "all", "/files/acme-lib/1.0/"+d.file, tokPublisher, nil); rec.Code != http.StatusNoContent {
 		t.Errorf("delete through the group = %d %s", rec.Code, rec.Body.String())
 	}

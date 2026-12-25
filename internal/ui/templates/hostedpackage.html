@@ -10,12 +10,23 @@
 {{range .Versions}}
 <section class="panel" id="{{.Anchor}}" aria-labelledby="{{.Popover}}-h">
   <div class="heading">
-    <div class="title"><h2 id="{{.Popover}}-h">{{.Version}}{{range .Tags}} <span class="badge accent">{{.}}</span>{{end}}{{if .Deprecated}} <span class="badge warn" title="{{.Deprecated}}">deprecated</span>{{end}}</h2>
+    <div class="title"><h2 id="{{.Popover}}-h">{{.Version}}{{range .Tags}} <span class="badge accent">{{.}}</span>{{end}}{{if .Yanked}} <span class="badge warn" title="{{.YankReason}}">yanked</span>{{else if .Deprecated}} <span class="badge warn" title="{{.Deprecated}}">deprecated</span>{{end}}</h2>
     <p class="muted">Published <time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> by {{.CreatedBy}}{{if .Downloads}}; {{template "downloads" (downloads $now .Downloads)}}{{end}}</p>
-    {{if .Deprecated}}<p>Deprecated: {{.Deprecated}}</p>{{end}}{{if .BuildsPath}}<p><a href="{{.BuildsPath}}" aria-label="Builds that published {{.Version}}">Builds</a></p>{{end}}</div>
+    {{if .Yanked}}<p>Yanked{{if .YankReason}}: {{.YankReason}}{{end}}. Installers skip this release unless a requirement pins it.</p>{{else if .Deprecated}}<p>Deprecated: {{.Deprecated}}</p>{{end}}{{if .BuildsPath}}<p><a href="{{.BuildsPath}}" aria-label="Builds that published {{.Version}}">Builds</a></p>{{end}}</div>
     {{if or $canDelete .PromotePath}}<div class="actions">
       {{if .PromotePath}}<a class="button secondary" href="{{.PromotePath}}">Promote</a>{{end}}
+      {{if .YankPath}}{{if .Yanked}}<form method="post" action="{{.YankPath}}"><input type="hidden" name="{{$csrfField}}" value="{{$csrf}}"><input type="hidden" name="undo" value="1"><button type="submit" class="secondary">Take the yank back</button></form>{{else}}<button type="button" class="secondary" popovertarget="yank-{{.Popover}}">Yank</button>{{end}}{{end}}
       {{if $canDelete}}<button type="button" class="danger" popovertarget="{{.Popover}}">Delete version</button>{{end}}
+    </div>{{end}}
+    {{if and .YankPath (not .Yanked)}}<div id="yank-{{.Popover}}" popover>
+      <h2>Yank {{$pkg}} {{.Version}}?</h2>
+      <p>pip and uv skip a yanked release unless a requirement pins exactly this version (PEP 592). Its files stay, and the yank can be taken back.</p>
+      <form method="post" action="{{.YankPath}}" class="confirm">
+        <input type="hidden" name="{{$csrfField}}" value="{{$csrf}}">
+        <label for="yank-{{.Popover}}-reason">Reason, shown by installers (optional)</label>
+        <input type="text" id="yank-{{.Popover}}-reason" name="reason" maxlength="512" autocomplete="off">
+        <button type="submit">Yank</button>
+      </form>
     </div>{{end}}
     {{if $canDelete}}<div id="{{.Popover}}" popover>
       <h2>Delete {{$pkg}} {{.Version}}?</h2>
