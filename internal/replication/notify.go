@@ -144,6 +144,10 @@ const (
 // errNotAccepted is the one answer to every notification that is not
 // accepted for want of a known repository or a good signature, so that the
 // answer does not say which repositories this installation replicates.
+// decoyKey is what a notification of a repository nobody replicates is
+// checked against. It verifies nothing: the result is discarded.
+var decoyKey = make([]byte, 32)
+
 const errNotAccepted = "the notification is not signed with the secret of a repository that replicates the one it names"
 
 // ServeHTTP answers NotifyRoute. It authenticates by the signature alone:
@@ -204,6 +208,11 @@ func (rc *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(accepted) == 0 {
+		if reason == rejectUnknown {
+			// The work a known repository costs, so that the time the
+			// refusal takes does not tell which names are replicated.
+			_, _, _ = webhook.Verify(r.Header, decoyKey, body, now, tolerance)
+		}
 		rc.Metrics.notifyRejected(reason)
 		rc.Logger.WarnContext(ctx, "replication: notification refused", "reason", reason, "remote", r.RemoteAddr)
 		writeError(w, http.StatusUnauthorized, errNotAccepted)

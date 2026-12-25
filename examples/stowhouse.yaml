@@ -774,6 +774,32 @@ repositories:
   #     # replication.accept_access: true on the source).
   #     report_access: true
   #     # trusted_keys: [/etc/stowhouse/feed-signing.pub]
+  #     # Pull at once when the source says it has news, instead of at the
+  #     # next interval (ADR 0143): the secret the source signs its
+  #     # notifications with, at least 24 bytes, as a webhook's. The
+  #     # variable's name or a file, never the value; at most one. With
+  #     # either, this installation serves POST /api/v1/replication/notify.
+  #     # The interval stays the safety net and may then be long.
+  #     notify_secret_env: STOWHOUSE_REPLICATION_NOTIFY_SECRET
+  #     # notify_secret_file: /var/run/secrets/stowhouse/replication/notify
+  #
+  # The source lists whom it tells, at the top level (ADR 0143; off by
+  # default). A notification says how far a repository's feed has got and
+  # nothing else; the target still pulls, with its own credential, so a
+  # lost notification costs time only. The URL is the target's base URL;
+  # it is refused when it resolves to a loopback, private or link-local
+  # address unless allow_private_addresses is set.
+  # replication:
+  #   source: true
+  #   notify:
+  #     - name: eu
+  #       url: https://stowhouse.eu.example.com
+  #       repositories: [npm-internal]      # this installation's names
+  #       secret_env: STOWHOUSE_REPLICATION_NOTIFY_SECRET   # or secret_file
+  #       allow_private_addresses: false
+  #       timeout: 10s          # of one notification; 1s to 1m
+  #       check_interval: 5s    # how often a replica looks for changes
+  #                             # another replica took; 1s to 10m
   #
   # To take over the source's runtime rules, proxies and groups as well (ADR
   # 0125; needs runtime_repositories.enabled), set at the top level here, and

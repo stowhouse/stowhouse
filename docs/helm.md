@@ -160,6 +160,9 @@ The chart refuses to render (with a message naming the fix) when:
   `mfa.key_envs` come from a Secret of yours, through `extraEnv`;
 - `replication.config` or `replication.serve_config` is set with a release tag
   of the image up to 0.11.0, which does not know the key;
+- `replication.notify`, or `notify_secret_env` or `notify_secret_file` of a
+  repository's `replication` block, is set with a release tag of the image up to
+  0.11.0, which does not know the key;
 - `releases.signing_key_envs` or the webhook event `release.promoted` is set with
   a release tag of the image up to 0.11.0, which does not know them;
 - `server.rate_limits`, `auth.agent_runs`, or `allowed_cidrs` of a token or a federation rule, is set with
@@ -851,6 +854,15 @@ feed (`replication.signing_key_envs`, ADR 0058) gets each key through
 `extraEnv` from a Secret, and a target mounts the public keys its
 `trusted_keys` name as it mounts the token. See
 docs/operations.md, "Replication".
+
+Change notifications (ADR 0143): a source's `config.replication.notify`
+and a target's `notify_secret_env` each name a variable that comes through
+`extraEnv` from a Secret holding the same value on both sides (or a mounted
+file, with `secret_file` and `notify_secret_file`). The source's pods must
+reach the target's URL: with the NetworkPolicy on the source, allow that in
+`networkPolicy.egress`, and on the target let the source in through the
+Ingress or Gateway that serves `/api/v1`. For a target in the same cluster
+or on a private network, set `allow_private_addresses: true` on the entry.
 
 Taking over the runtime repositories and rules of another installation
 (`config.replication.config`, ADR 0125) works alike: its token comes through

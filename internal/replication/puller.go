@@ -333,10 +333,10 @@ func (p *Puller) Notify(head int64, changed time.Time) {
 
 // Bounds of the pull a notification starts.
 const (
-	// chaseMin and chaseMax bound the wait between two attempts while
+	// chaseFirst and chaseMax bound the wait between two attempts while
 	// another replica holds the repository's replication lock.
-	chaseMin = 50 * time.Millisecond
-	chaseMax = time.Second
+	chaseFirst = 50 * time.Millisecond
+	chaseMax   = time.Second
 	// chaseFailedMax bounds it once a round has failed: a source in
 	// trouble is asked less often than a lock is looked at.
 	chaseFailedMax = 30 * time.Second
@@ -355,7 +355,7 @@ const (
 func (p *Puller) chase(ctx context.Context) {
 	repo := p.o.Repo.Name
 	deadline := time.Now().Add(p.rp.Interval.Std())
-	delay, limit := chaseMin, chaseMax
+	delay, limit := chaseFirst, chaseMax
 	for ctx.Err() == nil {
 		p.notified.Lock()
 		want := p.notified.head
@@ -452,7 +452,6 @@ func (p *Puller) attempt(ctx context.Context) (more, ran bool, err error) {
 	if err != nil || !ok {
 		return false, false, err
 	}
-	ran = true
 	defer unlock()
 	start := time.Now()
 	defer func() {

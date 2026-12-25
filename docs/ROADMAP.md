@@ -204,7 +204,15 @@ with `trusted_keys`, for a feed relayed through a party it does not trust;
 ADR 0125: a target can also take over the source's runtime rules, proxies and
 groups, within limits its own file sets; workload identity rules, role bindings,
 approvals, hosted repositories created at runtime and two-way repositories are not
-replicated, #415); and the admin API contract (ADR 0046: an OpenAPI 3.1 document served
+replicated, #415; ADR 0143: a source that lists its targets tells them of changes with a
+signed notification of the feed position, so a target pulls at once instead of at its
+interval, with the pull still the only path content takes; replication lag in the admin
+API, the UI and `stowhouse replication status`; "replicate now" as
+`POST /api/v1/replication/push` and `stowhouse replication push`; every hosted format
+tested end to end between two installations, signed indexes generated and signed by the
+target with its own key; credentials, tokens, users, groups and role bindings, build
+records and release records, and two-way ("federated") repositories are not replicated);
+and the admin API contract (ADR 0046: an OpenAPI 3.1 document served
 at `/api/v1/openapi.yaml` and enforced by tests, an additive-only `/api/v1`,
 stable error codes, idempotent retried updates and `viewer`-scope tokens for
 read-only automation), with Go, TypeScript and Python clients generated from it and

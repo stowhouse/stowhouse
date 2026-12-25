@@ -107,13 +107,16 @@ func run(t *testing.T, f func(ctx context.Context)) {
 	})
 }
 
-// within waits for ok, at most d.
-func within(t *testing.T, d time.Duration, what string, ok func() bool) {
+// soon is how long within waits.
+const soon = 5 * time.Second
+
+// within waits for ok, at most soon.
+func within(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(d)
+	deadline := time.Now().Add(soon)
 	for !ok() {
 		if time.Now().After(deadline) {
-			t.Fatalf("%s: not within %s", what, d)
+			t.Fatalf("%s: not within %s", what, soon)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -139,16 +142,16 @@ func TestNotifiedPull(t *testing.T) {
 	nt.src.publish("npm", "first", "1.0.0", nil)
 	run(t, nt.tg.p.Run)
 	run(t, nt.n.Run)
-	within(t, 5*time.Second, "the first round", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "first", "1.0.0") })
+	within(t, "the first round", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "first", "1.0.0") })
 
 	start := time.Now()
 	nt.src.publish("npm", "lib", "1.0.0", nil)
 	nt.n.Changed("npm")
-	within(t, 5*time.Second, "the notified pull", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+	within(t, "the notified pull", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
 	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("took %s", took)
 	}
-	within(t, 5*time.Second, "the state", func() bool {
+	within(t, "the state", func() bool {
 		st, err := nt.tg.store.GetReplicationState(t.Context(), "mirror")
 		return err == nil && st.SourceHead > 0 && st.Cursor == st.SourceHead && !st.CaughtUpAt.IsZero()
 	})
@@ -156,7 +159,7 @@ func TestNotifiedPull(t *testing.T) {
 	if since, behind, known := st.Lag(time.Now()); !known || behind != 0 || since > time.Minute {
 		t.Errorf("lag = %s, %d behind, known %t", since, behind, known)
 	}
-	within(t, 5*time.Second, "the metrics", func() bool {
+	within(t, "the metrics", func() bool {
 		return metricLine(t, nt.tg.registry, `stowhouse_replication_notified_pull_seconds_count{repo="mirror"}`) != ""
 	})
 	for _, want := range []string{
@@ -176,7 +179,7 @@ func TestNotifiedPull(t *testing.T) {
 		t.Fatal(err)
 	}
 	nt.n.Changed("npm")
-	within(t, 5*time.Second, "the notified delete", func() bool { return !nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+	within(t, "the notified delete", func() bool { return !nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
 
 	// A burst is told of once or twice, not once per change.
 	before := nt.seen()
@@ -184,7 +187,7 @@ func TestNotifiedPull(t *testing.T) {
 		nt.src.publish("npm", "burst", "1.0."+string(rune('a'+i)), nil)
 		nt.n.Changed("npm")
 	}
-	within(t, 5*time.Second, "the burst", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "burst", "1.0.t") })
+	within(t, "the burst", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "burst", "1.0.t") })
 	time.Sleep(3 * notifyDebounce)
 	if got := nt.seen() - before; got < 1 || got > 6 {
 		t.Errorf("20 changes in a burst made %d notifications", got)
@@ -198,7 +201,7 @@ func TestNotifyWithoutChanged(t *testing.T) {
 	run(t, nt.tg.p.Run)
 	run(t, nt.n.Run)
 	nt.src.publish("npm", "lib", "1.0.0", nil)
-	within(t, 5*time.Second, "the checked change", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+	within(t, "the checked change", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
 }
 
 // TestNotifyWhileLocked checks a notification that arrives while another
@@ -209,7 +212,7 @@ func TestNotifyWhileLocked(t *testing.T) {
 	nt := newNotified(t, time.Hour, time.Hour)
 	run(t, nt.tg.p.Run)
 	run(t, nt.n.Run)
-	within(t, 5*time.Second, "the first round", func() bool {
+	within(t, "the first round", func() bool {
 		_, err := nt.tg.store.GetReplicationState(t.Context(), "mirror")
 		return err == nil
 	})
@@ -219,13 +222,13 @@ func TestNotifyWhileLocked(t *testing.T) {
 	}
 	nt.src.publish("npm", "lib", "1.0.0", nil)
 	nt.n.Changed("npm")
-	within(t, 5*time.Second, "the notification", func() bool { return nt.seen() > 0 })
+	within(t, "the notification", func() bool { return nt.seen() > 0 })
 	time.Sleep(150 * time.Millisecond)
 	if nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") {
 		t.Fatal("applied under another replica's lock")
 	}
 	unlock()
-	within(t, 5*time.Second, "the pull after the lock", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+	within(t, "the pull after the lock", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
 }
 
 // TestNotifiedPullRetried checks a pull the source's notification asked
@@ -235,7 +238,7 @@ func TestNotifiedPullRetried(t *testing.T) {
 	nt := newNotified(t, time.Hour, time.Hour)
 	run(t, nt.tg.p.Run)
 	run(t, nt.n.Run)
-	within(t, 5*time.Second, "the first round", func() bool {
+	within(t, "the first round", func() bool {
 		_, err := nt.tg.store.GetReplicationState(t.Context(), "mirror")
 		return err == nil
 	})
@@ -249,7 +252,7 @@ func TestNotifiedPullRetried(t *testing.T) {
 	})
 	nt.src.publish("npm", "lib", "1.0.0", nil)
 	nt.n.Changed("npm")
-	within(t, 5*time.Second, "the pull after two failures", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+	within(t, "the pull after two failures", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
 	if nt.seen() != 1 {
 		t.Errorf("the target was notified %d times, want once", nt.seen())
 	}
@@ -271,8 +274,8 @@ func TestNotificationLost(t *testing.T) {
 	run(t, n.Run)
 	nt.src.publish("npm", "lib", "1.0.0", nil)
 	n.Changed("npm")
-	within(t, 5*time.Second, "the interval's pull", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
-	within(t, 5*time.Second, "the failure", func() bool {
+	within(t, "the interval's pull", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+	within(t, "the failure", func() bool {
 		return metricLine(t, nt.registry, `stowhouse_replication_notifications_sent_total{target="eu",result="failed"}`) != ""
 	})
 	if nt.seen() != 0 {
