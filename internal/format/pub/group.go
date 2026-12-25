@@ -114,14 +114,17 @@ func (m *movedWriter) Write(p []byte) (int, error) {
 func (m *movedWriter) Unwrap() http.ResponseWriter { return m.ResponseWriter }
 
 // serveDocument answers a package's versions, or one of them, from the
-// member the package comes from.
+// member the package comes from: the one whose list of versions the group
+// serves, also when it is asked for one version, which a member that has the
+// name may lack.
 func (h *GroupHandler) serveDocument(w http.ResponseWriter, r *http.Request, f ref, sub string) {
 	if !h.g.AuthorizeRead(w, r, f.name) {
 		return
 	}
 	buf := h.g.Buffers()
 	defer buf.Release()
-	hit, fail := h.g.CollectOne(r, buf, http.MethodGet, sub, acceptJSON(), group.Probe{Name: f.name, Sub: "/" + listingPath(f.name), Header: acceptJSON()})
+	listing := "/" + listingPath(f.name)
+	hit, fail := h.g.CollectOne(r, buf, http.MethodGet, listing, acceptJSON(), group.Probe{Name: f.name, Sub: listing, Header: acceptJSON()})
 	if hit == nil {
 		if fail == nil {
 			h.g.NotFound(w, f.name)
@@ -129,6 +132,13 @@ func (h *GroupHandler) serveDocument(w http.ResponseWriter, r *http.Request, f r
 		}
 		h.g.Relay(w, r, fail)
 		return
+	}
+	if f.kind == kindVersion {
+		// Its member says why a version is not there: not found, or refused.
+		if hit = h.g.Fetch(r, buf, hit.Member, http.MethodGet, sub, acceptJSON()); hit.Result() != group.ResultHit {
+			h.g.Relay(w, r, hit)
+			return
+		}
 	}
 	b, err := move(hit.Body, f, h.g.MemberURL(r, hit.Member.Name)+"/", h.g.URL(r)+"/")
 	if err != nil {
