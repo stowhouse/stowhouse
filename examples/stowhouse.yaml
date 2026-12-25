@@ -550,6 +550,23 @@ repositories:
   #     members: [dart-internal, pub-dev]
   #     writable_member: dart-internal
   #     exclusive: ["corp_*"]
+  # Ansible Galaxy collections for ansible-galaxy collection install and
+  # publish (ADR 0153). upstream.url defaults to https://galaxy.ansible.com.
+  # OSV has no data for these. Roles are not served.
+  # - name: galaxy
+  #   format: ansible
+  #   type: proxy
+  #   policy: [min-age]
+  # - name: collections-internal
+  #   format: ansible
+  #   type: hosted
+  # - name: collections
+  #   format: ansible
+  #   type: group
+  #   group:
+  #     members: [collections-internal, galaxy]
+  #     writable_member: collections-internal
+  #     exclusive: ["corp.*"]
   # A Swift package registry (ADR 0149). There is no public registry to
   # proxy by default: upstream.url is required. OSV has no data for these.
   # - name: swift-up
@@ -669,7 +686,7 @@ repositories:
 
   # A hosted npm repository: it stores what `npm publish` sends (ADR 0018).
   # Hosted formats are npm, pypi, maven, go, cargo, generic, oci, helm,
-  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, apt and rpm; no
+  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, ansible, apt and rpm; no
   # upstream block.
   - name: npm-internal
     format: npm

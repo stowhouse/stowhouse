@@ -186,6 +186,11 @@ Every other format is reported as `skip`, never left out silently.
   again. Clients must trust the new key.
 - **Alpine (apk) repositories** are not mapped: define them by hand
   ([Alpine](operations.md#alpine-apk-repositories)).
+- **Ansible repositories** of Artifactory are mapped to
+  [`format: ansible`](operations.md#ansible-galaxy-collections): a local
+  repository's tarballs named `<namespace>-<name>-<version>.tar.gz` are
+  copied, whatever directory they are in, and checked against their
+  `MANIFEST.json`. Nexus has no such format.
 - **Pub and Swift repositories** of Artifactory are reported as not migrated:
   define them by hand ([Pub](operations.md#pub-repositories-dart-and-flutter),
   [Swift](operations.md#swift-package-registries)) and publish the packages

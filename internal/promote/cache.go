@@ -23,6 +23,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/coord"
 	formatpkg "github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
@@ -411,6 +412,7 @@ var cacheReaders = map[string]func(ctx context.Context, r *cacheRead, name, ver 
 	config.FormatRubyGems:  cachedGem,
 	config.FormatTerraform: cachedTerraform,
 	config.FormatComposer:  cachedComposer,
+	config.FormatAnsible:   cachedAnsible,
 	config.FormatConan:     cachedConan,
 	config.FormatAPK:       cachedAPK,
 	config.FormatNuGet:     cachedNuGet,
@@ -785,6 +787,35 @@ func cachedTerraform(ctx context.Context, r *cacheRead, name, ver string) (*cach
 		return nil, notServed
 	}
 	return nil, r.notCached(name, ver)
+}
+
+// cachedAnsible reads a version of a collection: its tarball, stored where
+// a publish of it is, with what its MANIFEST.json says.
+func cachedAnsible(ctx context.Context, r *cacheRead, name, ver string) (*cachedVersion, error) {
+	path, ok := ansible.UploadPath(name, ver)
+	if !ok {
+		return nil, r.notCached(name, ver)
+	}
+	rows, err := r.rows(ctx, coord.Coordinates{Ecosystem: config.FormatAnsible, Name: name, Version: ver})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, r.notCached(name, ver)
+	}
+	got, err := r.artifact(ctx, path, path, rows...)
+	if err != nil {
+		return nil, err
+	}
+	v := &cachedVersion{name: name, version: ver}
+	switch v.metadata, err = ansible.ReadStored(ctx, r.s.blobs, got.row.Digest, name, ver); {
+	case errors.Is(err, ansible.ErrArchive):
+		return nil, fmt.Errorf("%w: %s %s as proxy repository %s cached it cannot be stored in a hosted repository: %s", ErrInvalid, name, ver, r.src.Config.Name, err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("promote: %w", err)
+	}
+	v.add(got, got.file(path, ansible.TarContentType))
+	return v, nil
 }
 
 // cachedComposer reads a release of a Composer package: its zip, stored where

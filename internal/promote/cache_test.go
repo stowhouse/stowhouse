@@ -52,6 +52,7 @@ type cacheEnv struct {
 	gems  *fakeupstream.RubyGems
 	tf    *fakeupstream.Terraform
 	php   *fakeupstream.Composer
+	ans   *fakeupstream.Galaxy
 	cpp   *fakeupstream.Conan
 	apk   *fakeupstream.APK
 	nuget *fakeupstream.NuGet
@@ -66,7 +67,7 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 	t.Setenv(cacheSigningKeyEnv, string(key.SecretKey(t)))
 	e := &cacheEnv{store: testutil.NewStore(), npm: fakeupstream.NewNPM(t), pypi: fakeupstream.NewPyPI(t), maven: fakeupstream.NewMaven(t),
 		apt: fakeupstream.NewApt(t, fakeupstream.AptOptions{}), rpm: fakeupstream.NewRPM(t, fakeupstream.RPMOptions{}), oci: fakeupstream.NewOCI(t), helm: fakeupstream.NewHelm(t),
-		nuget: fakeupstream.NewNuGet(t), conda: fakeupstream.NewConda(t), gems: fakeupstream.NewRubyGems(t), tf: fakeupstream.NewTerraform(t), php: fakeupstream.NewComposer(t), cpp: fakeupstream.NewConan(t), apk: fakeupstream.NewAPK(t), mavenKey: key}
+		nuget: fakeupstream.NewNuGet(t), conda: fakeupstream.NewConda(t), gems: fakeupstream.NewRubyGems(t), tf: fakeupstream.NewTerraform(t), php: fakeupstream.NewComposer(t), ans: fakeupstream.NewGalaxy(t), cpp: fakeupstream.NewConan(t), apk: fakeupstream.NewAPK(t), mavenKey: key}
 	t.Setenv(cacheAPKKeyEnv, fakeupstream.NewAPKKey(t, 1).PrivateKey(t))
 	ada, err := e.store.CreateLocalUser(t.Context(), meta.User{Kind: meta.UserLocal, Username: "ada", PasswordHash: "x",
 		Role: meta.UserRoleAdmin, CreatedAt: time.Now()})
@@ -101,6 +102,7 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 		{"rubygems", e.gems.URL, "", ""},
 		{"terraform", e.tf.URL, "", ""},
 		{"composer", e.php.URL, "", ""},
+		{"ansible", e.ans.URL, "", ""},
 		{"conan", e.cpp.URL, "", ""},
 		{"apk", e.apk.URL, fmt.Sprintf(", apk: {keys: [%q], signing_key_env: %s}", e.apk.Key.PublicKey(t), cacheAPKKeyEnv), ", apk: {signing_key_env: " + cacheAPKKeyEnv + "}"},
 		{"nuget", e.nuget.URL, "", ""},
@@ -729,6 +731,30 @@ func TestPromoteCacheComposer(t *testing.T) {
 	}
 	refusedBy(t, e.promote(t, "composer-proxy", "composer-aged", "acme/web", "v1.0.0"), "composer-aged", "promote")
 	e.strictRefuses(t, "composer", "acme/web", "v1.0.0", coord.Coordinates{Ecosystem: "composer", Name: "acme/web", Version: "v1.0.0"})
+}
+
+// TestPromoteCacheAnsible promotes a collection's version out of a proxy's
+// cache: its tarball, with what its MANIFEST.json says.
+func TestPromoteCacheAnsible(t *testing.T) {
+	e := newCacheEnv(t)
+	tar := e.ans.Add(t, "acme", "web", "1.0.0", map[string]any{"created_at": time.Now().UTC().Format(time.RFC3339), "license": []any{"Apache-2.0"}})
+	e.ans.Add(t, "acme", "other", "1.0.0", nil)
+	const path = "download/acme-web-1.0.0.tar.gz"
+
+	notCached(t, e.promote(t, "ansible-proxy", "ansible-prod", "acme.web", "1.0.0"))
+	e.mustGet(t, "/repository/ansible-proxy/"+path)
+	promoted(t, e.promote(t, "ansible-proxy", "ansible-prod", "acme.web", "1.0.0"), path)
+	if got := e.mustGet(t, "/repository/ansible-prod/"+path); string(got) != string(tar) {
+		t.Error("prod serves other bytes than the proxy did")
+	}
+	if doc := string(e.mustGet(t, "/repository/ansible-prod/api/v3/collections/acme/web/versions/1.0.0/")); !strings.Contains(doc, `"Apache-2.0"`) {
+		t.Errorf("prod's version = %s", doc)
+	}
+	for _, c := range [][2]string{{"acme.web", "1.0"}, {"acme", "1.0.0"}, {"acme.other", "1.0.0"}} {
+		notCached(t, e.promote(t, "ansible-proxy", "ansible-prod", c[0], c[1]))
+	}
+	refusedBy(t, e.promote(t, "ansible-proxy", "ansible-aged", "acme.web", "1.0.0"), "ansible-aged", "promote")
+	e.strictRefuses(t, "ansible", "acme.web", "1.0.0", coord.Coordinates{Ecosystem: "ansible", Name: "acme.web", Version: "1.0.0"})
 }
 
 // TestPromoteCacheConan promotes a recipe revision out of a proxy's cache:

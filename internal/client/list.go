@@ -124,6 +124,7 @@ var publishWith = map[string]string{
 	config.FormatRubyGems:    "gem push",
 	config.FormatTerraform:   "the provider's or module's own PUT",
 	config.FormatComposer:    "the zip's own PUT",
+	config.FormatAnsible:     "ansible-galaxy collection publish",
 	config.FormatPub:         "dart pub publish",
 	config.FormatSwift:       "swift package-registry publish",
 }

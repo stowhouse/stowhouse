@@ -110,7 +110,7 @@ func checkPackagePattern(format, p string) string {
 		return fmt.Sprintf("%q: crate names match normalized: lowercase, with '-' for '_'", p)
 	case format == FormatApt && upper:
 		return fmt.Sprintf("%q: Debian package names are lowercase, so a pattern with capitals matches nothing", p)
-	case (format == FormatComposer || format == FormatConan || format == FormatAPK) && unmatchablePattern(format, p) != "":
+	case (format == FormatComposer || format == FormatConan || format == FormatAPK || format == FormatAnsible) && unmatchablePattern(format, p) != "":
 		return unmatchablePattern(format, p)
 	case format == FormatOCI && upper:
 		return fmt.Sprintf("%q: OCI image names are lowercase, so a pattern with capitals matches nothing", p)

@@ -58,6 +58,11 @@ func TestPlace(t *testing.T) {
 		{config.FormatConda, "nexus", SourceFile{Path: "main/noarch/current_repodata.json"}, "generated"},
 		{config.FormatConda, "artifactory", SourceFile{Path: "web-1.0-0.conda"}, "unsupported"},
 		{config.FormatConda, "artifactory", SourceFile{Path: "noarch/Web-1.0-0.conda"}, "unsupported"},
+		{config.FormatAnsible, "artifactory", SourceFile{Path: "corp/tools/corp-tools-1.2.0.tar.gz"}, "corp.tools 1.2.0 download/corp-tools-1.2.0.tar.gz"},
+		{config.FormatAnsible, "artifactory", SourceFile{Path: "corp-tools-2.0.0-rc.1.tar.gz"}, "corp.tools 2.0.0-rc.1 download/corp-tools-2.0.0-rc.1.tar.gz"},
+		{config.FormatAnsible, "artifactory", SourceFile{Path: ".ansible/index.json"}, "generated"},
+		{config.FormatAnsible, "artifactory", SourceFile{Path: "corp/Tools-1.2.0.tar.gz"}, "unsupported"},
+		{config.FormatAnsible, "artifactory", SourceFile{Path: "roles/corp.role-1.0.tar.gz"}, "unsupported"},
 	} {
 		p := layouts[tc.format](tc.product, config.Repository{Name: "r", Format: tc.format, Type: config.TypeHosted}.WithDefaults()).place(tc.f)
 		got := strings.TrimSpace(p.name + " " + p.version + " " + p.target)
