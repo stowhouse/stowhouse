@@ -265,7 +265,11 @@ sign-ins, refused sign-ins, lockouts and sign-outs (ADR 0085); sign-in with an L
 or Active Directory account (ADR 0087) or by a header of a reverse proxy (ADR 0136) or with a SAML 2.0 identity provider (ADR 0138: no encrypted assertions, no single logout, not in the Helm chart yet); groups of
 users, custom roles made of single actions, and role bindings on a group, on patterns of
 repository names and on paths (ADR 0139; no projects); SCIM 2.0 provisioning of users and groups from an
-identity provider (ADR 0141: no bulk, no sort, no ETags); apt and
+identity provider (ADR 0141: no bulk, no sort, no ETags); more webhook
+events, webhooks made at runtime, mail notifications and a signed hash chain
+over the audit log (ADR 0146: all off by default; no HTML mail, no bounce
+handling, no event-handler plugins, no event stream, the end of the chain
+needs a receiver that keeps checkpoints); apt and
 rpm read gzip, bzip2, xz and zstd metadata and control archives.
 
 M5 exit: both halves are met. The air-gap half: `test/e2e/airgap_test.go`

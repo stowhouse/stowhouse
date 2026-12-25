@@ -31,7 +31,7 @@ func (s *Postgres) AuditExpired(ctx context.Context, keep time.Duration) (cutoff
 
 // AuditPruneRows implements AuditMaintenance by the primary key.
 func (s *Postgres) AuditPruneRows(ctx context.Context, cutoff time.Time, afterID int64, limit int) ([]AuditPruneRow, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, repo, name, occurred_at < $1, action = '`+ActionDecision+`',
+	rows, err := s.pool.Query(ctx, `SELECT id, repo, name, occurred_at < $1 AND `+auditPrunable+`, action = '`+ActionDecision+`',
 			principal <> '' OR client_ip <> '' OR owner_user_id IS NOT NULL OR agent_run IS NOT NULL
 		FROM audit_log WHERE id > $2 ORDER BY id LIMIT $3`, toDB(cutoff), afterID, int64(limit))
 	if err != nil {
@@ -49,7 +49,9 @@ func (s *Postgres) AuditPruneRows(ctx context.Context, cutoff time.Time, afterID
 }
 
 // PruneAudit implements AuditMaintenance. One statement is one short
-// transaction. It locks only rows nothing else writes.
+// transaction. It locks only rows nothing else writes. While the audit log
+// is chained (ADR 0146) it leaves every row that has a link, or waits for
+// one, alone.
 func (s *Postgres) PruneAudit(ctx context.Context, cutoff time.Time, remove, strip []int64) (int64, error) {
 	if len(remove) == 0 && len(strip) == 0 {
 		return 0, nil
@@ -58,9 +60,9 @@ func (s *Postgres) PruneAudit(ctx context.Context, cutoff time.Time, remove, str
 	err := s.pool.QueryRow(ctx, `WITH stripped AS (
 			UPDATE audit_log SET principal = '', client_ip = '', owner_user_id = NULL,
 				agent_run = NULL, agent_name = NULL, run_id = NULL
-			WHERE id = ANY($2) AND occurred_at < $3
+			WHERE id = ANY($2) AND occurred_at < $3 AND `+auditPrunable+`
 		), deleted AS (
-			DELETE FROM audit_log WHERE id = ANY($1) AND occurred_at < $3 RETURNING 1
+			DELETE FROM audit_log WHERE id = ANY($1) AND occurred_at < $3 AND `+auditPrunable+` RETURNING 1
 		) SELECT count(*) FROM deleted`, remove, strip, toDB(cutoff)).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("meta: prune audit log: %w", err)

@@ -18,15 +18,19 @@ type Metrics struct {
 	pending   *metrics.GaugeVec
 	dead      *metrics.GaugeVec
 	oldest    *metrics.GaugeVec
+	mails     *metrics.CounterVec
 }
 
 // NewMetrics registers the metrics on r. Call it once per registry.
 func NewMetrics(r *metrics.Registry) *Metrics {
 	return &Metrics{
+		mails: r.NewCounterVec("stowhouse_notification_mails_total",
+			"Recipients of notification mails, by rule (as mail:<name>) and result: sent, refused by the mail server, rate_limited, over_recipient_bound, or no_recipient for a mail nobody was left to get.",
+			"webhook", "result"),
 		events: r.NewCounterVec("stowhouse_webhook_events_total",
 			"Deliveries written to the outbox, by webhook and event type.", "webhook", "event"),
 		dropped: r.NewCounterVec("stowhouse_webhook_dropped_total",
-			"Events not written to the outbox, by webhook and reason (outbox_full, buffer_full or too_large); alert on any increase.", "webhook", "reason"),
+			"Events not written to the outbox, by webhook and reason (outbox_full, buffer_full, too_large or template); alert on any increase.", "webhook", "reason"),
 		coalesced: r.NewCounterVec("stowhouse_webhook_refusals_coalesced_total",
 			"Refusals that sent no event of their own, because one for the same package, rule and repository was sent in the window."),
 		attempts: r.NewCounterVec("stowhouse_webhook_deliveries_total",
@@ -78,4 +82,10 @@ func (m *Metrics) stats(webhook string, st meta.WebhookStats, now time.Time) {
 		age = max(now.Sub(st.OldestPending).Seconds(), 0)
 	}
 	m.oldest.With(webhook).Set(age)
+}
+
+func (m *Metrics) mail(webhook, result string, n int) {
+	if m != nil && n > 0 {
+		m.mails.With(webhook, result).Add(float64(n))
+	}
 }

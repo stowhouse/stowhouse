@@ -201,6 +201,9 @@ func (s *Postgres) runtimeWrite(ctx context.Context, t runtimeTable, action, nam
 		VALUES ($1, $2, $3, $4, $5, $6)`, name, historyAction(action, restoredFrom), spec, actor, toDB(at), restored); err != nil {
 		return fmt.Errorf("meta: %s %s %q: history: %w", t.what, action, name, err)
 	}
+	if err := s.emitConfig(ctx, tx, t, action, name, actor, gen, restoredFrom); err != nil {
+		return err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("meta: %s %s %q: %w", t.what, action, name, err)
 	}

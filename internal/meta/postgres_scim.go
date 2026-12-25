@@ -95,8 +95,13 @@ func (s *Postgres) ProvisionSCIMUser(ctx context.Context, p SCIMProvision) (Prov
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $7)`, id, p.Issuer, p.UserName, nullText(p.ExternalID), p.GivenName, p.FamilyName, toDB(p.At)); err != nil {
 			return err
 		}
-		out, err = scanProvisioned(tx.QueryRow(ctx, `SELECT `+provisionedColumns+` FROM scim_users s JOIN users u ON u.id = s.user_id WHERE s.user_id = $1`, id))
-		return err
+		if out, err = scanProvisioned(tx.QueryRow(ctx, `SELECT `+provisionedColumns+` FROM scim_users s JOIN users u ON u.id = s.user_id WHERE s.user_id = $1`, id)); err != nil {
+			return err
+		}
+		if adopted {
+			return nil
+		}
+		return s.emitData(ctx, tx, EventUserCreated, nil, p.Client, UserEventData{ID: id, Username: p.UserName, Source: "scim", Role: "none"})
 	})
 	if err != nil {
 		return ProvisionedUser{}, false, scimWriteError(err, what)
@@ -259,7 +264,11 @@ func (s *Postgres) ChangeSCIMGroupMembers(ctx context.Context, c SCIMMemberChang
 		}
 		added, err = ids(`INSERT INTO user_group_members (group_id, user_id, added_at, added_by)
 			SELECT $1, id, $3, $4 FROM unnest($2::bigint[]) AS id ON CONFLICT DO NOTHING RETURNING user_id`, c.GroupID, add, toDB(c.At), c.By)
-		return err
+		if err != nil || len(added)+len(removed) == 0 {
+			return err
+		}
+		return s.emitData(ctx, tx, EventGroupMembers, nil, c.By,
+			GroupEventData{Group: c.GroupID, Added: ids64(added), Removed: ids64(removed), Source: "scim"})
 	})
 	var member *SCIMMemberError
 	switch {

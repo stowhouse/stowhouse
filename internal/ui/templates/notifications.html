@@ -1,0 +1,22 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>Notifications</h1>
+  <p class="lede">The notification rules that can send you mail{{if .Email}} at {{.Email}}{{end}}. Admins define them in the configuration file; ask one to be taken out of a rule.</p></div>
+</div>
+{{if not .Email}}<div class="empty"><p>Your account has no mail address, so no rule sends you mail.</p></div>
+{{else if not .Subs}}<div class="empty"><p>No notification rule sends you mail.</p></div>
+{{else}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Rule</th><th scope="col">Events</th><th scope="col">Repositories</th><th scope="col">Why you</th><th scope="col">Sent</th></tr></thead>
+  <tbody>
+  {{range .Subs}}<tr>
+    <th scope="row">{{.Rule}}</th>
+    <td>{{range $i, $e := .Events}}{{if $i}}, {{end}}{{$e}}{{end}}</td>
+    <td>{{range $i, $e := .Repositories}}{{if $i}}, {{end}}{{$e}}{{else}}<span class="muted">all</span>{{end}}</td>
+    <td>{{range $i, $w := .Why}}{{if $i}}, {{end}}{{if eq $w "address"}}your address is listed{{else if eq $w "role"}}a role you hold on a repository{{else}}for what you do yourself{{end}}{{end}}</td>
+    <td>{{if .Digest}}as a digest every {{duration .Digest}}{{else}}for each event{{end}}</td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{end}}
+{{end}}{{end}}

@@ -72,7 +72,8 @@ func (s *Postgres) CreatePolicyApproval(ctx context.Context, sp PolicyApprovalSp
 		if err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
-		return nil
+		repos, d := approvalEvent(out, "")
+		return s.emitData(ctx, tx, EventApprovalGranted, repos, sp.Actor, d)
 	})
 	if err != nil {
 		return PolicyApproval{}, err
@@ -151,7 +152,8 @@ func (s *Postgres) RevokePolicyApproval(ctx context.Context, id, actor, note str
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		changed = true
-		return nil
+		repos, d := approvalEvent(out, note)
+		return s.emitData(ctx, tx, EventApprovalRevoked, repos, actor, d)
 	})
 	if err != nil {
 		return PolicyApproval{}, false, err
@@ -237,17 +239,30 @@ func (s *Postgres) PolicyApprovalGeneration(ctx context.Context) (int64, error) 
 // replicas sweeping at once, the second waits for the first's row locks
 // and then finds expired_at set, so each expiry is returned once.
 func (s *Postgres) ExpirePolicyApprovals(ctx context.Context, now time.Time) ([]PolicyApproval, error) {
-	rows, err := s.pool.Query(ctx, `WITH swept AS (
-			UPDATE policy_approvals SET expired_at = $1
-			WHERE revoked_at IS NULL AND expired_at IS NULL AND expires_at <= $1
-			RETURNING `+policyApprovalColumns+`)
-		SELECT `+policyApprovalColumns+` FROM swept ORDER BY id`, toDB(now))
+	var out []PolicyApproval
+	// One transaction, so that each expiry's event is written with it.
+	err := s.inTx(ctx, "expire policy approvals", func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `WITH swept AS (
+				UPDATE policy_approvals SET expired_at = $1
+				WHERE revoked_at IS NULL AND expired_at IS NULL AND expires_at <= $1
+				RETURNING `+policyApprovalColumns+`)
+			SELECT `+policyApprovalColumns+` FROM swept ORDER BY id`, toDB(now))
+		if err != nil {
+			return fmt.Errorf("meta: expire policy approvals: %w", err)
+		}
+		if out, err = collect(rows, scanPolicyApproval); err != nil {
+			return fmt.Errorf("meta: expire policy approvals: %w", err)
+		}
+		for _, a := range out {
+			repos, d := approvalEvent(a, "")
+			if err := s.emitData(ctx, tx, EventApprovalExpired, repos, AuditPrincipalSystem, d); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		return nil, fmt.Errorf("meta: expire policy approvals: %w", err)
-	}
-	out, err := collect(rows, scanPolicyApproval)
-	if err != nil {
-		return nil, fmt.Errorf("meta: expire policy approvals: %w", err)
+		return nil, err
 	}
 	return out, nil
 }

@@ -1317,6 +1317,14 @@ audit:
   #     ca_file: /etc/stowhouse/siem-ca.pem      # default: the system's authorities
   #     allow_private_addresses: false # true: may connect to private addresses, and use http and syslog+tcp
   #     timeout: 10s                   # one attempt; 1s to 1m
+  # A signed hash chain over the rows (ADR 0146): `stowhouse audit verify`
+  # then finds the first row that was changed, removed or put in. Off by
+  # default. See docs/operations.md, "Tamper-evident audit log".
+  # chain:
+  #   enabled: false
+  #   signing_key_envs: [STOWHOUSE_AUDIT_CHAIN_KEY]   # PKCS#8 PEM Ed25519; the first signs the checkpoints
+  #   trusted_keys: []                # files with public keys that also verify: retired keys
+  #   checkpoint_interval: 10m        # 1m to 24h
 
 metrics:
   # enabled: true
@@ -1739,6 +1747,41 @@ auth:
 #       timeout: 10s                   # one attempt; 1s to 1m
 #       max_attempts: 12               # then the delivery is dead; 1 to 30
 #       max_pending: 10000             # deliveries waiting; more events are dropped
+#       # A Go text/template over the event whose output is the body, as JSON,
+#       # for receivers with a format of their own (a chat's incoming webhook):
+#       # body_template: '{"text": {{json (printf "%s by %s" .type .actor)}}}'
+#   # Webhooks made in the admin API and the UI, beside those above (ADR
+#   # 0146): https only, never to a private address, their secrets sealed in
+#   # the database with these keys (32 random bytes in base64 each; the first
+#   # seals, all open).
+#   runtime:
+#     enabled: false
+#     key_envs: [STOWHOUSE_WEBHOOK_KEY]
+
+# Mail for events (ADR 0146), through the webhooks' outbox and with their
+# retries. Needs server.base_url. None by default. See docs/operations.md,
+# "Email notifications".
+# notifications:
+#   smtp:
+#     host: smtp.example.com
+#     port: 587
+#     tls: starttls               # starttls (default), implicit (port 465) or none (loopback only with a password)
+#     username: stowhouse
+#     password_env: STOWHOUSE_SMTP_PASSWORD   # or password_file
+#     from: "stowhouse <stowhouse@example.com>"
+#     timeout: 30s
+#   rate_limit: 30                # mails per address and hour, per replica; more are dropped
+#   rules:
+#     - name: findings
+#       events: [finding.detected, inspection.finished]
+#       repositories: ["npm-*"]   # default: every repository, and the events about none
+#       min_severity: critical
+#       to: [security@example.com]
+#       roles: [maintainer]       # users with one of these roles on the event's repository
+#       actor: false              # true: also the user whose action it was, such as the publisher
+#       digest: 0s                # more than 0: one mail per interval with what gathered; 1m to 24h
+#       max_attempts: 12
+#       max_pending: 10000
 
 # Model Context Protocol (ADR 0133): serves /mcp, where an agent asks, with
 # the tokens and rights of any other client, whether versions are allowed and

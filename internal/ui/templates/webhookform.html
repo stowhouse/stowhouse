@@ -1,0 +1,42 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/webhooks">Webhooks</a></p>
+  <h1>{{if .Edit}}Webhook {{.Name}}{{else}}New webhook{{end}}</h1>
+  <p class="lede">A webhook made here is kept in the database beside those of the configuration file. It must use https and cannot reach a private address.</p></div>
+</div>
+{{if .Problems}}<div class="alert" role="alert"><strong>The webhook was not saved.</strong><ul>{{range .Problems}}<li>{{.}}</li>{{end}}</ul></div>{{end}}
+<form method="post" action="/ui/webhooks{{if .Edit}}/{{.Name}}{{end}}" class="panel">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  {{if .Edit}}<input type="hidden" name="version" value="{{.Version}}">{{else}}
+  <div class="field"><label for="name">Name</label>
+    <input id="name" name="name" value="{{.Name}}" required autocomplete="off"></div>{{end}}
+  <div class="field"><label for="url">URL</label>
+    <input id="url" name="url" type="url" autocomplete="off" {{if not .Edit}}required{{end}} aria-describedby="url-hint">
+    <p class="hint" id="url-hint">{{if .Edit}}Leave empty to keep the URL. {{end}}The URL is never shown again: its path may hold a token.</p></div>
+  <fieldset><legend>Events</legend>
+    {{$sel := .Def.Events}}{{range .Events}}<label class="check"><input type="checkbox" name="events" value="{{.}}"{{if has $sel .}} checked{{end}}> {{.}}</label>
+    {{end}}</fieldset>
+  <div class="field"><label for="repositories">Repositories</label>
+    <input id="repositories" name="repositories" value="{{.Repositories}}" autocomplete="off" aria-describedby="repos-hint">
+    <p class="hint" id="repos-hint">Names or patterns with * and ?, separated by commas. Empty: every repository, and the events that are about none.</p></div>
+  <div class="field"><label for="min_severity">Least severity of findings</label>
+    <select id="min_severity" name="min_severity">{{$m := .Def.MinSeverity}}{{range .Severities}}<option value="{{.}}"{{if eq . $m}} selected{{end}}>{{.}}</option>{{end}}</select></div>
+  <div class="field"><label for="body_template">Body template</label>
+    <textarea id="body_template" name="body_template" rows="4" spellcheck="false" aria-describedby="tmpl-hint">{{.Def.BodyTemplate}}</textarea>
+    <p class="hint" id="tmpl-hint">Optional. A Go text/template over the event whose output is JSON, for a receiver that wants its own shape, such as a chat's incoming webhook: <code>{"text": {{"{{"}}json (printf "%s by %s" .type .actor){{"}}"}}}</code></p></div>
+  <div class="field"><label for="secret">Signing secret</label>
+    <input id="secret" name="secret" type="password" autocomplete="off" aria-describedby="secret-hint">
+    <p class="hint" id="secret-hint">{{if .Edit}}Leave empty to keep the secret; fill it in to replace it.{{else}}Leave empty and one is made and shown once.{{end}} At least 24 bytes, or <code>whsec_</code> and base64.</p></div>
+  {{if .Edit}}<label class="check"><input type="checkbox" name="rotate_secret" value="1"> Replace the secret with a new one, shown once</label>{{end}}
+  <div class="field submit"><button type="submit">{{if .Edit}}Save{{else}}Create{{end}}</button> <a href="/ui/webhooks">Cancel</a></div>
+</form>
+{{if .Edit}}
+<h2>Delete</h2>
+<form method="post" action="/ui/webhooks/{{.Name}}/delete" class="panel">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="version" value="{{.Version}}">
+  <p>Deliveries that wait for the webhook are not sent.</p>
+  <button type="submit" class="danger">Delete webhook {{.Name}}</button>
+</form>
+{{end}}
+{{end}}{{end}}

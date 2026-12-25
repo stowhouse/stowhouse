@@ -75,6 +75,8 @@ type Handler struct {
 	replication Replication
 	// webhooks is nil until SetWebhooks: its routes answer 404.
 	webhooks Webhooks
+	// auditChain is nil until SetAuditChain: its route answers 404.
+	auditChain AuditChainVerifier
 	// jobs is nil until SetJobs: its routes answer 404.
 	jobs Jobs
 	// auditExports holds one value for each export of the audit log that
@@ -237,8 +239,12 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 		{"GET " + Prefix + "jobs", h.jobRoute(ActionRead, h.listJobs)},
 		{"GET " + Prefix + "jobs/{id}", h.jobRoute(ActionRead, h.getJob)},
 		{"POST " + Prefix + "jobs/{id}/run", h.jobRoute(ActionJobs, h.runJob)},
+		{"GET " + Prefix + "audit/chain", h.verifyAuditChain},
 		{"GET " + Prefix + "webhooks", h.webhookRoute(ActionAudit, h.listWebhooks)},
 		{"POST " + Prefix + "webhooks/{name}/test", h.webhookRoute(ActionWebhooks, h.testWebhook)},
+		{"POST " + Prefix + "webhooks", h.webhookRoute(ActionWebhooks, h.createWebhook)},
+		{"PUT " + Prefix + "webhooks/{name}", h.webhookRoute(ActionWebhooks, h.updateWebhook)},
+		{"DELETE " + Prefix + "webhooks/{name}", h.webhookRoute(ActionWebhooks, h.deleteWebhook)},
 		{"GET " + Prefix + "webhook-deliveries", h.webhookRoute(ActionAudit, h.listWebhookDeliveries)},
 		{"GET " + Prefix + "webhook-deliveries/{id}", h.webhookRoute(ActionAudit, h.getWebhookDelivery)},
 		{"POST " + Prefix + "webhook-deliveries/{id}/redeliver", h.webhookRoute(ActionWebhooks, h.redeliverWebhook)},

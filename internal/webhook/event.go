@@ -2,7 +2,9 @@ package webhook
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
+	"text/template"
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/meta"
@@ -238,4 +240,42 @@ func clip(s string) string {
 		s = strings.ToValidUTF8(s[:maxText], "") + "..."
 	}
 	return s
+}
+
+// renderTemplate makes a body from the event's own with a webhook's
+// body_template. The output is at most meta.MaxWebhookBody and must be
+// JSON: a receiver that takes anything else is not one a signed JSON
+// delivery is for.
+func renderTemplate(t *template.Template, body []byte) ([]byte, error) {
+	var event map[string]any
+	if err := json.Unmarshal(body, &event); err != nil {
+		return nil, err
+	}
+	w := &boundedBuffer{max: meta.MaxWebhookBody}
+	if err := t.Execute(w, event); err != nil {
+		if w.full {
+			return nil, errors.New("the output is larger than a body may be")
+		}
+		// A template's error can quote the event, not a secret.
+		return nil, errors.New(clip(err.Error()))
+	}
+	if !json.Valid(w.b) {
+		return nil, errors.New("the output is not JSON")
+	}
+	return w.b, nil
+}
+
+type boundedBuffer struct {
+	b    []byte
+	max  int
+	full bool
+}
+
+func (w *boundedBuffer) Write(p []byte) (int, error) {
+	if len(w.b)+len(p) > w.max {
+		w.full = true
+		return 0, errors.New("too large")
+	}
+	w.b = append(w.b, p...)
+	return len(p), nil
 }

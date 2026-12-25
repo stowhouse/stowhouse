@@ -94,6 +94,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io"
@@ -300,11 +301,20 @@ type Server struct {
 	// 0077); nil when not configured.
 	auditForwarder *auditlog.Forwarder
 	auditPruner    *auditlog.Pruner
-	gc             *policy.GC
-	negGC          *upstream.NegativeGC
-	sessGC         *session.GC
-	runGC          *agentrun.GC
-	authn          *auth.Authenticator
+	// auditSealer extends the audit log's hash chain (ADR 0146), which is
+	// auditChain and verifies with auditChainKeys; all nil or empty unless
+	// audit.chain is enabled.
+	auditSealer    *auditlog.Sealer
+	auditChain     meta.AuditChain
+	auditChainKeys []ed25519.PublicKey
+	// auditChainOff is the store's chain while audit.chain is off, to
+	// record that.
+	auditChainOff meta.AuditChain
+	gc            *policy.GC
+	negGC         *upstream.NegativeGC
+	sessGC        *session.GC
+	runGC         *agentrun.GC
+	authn         *auth.Authenticator
 	// held is the approval queue of held names, every engine's review
 	// source (ADR 0032, as amended).
 	held *heldNames
@@ -745,6 +755,9 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		apiHandler.SetRetention(s.retention)
 		apiHandler.SetUsage(s.usage)
 		apiHandler.SetJobs(s.jobs)
+		if s.auditChain != nil {
+			apiHandler.SetAuditChain(s.verifyAuditChain)
+		}
 		if cfg.Replication.Config != nil {
 			apiHandler.SetConfigReplication(s.meta)
 		}
@@ -1337,7 +1350,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 func (s *Server) upstreams(f format.Format, repo config.Repository, hc *http.Client, getenv func(string) string) (up, sumdb *upstream.Client, err error) {
 	up, err = upstream.New(upstream.Options{
 		Repo: repo.Name, Config: repo.Upstream, Blobs: s.blobs, Meta: s.meta,
-		HTTPClient: hc, Version: s.version, Observer: s.metrics, Getenv: getenv, Credentials: s.credentials, Logger: s.log,
+		HTTPClient: hc, Version: s.version, Observer: upstream.MultiObserver(s.metrics, &breakerEvents{s: s}), Getenv: getenv, Credentials: s.credentials, Logger: s.log,
 		OnStored: s.indexer(f, repo), OnRevalidated: s.revalidated(f, repo),
 		OnCached: s.cached(f, repo),
 	})
@@ -1359,7 +1372,7 @@ func (s *Server) upstreams(f format.Format, repo config.Repository, hc *http.Cli
 		}
 		sumdb, err = upstream.New(upstream.Options{
 			Repo: repo.Name + "/sumdb", Config: sumCfg, Blobs: s.blobs, Meta: s.meta,
-			HTTPClient: hc, Version: s.version, Observer: s.metrics, Getenv: getenv, Logger: s.log,
+			HTTPClient: hc, Version: s.version, Observer: upstream.MultiObserver(s.metrics, &breakerEvents{s: s}), Getenv: getenv, Logger: s.log,
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("server: %w", err)
@@ -1440,6 +1453,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	wg.Go(func() { s.trash.Run(bg) })
 	if s.webhooks != nil {
 		wg.Go(func() { s.webhooks.Run(bg) })
+		wg.Go(func() { s.runEventSweeps(bg) })
 	}
 	s.runAuditLog(bg, &wg)
 	wg.Go(func() { s.negGC.Run(bg) })

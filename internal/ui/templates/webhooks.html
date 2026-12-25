@@ -1,19 +1,21 @@
 {{define "content"}}{{$now := .Now}}{{with .Page}}{{$canSend := .CanSend}}
 <div class="heading">
   <div class="title"><h1>Webhooks</h1>
-    <p class="lede">Signed events sent to other systems when packages are published, deleted, promoted or refused, and when a scan finds something new. Webhooks are defined in the configuration file.</p></div>
+    <p class="lede">Signed events sent to other systems when packages are published, deleted, promoted or refused, and when a scan finds something new, and about changes of repositories, tokens, users and more. Webhooks are defined in the configuration file{{if .Runtime}} or made here{{end}}. Rules of <code>notifications.rules</code>, which send mail, are listed as <code>mail:&lt;rule&gt;</code>.</p></div>
+  {{if and .Runtime .CanSend}}<div class="actions"><a class="button" href="/ui/webhooks/new">New webhook</a></div>{{end}}
 </div>
 {{if not .Enabled}}
 <div class="empty"><p>Webhooks are not available on this server.</p></div>
 {{else}}
 {{if not .Webhooks}}
-<div class="empty"><p>No webhooks are configured. Add one under <code>webhooks.endpoints</code> in the configuration file.</p></div>
+<div class="empty"><p>No webhooks are configured. Add one under <code>webhooks.endpoints</code> in the configuration file{{if .Runtime}}, or make one here{{end}}.</p></div>
 {{else}}
 <div class="table-wrap"><table>
-  <thead><tr><th scope="col">Webhook</th><th scope="col">Receiver</th><th scope="col">Events</th><th scope="col">Repositories</th><th scope="col" class="num">Pending</th><th scope="col" class="num">Dead</th>{{if $canSend}}<th scope="col">Test</th>{{end}}</tr></thead>
+  <thead><tr><th scope="col">Webhook</th><th scope="col">Defined</th><th scope="col">Receiver</th><th scope="col">Events</th><th scope="col">Repositories</th><th scope="col" class="num">Pending</th><th scope="col" class="num">Dead</th>{{if $canSend}}<th scope="col">Test</th>{{end}}</tr></thead>
   <tbody>
   {{range .Webhooks}}<tr>
     <th scope="row"><a href="/ui/webhooks?webhook={{.Name}}">{{.Name}}</a></th>
+    <td>{{if eq .Source "runtime"}}{{if $canSend}}<a href="/ui/webhooks/edit/{{.Name}}">here</a>{{else}}here{{end}}{{else if eq .Source "notification"}}notification rule{{else}}file{{end}}</td>
     <td>{{.Target}}</td>
     <td>{{range $i, $e := .Events}}{{if $i}}, {{end}}{{$e}}{{end}}</td>
     <td>{{range $i, $e := .Repositories}}{{if $i}}, {{end}}{{$e}}{{else}}<span class="muted">all</span>{{end}}</td>

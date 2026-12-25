@@ -17,10 +17,16 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"text/template"
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/audit"
@@ -29,6 +35,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/coord"
 	"github.com/stowhouse/stowhouse/internal/jobs"
 	"github.com/stowhouse/stowhouse/internal/meta"
+	"github.com/stowhouse/stowhouse/internal/mfa"
 	"github.com/stowhouse/stowhouse/internal/netguard"
 	"github.com/stowhouse/stowhouse/internal/session"
 )
@@ -60,6 +67,21 @@ type Options struct {
 	// http.DefaultTransport.
 	Transport *http.Transport
 
+	// Runtime stores the webhooks made at runtime and Keys seals their
+	// signing secrets (ADR 0146); nil for none. Reload is how often they
+	// are read again; zero means 5s.
+	Runtime meta.RuntimeWebhooks
+	Keys    *mfa.Keyring
+	Reload  time.Duration
+	// Notifications are the mail rules, BaseURL the server's own address
+	// for the link in a mail, and Recipients finds the addresses of a
+	// rule's roles and actor; nil finds none.
+	Notifications config.Notifications
+	BaseURL       string
+	Recipients    func(ctx context.Context, q RecipientQuery) ([]string, error)
+	// MailDial replaces the dialer of the SMTP connection in tests.
+	MailDial func(ctx context.Context, network, addr string) (net.Conn, error)
+
 	// Now, Getenv and ReadFile replace time.Now, os.Getenv and os.ReadFile
 	// in tests; Poll and Backoff the time between looks at the outbox and
 	// before attempt n+1; Resolver the one the address check uses.
@@ -71,25 +93,63 @@ type Options struct {
 	Resolver netguard.Resolver
 }
 
-// hook is a configured webhook with its client.
+// hook is a webhook with its client, or a notification rule (ADR 0146),
+// whose deliveries are mails.
 type hook struct {
 	c           config.Webhook
 	client      *http.Client
 	minSeverity int
+	// runtime is set for a webhook made at runtime, whose signing key is
+	// key and whose definition has version.
+	runtime bool
+	key     []byte
+	version int64
+	// tmpl makes the body, when the webhook has a body_template.
+	tmpl *template.Template
+	// mail is set for a notification rule.
+	mail *config.NotificationRule
 }
 
 func (h *hook) wants(event string) bool { return slices.Contains(h.c.Events, event) }
 
 func (h *hook) covers(repo string) bool {
-	return len(h.c.Repositories) == 0 || slices.Contains(h.c.Repositories, repo)
+	if len(h.c.Repositories) == 0 {
+		return true
+	}
+	for _, p := range h.c.Repositories {
+		if p == repo {
+			return true
+		}
+		if strings.ContainsAny(p, "*?") {
+			if ok, _ := path.Match(p, repo); ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Service implements webhooks. It is safe for concurrent use.
 type Service struct {
-	o        Options
-	hooks    []*hook
+	o Options
+	// fixed are the webhooks of the configuration file and the
+	// notification rules; all is those and the ones made at runtime, as
+	// last read.
+	fixed    []*hook
+	all      atomic.Pointer[[]*hook]
 	refusals refusals
+	// busy has the names of the hooks a drain is running for.
+	busy sync.Map
+	// runtimeMu serialises reloads; runtimeGen is the generation all has.
+	runtimeMu   sync.Mutex
+	runtimeGen  int64
+	runtimeRead bool
+	mailer      *mailer
+	mailLimit   mailLimit
 }
+
+// hooks returns the webhooks and rules as last read.
+func (s *Service) hooks() []*hook { return *s.all.Load() }
 
 var _ meta.WebhookSource = (*Service)(nil)
 
@@ -117,6 +177,9 @@ func New(o Options) (*Service, error) {
 	if o.Poll <= 0 {
 		o.Poll = time.Second
 	}
+	if o.Reload <= 0 {
+		o.Reload = 5 * time.Second
+	}
 	if o.Backoff == nil {
 		o.Backoff = backoff
 	}
@@ -125,21 +188,44 @@ func New(o Options) (*Service, error) {
 		if _, err := s.secret(c); err != nil {
 			return nil, fmt.Errorf("webhook %s: %w", c.Name, err)
 		}
-		s.hooks = append(s.hooks, &hook{c: c, client: newClient(o.Transport, c), minSeverity: meta.SeverityRank(c.MinSeverity)})
+		h, err := s.newHook(c)
+		if err != nil {
+			return nil, fmt.Errorf("webhook %s: %w", c.Name, err)
+		}
+		s.fixed = append(s.fixed, h)
 	}
+	if err := s.setupMail(); err != nil {
+		return nil, err
+	}
+	s.all.Store(&s.fixed)
 	return s, nil
+}
+
+func (s *Service) newHook(c config.Webhook) (*hook, error) {
+	h := &hook{c: c, client: newClient(s.o.Transport, c), minSeverity: meta.SeverityRank(c.MinSeverity)}
+	if c.BodyTemplate != "" {
+		t, err := config.ParseWebhookTemplate(c.BodyTemplate)
+		if err != nil {
+			return nil, fmt.Errorf("body_template %w", err)
+		}
+		h.tmpl = t
+	}
+	return h, nil
 }
 
 // WantsEvent implements meta.WebhookSource.
 func (s *Service) WantsEvent(t string) bool {
-	return slices.ContainsFunc(s.hooks, func(h *hook) bool { return h.wants(t) })
+	return slices.ContainsFunc(s.hooks(), func(h *hook) bool { return h.wants(t) })
 }
 
 // PlanEvent implements meta.WebhookSource.
 func (s *Service) PlanEvent(ctx context.Context, e meta.StoreEvent) []meta.WebhookEnqueue {
-	p := Payload{Version: PayloadVersion, ID: newID(), Type: e.Type, Time: s.o.Now().UTC(), Actor: actor(ctx, e.Actor)}
+	p := Payload{Version: PayloadVersion, ID: e.ID, Type: e.Type, Time: s.o.Now().UTC(), Actor: actor(ctx, e.Actor)}
+	if p.ID == "" {
+		p.ID = newID()
+	}
 	var out []meta.WebhookEnqueue
-	for _, h := range s.hooks {
+	for _, h := range s.hooks() {
 		if !h.wants(e.Type) {
 			continue
 		}
@@ -149,7 +235,8 @@ func (s *Service) PlanEvent(ctx context.Context, e meta.StoreEvent) []meta.Webho
 				p.Repositories = append(p.Repositories, r)
 			}
 		}
-		if len(p.Repositories) == 0 {
+		// An event about no repository goes to the webhooks for all.
+		if len(p.Repositories) == 0 && (len(e.Repos) > 0 || len(h.c.Repositories) > 0) {
 			continue
 		}
 		switch e.Type {
@@ -162,19 +249,53 @@ func (s *Service) PlanEvent(ctx context.Context, e meta.StoreEvent) []meta.Webho
 		case meta.EventReleasePromoted:
 			// Of a release's repositories only those the webhook is for.
 			p.Data, p.Repositories = ReleaseData{Name: e.Name, Version: e.Version}, first(p.Repositories, maxRepos)
-		default:
+		case meta.EventPublished, meta.EventDeleted, meta.EventPromoted:
 			p.Repositories = e.Repos
 			p.Data = packageData(e, s.o.Ecosystem(e.Repos[0]))
+		default:
+			if e.Data == nil {
+				continue
+			}
+			p.Data, p.Repositories = e.Data, first(p.Repositories, maxRepos)
 		}
 		out = s.plan(out, h, p, h.c.MaxPending)
 	}
 	return out
 }
 
+// Emit writes the event e, which belongs to no transaction of the store:
+// something a replica noticed. With e.ID set, replicas that notice the
+// same thing write one delivery.
+func (s *Service) Emit(ctx context.Context, e meta.StoreEvent) error {
+	if !s.WantsEvent(e.Type) {
+		return nil
+	}
+	ds := s.PlanEvent(ctx, e)
+	if len(ds) == 0 {
+		return nil
+	}
+	out, err := s.o.Outbox.EnqueueWebhooks(ctx, ds)
+	if err != nil {
+		return err
+	}
+	for i, d := range ds {
+		s.Enqueued(d, out[i])
+	}
+	return nil
+}
+
 // plan appends the delivery of p to h, or counts it as dropped when it
 // cannot be made to fit.
 func (s *Service) plan(out []meta.WebhookEnqueue, h *hook, p Payload, maxPending int) []meta.WebhookEnqueue {
 	body := render(p)
+	if body != nil && h.tmpl != nil {
+		var err error
+		if body, err = renderTemplate(h.tmpl, body); err != nil {
+			s.o.Metrics.drop(h.c.Name, "template")
+			s.o.Logger.Warn("webhook: event dropped: its body_template failed", "webhook", h.c.Name, "event", p.Type, "err", err)
+			return out
+		}
+	}
 	if body == nil {
 		s.o.Metrics.drop(h.c.Name, "too_large")
 		s.o.Logger.Warn("webhook: event dropped: its body is too large", "webhook", h.c.Name, "event", p.Type)
@@ -222,7 +343,34 @@ type Info struct {
 	Events, Repositories  []string
 	MinSeverity           string
 	AllowPrivateAddresses bool
+	// Source is "file" for a webhook of the configuration file, "runtime"
+	// for one made through the admin API (Version is then its
+	// definition's) and "notification" for a notification rule, which
+	// sends mail. Template reports a body_template.
+	Source   string
+	Version  int64
+	Template bool
 	meta.WebhookStats
+}
+
+// Sources of a webhook.
+const (
+	SourceFile         = "file"
+	SourceRuntime      = "runtime"
+	SourceNotification = "notification"
+)
+
+func (h *hook) info(st meta.WebhookStats) Info {
+	i := Info{Name: h.c.Name, Target: target(h.c.URL), Events: h.c.Events, Repositories: h.c.Repositories,
+		MinSeverity: h.c.MinSeverity, AllowPrivateAddresses: h.c.AllowPrivateAddresses, Source: SourceFile,
+		Version: h.version, Template: h.tmpl != nil, WebhookStats: st}
+	switch {
+	case h.mail != nil:
+		i.Source, i.Target = SourceNotification, "mail"
+	case h.runtime:
+		i.Source = SourceRuntime
+	}
+	return i
 }
 
 // Webhooks returns the configured webhooks with their counts, in the order
@@ -232,17 +380,18 @@ func (s *Service) Webhooks(ctx context.Context) ([]Info, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Info, 0, len(s.hooks))
-	for _, h := range s.hooks {
-		out = append(out, Info{Name: h.c.Name, Target: target(h.c.URL), Events: h.c.Events, Repositories: h.c.Repositories,
-			MinSeverity: h.c.MinSeverity, AllowPrivateAddresses: h.c.AllowPrivateAddresses, WebhookStats: st[h.c.Name]})
+	hooks := s.hooks()
+	out := make([]Info, 0, len(hooks))
+	for _, h := range hooks {
+		out = append(out, h.info(st[h.c.Name]))
 	}
 	return out, nil
 }
 
 func (s *Service) stats(ctx context.Context) (map[string]meta.WebhookStats, error) {
-	names := make([]string, len(s.hooks))
-	for i, h := range s.hooks {
+	hooks := s.hooks()
+	names := make([]string, len(hooks))
+	for i, h := range hooks {
 		names[i] = h.c.Name
 	}
 	return s.o.Outbox.WebhookStats(ctx, names)
@@ -257,7 +406,7 @@ func target(raw string) string {
 }
 
 func (s *Service) hook(name string) (*hook, error) {
-	for _, h := range s.hooks {
+	for _, h := range s.hooks() {
 		if h.c.Name == name {
 			return h, nil
 		}

@@ -101,6 +101,13 @@ type StoreEvent struct {
 	SeverityNew  map[string]int
 	Findings     []ScanFinding
 	ArtifactHash blob.Digest
+
+	// Data is the event's data for the types of events_more.go (ADR 0146):
+	// a value that marshals to a JSON object. Nil for the types above.
+	Data any
+	// ID, when set, is the event's id: the same event noticed twice, or by
+	// two replicas, is then written once. Empty for a random one.
+	ID string
 }
 
 // WebhookEnqueue is a delivery to write to the outbox.
