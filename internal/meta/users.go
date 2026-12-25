@@ -105,6 +105,10 @@ const (
 	ActionUserMFARecoveryCodes = "user_mfa_recovery_codes"
 	ActionUserMFAReset         = "user_mfa_reset"
 	ActionUserMFARefuse        = "user_mfa_refuse"
+	// The user adds or removes a security key (ADR 0142). The reason has
+	// the name they gave it.
+	ActionUserMFAKeyAdd    = "user_mfa_key_add"
+	ActionUserMFAKeyRemove = "user_mfa_key_remove"
 )
 
 var (

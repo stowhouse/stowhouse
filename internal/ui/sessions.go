@@ -66,6 +66,8 @@ func (h *Handler) sessionTable(id session.Identity, path string, ss []meta.Sessi
 			t.Rows[i].Factor = "an app code"
 		case meta.SessionMFARecovery:
 			t.Rows[i].Factor = "a recovery code"
+		case meta.SessionMFAKey:
+			t.Rows[i].Factor = "a security key"
 		}
 	}
 	return t

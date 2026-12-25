@@ -1758,6 +1758,31 @@ type LocalMFA struct {
 	// "admins" (local users with the admin role) or "all" local users. Who
 	// has none yet can sign in only to enrol. Needs key_envs.
 	RequiredFor string `yaml:"required_for"`
+	// SecurityKeys lets a user who has an authenticator app add security
+	// keys and passkeys (WebAuthn), and sign in with one in place of the
+	// app's code (ADR 0142).
+	SecurityKeys SecurityKeys `yaml:"security_keys"`
+}
+
+// User verification settings of SecurityKeys.
+const (
+	UserVerificationPreferred   = "preferred"
+	UserVerificationRequired    = "required"
+	UserVerificationDiscouraged = "discouraged"
+)
+
+// SecurityKeys configures WebAuthn as a second factor of local users
+// (ADR 0142). The keys answer only for the host name of server.base_url, so
+// changing that name makes all of them useless.
+type SecurityKeys struct {
+	// Enabled offers them. Needs key_envs, as the authenticator app does,
+	// and a host name, not an IP address, in server.base_url.
+	Enabled bool `yaml:"enabled"`
+	// UserVerification is whether the key itself must check who uses it
+	// (PIN, fingerprint): "preferred" (the default) asks for it where the
+	// key can, "required" refuses a key that did not, "discouraged" does
+	// not ask. The password was checked before in every case.
+	UserVerification string `yaml:"user_verification"`
 }
 
 // Requires reports whether a local user with the global role must have a
@@ -1920,7 +1945,7 @@ func Default() *Config {
 		UI: UI{
 			SessionTTL:         Duration(defaultSessionTTL),
 			SessionIdleTimeout: Duration(defaultSessionIdleTimeout),
-			LocalUsers:         LocalUsers{MaxConcurrentHashes: defaultMaxConcurrentHashes, BootstrapAdminEnv: defaultBootstrapAdminEnv, MFA: LocalMFA{RequiredFor: MFARequiredNone}},
+			LocalUsers:         LocalUsers{MaxConcurrentHashes: defaultMaxConcurrentHashes, BootstrapAdminEnv: defaultBootstrapAdminEnv, MFA: LocalMFA{RequiredFor: MFARequiredNone, SecurityKeys: SecurityKeys{UserVerification: UserVerificationPreferred}}},
 		},
 		RuntimeRepositories: RuntimeRepositories{PollInterval: Duration(defaultRuntimePoll)},
 		UpstreamCredentials: CredentialsDir{CheckInterval: Duration(defaultCredentialsCheck)},

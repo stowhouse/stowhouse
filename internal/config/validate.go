@@ -1131,7 +1131,7 @@ func (v *validator) ui(c *Config) {
 	if u.CertificateSignIn != nil {
 		v.certificateSignIn(c)
 	}
-	v.localUsers(u)
+	v.localUsers(u, c.Server.BaseURL)
 	if !u.Enabled {
 		return
 	}
@@ -1206,7 +1206,7 @@ func (v *validator) plainText(path, s string, limit int) {
 // allows for.
 const maxConcurrentHashes = 64
 
-func (v *validator) localUsers(u *UI) {
+func (v *validator) localUsers(u *UI, baseURL string) {
 	const p = "ui.local_users."
 	l := u.LocalUsers
 	if l.Enabled && !u.Enabled {
@@ -1240,6 +1240,29 @@ func (v *validator) localUsers(u *UI) {
 		}
 	default:
 		v.add(p+"mfa.required_for", "%q must be %q, %q or %q", l.MFA.RequiredFor, MFARequiredNone, MFARequiredAdmins, MFARequiredAll)
+	}
+	v.securityKeys(p+"mfa.security_keys", l.MFA, baseURL)
+}
+
+// securityKeys checks ui.local_users.mfa.security_keys.
+func (v *validator) securityKeys(p string, m LocalMFA, baseURL string) {
+	k := m.SecurityKeys
+	switch k.UserVerification {
+	case UserVerificationPreferred, UserVerificationRequired, UserVerificationDiscouraged:
+	default:
+		v.add(p+".user_verification", "%q must be %q, %q or %q", k.UserVerification, UserVerificationPreferred, UserVerificationRequired, UserVerificationDiscouraged)
+	}
+	if !k.Enabled {
+		return
+	}
+	if len(m.KeyEnvs) == 0 {
+		v.add(p+".enabled", "needs ui.local_users.mfa.key_envs: a key is added beside an authenticator app, which nobody can set up without")
+	}
+	// A browser takes only a host name for the site a key belongs to.
+	if u, err := url.Parse(baseURL); err == nil && u.Hostname() != "" {
+		if _, err := netip.ParseAddr(u.Hostname()); err == nil {
+			v.add(p+".enabled", "needs a host name in server.base_url, not the address %s: browsers register a key for a name only", u.Hostname())
+		}
 	}
 }
 

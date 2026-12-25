@@ -215,7 +215,15 @@
                       "uniqueItems": true,
                       "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
                     },
-                    "required_for": { "enum": ["none", "admins", "all"] }
+                    "required_for": { "enum": ["none", "admins", "all"] },
+                    "security_keys": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": { "type": "boolean" },
+                        "user_verification": { "enum": ["preferred", "required", "discouraged"] }
+                      }
+                    }
                   }
                 }
               }

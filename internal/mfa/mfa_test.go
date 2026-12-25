@@ -231,3 +231,31 @@ func TestEnrolment(t *testing.T) {
 		}
 	}
 }
+
+func TestChallenge(t *testing.T) {
+	k := ring(t, key(1))
+	now := time.Unix(1_800_000_000, 0)
+	challenge := bytes.Repeat([]byte{3}, 32)
+	s, err := k.SealChallenge("get", 7, "sign-in", challenge, now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := k.OpenChallenge("get", 7, "sign-in", s, now); err != nil || !bytes.Equal(got, challenge) {
+		t.Fatalf("open: %v", err)
+	}
+	raw, _ := base64.RawURLEncoding.DecodeString(s)
+	for name, f := range map[string]func() error{
+		"expired":         func() error { _, err := k.OpenChallenge("get", 7, "sign-in", s, now.Add(time.Minute)); return err },
+		"another purpose": func() error { _, err := k.OpenChallenge("create", 7, "sign-in", s, now); return err },
+		"another binding": func() error { _, err := k.OpenChallenge("get", 7, "other", s, now); return err },
+		"another user":    func() error { _, err := k.OpenChallenge("get", 8, "sign-in", s, now); return err },
+		"not base64":      func() error { _, err := k.OpenChallenge("get", 7, "sign-in", "%", now); return err },
+		"as a secret":     func() error { _, err := k.OpenSecret(7, raw); return err },
+		"as an enrolment": func() error { _, err := k.OpenEnrolment(7, "sign-in", s, now); return err },
+		"another ring":    func() error { _, err := ring(t, key(2)).OpenChallenge("get", 7, "sign-in", s, now); return err },
+	} {
+		if err := f(); !errors.Is(err, ErrSealed) {
+			t.Errorf("%s: %v, want ErrSealed", name, err)
+		}
+	}
+}

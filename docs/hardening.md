@@ -355,7 +355,11 @@ If you need it:
 5. Turn on [two-step sign-in](ui.md#two-step-sign-in) and require it at least of
    admins (`ui.local_users.mfa`: `key_envs` and `required_for: admins`). Keep the key
    in a Secret, apart from the database's backups. Keep the break-glass admin's
-   recovery codes where the password is not.
+   recovery codes where the password is not. With
+   [security keys](ui.md#security-keys) on (`mfa.security_keys.enabled`), give the
+   admins a hardware key each: an answer of a key cannot be phished as a code can.
+   `user_verification: required` if a key left in a laptop should not be enough
+   beside the password.
 6. Leave `ui.local_users.password_max_age` off unless a rule you are bound by
    demands it: NIST SP 800-63B advises against periodic changes. An expired password
    still signs in, to be changed, so it does not shut out the break-glass admin.

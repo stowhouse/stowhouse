@@ -285,6 +285,7 @@ ui:
     mfa:                      # codes of an authenticator app (ADR 0120)
       key_envs: []            # NAMES of one or two variables with a key; without one nobody can enrol
       required_for: none      # none, admins or all
+      security_keys: {enabled: false, user_verification: preferred}   # WebAuthn beside the app (ADR 0142)
     # password_max_age: 90d   # makes passwords expire (ADR 0122); default off, and best left off
 
 runtime_repositories:
@@ -646,6 +647,58 @@ key. How to replace a key, and what happens when it is lost, is in
 - **Tokens** are credentials of their own and need no code. A local user's password
   is accepted by the sign-in form alone: `npm login` with a password is refused,
   and basic auth takes tokens.
+
+### Security keys
+
+With `ui.local_users.mfa.security_keys.enabled`, a user who has set up the app can
+add security keys and passkeys (WebAuthn: a YubiKey, Touch ID, Windows Hello, a
+passkey of a phone or password manager), and sign in with one in place of the
+app's code ([ADR 0142](adr/0142-client-certificates-and-webauthn.md)).
+
+```yaml
+ui:
+  local_users:
+    enabled: true
+    mfa:
+      key_envs: [STOWHOUSE_MFA_KEY]
+      security_keys:
+        enabled: true
+        user_verification: preferred   # preferred (the default), required or discouraged
+```
+
+- **Add one** at `/ui/auth/mfa`, "Add a security key or passkey": give it a name,
+  confirm with the password and a code, then press the button and do what the
+  browser asks. Up to 10 keys. The page lists them with when each was last used,
+  and removes one with a button.
+- **Sign in**: after the password, the page that asks for the code has a button
+  "Use a security key" as well. The app's codes and the recovery codes go on
+  working: a key is added beside the app, never in its place, so the recovery
+  codes are the ones you have. A password is always asked first; there is no
+  sign-in with a passkey alone.
+- **`required_for`** is met by the app, which a user sets up first. A sign-in with
+  a key counts as two-step sign-in like one with a code.
+- **`user_verification: required`** takes only a key that checked who uses it
+  (PIN, fingerprint) at registration and at each sign-in. With `preferred` the
+  browser asks for it where the key can; the password is the first factor in any
+  case.
+- **The keys belong to the host name** of `server.base_url`, which must be a name,
+  not an IP address (`localhost` works for a trial). Change the name and every
+  key stops working; the app and the recovery codes do not. The page must be
+  open at exactly that address: at another host name or port the browser's
+  answer is refused.
+- **Turning two-step sign-in off, or an admin's reset**, removes the keys with the
+  app. Setting up another app keeps them.
+- **A copied key**: an answer whose counter did not rise above the last one is
+  refused and audited (`user_sign_in_refuse`, "the key may have been copied").
+  Passkeys that sync between devices have no counter and are not checked so.
+- **No attestation** is asked for and none is trusted: stowhouse does not know
+  or restrict the make of a key. A key that sends one anyway is refused.
+- It needs JavaScript in the browser: one small script of this site,
+  `/ui/auth/webauthn.js`. Without it the button stays disabled and the code form
+  works as before.
+
+Turn it on after every replica runs a release that knows it: an older one does
+not accept the sessions it makes.
 
 ## Your sessions
 
@@ -1018,8 +1071,8 @@ ui:
   user or end their [sessions](#your-sessions) as well as revoking the
   certificate. The session lifetime is `session_ttl`.
 - **Refusals** (a certificate that does not verify, is not matched, or has no
-  usable name) are audited as `user_login_refuse` with the certificate's
-  subject, serial number and SHA-256. Sign-ins are `user_login` with the same.
+  usable name) are audited as `user_sign_in_refuse` with the certificate's
+  subject, serial number and SHA-256. Sign-ins are `user_sign_in` with the same.
 - **Other ways in** stay and are linked. Two-step sign-in is for local users.
   `ada` by certificate and the local user `ada` are two users.
 - Browsers choose a certificate once for a connection. To sign in as somebody
