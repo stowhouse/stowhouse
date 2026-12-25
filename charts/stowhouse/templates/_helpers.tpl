@@ -584,6 +584,11 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- range (dig "signing_keys" list $cfg) | default list -}}
+{{- if and (kindIs "map" .) (hasKey . "vault") -}}
+{{- $new = "signing_keys[].vault" -}}
+{{- end -}}
+{{- end -}}
 {{- range (dig "webhooks" "endpoints" list $cfg) -}}
 {{- if has "release.promoted" (.events | default list) -}}
 {{- $new = "webhooks.endpoints[].events with release.promoted" -}}

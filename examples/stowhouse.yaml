@@ -1777,6 +1777,27 @@ auth:
 #     key_envs: [STOWHOUSE_PACKAGES_KEY]
 #     # Required: the repositories that may sign with it, or ["*"] for all.
 #     repositories: [debs-team, rpms-team]
+#   # Or a key that stays in a HashiCorp Vault Transit mount (ADR 0155;
+#   # docs/operations.md, "A signing key that stays in Vault"): stowhouse
+#   # asks Vault for each signature and never holds the private key. Instead
+#   # of key_envs.
+#   - name: packages-vault
+#     repositories: [debs-team]
+#     vault:
+#       address: "https://vault.example.com:8200"
+#       key: packages                # an RSA key of the Transit mount
+#       versions: [1]                # always named; two while one replaces the other
+#       token_env: STOWHOUSE_VAULT_TOKEN   # or token_file: /vault/secrets/token (read for every request)
+#       # mount: transit             # the default
+#       # namespace: team-a          # Vault Enterprise
+#       # ca_file: /etc/stowhouse/vault-ca.pem   # default: the system's
+#       # timeout: 10s               # one request; 1s to 2m
+#       # For apt and rpm repositories: the OpenPGP key made around the
+#       # public key. Both are part of the key clients install; choose them
+#       # once. Without this block the key signs apk indexes.
+#       openpgp:
+#         user_id: "Example Packages <packages@example.com>"
+#         created: "2026-01-01T00:00:00Z"
 
 # Profiles for agent sandboxes and CI runners (ADR 0135): the repository each
 # package client is to use, normally the group of its format.

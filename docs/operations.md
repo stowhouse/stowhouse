@@ -4228,6 +4228,102 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- -H 'Content-Type:
 - A bundle has the name of the key, not the key. The importing server needs a
   key of that name, for that repository.
 
+### A signing key that stays in Vault
+
+A key of `signing_keys` can stay in the Transit secrets engine of a HashiCorp
+Vault (ADR 0155). stowhouse then never holds the private key: it reads the
+public key once, when it starts, and asks Vault for each signature over HTTPS.
+
+```yaml
+signing_keys:
+  - name: packages
+    repositories: [debs, rpms]
+    vault:
+      address: "https://vault.example.com:8200"
+      key: packages               # the Transit key's name
+      versions: [1]               # two while the second replaces the first
+      token_env: STOWHOUSE_VAULT_TOKEN
+      openpgp:                    # for apt and rpm; left out, the key signs apk indexes
+        user_id: "Example Packages <packages@example.com>"
+        created: "2026-01-01T00:00:00Z"
+```
+
+This was built and tested against a fake of the Transit API written from
+Vault's documentation, not against a Vault server. Try it against yours with
+a test repository before you depend on it.
+
+- **The key in Vault** is an RSA key of 2048 bits or more:
+  `vault write transit/keys/packages type=rsa-3072`. OpenPGP signatures by an
+  ECDSA or Ed25519 key in Vault are not possible with the OpenPGP library in
+  use, and apk indexes are signed with RSA. A key of another type is refused
+  when the server starts, with its type.
+- **`openpgp`** makes the Transit key an OpenPGP key: `user_id` and `created`
+  become part of the public key clients install, and `created` is part of
+  its fingerprint. Choose both once. Every replica derives the same key from
+  them, so the public key file is the same from each. Changing `created`
+  makes a key that clients do not have.
+- **`versions`** always names the version. A rotation in Vault
+  (`vault write -f transit/keys/packages/rotate`) changes nothing until the
+  new version is listed, and replacing a key follows
+  ["Replacing a signing key"](#replacing-a-signing-key) with `versions: [1, 2]`
+  in place of two variables. Keep `min_decryption_version` in Vault at or
+  below the lowest version listed.
+- **The token** comes from `token_env`, or from `token_file`, an absolute
+  path that is read for every request: Vault Agent, or the Vault Secrets
+  Operator, writes and renews one there. stowhouse does not log in to Vault
+  itself (no AppRole or Kubernetes login) and does not renew a token.
+  The policy the token needs:
+
+  ```hcl
+  path "transit/keys/packages" { capabilities = ["read"] }
+  path "transit/sign/packages" { capabilities = ["update"] }
+  ```
+
+- **`address`** is `https`; `http` is accepted only for a loopback address,
+  such as a Vault Agent listening in the same pod. `ca_file` is the
+  certificate authority of a private Vault; `namespace`, `mount` (default
+  `transit`) and `timeout` (one request; default 10 s, 1 s to 2 m) are
+  optional. Redirects are not followed: name the active node or a load
+  balancer in front of it.
+- **At the start** every key is opened: the public key is read, a test
+  message is signed and verified, and an OpenPGP key's self-certification is
+  signed. A repository of the file whose key cannot be opened keeps the
+  server from starting, with the reason, as a variable that is not set does.
+  A key that only runtime repositories name is logged, and those
+  repositories are listed with a problem and not served **until the replica
+  is restarted**: the keys are not opened again while it runs.
+  `stowhouse check-config` contacts nothing; it prints where the key is.
+- **While Vault cannot serve** (no answer, sealed, a standby, 5xx, 429), a
+  hosted apt or rpm repository keeps serving the index it signed last and
+  asks Vault again every 15 s. Packages published in the meantime are stored
+  and appear in the index once Vault signs again; a package deleted in the
+  meantime stays listed until then and answers 404. A replica with no index
+  signed yet (it started during the outage, or the repository was never
+  read on it) answers 500 for the index. Groups, proxies that sign a
+  filtered index and apk repositories do not keep a stale index: they answer
+  500 until Vault is back. **No repository ever serves an unsigned index or
+  one with a signature that does not verify**: each signature is verified
+  with the public key before it is used. A token Vault refuses, or a key
+  that was deleted, is not an outage, and nothing stale is served for it.
+- **An apt `valid_until`** is not extended by a stale index: clients refuse
+  the Release once it passes, so an outage longer than half of
+  `valid_until` shows on clients.
+- **Metrics and the alert to write.** `stowhouse_signed_index_stale{repo}`
+  is 1 while a repository serves a stale index;
+  `stowhouse_kms_requests_total{key,operation,outcome}` counts the requests
+  (`outcome`: `ok`, `unavailable`, `error`), and
+  `stowhouse_kms_request_duration_seconds{operation}` times them. Alert on
+  `max(stowhouse_signed_index_stale) > 0` for a few minutes and on an
+  increase of `outcome="error"`.
+- **Cost.** A hosted apt distribution takes two signatures for each key
+  version when its content changes (InRelease and Release.gpg), an rpm
+  repository one, an apk index one. Nothing is signed for a request that
+  finds the index unchanged.
+- **Not built:** AWS KMS, Google Cloud KMS and Azure Key Vault (each needs
+  its SDK or its request signing, and none is a dependency); a Vault login
+  by stowhouse; a KMS for the Ed25519 keys of releases, bundles, replication
+  feeds and audit checkpoints, and for the Terraform provider key.
+
 ### apt and rpm groups
 
 A group of `format: apt` or `format: rpm` (ADR 0059) serves hosted and
@@ -14599,6 +14695,9 @@ names or client addresses. The main families:
 | `stowhouse_tls_client_ca_reloads_total` (readings of `server.tls.client_auth` files that changed; absent without it) | `outcome` (`ok`; `error`: the previous content stays in force; counted every 10 s while it lasts) |
 | `stowhouse_auth_client_certificates_total` (requests decided by a [client certificate](#client-certificates)) | `result` (`accepted`: a rule matched; `unmatched`: verified, no rule; `refused`: no longer verifies; `address`: outside the rule's `allowed_cidrs`) |
 | `stowhouse_tls_certificate_reloads_total` (readings of a certificate or key that changed) | `outcome` (`ok`; `error`: the previous pair stays in use; counted every 10 s while it lasts) |
+| `stowhouse_kms_requests_total` (requests to the Vault that holds a [signing key](#a-signing-key-that-stays-in-vault); absent without one) | `key` (the name in `signing_keys`), `operation` (`public_key`, `sign`), `outcome` (`ok`; `unavailable`: no answer or a server that cannot serve now; `error`: refused) |
+| `stowhouse_kms_request_duration_seconds` (how long such a request took) | `operation` |
+| `stowhouse_signed_index_stale` (1 while a hosted apt or rpm repository serves the index it signed last because Vault is unavailable) | `repo` |
 | `stowhouse_upstream_credentials` (files in `upstream_credentials.dir`) | `state` (`usable`: with its present or its previous content; `invalid`: the present content cannot be used) |
 | `stowhouse_upstream_credentials_reloads_total` (readings of that directory) | `outcome` (`ok`: something changed; `error`: the directory or a file cannot be used) |
 | `stowhouse_runtime_repositories` (runtime repositories this replica serves) | |

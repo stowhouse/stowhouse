@@ -313,8 +313,12 @@ the hosts it may be sent to (ADR 0088,
 Signing keys of apt, rpm and apk repositories can be replaced without breaking
 clients, with two signatures in between, and repositories created at runtime
 can sign with a key the configuration file names (ADR 0111,
-[#391](https://github.com/stowhouse/stowhouse/issues/391)). A signer in a KMS is
-not built.
+[#391](https://github.com/stowhouse/stowhouse/issues/391)). A key of
+`signing_keys` can stay in a HashiCorp Vault Transit mount, which then makes
+the signatures (ADR 0155: RSA keys, tested against a fake of the Transit API,
+not a Vault server). AWS, Google Cloud and Azure key services are not built,
+nor a KMS for the Ed25519 keys of releases, bundles, feeds and audit
+checkpoints.
 
 A policy rule can be for some stages (download, publish, promote) and some
 packages, so that a licence can block a promotion and only warn on a download

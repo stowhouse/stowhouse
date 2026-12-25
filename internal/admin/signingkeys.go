@@ -38,7 +38,21 @@ type signingKey struct {
 func (s *Service) readSigningKeys() {
 	s.signing = make(map[string]signingKey, len(s.cfg.SigningKeys))
 	for _, k := range s.cfg.SigningKeys {
-		signers, kind, err := format.ReadSigningKeys(k.KeyEnvs, s.getenv, s.now())
+		var (
+			signers format.SigningKeys
+			kind    string
+			err     error
+		)
+		if k.Vault != nil {
+			// Opened at the server's start, which logged what failed.
+			var ok bool
+			if signers, kind, ok, err = s.remoteKeys.Keys(k.Name); !ok {
+				kind, err = format.RemoteKeyKind(k), fmt.Errorf("signing key %q: Vault holds it and this process did not open it", k.Name)
+			}
+			s.signing[k.Name] = signingKey{signers, kind, err}
+			continue
+		}
+		signers, kind, err = format.ReadSigningKeys(k.KeyEnvs, s.getenv, s.now())
 		if err != nil {
 			s.log.Error("signing_keys: a signing key cannot be used; runtime repositories that name it are not served", "key", k.Name, "err", err)
 		}

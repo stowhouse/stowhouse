@@ -243,6 +243,9 @@ type Options struct {
 	// Resolver resolves upstream hosts for the write-time address check.
 	// Nil means net.DefaultResolver.
 	Resolver netguard.Resolver
+	// RemoteKeys are the keys of signing_keys that a key management
+	// service holds, as the server opened them (ADR 0155). Nil: none.
+	RemoteKeys *format.RemoteKeys
 	// Getenv reads the environment for the write-time check that the
 	// variables a runtime repository's upstream credentials name are set.
 	// Nil means os.Getenv.
@@ -342,10 +345,12 @@ type Service struct {
 	applier  Applier
 	resolver netguard.Resolver
 	getenv   func(string) string
-	creds    *upstream.CredentialDir
-	signing  map[string]signingKey // by name; read-only after New
-	now      func() time.Time
-	log      *slog.Logger
+	// remoteKeys are Options.RemoteKeys.
+	remoteKeys *format.RemoteKeys
+	creds      *upstream.CredentialDir
+	signing    map[string]signingKey // by name; read-only after New
+	now        func() time.Time
+	log        *slog.Logger
 
 	tokens    meta.RobotTokens
 	authority TokenAuthority
@@ -414,6 +419,7 @@ func New(o Options) (*Service, error) {
 	if s.now == nil {
 		s.now = time.Now
 	}
+	s.remoteKeys = o.RemoteKeys
 	if s.getenv == nil {
 		s.getenv = os.Getenv
 	}

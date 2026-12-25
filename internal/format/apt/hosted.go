@@ -81,6 +81,9 @@ type HostedHandler struct {
 
 	mu    sync.Mutex // serializes index builds and guards snaps
 	snaps map[string]*snapshot
+	// outage remembers a key management service that could not sign
+	// (ADR 0155); mu guards it.
+	outage format.SignOutage
 }
 
 // NewHosted returns the handler for repo, a hosted apt repository that
