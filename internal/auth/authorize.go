@@ -313,6 +313,38 @@ func (a *Authenticator) ReadableRepositories(id Identity) []string {
 	return slices.Compact(out)
 }
 
+// ReadsWhole reports whether id may read every path of repository repo, now
+// and whatever is published to it: where a decision is made on a repository
+// rather than on each path (a query's relations, ADR 0145), only such a
+// repository counts. It is false for a token limited to paths even when its
+// patterns match everything there is, and for a person whose only grants on
+// repo are limited to paths. Whoever ReadsWhole is true for, Authorize
+// allows to read each path of repo.
+func (a *Authenticator) ReadsWhole(id Identity, repo string) bool {
+	if a == nil || a.anonymousRead(repo) {
+		return true
+	}
+	e := id.e
+	if e == nil {
+		return false
+	}
+	if e.rights.registryWide(scopeAdmin) {
+		return true
+	}
+	if len(e.paths) > 0 || len(e.ceiling) > 0 {
+		return false
+	}
+	if e.rights.on(repo).hasAny(scopeRead) {
+		return true
+	}
+	for i := range e.rights.scoped {
+		if g := &e.rights.scoped[i]; g.scopes.hasAny(scopeRead) && g.Whole() && g.OnRepository(repo) {
+			return true
+		}
+	}
+	return false
+}
+
 // ReadPrefixes returns prefixes that between them start every path id may
 // read in repository repo, for a listing to look nowhere else: the literal
 // starts of its token's path patterns, sorted, none starting another; one

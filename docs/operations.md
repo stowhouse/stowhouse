@@ -5808,7 +5808,7 @@ to theirs.
 - **It is a statement, not proof**, by a token that may publish the artifacts.
   For proof of where a package came from, use
   [attestations](#uploading-an-attestation).
-- **Limits.** 500 artifacts with 5000 files, and 512 KiB of document.
+- **Limits.** 500 artifacts with 5000 files, 5000 dependencies, and 2 MiB of document.
 - **Not carried along.** Bundles and replication do not have build records.
 
 **Promoting a build** promotes each of its versions as [Promotion](#promotion)
@@ -6769,6 +6769,90 @@ tree; a group asks all its proxies. npm does this with every install unless
 - pnpm works too. **yarn 1 sends its audit to the public registry whatever
   registry is configured**, so its names do leave; block
   `registry.yarnpkg.com` or do not run it.
+
+## Query language
+
+With `query.enabled`, `POST /api/v1/query` finds stored files and build records
+by a condition ([ADR 0145](adr/0145-query-language-and-build-details.md)). It
+is off by default; the routes then answer 404.
+
+```yaml
+query:
+  enabled: true
+  max_concurrent: 4     # queries one replica runs at once, 1 to 64; one more is answered 429
+```
+
+```sh
+stowhouse artifact query 'repository = libs and size > 10mb and published older than 30d'
+stowhouse artifact query -select repository,path,properties -sort -size 'properties.team in (web, mobile)'
+stowhouse artifact query 'not build(recorded newer than 90d)'          # in no build for 90 days
+stowhouse artifact query -find builds \
+  'dependency(package = "org.apache.logging.log4j:log4j-core" and version = 2.14.1)'
+curl -fsS -H @header -H 'Content-Type: application/json' \
+  -d '{"where": "sha256 = 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"}' \
+  "$STOWHOUSE/api/v1/query"
+```
+
+**The language.** Conditions joined with `and`, `or`, `not` and parentheses.
+A condition is a field, an operator and a value: `=`, `!=`, `<`, `<=`, `>`,
+`>=`, `in (a, b)`, `not in (a, b)`, `~` for a pattern (`*` any run of
+characters, `?` one), and `exists`. A value with a space or a character of the
+grammar goes in double quotes. Sizes take `kb`, `mb`, `gb`, `tb`; a time is RFC
+3339 or an age, `older than 30d` and `newer than 12h` (`m`, `h`, `d`, `w`).
+
+| `find` | Fields | Relations |
+|---|---|---|
+| `artifacts` (the default): files of hosted versions, files of generic repositories, what proxies have cached | `repository`, `format`, `type` (`hosted`, `proxy`), `package`, `version`, `path`, `size`, `sha256`, `published`, `publisher`, `downloads`, `last_download`, `properties.<key>` | `build(…)`: a build recorded it; `used_by(…)`: a build used a file with this SHA-256. Both take the fields of a build. |
+| `builds` | `name`, `number`, `recorded`, `started`, `finished`, `duration`, `revision`, `branch`, `url`, `vcs_url`, `agent`, `agent_version` | `artifact(repository, package, version)`, `dependency(repository, package, version, sha256, scope, module)` |
+
+`GET /api/v1/query/fields` is the list as the server has it, with which fields
+sort. A field without a value matches no comparison, so `not properties.team =
+web` also finds what has no team. Text is compared exactly, by bytes. Images of
+hosted OCI repositories are not artifacts of a query; a build's `artifact(…)`
+finds them.
+
+**Pages.** `limit` is at most 1000 (100 without it). An answer with more has
+`next`; send it as `after` with the same `where` and `sort`.
+
+**Who finds what.** Every route takes a token, also where repositories are
+read anonymously, and never a web UI session. A caller finds what it may
+download: rows of other repositories, and of paths that a token's `paths` or a
+grant limited to paths leaves out, are dropped before a page is counted.
+Builds, `build(…)` and `used_by(…)` count only repositories the caller reads
+whole. What is in the [trash can](#trash-can) is not found.
+
+**Bounds.** 4096 bytes of condition, 64 terms, 8 levels; a statement timeout
+(the answer is then a 400 that says to add a condition on the repository, the
+package, the digest or a property); `max_concurrent` queries at once. A query
+that reads far more than its caller may see is refused with the same advice.
+
+**Acting on an answer.**
+
+```sh
+stowhouse artifact get -out ./mirror -query 'repository = files and path ~ "web/2.1.0/*"'
+stowhouse artifact rm -query 'repository = files and published older than 365d'          # names them
+stowhouse artifact rm -apply -query 'repository = files and published older than 365d'   # deletes them
+stowhouse artifact props set -query 'repository = libs and package = app and version = 1.0.0' reviewed=yes
+stowhouse artifact props set -apply -query 'build(name = web and number = 1432)' released=2026-12
+stowhouse artifact props rm -apply -query 'properties.reviewed exists' reviewed
+stowhouse artifact props get libs app 1.0.0
+```
+
+- `rm -query` and `props` **change nothing without `-apply`**. They touch at
+  most `-limit` files or versions (1000 for `rm`, 100 for `props`) and do
+  nothing at all when the query selects more.
+- `rm -query` deletes a file of a generic repository by its path and, of any
+  other hosted repository, the whole version a file belongs to, through the
+  admin API (`ui.enabled`, and the rights a single delete takes). The trash can
+  and the audit log see each delete as they see a single one.
+- `props` goes through `POST /api/v1/query/properties`: each version is
+  changed as its caller, with the permission and the audit event of a single
+  change, and one that the caller may read and not write is reported
+  `forbidden`. What a proxy cached has no properties and is left alone.
+- `get -query` writes each file below the name of its repository. What a proxy
+  cached is named and not downloaded.
+
+Retention rules are not driven by queries.
 
 ## Package search
 

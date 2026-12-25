@@ -75,6 +75,7 @@ policy:
   rules:
     - {name: week, type: min-age, min_age: 7d}
 runtime_repositories: {enabled: true, poll_interval: 1h}
+query: {enabled: true}
 replication: {source: true, serve_config: true}
 ui:
   enabled: %v

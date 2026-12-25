@@ -145,6 +145,8 @@ func TestOpenAPIEveryOperationAnswers(t *testing.T) {
 		"POST /api/v1/policy/evaluate":                            map[string]any{"repo": "npm", "coordinates": []string{"npm:pkg@1.0.0"}},
 		"POST /api/v1/policy/nearest":                             map[string]any{"repo": "npm", "coordinates": "npm:pkg@1.0.0"},
 		"PUT /api/v1/hosted/{repo}/attestations/{name}/{version}": map[string]any{},
+		"POST /api/v1/query":                                      map[string]any{"where": "size >= 0", "select": []string{"repository", "path", "properties", "builds"}},
+		"POST /api/v1/query/properties":                           map[string]any{"where": "size >= 0", "set": map[string]string{"a": "b"}},
 	}
 	// Reads and creates first, deletes last, so that each finds the
 	// objects above.

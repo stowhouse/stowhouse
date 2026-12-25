@@ -183,7 +183,10 @@ a hosted package and its download for scripts (ADR 0094:
 properties of hosted versions and generic files, set by pipelines or in the UI
 and searchable (ADR 0098); build records (ADR 0112: `/api/v1/builds` ties
 together what one CI run published, to read, compare and promote in one call,
-and `retention.protect.builds` keeps the last ones); releases (ADR 0127,
+and `retention.protect.builds` keeps the last ones); a query language over stored files and
+builds (ADR 0145: `POST /api/v1/query` behind `query.enabled`, `stowhouse artifact
+query`, `get -query`, `rm -query` and `props`; retention rules driven by a query,
+GraphQL and properties on cached artifacts are not built); releases (ADR 0127,
 [#418](https://github.com/stowhouse/stowhouse/issues/418): `/api/v1/releases` and
 `stowhouse release` pin versions by digest in a signed manifest and promote all of
 them in one transaction; deleting a release, moving, `dist_tags`, a dry run and
