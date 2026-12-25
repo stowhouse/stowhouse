@@ -6063,6 +6063,44 @@ group, below). The index's file links are
 `<repository>/files/<project>/<version>/<file>`; `DELETE` on one removes
 that file (delete scope), and the release with its last file.
 
+Each file on the page carries its size and upload time and the page its
+versions (PEP 700). A wheel's core metadata is served at
+`<file>.metadata` (PEP 658), read out of the stored wheel, and the page
+says so (`core-metadata` in JSON, `data-core-metadata` and
+`data-dist-info-metadata` in HTML), so pip and uv resolve without
+downloading wheels. An sdist, and a wheel without a readable `METADATA`,
+has none. The metadata is judged by policy as its wheel is.
+
+**Yanking a release** (PEP 592, [ADR 0154](adr/0154-format-depth.md)).
+PyPI's clients have no yank command, so it is a request to the
+repository, or the package's page in the web UI:
+
+```sh
+stw() { printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- "$@"; }
+R=https://stowhouse.example.com/repository/pypi-internal
+stw -X POST --data-urlencode 'reason=breaks on Python 3.9' "$R/yank/acme-widget/2.0"
+stw -X DELETE "$R/yank/acme-widget/2.0"           # take it back
+```
+
+- Every file of the release is then marked on the page (`"yanked":
+  "<reason>"` or `true` in JSON, `data-yanked="<reason>"` in HTML), also on
+  a group's page and in the JSON API. pip and uv skip a yanked release
+  unless a requirement pins exactly that version (`==2.0`), and pip prints
+  the reason when it installs one. The files stay and are served.
+- A yank needs the `delete` scope on the project and taking it back the
+  `write` scope, as NuGet's unlist and relist do; in the UI, who may delete
+  content in the repository does both. A `read_only` repository refuses
+  both (405). A missing release is 404. Through a group the request goes to
+  its writable member and is authorized against that.
+- The reason is optional: one line of at most 512 bytes of UTF-8 without
+  control characters, else 400. A second yank replaces it.
+- Both are audited as `hosted_deprecate`. The mark is stored where npm's
+  deprecation message is, so it travels with the version through
+  replication, bundles and promotion, and `/api/v1/hosted/.../versions`
+  shows it as `deprecated` (`yanked` or `yanked: <reason>`).
+  [The latest-version API](#the-latest-version-of-a-package) does not look
+  at it yet: it can still name a yanked release.
+
 **Generic.** Any HTTP client; curl:
 
 ```sh

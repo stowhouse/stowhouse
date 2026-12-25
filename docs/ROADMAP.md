@@ -393,7 +393,9 @@ as a way to sign in are ADR 0142.
 PyPI's JSON API (`/pypi/<name>/json`) on proxy, hosted and group repositories,
 consistent with what policy lets the simple API show, and an optional list of
 all projects on a proxy (ADR 0104,
-[#386](https://github.com/stowhouse/stowhouse/issues/386)).
+[#386](https://github.com/stowhouse/stowhouse/issues/386)). Hosted PyPI
+releases are yanked and unyanked (PEP 592) and stored wheels serve their core
+metadata (PEP 658) since ADR 0154.
 
 A command line client: `stowhouse artifact put|get|ls|rm|search|promote` over the
 routes that were there, with patterns and checked digests (ADR 0106,
