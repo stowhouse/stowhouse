@@ -92,6 +92,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "sandbox":
 		return sandboxCmd(args[1:], stdin, stdout, stderr)
 	case "replication":
+		if len(args) > 1 && replicationClientCommands[args[1]].run != nil {
+			return replicationClientCmd(args[1:], stdin, stdout, stderr)
+		}
 		return replicationCmd(args[1:], stdout, stderr)
 	case "support-bundle":
 		return supportBundleCmd(args[1:], stdout, stderr)
@@ -212,6 +215,11 @@ Commands:
   replication seed -config FILE [-lock-wait DURATION] REPO BUNDLE_ID
                 install the cursor of an imported bundle as a replicated
                 repository's state, so it replicates from the export on
+  replication push [-wait DURATION] [REPO ...] | status -url URL ...
+                on a source, tell the installations that replicate it to
+                pull now and print how far each is; on a target, print each
+                repository's cursor and lag; run "stowhouse replication"
+                for the usage
   admin list | create | reset-password | set-role | unlock | reset-mfa | sessions |
         end-sessions | enable | disable | delete -config FILE ... [USER]
                 manage users on the database, for when nobody can sign in;

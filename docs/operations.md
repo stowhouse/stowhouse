@@ -257,6 +257,19 @@ rollback: the previous release ignores the columns and the table, and the
 the token out of the file first. See
 [Provisioning with SCIM](#provisioning-with-scim).
 
+**Unreleased: replication notifications and lag (migration 0074)**
+([ADR 0143](adr/0143-event-driven-replication.md)). The migration adds two
+columns to `replication_state` (`source_head`, with a default, and
+`caught_up_at`): instant, and the previous release ignores them, so nothing
+needs removing before a rollback. Until a target's next round the status
+shows a head of 0 and no lag. `replication.notify` and a repository's
+`notify_secret_env` or `notify_secret_file` are new keys that the previous
+release refuses: set them once every replica runs this release, and remove
+them before a rollback. A target of the previous release answers a
+notification with 404, which the source counts as `failed` and retries at
+growing distances; its interval pulls go on. Upgrade targets first, as
+always. See [Change notifications](#change-notifications).
+
 **Unreleased: user groups, custom roles and role bindings with a scope
 (migration 0069)**
 ([ADR 0139](adr/0139-groups-custom-roles-and-scoped-bindings.md)). The
@@ -11462,11 +11475,16 @@ per refused unit.
 
 ## Replication
 
-A hosted npm, PyPI, Go, Cargo, generic or OCI repository can be mirrored into another
-installation, minutes behind, for a second region, a disaster-recovery
+A hosted repository of any format can be mirrored into another
+installation, an interval behind (or seconds, with notifications), for a
+second region, a disaster-recovery
 site or an edge that must keep serving when the link is down (ADR 0045).
 The **target** pulls; the **source** keeps no state per target and needs
-no route to it.
+no route to it. A source that does have a route can tell its targets of
+changes so that they pull at once
+([Change notifications](#change-notifications), ADR 0143); what each
+format carries is under
+[What replication carries](#what-replication-carries).
 
 Upgrade targets before their sources: a target on an older release can
 refuse records its source's release added (see Upgrades for the ones
@@ -11948,6 +11966,219 @@ and a `stowhouse_replication_prune_blocked` that stays 1 after a rollout
 has finished; a
 steady rise of `stowhouse_replication_errors_total`; any
 `stowhouse_replication_retry_dropped_total`.
+
+### Change notifications
+
+Without anything more a target learns of a change at its next `interval`.
+With change notifications (ADR 0143, off by default) the source tells the
+target that there is news and the target pulls at once: a publish is on the
+mirror in about the time one pull takes. **The target still pulls.** A
+notification says "the feed of repository R has reached position N" and
+nothing else; no package content, metadata or name travels in it, and what
+the target applies is what the source's feed answers to the target's own
+credential, judged by the target's rules as before. A notification that is
+lost, late, repeated or forged therefore costs time, or one cursor read,
+and never changes what a target holds; the `interval` stays the safety net
+and can be made long.
+
+**On the source**, list the targets beside `source: true`:
+
+```yaml
+replication:
+  source: true
+  notify:
+    - name: eu                                # for logs, metrics and the UI
+      url: https://stowhouse.eu.example.com   # the target's base URL
+      repositories: [npm-internal, images]    # this installation's names
+      secret_env: STOWHOUSE_REPLICATION_NOTIFY_SECRET   # or secret_file
+      # allow_private_addresses: false
+      # timeout: 10s          # of one notification; 1s to 1m
+      # check_interval: 5s    # 1s to 10m, see below
+```
+
+**On the target**, give each replicated repository the same secret:
+
+```yaml
+repositories:
+  - name: npm-mirror
+    format: npm
+    type: hosted
+    replication:
+      source_url: https://stowhouse.us.example.com
+      source_repo: npm-internal
+      token_file: /var/run/secrets/stowhouse/replication/token
+      interval: 15m
+      notify_secret_env: STOWHOUSE_REPLICATION_NOTIFY_SECRET   # or notify_secret_file
+```
+
+With a secret on at least one repository the target serves
+`POST /api/v1/replication/notify`. The source keeps no state about its
+targets: the list is in the file, and each replica remembers in memory what
+it last told each one. Both keys are in the configuration file only.
+
+**The secret** is one you generate (`openssl rand -base64 32`), at least 24
+bytes, or `whsec_` followed by base64 as a webhook's; it is never written
+into the file, only the name of a variable or a file (the file is read for
+every notification, so rotating it needs no restart on the target). A
+notification is signed as a webhook is (HMAC-SHA256 over an id, the time
+and the body, the Standard Webhooks headers). The target answers `401`
+with one message to a notification that is unsigned, signed with another
+secret, more than five minutes old, or that names a repository it does not
+replicate, so the endpoint does not tell an outsider which repositories
+exist. Give each target, or each repository, a secret of its own if one
+target must not be able to make another pull. To rotate, set the new secret
+on the target and then on the source; notifications in between are refused
+and the interval carries the changes.
+
+**What a forged or replayed notification can do** is make the target ask
+its source for the feed once. A notification whose position the target has
+reached is answered `current` and starts nothing, so replaying one is a
+cursor read. The endpoint takes no token and is outside
+`server.rate_limits`, as the feed is: a refused notification costs the
+target reading at most 4 KiB and one HMAC, before any database access, and
+one log line.
+
+**The outbound call** from the source goes only to the URL in the file,
+follows no redirect, and is refused when the name resolves to a loopback,
+private, link-local or metadata address, as a webhook's is; set
+`allow_private_addresses: true` for a target inside your network (in the
+same cluster, or over a private link). It needs a route from the source to
+the target, which pull replication alone does not: where the source cannot
+reach the target, leave notifications off.
+
+**Bursts and replicas.** A burst of publishes is told of once: the source
+waits 100 ms after a change and sends the newest position, and the target
+keeps one pending notification per repository. Each source replica runs a
+notifier. The replica that served a package client's publish or delete
+tells the targets at once; the others notice the new position at their
+`check_interval` and tell again, which a target that has pulled answers
+with `current`. A change that did not come through a repository's own
+routes (the admin API or the UI, a promotion, retention, a restore from the
+trash) is noticed at `check_interval` too, so it is told of within that
+time. A target that runs
+several replicas receives the notification on one of them; that one pulls,
+or, when another replica holds the repository's lock (its round may have
+asked the source before the change), waits and looks again until the
+cursor is there. A notified pull that fails is tried again at a growing
+distance (up to 30 s apart) for at most one `interval`. A target that
+cannot be reached is tried again after `check_interval`, then at doubling
+distances up to five minutes, and logged once per outage. A source replica
+that starts tells every target its current positions once, so a
+notification lost to a restart is made good.
+
+**Replicate now.** `POST /api/v1/replication/push` on the source (admin
+scope) notifies the targets whether or not they were told before, and
+answers with each target's cursor:
+
+```sh
+stowhouse replication push -wait 30s npm-internal
+# eu  npm-internal  head 4182  caught up: npm-mirror at 4182 (current)
+```
+
+Without a repository it tells of every repository in `replication.notify`.
+`-wait` asks again until every target has applied the feed up to that
+position and exits 1 if one has not (or could not be told), which a release
+pipeline can gate on. The body is `{"repositories": [...], "wait_seconds":
+N}` with at most 20 seconds a request; the command makes several requests
+for a longer wait. A target that is down is a result with an `error`, not a
+failed request. Nothing but positions is sent here either: this is a
+convenience over the pull, not a push of content.
+
+**Lag.** `GET /api/v1/replication/status` (read scope; `stowhouse
+replication status`) lists, on a target, each replicated repository with
+its cursor, the source's head when it last asked, how many changes it was
+behind, `caught_up_at` (when a round last left it with everything the
+source's feed had) and `lag_seconds` since then, and on a source the
+targets it notifies. The values come from the row each round stores, so
+every replica answers the same, where `stowhouse_replication_lag_seconds`
+is each replica's own view. The repository's page in the UI shows the same
+under Replication ("Lag", "Pulls"), and a source's page whom it notifies.
+The last error's text is shown to admins only.
+
+Metrics: on a target `stowhouse_replication_notifications_received_total`
+(`repo`, `result`: `pulling`, `current`, `ignored`),
+`stowhouse_replication_notifications_rejected_total` (`reason`:
+`malformed`, `too_large`, `unknown_repository`, `unsigned`, `signature`,
+`stale`, `secret`), and the histograms
+`stowhouse_replication_notified_pull_seconds` (from a notification's
+arrival to the target holding that position) and
+`stowhouse_replication_propagation_seconds` (from the source recording the
+change to the target holding it; it includes the difference of the two
+clocks); on a source `stowhouse_replication_notifications_sent_total`
+(`target`, `result`: `delivered`, `failed`, `blocked`). Alert on a steady
+`failed` or `blocked` on a source, and on `signature` or `secret` on a
+target (the two sides hold different secrets, or the target cannot read
+its own); `unknown_repository` and `unsigned` from outside are noise.
+
+### What replication carries
+
+Every hosted format replicates. The feed and the applier work on the
+tables all hosted formats share (names, versions, files, dist-tags) and on
+the OCI tables, and every format generates what its clients read (indexes,
+metadata documents) from them, so a target serves a replicated repository
+as it serves one published to directly.
+
+| Format | Carried | Generated on the target |
+|---|---|---|
+| npm | versions, tarballs, dist-tags, attestations | packuments |
+| PyPI | releases, files, attestations | simple index pages |
+| Go | module versions and their files | version lists |
+| Cargo | crates | the sparse index |
+| generic | files and their custom properties | listings |
+| OCI | manifests, blobs, tags, attached attestations and SBOMs | tag lists |
+| Maven | release and SNAPSHOT files (poms, jars, classifiers) | `maven-metadata.xml` of artifacts and of SNAPSHOT versions, checksums |
+| apt | `.deb` files with their distribution and component | `Packages`, `Release`, `InRelease`, `Release.gpg`, by-hash |
+| rpm | `.rpm` files, uploaded `updateinfo` and `comps` | `repodata/` and `repomd.xml.asc` |
+| apk | `.apk` files by architecture | `APKINDEX.tar.gz` and its signature |
+| NuGet | `.nupkg` files | the registration and flat container documents |
+| Helm | charts and `.prov` files | `index.yaml` |
+| conda | packages by subdir | `repodata.json` |
+| RubyGems | gems | `versions`, `info/` |
+| Composer | dist archives | `packages.json`, `p2/` metadata (with the target's own dist URLs) |
+| Conan | the files of recipe revisions and of their binaries | `latest`, search |
+| Terraform | provider archives, module archives | version lists, download documents, `SHA256SUMS` and its signature |
+
+Each row has a test that publishes on a source and fetches from a target
+through the format's protocol (`TestReplicationFormats` and the older
+replication tests in `test/e2e`), with `mvn`, `gem`, `composer`, `conan`,
+`npm`, `uv`, `cargo`, `go`, `crane` and `apt-get` where the test machine
+has them.
+
+**Signed indexes are the target's own.** apt, rpm, apk and Terraform sign
+what they generate. A target generates and signs with **its own key**
+(`apt.signing_key_env`, `rpm.signing_key_env`, `apk.signing_key`,
+`terraform.signing_key_env` on the target); the source's signatures are not
+mirrored, and a target without a key serves unsigned indexes as any hosted
+repository without one does. The reasons: the index is derived data that
+the target builds from what *it* holds, which can differ from the source's
+(a version its policy refuses, a record still on the retry list, a page not
+yet applied), so the source's signature would cover an index the target
+does not serve; and mirroring would need the source's private key on every
+mirror, or byte-identical index generation across releases for ever.
+Clients of a mirror therefore trust the mirror's public key
+(`…/repository/<name>/…` serves it as for any hosted repository). To give
+all sites one key, configure the same key on each: that is your decision
+about where the private key lives, not something replication does. What is
+signed *inside* a package (an rpm's or apk's own signature, a Helm `.prov`,
+npm and PyPI provenance, cosign signatures of an image) is content and
+arrives unchanged.
+
+**Not carried**, on purpose: credentials, tokens (robot and personal),
+users, groups, roles and role bindings, sessions, workload identity rules
+and signing keys, in any form; each installation decides who may read its
+mirror. Also not: the trash (a delete the feed brings is final on the
+target, and a target has no trash of its own), scan findings and SBOMs
+generated by content inspection (the target makes its own from the same
+content), approvals, quotas, the audit log, download counts (except
+`report_access`), and build records and releases (ADR 0112, 0127). A
+release's *content* does reach the mirror when the repositories it was
+promoted into are replicated, since a promotion is an ordinary publish
+there; the release record, its manifest and signature stay on the source,
+where `stowhouse release manifest` saves them for `stowhouse release
+verify` anywhere. Replication is one-way: a replicated repository is
+read-only, and two installations that both accept publishes to the same
+repository ("federated" repositories) are not supported (ADR 0143 says
+what a correct design would need).
 
 ### Taking over the runtime configuration
 
@@ -13186,6 +13417,10 @@ names or client addresses. The main families:
 | `stowhouse_trash_purged_total` | `reason` (`expired`, `manual`, `emptied`) |
 | `stowhouse_replication_lag_seconds` (since the target last reached its source's head), `stowhouse_replication_lag_changes` (source changes not yet applied), `stowhouse_replication_blob_bytes_total`, `stowhouse_replication_last_success_timestamp_seconds` | `repo` (the target repository) |
 | `stowhouse_replication_records_total` | `repo`, `op` (`put`, `delete`) |
+| `stowhouse_replication_notifications_received_total` (change notifications a target accepted) | `repo`, `result` (`pulling`, `current`, `ignored`) |
+| `stowhouse_replication_notifications_rejected_total` (notifications a target refused) | `reason` (`malformed`, `too_large`, `unknown_repository`, `unsigned`, `signature`, `stale`, `secret`) |
+| `stowhouse_replication_notified_pull_seconds` (histogram: a notification's arrival to the target holding that position), `stowhouse_replication_propagation_seconds` (histogram: the source recording a change to the target holding it, across two clocks) | `repo` (the target repository) |
+| `stowhouse_replication_notifications_sent_total` (on a source: notifications to the targets of `replication.notify`) | `target`, `result` (`delivered`, `failed`, `blocked`) |
 | `stowhouse_replication_errors_total` | `repo`, `reason` (`fetch`, `decode`, `blob`, `apply`, `source_changed`, `reseed_required`, `not_empty`, `state`) |
 | `stowhouse_replication_retry_records` (refused records retried each round), `stowhouse_replication_retry_dropped_total` (refusals the full retry list could not keep), `stowhouse_replication_deletes_kept_total` (source deletes the target kept because something of its own refers to the key) | `repo` (the target repository) |
 | `stowhouse_replication_access_sent_total` (downloads a target reported to its source), `stowhouse_replication_access_errors_total` (reports that failed), on a source `stowhouse_replication_access_reported_total` | `repo`; on a source also `result` (`recorded`, `skipped`) |

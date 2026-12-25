@@ -1395,6 +1395,9 @@ func (c *Config) reservedSecretEnv() map[string]string {
 	for _, name := range c.Releases.SigningKeyEnvs {
 		add(name, "release signing key (releases.signing_key_envs)")
 	}
+	for _, n := range c.Replication.Notify {
+		add(n.SecretEnv, fmt.Sprintf("signing secret of replication target %q (replication.notify[].secret_env)", n.Name))
+	}
 	if rc := c.Replication.Config; rc != nil {
 		add(rc.TokenEnv, "configuration replication token (replication.config.token_env)")
 	}
@@ -1435,6 +1438,7 @@ func (c *Config) reservedSecretEnv() map[string]string {
 		}
 		if r.Replication != nil {
 			add(r.Replication.TokenEnv, fmt.Sprintf("replication token of repository %q (replication.token_env)", r.Name))
+			add(r.Replication.NotifySecretEnv, fmt.Sprintf("notification secret of repository %q (replication.notify_secret_env)", r.Name))
 		}
 	}
 	return out

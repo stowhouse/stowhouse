@@ -352,6 +352,11 @@ type Server struct {
 	releases    *builds.Releases
 	// pullers replicate the file's replicated repositories (ADR 0045).
 	pullers []*replication.Puller
+	// replMetrics are the pullers' metrics; nil without a puller.
+	replMetrics *replication.Metrics
+	// notifier tells the targets of replication.notify of changes (ADR
+	// 0143); nil when the list is empty.
+	notifier *replication.Notifier
 	// configPuller takes over a source's runtime configuration (ADR 0125);
 	// nil without replication.config.
 	configPuller *replication.ConfigPuller
@@ -737,6 +742,9 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		if cfg.Replication.Config != nil {
 			apiHandler.SetConfigReplication(s.meta)
 		}
+		if len(s.pullers) > 0 || cfg.Replication.Source {
+			apiHandler.SetReplication(replicationAPI{s})
+		}
 		apiHandler.Mount(func(pattern string, h http.Handler) { s.endpoint(mux, pattern, h) })
 		uiOptions := ui.Options{Config: cfg, API: s.api, Sessions: s.sessions, Ready: s.Ready, LastReady: s.LastReady, BuildInfo: s.buildInfo, Promote: s.promote, Builds: s.builds, Releases: s.releases, Retention: s.retention, Usage: s.usage, Replication: s.meta, NPMLogins: s.logins,
 			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, Repositories: s.uploadTarget, Logger: s.log}
@@ -763,6 +771,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	s.mountProperties(mux)
 	s.mountBuilds(mux)
 	s.mountReplication(mux)
+	s.mountNotify(mux)
 	if cfg.OSV.Enabled {
 		s.restoreOSVMetrics(ctx)
 	}
@@ -891,6 +900,9 @@ func (s *Server) mount(repo config.Repository, h http.Handler) (outer, member ht
 	}
 	if repo.Format == config.FormatNuGet && repo.Type != config.TypeProxy {
 		guarded = nuget.APIKey(guarded) // the key is the credential the guard reads
+	}
+	if repo.Type == config.TypeHosted && len(s.cfg.Replication.Notify) > 0 {
+		guarded = s.notifyChanged(repo.Name, guarded)
 	}
 	member = s.metrics.InstrumentHTTP(repo.Name, guarded)
 	s.metrics.SetRepositoryInfo(repo.Name, repo.Type, repo.Format)
@@ -1449,6 +1461,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}
 	if p := s.tombstones; p != nil {
 		wg.Go(func() { p.Run(bg) })
+	}
+	if n := s.notifier; n != nil {
+		wg.Go(func() { n.Run(bg) })
 	}
 
 	srv := &http.Server{

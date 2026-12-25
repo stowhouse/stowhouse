@@ -124,6 +124,16 @@ type ReplicationState struct {
 	// applied. The target sends it with every request; while it is
 	// still the source's horizon the feed serves a cursor below it.
 	BootstrapHorizon int64
+	// SourceHead is the source feed's highest sequence number as the last
+	// page that was applied reported it (ADR 0143); 0 in a state written
+	// before it was kept. Cursor at or above it is a target that held
+	// everything its source had when it last asked.
+	SourceHead int64
+	// CaughtUpAt is when a round last left the target with everything its
+	// source's feed had (Cursor at SourceHead); zero for never, and in a
+	// state written before it was kept. Replication lag is counted from
+	// it.
+	CaughtUpAt time.Time
 	// LastSuccess is when a round last completed; zero for never.
 	LastSuccess time.Time
 	// LastError is the last round's error, or "" after a success.
@@ -135,10 +145,10 @@ func (s ReplicationState) validate() error {
 	switch {
 	case s.Repo == "" || s.SourceURL == "" || s.SourceRepo == "":
 		return invalid("replication state needs a repository, a source URL and a source repository")
-	case s.SourceInstallID == "" && (s.Cursor != 0 || s.BootstrapHorizon != 0 || !s.LastSuccess.IsZero()):
+	case s.SourceInstallID == "" && (s.Cursor != 0 || s.BootstrapHorizon != 0 || !s.LastSuccess.IsZero() || s.SourceHead != 0 || !s.CaughtUpAt.IsZero()):
 		return invalid("replication state of %s has a cursor, a bootstrap horizon or a success but no source install id", s.Repo)
-	case s.Cursor < 0 || s.BootstrapHorizon < 0:
-		return invalid("replication state of %s has a negative cursor or bootstrap horizon", s.Repo)
+	case s.Cursor < 0 || s.BootstrapHorizon < 0 || s.SourceHead < 0:
+		return invalid("replication state of %s has a negative cursor, bootstrap horizon or source head", s.Repo)
 	case s.UpdatedAt.IsZero():
 		return invalid("replication state of %s has no update time", s.Repo)
 	}
@@ -151,6 +161,32 @@ func (s ReplicationState) validate() error {
 // the record of a refused first pull (LastError); the target is to be
 // treated as one with no state.
 func (s ReplicationState) Started() bool { return s.SourceInstallID != "" }
+
+// Lag is how long ago, at now, the target last held everything its
+// source's feed had, and how many changes it was behind when it last
+// asked (ADR 0143). known is false for a state that has never caught up
+// (or was written before CaughtUpAt was kept): there is nothing to count
+// from.
+func (s ReplicationState) Lag(now time.Time) (since time.Duration, behind int64, known bool) {
+	behind = max(s.SourceHead-s.Cursor, 0)
+	if s.CaughtUpAt.IsZero() {
+		return 0, behind, false
+	}
+	return max(now.Sub(s.CaughtUpAt), 0), behind, true
+}
+
+// RepoHead is where a source repository's change feed has got to.
+type RepoHead struct {
+	// Head is the highest sequence number among the repository's changes
+	// (never below its re-seed horizon), or 0 for a feed with none.
+	Head int64
+	// ChangedAt is when the change with that number was recorded; zero
+	// for a feed with no change.
+	ChangedAt time.Time
+}
+
+// MaxReplicationHeads bounds the repositories of one ReplicationHeads call.
+const MaxReplicationHeads = 1000
 
 // RepoHorizon is a source repository's re-seed horizon.
 type RepoHorizon struct {
@@ -228,6 +264,26 @@ func checkRefusals(st ReplicationState, refusals []ReplicationRefusal) error {
 	return nil
 }
 
+// checkReplicationHeads validates ReplicationHeads's argument.
+func checkReplicationHeads(repos []string) error {
+	if len(repos) > MaxReplicationHeads {
+		return invalid("replication heads of %d repositories, at most %d", len(repos), MaxReplicationHeads)
+	}
+	for _, r := range repos {
+		if r == "" {
+			return invalid("replication heads of a repository with no name")
+		}
+		if err := checkStorable("replication heads", "repo", r); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckReplicationHeads validates ReplicationHeads's argument, for other
+// implementations.
+func CheckReplicationHeads(repos []string) error { return checkReplicationHeads(repos) }
+
 // CheckReplicationProgress validates PutReplicationProgress's arguments,
 // for other implementations.
 func CheckReplicationProgress(st ReplicationState, refusals []ReplicationRefusal) error {
@@ -248,6 +304,14 @@ type Replication interface {
 	// an OCI manifest or blob link of it, or the attestation bundle or
 	// SBOM document of coordinates one of its versions or manifests holds.
 	RepoHoldsBlob(ctx context.Context, repo string, d blob.Digest) (bool, error)
+	// ReplicationHeads returns where the feed of each of repos (at most
+	// MaxReplicationHeads) has got to, for a source that tells its
+	// targets of changes (ADR 0143). It is a hint, read without the
+	// feed's lock: a change with a lower number may still be committing,
+	// which a feed page read afterwards waits for. A repository with no
+	// change, and every repository of an installation whose feed is off,
+	// has the zero RepoHead.
+	ReplicationHeads(ctx context.Context, repos []string) (map[string]RepoHead, error)
 	// GetReplicationState returns repo's state, or an error wrapping
 	// ErrNotFound when it has none.
 	GetReplicationState(ctx context.Context, repo string) (ReplicationState, error)
