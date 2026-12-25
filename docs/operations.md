@@ -22,6 +22,10 @@ A node is stateless (ADR 0004). All state is in two stores:
   filesystem (`storage.blob.type: fs`) in S3 (`s3`), in
   Azure Blob Storage (`azure`) or in Google Cloud Storage (`gcs`).
 
+[Sizing](sizing.md) says what decides how many replicas, how much memory and
+how many database connections an installation needs, with the benchmark
+numbers the project has and a list of what has not been measured.
+
 Several replicas may share one Postgres and one blob store. Work that must
 happen once per cluster (the OSV sync, deleting expired decisions) takes a
 Postgres advisory lock each time it runs, so you do not need to elect a
@@ -4228,6 +4232,102 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- -H 'Content-Type:
 - A bundle has the name of the key, not the key. The importing server needs a
   key of that name, for that repository.
 
+### A signing key that stays in Vault
+
+A key of `signing_keys` can stay in the Transit secrets engine of a HashiCorp
+Vault (ADR 0155). stowhouse then never holds the private key: it reads the
+public key once, when it starts, and asks Vault for each signature over HTTPS.
+
+```yaml
+signing_keys:
+  - name: packages
+    repositories: [debs, rpms]
+    vault:
+      address: "https://vault.example.com:8200"
+      key: packages               # the Transit key's name
+      versions: [1]               # two while the second replaces the first
+      token_env: STOWHOUSE_VAULT_TOKEN
+      openpgp:                    # for apt and rpm; left out, the key signs apk indexes
+        user_id: "Example Packages <packages@example.com>"
+        created: "2026-01-01T00:00:00Z"
+```
+
+This was built and tested against a fake of the Transit API written from
+Vault's documentation, not against a Vault server. Try it against yours with
+a test repository before you depend on it.
+
+- **The key in Vault** is an RSA key of 2048 bits or more:
+  `vault write transit/keys/packages type=rsa-3072`. OpenPGP signatures by an
+  ECDSA or Ed25519 key in Vault are not possible with the OpenPGP library in
+  use, and apk indexes are signed with RSA. A key of another type is refused
+  when the server starts, with its type.
+- **`openpgp`** makes the Transit key an OpenPGP key: `user_id` and `created`
+  become part of the public key clients install, and `created` is part of
+  its fingerprint. Choose both once. Every replica derives the same key from
+  them, so the public key file is the same from each. Changing `created`
+  makes a key that clients do not have.
+- **`versions`** always names the version. A rotation in Vault
+  (`vault write -f transit/keys/packages/rotate`) changes nothing until the
+  new version is listed, and replacing a key follows
+  ["Replacing a signing key"](#replacing-a-signing-key) with `versions: [1, 2]`
+  in place of two variables. Keep `min_decryption_version` in Vault at or
+  below the lowest version listed.
+- **The token** comes from `token_env`, or from `token_file`, an absolute
+  path that is read for every request: Vault Agent, or the Vault Secrets
+  Operator, writes and renews one there. stowhouse does not log in to Vault
+  itself (no AppRole or Kubernetes login) and does not renew a token.
+  The policy the token needs:
+
+  ```hcl
+  path "transit/keys/packages" { capabilities = ["read"] }
+  path "transit/sign/packages" { capabilities = ["update"] }
+  ```
+
+- **`address`** is `https`; `http` is accepted only for a loopback address,
+  such as a Vault Agent listening in the same pod. `ca_file` is the
+  certificate authority of a private Vault; `namespace`, `mount` (default
+  `transit`) and `timeout` (one request; default 10 s, 1 s to 2 m) are
+  optional. Redirects are not followed: name the active node or a load
+  balancer in front of it.
+- **At the start** every key is opened: the public key is read, a test
+  message is signed and verified, and an OpenPGP key's self-certification is
+  signed. A repository of the file whose key cannot be opened keeps the
+  server from starting, with the reason, as a variable that is not set does.
+  A key that only runtime repositories name is logged, and those
+  repositories are listed with a problem and not served **until the replica
+  is restarted**: the keys are not opened again while it runs.
+  `stowhouse check-config` contacts nothing; it prints where the key is.
+- **While Vault cannot serve** (no answer, sealed, a standby, 5xx, 429), a
+  hosted apt or rpm repository keeps serving the index it signed last and
+  asks Vault again every 15 s. Packages published in the meantime are stored
+  and appear in the index once Vault signs again; a package deleted in the
+  meantime stays listed until then and answers 404. A replica with no index
+  signed yet (it started during the outage, or the repository was never
+  read on it) answers 500 for the index. Groups, proxies that sign a
+  filtered index and apk repositories do not keep a stale index: they answer
+  500 until Vault is back. **No repository ever serves an unsigned index or
+  one with a signature that does not verify**: each signature is verified
+  with the public key before it is used. A token Vault refuses, or a key
+  that was deleted, is not an outage, and nothing stale is served for it.
+- **An apt `valid_until`** is not extended by a stale index: clients refuse
+  the Release once it passes, so an outage longer than half of
+  `valid_until` shows on clients.
+- **Metrics and the alert to write.** `stowhouse_signed_index_stale{repo}`
+  is 1 while a repository serves a stale index;
+  `stowhouse_kms_requests_total{key,operation,outcome}` counts the requests
+  (`outcome`: `ok`, `unavailable`, `error`), and
+  `stowhouse_kms_request_duration_seconds{operation}` times them. Alert on
+  `max(stowhouse_signed_index_stale) > 0` for a few minutes and on an
+  increase of `outcome="error"`.
+- **Cost.** A hosted apt distribution takes two signatures for each key
+  version when its content changes (InRelease and Release.gpg), an rpm
+  repository one, an apk index one. Nothing is signed for a request that
+  finds the index unchanged.
+- **Not built:** AWS KMS, Google Cloud KMS and Azure Key Vault (each needs
+  its SDK or its request signing, and none is a dependency); a Vault login
+  by stowhouse; a KMS for the Ed25519 keys of releases, bundles, replication
+  feeds and audit checkpoints, and for the Terraform provider key.
+
 ### apt and rpm groups
 
 A group of `format: apt` or `format: rpm` (ADR 0059) serves hosted and
@@ -7648,8 +7748,59 @@ To other repositories, publish with the format's own client.
   `planned`, `failed` (with `error`) or `not_attempted`.
 - **`-parallel`** is how many files are transferred at a time, 4 by default and
   32 at most.
-- **Platforms.** The release binaries for Linux and macOS (amd64, arm64) have the
-  command. There is none for Windows: use WSL or the container image.
+- **Platforms.** The release binaries for Linux, macOS and Windows (amd64,
+  arm64) have the command. See [Windows](#windows) for what the Windows
+  binary does and does not do.
+
+### Windows
+
+The release has `stowhouse_<version>_windows_amd64.zip` and
+`..._windows_arm64.zip` ([ADR 0155](adr/0155-operations-and-packaging-depth.md)).
+The Windows binary is a **client**. The server is not supported on Windows.
+
+| On Windows | Commands |
+|---|---|
+| Work | `artifact`, `build`, `release`, `trash`, `policy explain`, `mcp`, `sandbox setup`, `replication push` and `status`, `bundle verify`, `check-config`, `token`, `version` |
+| Refuse to start (exit status 1, with the reason) | `serve`, `gc`, `blobs`, `export`, `import`, `migrate`, `retention`, `audit`, `admin`, `support-bundle`, `replication reseed` and `seed` |
+
+The refused commands open the server's database and blob store. They rely
+on POSIX file semantics that Windows does not give: the filesystem blob
+store syncs directories for durability and replaces and deletes files that
+readers still hold open, scanners run in a process group that is killed as
+one, and the scanner sandbox is Landlock, which is Linux only. None of this
+was built for or tested on Windows, so the binary says so instead of
+starting. Run the server on Linux (a container, a VM or WSL 2) and point the
+Windows clients at it.
+
+What to know about the client there:
+
+- **Status of testing.** CI cross-compiles the Windows binary for both
+  architectures and runs `go vet` on the client's packages
+  (`make windows-check`). No test runs on Windows: the path handling is
+  tested on Linux with the Windows rules as an argument. Treat the Windows
+  binary as less proven than the others and report what breaks.
+- **Paths.** Local paths take `\` or `/`. Repository paths always use `/`.
+  `artifact get`, with a path, a pattern or `-query`, refuses a server's file name that
+  Windows cannot hold or would read as something else: a name with one of
+  `< > : " | ? *` (a colon makes a drive letter or an alternate data
+  stream), a name that ends in a dot or a space, and the device names
+  (`CON`, `NUL`, `COM1`, ...). The file is reported as failed and the others
+  are downloaded.
+- **Tokens.** As elsewhere: an environment variable, `-token-file` or stdin.
+  The mode of a file says nothing about who can read it on Windows; keep
+  token files inside your profile directory.
+- **Interrupting.** Ctrl+C stops a command as on other systems. Windows has
+  no `SIGTERM`.
+- **`sandbox setup`** writes the same POSIX layout as on Linux below
+  `%USERPROFILE%` (or `-home`): right for a home directory that WSL, Git
+  Bash or a container uses, and for npm, Cargo, Docker, Gradle, Bundler and
+  conda, which read those files on Windows too. pip, uv, Go, Helm, Composer
+  and Terraform read `%APPDATA%` there, and `.netrc` is `_netrc`: the
+  command warns about each such file it writes, and they have to be
+  configured by hand for native Windows clients. `~/.config/stowhouse/env`
+  holds assignments for a POSIX shell.
+- **CI integrations** (`integrations/`) are shell scripts and stay Linux
+  and macOS only.
 
 ## Asking policy
 
@@ -14548,6 +14699,9 @@ names or client addresses. The main families:
 | `stowhouse_tls_client_ca_reloads_total` (readings of `server.tls.client_auth` files that changed; absent without it) | `outcome` (`ok`; `error`: the previous content stays in force; counted every 10 s while it lasts) |
 | `stowhouse_auth_client_certificates_total` (requests decided by a [client certificate](#client-certificates)) | `result` (`accepted`: a rule matched; `unmatched`: verified, no rule; `refused`: no longer verifies; `address`: outside the rule's `allowed_cidrs`) |
 | `stowhouse_tls_certificate_reloads_total` (readings of a certificate or key that changed) | `outcome` (`ok`; `error`: the previous pair stays in use; counted every 10 s while it lasts) |
+| `stowhouse_kms_requests_total` (requests to the Vault that holds a [signing key](#a-signing-key-that-stays-in-vault); absent without one) | `key` (the name in `signing_keys`), `operation` (`public_key`, `sign`), `outcome` (`ok`; `unavailable`: no answer or a server that cannot serve now; `error`: refused) |
+| `stowhouse_kms_request_duration_seconds` (how long such a request took) | `operation` |
+| `stowhouse_signed_index_stale` (1 while a hosted apt or rpm repository serves the index it signed last because Vault is unavailable) | `repo` |
 | `stowhouse_upstream_credentials` (files in `upstream_credentials.dir`) | `state` (`usable`: with its present or its previous content; `invalid`: the present content cannot be used) |
 | `stowhouse_upstream_credentials_reloads_total` (readings of that directory) | `outcome` (`ok`: something changed; `error`: the directory or a file cannot be used) |
 | `stowhouse_runtime_repositories` (runtime repositories this replica serves) | |
@@ -14655,10 +14809,65 @@ headers. Connection errors may
 name the database host, user and database, never the password.
 
 `log.level` (`debug`, `info`, `warn`, `error`; default `info`) is the least
-severe level written. It is read at startup. `warn` and `error` also drop the
+severe level written. It is read at startup and can be overridden while the
+server runs ([below](#changing-the-log-level-without-a-restart)). `warn` and `error` also drop the
 access log, whose lines are `INFO`; the audit log is not affected. `debug`
 adds a line per request to an upstream (`"msg":"upstream request"` with the
 repository, host, status and duration; status 0 is a request that failed).
+
+### Changing the log level without a restart
+
+An admin can change the level while the server runs
+([ADR 0155](adr/0155-operations-and-packaging-depth.md)), on the settings
+page of the web UI (**Global settings**, section **Log level**) or through
+the admin API:
+
+```sh
+# Debug everywhere for 15 minutes, then back to the file's level by itself.
+curl -X PUT https://stowhouse.example.com/api/v1/log-level \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"level": "debug", "expires_in_seconds": 900}'
+
+# Only the upstream requests at debug, until changed.
+curl -X PUT .../api/v1/log-level ... -d '{"components": {"upstream": "debug"}}'
+
+# What this replica logs at, and why.
+curl https://stowhouse.example.com/api/v1/log-level -H "Authorization: Bearer $TOKEN"
+
+# Remove the override.
+curl -X DELETE .../api/v1/log-level -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+- `log.level` of the file stays the default: it is what a replica logs at
+  when no override is set, after an override expired, and when the database
+  cannot be read at startup. An override survives a restart until it
+  expires or is removed.
+- The override is one row in PostgreSQL. The replica that takes the change
+  applies it at once; every other replica reads the row each
+  `runtime_repositories.poll_interval`, 30 seconds at most, and logs
+  `log level: changed at runtime` when it applies one. `GET` answers for the
+  replica that happens to serve the request.
+- `expires_in_seconds` is at most 604800 (7 days); the UI offers 15 minutes
+  to 24 hours and "until changed". At the expiry every replica goes back to
+  its file's level by its own clock, without a write, and logs
+  `log level: the runtime override expired` once. The expiry itself is not
+  an audit event.
+- `components` (at most 16) gives single components a level of their own,
+  which replaces the general level for their lines, so it can also quieten
+  one. A component is the text before the first colon of a line's `msg`
+  (`"oidc: key set refresh failed"` is of `oidc`), or its first word when it
+  has no colon (`"upstream request"` is of `upstream`), in lower case. The
+  names are not a fixed list: read them off the log. The access log's lines
+  (`"http request"`) are of component `http`.
+- Every change is in the audit log as `log_level_set`, with who made it and
+  what it set. The audit log itself is never affected by the level.
+- A viewer can read the level; only an admin changes it. Without the web UI
+  (`ui.enabled: false`) there is no admin API and so no way to change the
+  level but the file.
+
+Debug lines can name repositories, upstream hosts, package coordinates and
+principals. They never hold credentials, but they are more than the default
+log tells: prefer an expiry.
 
 ### Request IDs and traces
 

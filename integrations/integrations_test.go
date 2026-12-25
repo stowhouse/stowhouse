@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // update rewrites the copies of setup.sh:
@@ -235,5 +237,94 @@ func TestSetupFiles(t *testing.T) {
 	}
 	if out, _, err := setup(t, "STOWHOUSE_URL=https://h", "STOWHOUSE_EXCHANGE=false", "STOWHOUSE_DIR="+dir); err == nil || read(t, filepath.Join(dir, "token")) == "" {
 		t.Errorf("an existing directory was taken or removed\n%s", out)
+	}
+}
+
+// load runs body in a shell after sourcing load.sh with env, and returns
+// what it printed.
+func load(t *testing.T, body string, env ...string) (string, error) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "sh", "-c", ". setup-stowhouse/load.sh || { echo load failed; exit 3; }\n"+body) //nolint:gosec // The tests' own script.
+	cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "TMPDIR=" + t.TempDir()}, env...)
+	b, err := cmd.CombinedOutput()
+	return string(b), err
+}
+
+// TestLoad: load.sh, for the platforms without an integration of their
+// own, runs setup.sh and leaves the shell that sourced it with the
+// variables setup.sh names, the token among them, without printing it and
+// without the platform's token variable.
+func TestLoad(t *testing.T) {
+	// A stowhouse token in place of an OIDC one, as on Azure Pipelines.
+	static := "stw" + "_" + strings.Repeat("a1", 16)
+	for name, token := range map[string]string{"an OIDC token": idToken, "a stored token": static} {
+		out, err := load(t, `test "$STOWHOUSE_TOKEN" = "$WANT" && echo token-ok
+echo "url=$STOWHOUSE_URL id=${STOWHOUSE_ID_TOKEN:-unset} npm=$NPM_CONFIG_USERCONFIG"
+test -f "$NPM_CONFIG_USERCONFIG" && test "$(dirname "$NPM_CONFIG_USERCONFIG")" = "$STOWHOUSE_DIR" && echo files-ok
+ls -ld "$STOWHOUSE_DIR" | cut -c1-10`,
+			"STOWHOUSE_SETUP="+script, "STOWHOUSE_URL=https://stowhouse.example.com", "STOWHOUSE_ID_TOKEN="+token, "WANT="+token, "STOWHOUSE_NPM=npm-all npm-internal")
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", name, err, out)
+		}
+		for _, want := range []string{"token-ok\n", "url=https://stowhouse.example.com id=unset npm=", "files-ok\n", "drwx------\n"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: the output lacks %q:\n%s", name, want, out)
+			}
+		}
+		if strings.Contains(out, token) {
+			t.Errorf("%s: the token was printed:\n%s", name, out)
+		}
+	}
+	// With command tracing on in the step, the token still is not printed.
+	out, err := load(t, "set -x\n. setup-stowhouse/load.sh\nset +x", "STOWHOUSE_SETUP="+script, "STOWHOUSE_URL=https://stowhouse.example.com", "STOWHOUSE_ID_TOKEN="+idToken)
+	if err != nil || strings.Contains(out, idToken) {
+		t.Errorf("with tracing on: %v\n%s", err, out)
+	}
+	// Failures: nothing is exported, and the reason is setup.sh's.
+	for name, tc := range map[string]struct {
+		env  []string
+		want string
+	}{
+		"no setup.sh":   {[]string{"STOWHOUSE_URL=https://stowhouse.example.com", "STOWHOUSE_ID_TOKEN=" + idToken}, "set STOWHOUSE_SETUP"},
+		"a missing one": {[]string{"STOWHOUSE_SETUP=nope/setup.sh", "STOWHOUSE_URL=https://stowhouse.example.com", "STOWHOUSE_ID_TOKEN=" + idToken}, "set STOWHOUSE_SETUP"},
+		"no token":      {[]string{"STOWHOUSE_SETUP=" + script, "STOWHOUSE_URL=https://stowhouse.example.com"}, "there is no OIDC token"},
+		"an http URL":   {[]string{"STOWHOUSE_SETUP=" + script, "STOWHOUSE_URL=http://stowhouse.example.com", "STOWHOUSE_ID_TOKEN=" + idToken}, "must be https"},
+		"a bad token":   {[]string{"STOWHOUSE_SETUP=" + script, "STOWHOUSE_URL=https://stowhouse.example.com", "STOWHOUSE_ID_TOKEN=a b"}, "not a JWT"},
+	} {
+		out, err := load(t, `echo "token=${STOWHOUSE_TOKEN:-unset}"`, tc.env...)
+		if err == nil || !strings.Contains(out, tc.want) || !strings.Contains(out, "load failed") || strings.Contains(out, "token=") {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
+	}
+}
+
+// TestPlatformExamples: the example pipelines of the platforms without an
+// integration of their own are YAML, source load.sh as docs/ci.md says,
+// take the token from the variable the platform documents, and docs/ci.md
+// links each. They are not run: that needs the platform.
+func TestPlatformExamples(t *testing.T) {
+	doc := read(t, filepath.Join("..", "docs", "ci.md"))
+	for path, token := range map[string]string{
+		"circleci/config.yml":                 "$CIRCLE_OIDC_TOKEN_V2",
+		"buildkite/pipeline.yml":              "buildkite-agent oidc request-token --audience https://stowhouse.example.com",
+		"bitbucket/bitbucket-pipelines.yml":   "$BITBUCKET_STEP_OIDC_TOKEN",
+		"azure-pipelines/azure-pipelines.yml": "STOWHOUSE_ID_TOKEN: $(stowhouseToken)",
+	} {
+		text := read(t, path)
+		var tree map[string]any
+		if err := yaml.Unmarshal([]byte(text), &tree); err != nil || len(tree) == 0 {
+			t.Errorf("%s is not a YAML mapping: %v", path, err)
+		}
+		for _, want := range []string{token, "STOWHOUSE_SETUP=ci/stowhouse/setup.sh", ". ci/stowhouse/load.sh", "STOWHOUSE_URL=https://stowhouse.example.com"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+		if strings.Contains(text, "set -x") || strings.Contains(text, "echo $STOWHOUSE") {
+			t.Errorf("%s may print the token", path)
+		}
+		if !strings.Contains(doc, "(../integrations/"+path+")") {
+			t.Errorf("docs/ci.md does not link %s", path)
+		}
 	}
 }

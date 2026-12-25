@@ -181,7 +181,10 @@ func (k *Keyring) Verify(data []byte, sigs []Signature) error {
 // Signer signs with one RSA key. It is immutable and safe for concurrent
 // use.
 type Signer struct {
-	key         *rsa.PrivateKey
+	// key is an *rsa.PrivateKey, or the signer of a key that is held
+	// elsewhere (NewRemoteSigner).
+	key         crypto.Signer
+	pub         *rsa.PublicKey
 	fingerprint string
 	public      []byte
 }
@@ -222,15 +225,47 @@ func ParseSigningKey(data []byte) (*Signer, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: apk indexes are signed with an RSA key, this is another kind", ErrSigningKey)
 	}
-	if n := priv.N.BitLen(); n < MinBits || n > MaxBits {
+	return newSigner(priv, &priv.PublicKey)
+}
+
+// NewRemoteSigner returns a Signer whose RSA private key stays behind
+// signer, a key management service (ADR 0155): it must sign PKCS#1 v1.5
+// over a SHA-256 digest. Nothing is signed here; a signer that later
+// fails, or answers a signature that is not its key's, fails Sign.
+func NewRemoteSigner(signer crypto.Signer) (*Signer, error) {
+	pub, ok := signer.Public().(*rsa.PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("%w: apk indexes are signed with an RSA key, this is another kind", ErrSigningKey)
+	}
+	return newSigner(signer, pub)
+}
+
+func newSigner(key crypto.Signer, pub *rsa.PublicKey) (*Signer, error) {
+	if n := pub.N.BitLen(); n < MinBits || n > MaxBits {
 		return nil, fmt.Errorf("%w: %d bits, not %d to %d", ErrSigningKey, n, MinBits, MaxBits)
 	}
-	der, err := x509.MarshalPKIXPublicKey(&priv.PublicKey)
+	der, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
 		return nil, fmt.Errorf("%w: its public key cannot be written", ErrSigningKey)
 	}
 	sum := sha256.Sum256(der)
-	return &Signer{key: priv, fingerprint: hex.EncodeToString(sum[:]), public: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})}, nil
+	return &Signer{key: key, pub: pub, fingerprint: hex.EncodeToString(sum[:]), public: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})}, nil
+}
+
+// NewSigners returns the Signers of keys, the one in use first, as
+// ReadSigners returns those it read: the same key twice is refused.
+func NewSigners(keys ...*Signer) (*Signers, error) {
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("%w: no key", ErrSigningKey)
+	}
+	seen := map[string]bool{}
+	for _, k := range keys {
+		if seen[k.fingerprint] {
+			return nil, fmt.Errorf("%w: the key %s is listed twice", ErrSigningKey, k.fingerprint)
+		}
+		seen[k.fingerprint] = true
+	}
+	return &Signers{keys: keys}, nil
 }
 
 // Fingerprint is the SHA-256 of the public key (its DER SubjectPublicKeyInfo)
@@ -250,9 +285,14 @@ func (s *Signer) PublicKey() []byte { return s.public }
 func (s *Signer) Sign(sum [sha256.Size]byte) ([]byte, error) {
 	// PKCS#1 v1.5 needs no randomness, and gives the same signature on
 	// every replica.
-	sig, err := rsa.SignPKCS1v15(nil, s.key, crypto.SHA256, sum[:])
+	sig, err := s.key.Sign(nil, sum[:], crypto.SHA256)
 	if err != nil {
 		return nil, fmt.Errorf("apksign: signing: %w", err)
+	}
+	// Free for a local key and the only check of a remote one: an index
+	// whose signature is not the key's never leaves.
+	if rsa.VerifyPKCS1v15(s.pub, crypto.SHA256, sum[:], sig) != nil {
+		return nil, fmt.Errorf("apksign: signing: %w: the signature made does not verify with the key", ErrSigningKey)
 	}
 	return sig, nil
 }

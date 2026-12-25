@@ -374,7 +374,13 @@ func (im *importer) checkCredentials(r config.Repository) error {
 	if err := im.opts.Credentials.Check(r); err != nil {
 		return fmt.Errorf("%w (run the import with the replicas' credentials directory, or pass -skip-credential-env-check)", err)
 	}
-	if r.SigningKeyName() != "" {
+	if k, ok := im.eff.SigningKeys.VaultFor(r); ok {
+		// Vault holds the key: there is no variable to look for here, and
+		// the replicas open it at their start. Its kind is in the file.
+		if err := format.CheckSigningKeyKind(r.Format, format.RemoteKeyKind(k)); err != nil {
+			return &config.FieldError{Path: r.SigningKeyField(), Msg: err.Error()}
+		}
+	} else if r.SigningKeyName() != "" {
 		_, kind, err := format.ReadSigningKeys(im.eff.SigningKeys.EnvsFor(r), im.opts.CredentialEnv, im.opts.Now())
 		if err != nil {
 			return &config.FieldError{Path: r.SigningKeyField(), Msg: err.Error() + " " + credentialEnvWhere}

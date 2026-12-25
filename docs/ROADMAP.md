@@ -313,8 +313,12 @@ the hosts it may be sent to (ADR 0088,
 Signing keys of apt, rpm and apk repositories can be replaced without breaking
 clients, with two signatures in between, and repositories created at runtime
 can sign with a key the configuration file names (ADR 0111,
-[#391](https://github.com/stowhouse/stowhouse/issues/391)). A signer in a KMS is
-not built.
+[#391](https://github.com/stowhouse/stowhouse/issues/391)). A key of
+`signing_keys` can stay in a HashiCorp Vault Transit mount, which then makes
+the signatures (ADR 0155: RSA keys, tested against a fake of the Transit API,
+not a Vault server). AWS, Google Cloud and Azure key services are not built,
+nor a KMS for the Ed25519 keys of releases, bundles, feeds and audit
+checkpoints.
 
 A policy rule can be for some stages (download, publish, promote) and some
 packages, so that a licence can block a promotion and only warn on a download
@@ -400,8 +404,10 @@ metadata (PEP 658) since ADR 0154.
 
 A command line client: `stowhouse artifact put|get|ls|rm|search|promote` over the
 routes that were there, with patterns and checked digests (ADR 0106,
-[#388](https://github.com/stowhouse/stowhouse/issues/388)). No binary for Windows
-yet.
+[#388](https://github.com/stowhouse/stowhouse/issues/388)). The release has a
+Windows binary of the client commands since ADR 0155: cross-compiled and vetted in
+CI, never run on Windows there. The server stays Linux and macOS: on Windows
+`serve` and the commands that open the database refuse to start.
 
 Publishing from the browser: an upload form for generic, Maven, PyPI, Helm,
 conda, RubyGems, terraform, composer, apt, rpm and apk hosted repositories (ADR 0084,

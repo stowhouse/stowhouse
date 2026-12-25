@@ -21,6 +21,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -198,7 +199,7 @@ func (p *Plan) compare(s *Step, moveAside bool) error {
 		}
 		same := bytes.Equal(have, s.content)
 		switch {
-		case same && info.Mode().Perm()&0o077 == 0:
+		case same && ownerOnly(info.Mode(), runtime.GOOS):
 			s.Action = Unchanged
 			return nil
 		case same || slices.Contains(p.state.Files[s.Path], digest(have)):
@@ -221,6 +222,14 @@ func (p *Plan) compare(s *Step, moveAside bool) error {
 	}
 	s.Action = MoveAside
 	return nil
+}
+
+// ownerOnly reports whether a file of mode is readable by its owner only,
+// as far as the mode can say on goos. On Windows it cannot: Go reports
+// 0666 or 0444 there whatever the file's access control list holds, and
+// the list of a file below the user's profile is the profile's.
+func ownerOnly(mode fs.FileMode, goos string) bool {
+	return goos == "windows" || mode.Perm()&0o077 == 0
 }
 
 func digest(b []byte) string {
@@ -308,6 +317,36 @@ var overrides = map[string][]string{
 	".netrc":                          {"NETRC"},
 	".npmrc":                          {"NPM_CONFIG_REGISTRY", "NPM_CONFIG_USERCONFIG", "npm_config_registry", "npm_config_userconfig"},
 	".terraformrc":                    {"TF_CLI_CONFIG_FILE"},
+}
+
+// windowsElsewhere says, for the files a client reads from another place on
+// Windows than below the home directory, where that is.
+var windowsElsewhere = map[string]string{
+	".config/go/env":                 `Go reads %AppData%\go\env`,
+	".config/helm/repositories.yaml": `Helm reads %APPDATA%\helm\repositories.yaml`,
+	".config/pip/pip.conf":           `pip reads %APPDATA%\pip\pip.ini`,
+	".config/uv/uv.toml":             `uv reads %APPDATA%\uv\uv.toml`,
+	".composer/config.json":          `Composer reads %APPDATA%\Composer\config.json`,
+	".netrc":                         `Go and other clients read _netrc in the home directory`,
+	".terraformrc":                   `Terraform reads %APPDATA%\terraform.rc`,
+	EnvFile:                          `it holds assignments for a POSIX shell, which cmd.exe and PowerShell do not read`,
+}
+
+// PlatformWarnings name the files of p that do nothing for a client run
+// natively on goos. The layout written is the POSIX one whatever the
+// system: on Windows it serves a home directory used from WSL, Git Bash or
+// a container, and the clients named here do not read it otherwise.
+func (p *Plan) PlatformWarnings(goos string) []string {
+	if goos != "windows" {
+		return nil
+	}
+	var out []string
+	for _, s := range p.Steps {
+		if why, ok := windowsElsewhere[s.Path]; ok {
+			out = append(out, "~/"+s.Path+" is written as on Linux, and on Windows "+why+": it configures only clients run in a POSIX environment (WSL, Git Bash, a container) with this home directory")
+		}
+	}
+	return out
 }
 
 // Warnings name what keeps a client from the files of p: a variable set in

@@ -268,10 +268,20 @@ func (h *HostedHandler) indexes(ctx context.Context, dist string) (*snapshot, er
 	var key [sha256.Size]byte
 	kh.Sum(key[:0])
 	s := h.snaps[dist]
+	if s != nil && s.key != key && h.outage.Hold(h.now()) {
+		return s, nil
+	}
 	if s == nil || s.key != key {
-		if s, err = h.build(ctx, dist, key, files, changed); err != nil {
+		ns, err := h.build(ctx, dist, key, files, changed)
+		if err != nil {
+			// A key management service that is down leaves the index
+			// signed last, never an unsigned one (ADR 0155).
+			if h.outage.Failed(ctx, h.deps, h.repo, err, s != nil, h.now()) {
+				return s, nil
+			}
 			return nil, err
 		}
+		s = ns
 		h.snaps[dist] = s
 	} else if h.validUntil > 0 && !h.now().Before(s.signed.Add(h.validUntil/2)) {
 		// The packages are as they were, only the Release runs out of
@@ -280,11 +290,17 @@ func (h *HostedHandler) indexes(ctx context.Context, dist string) (*snapshot, er
 		ns := *s
 		ns.files = maps.Clone(s.files)
 		if err := h.sign(&ns, h.now()); err != nil {
+			// The Release signed before stays, with the Valid-Until it
+			// has: clients refuse it once that passes.
+			if h.outage.Hold(h.now()) || h.outage.Failed(ctx, h.deps, h.repo, err, true, h.now()) {
+				return s, nil
+			}
 			return nil, err
 		}
 		s = &ns
 		h.snaps[dist] = s
 	}
+	h.outage.Signed(ctx, h.deps, h.repo)
 	h.share(ctx, dist, s)
 	return s, nil
 }

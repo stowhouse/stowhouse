@@ -1,0 +1,25 @@
+# Azure Pipelines: a job that signs in to stowhouse with a robot token kept
+# in a secret variable, and publishes an npm package. See docs/ci.md,
+# "Azure Pipelines", for why this one stores a secret. Copy
+# integrations/setup-stowhouse/setup.sh and load.sh to ci/stowhouse/ in the
+# repository, and define the secret variable stowhouseToken in the pipeline
+# or in a variable group.
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - script: |
+      STOWHOUSE_SETUP=ci/stowhouse/setup.sh
+      STOWHOUSE_URL=https://stowhouse.example.com
+      STOWHOUSE_NPM="npm-all npm-internal"
+      . ci/stowhouse/load.sh
+      npm ci
+      npm publish --registry "$STOWHOUSE_URL/repository/npm-internal/"
+    displayName: Install and publish through stowhouse
+    # A secret variable reaches a script only when it is mapped like this.
+    env:
+      STOWHOUSE_ID_TOKEN: $(stowhouseToken)

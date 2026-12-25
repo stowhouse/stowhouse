@@ -150,6 +150,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/inspector"
 	"github.com/stowhouse/stowhouse/internal/jobs"
 	"github.com/stowhouse/stowhouse/internal/ldap"
+	"github.com/stowhouse/stowhouse/internal/loglevel"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/metrics"
 	"github.com/stowhouse/stowhouse/internal/npmlogin"
@@ -230,6 +231,11 @@ type Options struct {
 	// Logger receives operational logs. Nil discards them. Audit events go
 	// to config audit.output instead.
 	Logger *slog.Logger
+	// LogLevel is the controller of the level of Logger (ADR 0155), whose
+	// handler Logger must already pass through. Nil means one of the
+	// server's own over Logger, which can then only lower what Logger's
+	// own handler lets through.
+	LogLevel *loglevel.Controller
 	// OpenMeta opens the metadata store. Nil means meta.Open.
 	OpenMeta func(context.Context, config.Metadata) (meta.Store, error)
 	// OpenBlobs opens the blob store. Nil means blob.New.
@@ -330,8 +336,13 @@ type Server struct {
 	blobGC *gc.GC
 	// jobs lists and starts the background jobs, whose runs jobRuns records
 	// (ADR 0116).
-	jobs    *jobs.Service
-	jobRuns *jobs.Recorder
+	jobs *jobs.Service
+	// remoteKeys are the keys of signing_keys that Vault holds (ADR 0155),
+	// opened once at start; nil without one.
+	remoteKeys *format.RemoteKeys
+	// logLevel changes the level of log at runtime (ADR 0155).
+	logLevel *loglevel.Controller
+	jobRuns  *jobs.Recorder
 	// tombstones is the source's tombstone pruner, nil without one.
 	tombstones *replication.Pruner
 	// access records downloads (ADR 0040) through the audit log's serve
@@ -411,6 +422,10 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	if s.logLevel = o.LogLevel; s.logLevel == nil {
+		s.logLevel = loglevel.New(loglevel.Options{Default: cfg.Log.SlogLevel()})
+		s.log = slog.New(s.logLevel.Handler(s.log.Handler()))
+	}
 	// Every line logged with a request's context names the request.
 	s.log = slog.New(requestid.Handler(s.log.Handler()))
 	if s.buildInfo == "" {
@@ -472,6 +487,11 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	s.registry = metrics.NewRegistry()
 	metrics.RegisterRuntime(s.registry, versionOrDev(o.Version))
 	s.metrics = metrics.New(s.registry)
+	if slices.ContainsFunc(cfg.SigningKeys, func(k config.SigningKey) bool { return k.Vault != nil }) {
+		// Before any repository is built: one that signs with a key in
+		// Vault takes its signers from here.
+		s.remoteKeys = format.OpenRemoteKeys(ctx, cfg.SigningKeys, format.RemoteKeyOptions{Observe: s.metrics.ObserveKMS, Logger: s.log})
+	}
 	s.search.obs = s.metrics
 	s.cert.observe(s.metrics)
 	if s.clientCerts != nil {
@@ -605,6 +625,11 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	}); err != nil {
 		return nil, fmt.Errorf("server: %w", err)
 	}
+	if store, ok := ms.(meta.RuntimeLogLevels); ok {
+		s.logLevel.Attach(store, s.audit, s.log, cfg.RuntimeRepositories.PollInterval.Std())
+		// A failure leaves the file's level until the next poll.
+		_ = s.logLevel.Load(ctx)
+	}
 	s.held = newHeldNames(s.meta, cfg.RuntimeRepositories.PollInterval.Std(), s.log)
 	// A store failure here only delays the decisions to the next poll;
 	// load has logged it.
@@ -663,7 +688,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		passwords = hasher
 	}
 	if s.admin, err = admin.New(admin.Options{
-		Config: cfg, Store: s.meta, Applier: s, Logger: s.log, Credentials: s.credentials,
+		Config: cfg, Store: s.meta, Applier: s, Logger: s.log, Credentials: s.credentials, RemoteKeys: s.remoteKeys,
 		Tokens: s.meta, TokenAuthority: s.authn, Audit: s.audit, Hosted: s.meta, Search: s.meta, Trash: s.trash,
 		Federation: s.meta, FederationAuthority: s.authn, HeldNames: s.meta, HeldNameAuthority: s.held,
 		Rescans:   rescans,
@@ -771,6 +796,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 			apiHandler.SetProjectUsage(s.projectUsage)
 		}
 		apiHandler.SetJobs(s.jobs)
+		apiHandler.SetLogLevel(s.logLevel)
 		if s.auditChain != nil {
 			apiHandler.SetAuditChain(s.verifyAuditChain)
 		}
@@ -782,7 +808,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		}
 		apiHandler.Mount(func(pattern string, h http.Handler) { s.endpoint(mux, pattern, h) })
 		uiOptions := ui.Options{Config: cfg, API: s.api, Sessions: s.sessions, Ready: s.Ready, LastReady: s.LastReady, BuildInfo: s.buildInfo, Promote: s.promote, Builds: s.builds, Releases: s.releases, Retention: s.retention, Usage: s.usage, Replication: s.meta, NPMLogins: s.logins,
-			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, Repositories: s.uploadTarget, Logger: s.log}
+			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, LogLevel: s.logLevel, Repositories: s.uploadTarget, Logger: s.log}
 		if s.projectUsage != nil {
 			uiOptions.ProjectUsage = s.projectUsage
 		}
@@ -1257,7 +1283,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		h, err := gf.NewGroupHandler(repo, format.Deps{
 			Members: routerMembers{s}, GroupMemory: s.groupMemory, Metrics: s.metrics, BaseURL: s.cfg.Server.BaseURL, Search: s.meta, Hosted: s.meta,
 			TrustedProxies: s.cfg.Server.TrustedProxyPrefixes(), Logger: s.log, Auth: s.authn,
-			SigningKeys: s.cfg.SigningKeys,
+			SigningKeys: s.cfg.SigningKeys, RemoteKeys: s.remoteKeys,
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("server: repository %q: %w", repo.Name, err)
@@ -1334,6 +1360,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		Provenance:     recorder,
 		Access:         s.access,
 		SigningKeys:    s.cfg.SigningKeys,
+		RemoteKeys:     s.remoteKeys,
 	}
 	var h http.Handler
 	if hf != nil {
@@ -1496,6 +1523,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if s.clientCerts != nil {
 		wg.Go(func() { s.clientCerts.Run(bg, s.certReload) })
 	}
+	wg.Go(func() { s.logLevel.Run(bg) })
 	wg.Go(func() { s.held.run(bg) })
 	wg.Go(func() { s.approvals.run(bg) })
 	wg.Go(func() { s.sigstore.Run(bg) })

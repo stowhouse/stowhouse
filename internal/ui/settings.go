@@ -66,6 +66,8 @@ type settingsPage struct {
 	Groups []settingsGroup
 	// Takes is the state of replication.config, on its tab.
 	Takes *configReplicationView
+	// LogLevel is the level of the operational log, on the first tab.
+	LogLevel *logLevelView
 }
 
 // configReplicationView is how taking over another installation's runtime
@@ -78,7 +80,7 @@ type configReplicationView struct {
 }
 
 func (h *Handler) settingsRoutes() []route {
-	return []route{{"GET " + SettingsPath, h.settings}}
+	return []route{{"GET " + SettingsPath, h.settings}, {"POST " + LogLevelPath, h.setLogLevel}}
 }
 
 // settingText renders a setting's value as the file would hold it. A
@@ -140,10 +142,20 @@ func (h *Handler) settings(w http.ResponseWriter, r *http.Request, id session.Id
 		g := &p.Groups[len(p.Groups)-1]
 		g.Rows = append(g.Rows, row)
 	}
+	if p.Tab == settingsTabs[0].ID {
+		p.LogLevel = h.logLevelView(id)
+	}
 	if p.Tab == tabOf["replication"] {
 		p.Takes = h.configReplicationView(r.Context())
 	}
-	h.render(w, r, http.StatusOK, "settings.html", view{Title: "Global settings", Nav: "settings", ID: id, Page: p})
+	v := view{Title: "Global settings", Nav: "settings", ID: id, Page: p}
+	switch r.URL.Query().Get("done") {
+	case "set":
+		v.Notice = "The log level was changed. Other replicas follow within 30 seconds."
+	case "reset":
+		v.Notice = "The log level override was removed. Other replicas follow within 30 seconds."
+	}
+	h.render(w, r, http.StatusOK, "settings.html", v)
 }
 
 // configReplicationView returns the state of replication.config, or nil
