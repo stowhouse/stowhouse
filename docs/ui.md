@@ -1373,6 +1373,12 @@ of theirs. The pages change nothing: make and promote releases with
   attempts, the last status or error and the JSON body. Admins can **Send
   test** and **Send again** a finished delivery; viewers see that an attempt
   failed, not why.
+  With `webhooks.runtime.enabled` (ADR 0146) admins also make, change and
+  delete webhooks here (**New webhook**, `/ui/webhooks/edit/<name>`): the
+  signing secret is shown once, on the page after it was generated, and the
+  URL never again. Notification rules show as `mail:<rule>`.
+- **Notifications** (`/ui/notifications`, linked beside the signed-in user's name) shows
+  every signed-in user the notification rules that send them mail, and why.
 
 Runs started from the UI are recorded with trigger `api` and audited as
 the API's. Without a service on this server, a list page says the feature
@@ -2028,6 +2034,10 @@ on any replica sees a write at once.
 | `GET /api/v1/jobs/{id}` | any | One job. 404 if unknown |
 | `POST /api/v1/jobs/{id}/run` | admin | Start a job ahead of its schedule, in its configured mode. 202 with `id` and `Location`; 404 if unknown; 409 `disabled`, `busy` or `unsupported`. Audited as `job_run` |
 | `GET /api/v1/webhooks` | any | The webhooks of the configuration file (ADR 0068): `name`, `target` (the URL's scheme and host), `events`, `repositories` (empty for all), `min_severity`, `allow_private_addresses`, `pending`, `dead`, `oldest_pending_at` |
+| `POST /api/v1/webhooks` | admin | Make a webhook at runtime (ADR 0146; 404 without `webhooks.runtime.enabled`): `name`, `url` (https, write-only), `events`, `repositories`, `min_severity`, `body_template`, `timeout_seconds`, `max_attempts`, `max_pending`, `secret` (write-only; left out, the server makes one and answers it once). 201 with `webhook` and, once, `secret`; 400 with what is wrong; 409 for a name that is taken. Audited as `webhook_create` |
+| `PUT /api/v1/webhooks/{name}` | admin | Replace a runtime webhook's definition at `version`; an empty `url` keeps it, `rotate_secret` replaces the secret. 409 when it changed since or is the file's. Audited as `webhook_update` |
+| `DELETE /api/v1/webhooks/{name}?version=` | admin | Delete a runtime webhook. 204. Audited as `webhook_delete` |
+| `GET /api/v1/audit/chain` | any | Verify the audit log's [hash chain](operations.md#tamper-evident-audit-log) (ADR 0146; 404 without `audit.chain.enabled`): `ok`, `head_seq`, `head_hash`, `verified`, `checkpoints`, and the first broken link in `break` |
 | `POST /api/v1/webhooks/{name}/test` | admin | Queue a `webhook.test` event. 202 with its `event_id`; 404 if unknown; 409 while the outbox is full. Audited as `webhook_test` |
 | `GET /api/v1/webhook-deliveries?webhook=&state=&event=&sort=&before=&after=&limit=` | any | Deliveries newest first (`limit` default and at most 100; `before` an id), or with `sort=created` the oldest first (`after` an id): `webhook`, `event_id`, `event`, `state` (`pending`, `delivered`, `dead`), `attempts`, times, `status_code` and `error` (for a viewer only "the attempt failed; an admin can see why") |
 | `GET /api/v1/webhook-deliveries/{id}` | any | One delivery with its `payload`. 404 if unknown |
