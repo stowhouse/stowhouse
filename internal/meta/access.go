@@ -502,10 +502,27 @@ type Access struct {
 	// Grants are what the other bindings give: those with a custom role
 	// and those with a scope. They add to Roles and to each other.
 	Grants []Grant
+	// Projects are the projects the person is a member of, by key (ADR
+	// 0156). What a membership allows on the project's repositories is in
+	// Roles and Grants already; this says which projects, whether as
+	// their administrator, and which repositories are theirs. Nil without
+	// any.
+	Projects map[string]ProjectAccess
 }
 
-// Empty reports whether a grants nothing at all.
-func (a Access) Empty() bool { return len(a.Roles) == 0 && len(a.Grants) == 0 }
+// Empty reports whether a grants nothing at all. Administering a project
+// is something: its administrator makes its first repository.
+func (a Access) Empty() bool {
+	if len(a.Roles) > 0 || len(a.Grants) > 0 {
+		return false
+	}
+	for _, p := range a.Projects {
+		if p.Admin {
+			return false
+		}
+	}
+	return true
+}
 
 // Actions returns what a allows on the whole of the repository name: the
 // actions of its role there and of every Grant on it that is not limited

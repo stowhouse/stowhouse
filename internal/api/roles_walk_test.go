@@ -55,6 +55,10 @@ const (
 	// ownRuns is about the agent runs made with the caller's own tokens;
 	// anyone else's is missing (ADR 0134).
 	ownRuns
+	// projectScoped is about a project (ADR 0156): 404 for everyone while
+	// projects.enabled is off, as in this walk. With it on,
+	// TestProjectsWalk says who each one answers.
+	projectScoped
 )
 
 // operationAccess classifies every operation of openapi.yaml. A new one
@@ -246,6 +250,36 @@ var operationAccess = map[string]access{
 	"POST /api/v1/tokens/{name}/rotate": ownTokens,
 
 	// Role bindings: none yet (ADR 0063, section 4).
+
+	// Projects (ADR 0156).
+	"GET /api/v1/projects":                                   projectScoped,
+	"POST /api/v1/projects":                                  projectScoped,
+	"GET /api/v1/projects/{key}":                             projectScoped,
+	"PUT /api/v1/projects/{key}":                             projectScoped,
+	"DELETE /api/v1/projects/{key}":                          projectScoped,
+	"GET /api/v1/projects/{key}/repositories":                projectScoped,
+	"POST /api/v1/projects/{key}/repositories":               projectScoped,
+	"GET /api/v1/projects/{key}/repositories/{name}":         projectScoped,
+	"PUT /api/v1/projects/{key}/repositories/{name}":         projectScoped,
+	"DELETE /api/v1/projects/{key}/repositories/{name}":      projectScoped,
+	"PUT /api/v1/projects/{key}/repositories/{name}/sharing": projectScoped,
+	"PUT /api/v1/projects/{key}/assignments/{name}":          projectScoped,
+	"DELETE /api/v1/projects/{key}/assignments/{name}":       projectScoped,
+	"GET /api/v1/projects/{key}/members":                     projectScoped,
+	"POST /api/v1/projects/{key}/members":                    projectScoped,
+	"PUT /api/v1/projects/{key}/members/{id}":                projectScoped,
+	"DELETE /api/v1/projects/{key}/members/{id}":             projectScoped,
+	"GET /api/v1/projects/{key}/groups":                      projectScoped,
+	"GET /api/v1/projects/{key}/role-bindings":               projectScoped,
+	"POST /api/v1/projects/{key}/role-bindings":              projectScoped,
+	"PUT /api/v1/projects/{key}/role-bindings/{id}":          projectScoped,
+	"DELETE /api/v1/projects/{key}/role-bindings/{id}":       projectScoped,
+	"GET /api/v1/projects/{key}/tokens":                      projectScoped,
+	"POST /api/v1/projects/{key}/tokens":                     projectScoped,
+	"DELETE /api/v1/projects/{key}/tokens/{name}":            projectScoped,
+	"POST /api/v1/projects/{key}/tokens/{name}/rotate":       projectScoped,
+	"GET /api/v1/projects/{key}/usage":                       projectScoped,
+	"GET /api/v1/projects/{key}/audit":                       projectScoped,
 }
 
 // rolesEnv is an environment with per-repository roles and scanning on,
@@ -329,7 +363,7 @@ func operationPath(path, repo string) string {
 	if repo == testutil.RolesGroup && strings.HasPrefix(path, "/api/v1/packages/") {
 		name = "viagroup"
 	}
-	path = strings.NewReplacer("{repo}", repo, "{name}", name, "{digest}", "sha256:"+strings.Repeat("a", 64), "{id}", "1", "{session}", "1",
+	path = strings.NewReplacer("{repo}", repo, "{name}", name, "{digest}", "sha256:"+strings.Repeat("a", 64), "{id}", "1", "{session}", "1", "{key}", "pay",
 		"{version}", "1.0.0", "{path}", "shown/-/shown-1.0.0.tgz").Replace(path)
 	if (strings.HasSuffix(path, "/versions") || strings.HasSuffix(path, "/downloads")) && strings.HasPrefix(path, "/api/v1/repositories/") {
 		path += "?package=shown"
@@ -506,6 +540,11 @@ func TestRolesWalk(t *testing.T) {
 						if a := e.do(t, method, path, admin(), nil); !strings.Contains(string(a.Body), testutil.RolesHidden) {
 							t.Errorf("%s as an admin shows nothing hidden, so proves nothing: %d %s", op, a.StatusCode, a.Body)
 						}
+					}
+				case projectScoped:
+					r := do(mine, body, http.StatusNotFound)
+					if !strings.Contains(string(r.Body), "projects are off") {
+						t.Errorf("%s with projects off = %s", op, r.Body)
 					}
 				case ownRuns:
 					run := func(owner int64, principal, repo string) string {

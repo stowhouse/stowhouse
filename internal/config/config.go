@@ -272,6 +272,9 @@ type Config struct {
 	// SCIM configures provisioning of users and groups by an identity
 	// provider (SCIM 2.0, ADR 0141). Off by default.
 	SCIM SCIM `yaml:"scim"`
+	// Projects configures projects: repositories with an administrator of
+	// their own (ADR 0156). Off by default.
+	Projects Projects `yaml:"projects"`
 	// RuntimeRepositories lets the admin API add, change and remove
 	// repositories stored in the metadata store (ADR 0014). Off by default.
 	RuntimeRepositories RuntimeRepositories `yaml:"runtime_repositories"`

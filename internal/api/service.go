@@ -207,6 +207,10 @@ const (
 	// custom roles (ADR 0139). Like ActionRoleBindings its reads are for
 	// admins only: they say who may do what.
 	ActionAccess
+	// ActionProjects makes, changes or deletes projects and assigns
+	// repositories to them (ADR 0156). What a project's administrator may
+	// do in their project is decided by authorizeProject.
+	ActionProjects
 )
 
 func (a Action) String() string {
@@ -255,6 +259,8 @@ func (a Action) String() string {
 		return "change properties"
 	case ActionAccess:
 		return "list or change groups of users or custom roles"
+	case ActionProjects:
+		return "make or change projects"
 	}
 	return fmt.Sprintf("action %d", int(a))
 }
@@ -1407,6 +1413,24 @@ func Status(err error) Problem {
 		return Problem{Status: http.StatusConflict, Message: admin.ErrTokenEnded.Error(), Code: CodeConflict}
 	case errors.Is(err, admin.ErrTokenChanged):
 		return Problem{Status: http.StatusConflict, Message: admin.ErrTokenChanged.Error(), Code: CodeConflict}
+	case errors.Is(err, admin.ErrProjectNotFound):
+		return Problem{Status: http.StatusNotFound, Message: admin.ErrProjectNotFound.Error()}
+	case errors.Is(err, admin.ErrProjectConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectConflict.Error(), Field: "key", Code: CodeExists}
+	case errors.Is(err, admin.ErrProjectNotEmpty):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectNotEmpty.Error(), Code: CodeInUse}
+	case errors.Is(err, admin.ErrProjectFull):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectFull.Error(), Code: CodeConflict}
+	case errors.Is(err, admin.ErrProjectRepositoryConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectRepositoryConflict.Error(), Code: CodeExists}
+	case errors.Is(err, admin.ErrProjectMemberNotFound):
+		return Problem{Status: http.StatusNotFound, Message: admin.ErrProjectMemberNotFound.Error()}
+	case errors.Is(err, admin.ErrProjectMemberConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectMemberConflict.Error(), Code: CodeExists}
+	case errors.Is(err, admin.ErrProjectShared):
+		return Problem{Status: http.StatusConflict, Message: strings.TrimPrefix(err.Error(), "admin: "), Code: CodeInUse}
+	case errors.Is(err, admin.ErrProjectsDisabled):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectsDisabled.Error(), Code: CodeDisabled}
 	case errors.Is(err, admin.ErrRuleNotFound):
 		return Problem{Status: http.StatusNotFound, Message: admin.ErrRuleNotFound.Error()}
 	case errors.Is(err, admin.ErrRuleConflict):

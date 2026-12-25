@@ -72,6 +72,9 @@ type robotTokens struct {
 	// and so do tokens stored with grants (meta.RobotToken.Grants), as for
 	// a release that knows neither.
 	inFile func(repo string) bool
+	// projects is projects.enabled (ADR 0156): whether an owner's
+	// membership of a project counts, and whether a project's token does.
+	projects bool
 	// maxLifetime is auth.max_token_lifetime; 0 is off. Tokens that were
 	// given longer before it was set keep working and are logged.
 	maxLifetime time.Duration
@@ -99,6 +102,10 @@ type robotSet struct {
 	gen      int64
 	byDigest map[[sha256.Size]byte]*entry
 	owners   map[int64]tokenOwner
+	// projects are the repositories of each project that count now, by
+	// key, as the set's project tokens were built with them (ADR 0156);
+	// nil without such a token, else never nil.
+	projects map[string][]string
 }
 
 // tokenOwner is what a personal token takes from its owner.
@@ -158,12 +165,46 @@ func sameOwners(a, b map[int64]tokenOwner) bool {
 	})
 }
 
+// projectRepositories is the part of meta.Projects a project's tokens need.
+type projectRepositories interface {
+	ListProjectRepositories(ctx context.Context, key string) ([]meta.ProjectRepository, error)
+}
+
+// readProjects returns the repositories of every project that count now,
+// by key and sorted; never nil. While projects are off, or the store has
+// none, no project has any, so that a project's token does nothing.
+func (rt *robotTokens) readProjects(ctx context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	store, ok := rt.store.(projectRepositories)
+	if !ok || !rt.projects || rt.inFile == nil {
+		return out, nil
+	}
+	rows, err := store.ListProjectRepositories(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if r.Counts(rt.inFile) {
+			out[r.Project] = append(out[r.Project], r.Repository)
+		}
+	}
+	for _, names := range out {
+		slices.Sort(names)
+	}
+	return out, nil
+}
+
 // ownerRights returns what the owner may do now.
 func (rt *robotTokens) ownerRights(o tokenOwner) OwnerRights {
 	if rt.inFile == nil {
 		return NewOwnerRights(o.role, nil)
 	}
-	return NewOwnerAccess(o.role, o.bound.Access(rt.inFile))
+	bound := o.bound
+	if !rt.projects {
+		// A membership of a project gives nothing while projects are off.
+		bound = bound.WithoutProjects()
+	}
+	return NewOwnerAccess(o.role, bound.Access(rt.inFile))
 }
 
 // tokenRights returns what t itself grants, before its owner is considered.
@@ -198,6 +239,7 @@ func newRobotTokens(a *Authenticator, o Options) *robotTokens {
 		ownerIdle: o.Config.Auth.PersonalTokenOwnerIdleTimeout.Std(), maxLifetime: o.Config.Auth.MaxTokenLifetime.Std()}
 	if o.Config.Auth.RepositoryRoles.Enabled {
 		rt.inFile = o.Config.DeclaresRepository
+		rt.projects = o.Config.Projects.Enabled
 	}
 	rt.set.Store(&robotSet{gen: -1, byDigest: map[[sha256.Size]byte]*entry{}})
 	return rt
@@ -256,12 +298,23 @@ func (rt *robotTokens) loadLocked(ctx context.Context) error {
 		return err
 	}
 	if gen == cur.gen {
-		if cur.owners == nil {
-			return nil
+		changed := false
+		if cur.owners != nil {
+			owners, err := rt.readOwners(ctx)
+			if err != nil {
+				return err
+			}
+			changed = !sameOwners(owners, cur.owners)
 		}
-		owners, err := rt.readOwners(ctx)
-		if err != nil || sameOwners(owners, cur.owners) {
-			return err
+		if !changed && cur.projects != nil {
+			projects, err := rt.readProjects(ctx)
+			if err != nil {
+				return err
+			}
+			changed = !maps.EqualFunc(projects, cur.projects, slices.Equal[[]string])
+		}
+		if !changed {
+			return nil
 		}
 	}
 	tokens, gen, err := rt.store.ListUnrevokedRobotTokens(ctx)
@@ -275,6 +328,14 @@ func (rt *robotTokens) loadLocked(ctx context.Context) error {
 		// in between. The zero tokenOwner of a missing owner grants
 		// nothing, and the revoke's generation brings the next load.
 		if next.owners, err = rt.readOwners(ctx); err != nil {
+			return err
+		}
+	}
+	if slices.ContainsFunc(tokens, func(t meta.RobotToken) bool { return t.Project != "" }) {
+		// Read after the tokens, as the owners are. A token of a project
+		// deleted in between is revoked, and the revoke's generation
+		// brings the next load.
+		if next.projects, err = rt.readProjects(ctx); err != nil {
 			return err
 		}
 	}
@@ -294,6 +355,11 @@ func (rt *robotTokens) loadLocked(ctx context.Context) error {
 			o := most[t.OwnerUserID]
 			r = granted.within(&o.r)
 			beyond, where = granted.beyond(&r)
+		}
+		if t.Project != "" {
+			// A project's token counts on the repositories its project has
+			// now, and for reading, writing and deleting only (ADR 0156).
+			r = granted.namedOnly(next.projects[t.Project], scopeRead|scopeWrite|scopeDelete)
 		}
 		e := newRightsEntry(t.Name, r, t.Paths)
 		e.robot, e.expires, e.owner, e.from = true, t.ExpiresAt, t.OwnerUserID, newSources(t.AllowedCIDRs)

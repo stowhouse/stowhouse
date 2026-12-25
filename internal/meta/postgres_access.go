@@ -106,7 +106,7 @@ func (s *Postgres) DeleteCustomRole(ctx context.Context, name string) (CustomRol
 	r, err := scanCustomRole(s.pool.QueryRow(ctx, `DELETE FROM custom_roles WHERE name = $1 RETURNING `+customRoleColumns, name))
 	switch {
 	case isPgCode(err, "23503"):
-		return CustomRole{}, fmt.Errorf("meta: delete custom role %q: a role binding names it: %w", name, ErrConflict)
+		return CustomRole{}, fmt.Errorf("meta: delete custom role %q: a role binding or a project member names it: %w", name, ErrConflict)
 	case err != nil:
 		return CustomRole{}, wrapRead(err, "delete custom role %q", name)
 	}

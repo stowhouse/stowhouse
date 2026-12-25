@@ -1,0 +1,303 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{$now := .Now}}{{with .Page}}{{$p := .}}{{$base := printf "/ui/projects/%s" .Project.Key}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/projects">Projects</a> / {{.Project.Key}}</p>
+  <h1><bdi>{{.Project.Name}}</bdi></h1>
+  {{with .Project.Description}}<p class="lede">{{.}}</p>{{end}}</div>
+  {{if .Own}}<div class="actions"><button type="button" class="danger" popovertarget="confirm-delete">Delete project</button></div>{{end}}
+</div>
+{{if .Own}}<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
+  <h2 id="confirm-delete-h">Delete this project?</h2>
+  <p>Only a project without repositories is deleted: delete them or take them out first. Its members lose what it gave, and <strong>its tokens are revoked</strong>.</p>
+  <form method="post" action="{{$base}}/delete" class="confirm">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <button type="submit" class="danger">Delete project</button>
+    <button type="button" class="secondary" popovertarget="confirm-delete" popovertargetaction="hide">Cancel</button>
+  </form>
+</div>{{end}}
+{{if .Problem}}<div class="alert" role="alert"><strong>Not done.</strong> {{.Problem}}</div>{{end}}
+{{if .Secret}}<div class="alert" role="alert"><strong>Copy the token {{.SecretName}} now.</strong> This is the only time it is shown.</div>
+<div class="panel">
+  <label for="secret">Token</label>
+  <textarea id="secret" class="secret" rows="2" readonly spellcheck="false" autocomplete="off">{{.Secret}}</textarea>
+  <div class="copy-row">
+    <button type="button" class="button secondary copy-btn" data-copy="secret" hidden>Copy token</button>
+    <span class="copy-status muted" role="status" aria-live="polite"></span>
+  </div>
+</div>{{end}}
+
+<section aria-labelledby="repos-h">
+  <h2 id="repos-h">Repositories</h2>
+  {{if .Repositories}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Repository</th><th scope="col">Kind</th><th scope="col">Shared with</th>{{if .Manage}}<th scope="col"><span class="visually-hidden">Change</span></th>{{end}}</tr></thead>
+    <tbody>
+    {{range .Repositories}}<tr>
+      <th scope="row">{{if .Missing}}<bdi>{{.Repository}}</bdi> <span class="badge muted" title="Assigned from the configuration file, and no longer in it">missing</span>{{else}}<a href="/ui/repositories/{{.Repository}}"><bdi>{{.Repository}}</bdi></a>{{end}}</th>
+      <td>{{if not .Missing}}{{.Format}} {{.Type}}, {{end}}<span class="muted">{{if eq (print .Source) "file"}}configuration file{{else}}made at runtime{{end}}</span></td>
+      <td>{{if .SharedAll}}every project, to read{{else if .SharedWith}}{{range $i, $k := .SharedWith}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}}, to read{{else}}<span class="muted">nobody</span>{{end}}</td>
+      {{if $p.Manage}}<td>
+        <form method="post" action="{{$base}}/repositories/{{.Repository}}/sharing" class="inline">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <label class="visually-hidden" for="share-{{.Repository}}">Share {{.Repository}} with</label>
+          <select id="share-{{.Repository}}" name="share">
+            <option value="none"{{if and (not .SharedAll) (not .SharedWith)}} selected{{end}}>Nobody</option>
+            <option value="some"{{if .SharedWith}} selected{{end}}>The projects named</option>
+            <option value="all"{{if .SharedAll}} selected{{end}}>Every project</option>
+          </select>
+          <label class="visually-hidden" for="share-with-{{.Repository}}">Keys of the projects</label>
+          <input id="share-with-{{.Repository}}" name="projects" value="{{range $i, $k := .SharedWith}}{{if $i}} {{end}}{{$k}}{{end}}" size="12" autocomplete="off" spellcheck="false" placeholder="keys">
+          <button type="submit" class="secondary">Share</button>
+        </form>
+        {{if eq (print .Source) "runtime"}}<form method="post" action="{{$base}}/repositories/{{.Repository}}/delete" class="inline">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <button type="submit" class="danger" aria-label="Delete the repository {{.Repository}}">Delete</button>
+        </form>{{end}}
+        {{if $p.Own}}<form method="post" action="{{$base}}/assignments/{{.Repository}}/remove" class="inline">
+          <input type="hidden" name="csrf" value="{{$csrf}}">
+          <button type="submit" class="secondary" aria-label="Take {{.Repository}} out of the project">Take out</button>
+        </form>{{end}}
+      </td>{{end}}
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No repositories in this project yet.</p>{{end}}
+  <p class="muted">Sharing lets the members of another project read the repository, and lets a group repository of that project include it. It gives nobody more than reading.{{if .Others}} Other projects you can see: {{range $i, $k := .Others}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}}.{{end}}</p>
+  {{if .Manage}}
+  <h3 id="newrepo-h">New repository</h3>
+  <form method="post" action="{{$base}}/repositories" class="edit" aria-labelledby="newrepo-h">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="repo-name">Name</label>
+      <input id="repo-name" name="name" value="{{.Prefix}}" autocomplete="off" spellcheck="false" required aria-describedby="repo-name-hint">
+      <p class="hint" id="repo-name-hint">Starts with <code>{{.Prefix}}</code>.</p>
+    </div>
+    <div class="field">
+      <label for="repo-format">Format</label>
+      <input id="repo-format" name="format" autocomplete="off" spellcheck="false" required aria-describedby="repo-format-hint"{{if .Limits.Formats}} list="repo-formats"{{end}}>
+      {{if .Limits.Formats}}<datalist id="repo-formats">{{range .Limits.Formats}}<option value="{{.}}">{{end}}</datalist>{{end}}
+      <p class="hint" id="repo-format-hint">{{if .Limits.Formats}}One of {{range $i, $f := .Limits.Formats}}{{if $i}}, {{end}}<code>{{$f}}</code>{{end}}{{else}}Any format of this server{{end}} for a project's administrator. A format that needs settings of its own is created by an admin.</p>
+    </div>
+    <div class="field">
+      <label for="repo-type">Type</label>
+      <select id="repo-type" name="type">{{range .Types}}<option value="{{.}}">{{.}}</option>{{end}}</select>
+    </div>
+    <div class="field">
+      <label for="repo-upstream">Upstream, for a proxy</label>
+      <input id="repo-upstream" name="upstream" autocomplete="off" spellcheck="false" aria-describedby="repo-upstream-hint"{{if .Limits.Upstreams}} list="repo-upstreams"{{end}}>
+      {{if .Limits.Upstreams}}<datalist id="repo-upstreams">{{range .Limits.Upstreams}}<option value="{{.}}">{{end}}</datalist>{{end}}
+      <p class="hint" id="repo-upstream-hint">{{if .Limits.Upstreams}}One of the upstreams the registry allows projects.{{else}}Projects make no proxies on this server unless an admin does it.{{end}}</p>
+    </div>
+    <div class="field">
+      <label for="repo-members">Members, for a group</label>
+      <input id="repo-members" name="members" autocomplete="off" spellcheck="false" aria-describedby="repo-members-hint">
+      <p class="hint" id="repo-members-hint">Names of repositories of this project, or shared with it, in the order they answer.</p>
+    </div>
+    {{with .Limits.RequiredPolicy}}<p class="muted">It starts with the {{if eq (len .) 1}}rule{{else}}rules{{end}} {{range $i, $r := .}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}, which every repository of a project keeps. More settings (retention, quota, trash, more rules) are set through the API.</p>{{end}}
+    <div class="buttons"><button type="submit">Create repository</button></div>
+  </form>
+  {{end}}
+  {{if .Own}}
+  <form method="post" action="{{$base}}/assignments" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="assign">Assign an existing repository</label>
+      <input id="assign" name="repository" autocomplete="off" spellcheck="false" required aria-describedby="assign-hint">
+      <p class="hint" id="assign-hint">Any repository that is in no project, whatever its name. Only admins assign.</p>
+    </div>
+    <div class="buttons"><button type="submit" class="secondary">Assign</button></div>
+  </form>
+  {{end}}
+</section>
+
+<section aria-labelledby="usage-h">
+  <h2 id="usage-h">Usage</h2>
+  {{with .Usage}}
+  <p>{{size .Bytes}} in {{.Files}} {{if eq .Files 1}}file{{else}}files{{end}}{{if .QuotaBytes}}, of a quota of {{size .QuotaBytes}}{{end}}.</p>
+  {{if .Repositories}}<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Repository</th><th scope="col">Stored</th><th scope="col">Files</th></tr></thead>
+    <tbody>{{range .Repositories}}<tr><th scope="row"><bdi>{{.Repo}}</bdi></th><td>{{size .Bytes}}</td><td>{{.Files}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+  {{else}}<p class="muted">Not counted yet.</p>{{end}}
+</section>
+
+{{if .Manage}}
+<section aria-labelledby="members-h">
+  <h2 id="members-h">Members</h2>
+  {{if .Members}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Member</th><th scope="col">Role</th><th scope="col">Added</th><th scope="col"><span class="visually-hidden">Change</span></th></tr></thead>
+    <tbody>
+    {{range .Members}}<tr>
+      <th scope="row">{{if .Subject.UserID}}{{with .User}}<bdi>{{.Label}}</bdi> <span class="muted">{{.Kind}} user{{if .Disabled}}, disabled{{end}}</span>{{else}}user {{.Subject.UserID}}{{end}}{{else}}{{with .Group}}<bdi>{{.Name}}</bdi> <span class="muted">user group</span>{{if .ManagedBy}} <span class="badge muted" title="Provisioned over SCIM by the client {{.ManagedBy}}">SCIM</span>{{end}}{{if .Mappings}} <span class="badge muted" title="Has members from an identity provider's groups">mapped</span>{{end}}{{else}}group {{.Subject.GroupID}}{{end}}{{end}}</th>
+      <td>{{if eq (print .Role) "admin"}}project administrator{{else}}{{.Role}}{{end}}</td>
+      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> <span class="muted">by {{.CreatedBy}}</span></td>
+      <td><form method="post" action="{{$base}}/members/{{.ID}}" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <label class="visually-hidden" for="role-{{.ID}}">New role</label>
+        <input id="role-{{.ID}}" name="role" value="{{.Role}}" size="10" list="project-roles" autocomplete="off" spellcheck="false">
+        <button type="submit" class="secondary">Set role</button>
+      </form>
+      <form method="post" action="{{$base}}/members/{{.ID}}/remove" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <button type="submit" class="secondary" aria-label="Remove member {{.ID}} from the project">Remove</button>
+      </form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No members yet.</p>{{end}}
+  <datalist id="project-roles"><option value="admin"><option value="reader"><option value="publisher"><option value="maintainer"></datalist>
+  <form method="post" action="{{$base}}/members" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="member-group">Add a user group</label>
+      <select id="member-group" name="group_id" aria-describedby="member-group-hint">
+        <option value="">No group</option>
+        {{range .Groups}}<option value="{{.ID}}">{{.Name}}{{if .ManagedBy}} (provisioned by SCIM){{else if .Mappings}} (mapped from the identity provider){{end}}</option>{{end}}
+      </select>
+      <p class="hint" id="member-group-hint">Groups provisioned over SCIM and groups mapped from an identity provider's groups are here with the others: whoever controls such a group there controls what it gets here.</p>
+    </div>
+    <div class="field">
+      <label for="member-user">Or the number of a user</label>
+      <input id="member-user" name="user_id" inputmode="numeric" autocomplete="off" aria-describedby="member-user-hint">
+      <p class="hint" id="member-user-hint">The id of a user, as the users page and the API show it.</p>
+    </div>
+    <div class="field">
+      <label for="member-role">Role</label>
+      <input id="member-role" name="role" value="reader" list="project-roles" autocomplete="off" spellcheck="false" required aria-describedby="member-role-hint">
+      <p class="hint" id="member-role-hint"><code>reader</code>, <code>publisher</code>, <code>maintainer</code> or a custom role, on every repository of the project; or <code>admin</code>, who has what a maintainer has and manages the project. No role here gives anything outside the project.</p>
+    </div>
+    <div class="buttons"><button type="submit">Add member</button></div>
+  </form>
+</section>
+
+<section aria-labelledby="bindings-h">
+  <h2 id="bindings-h">Role bindings on single repositories</h2>
+  {{if .Bindings}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Subject</th><th scope="col">Repository</th><th scope="col">Role</th><th scope="col"><span class="visually-hidden">Delete</span></th></tr></thead>
+    <tbody>
+    {{range .Bindings}}<tr>
+      <th scope="row">{{if .Subject.UserID}}{{with .User}}<bdi>{{.Label}}</bdi>{{else}}user {{.Subject.UserID}}{{end}}{{else if .Subject.GroupID}}{{with .Group}}<bdi>{{.Name}}</bdi> <span class="muted">user group</span>{{else}}group {{.Subject.GroupID}}{{end}}{{else}}<code>{{.Subject.ClaimValue}}</code> <span class="muted">group or app role</span>{{end}}</th>
+      <td><bdi>{{.Repository}}</bdi></td><td>{{.Role}}{{with .Problem}} <span class="badge muted" title="{{.}}">gives nothing</span>{{end}}</td>
+      <td><form method="post" action="{{$base}}/role-bindings/{{.ID}}/delete" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <button type="submit" class="secondary" aria-label="Delete role binding {{.ID}}">Delete</button>
+      </form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .MoreBindings}}<p class="muted">Not every binding is listed here; the API lists them all.</p>{{end}}
+  {{else}}<p class="muted">None: members have their role on every repository of the project.</p>{{end}}
+  <form method="post" action="{{$base}}/role-bindings" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="bind-repo">Repository</label>
+      <select id="bind-repo" name="repository">{{range .Repositories}}{{if not .Missing}}<option value="{{.Repository}}">{{.Repository}}</option>{{end}}{{end}}</select>
+    </div>
+    <div class="field">
+      <label for="bind-group">User group</label>
+      <select id="bind-group" name="group_id"><option value="">No group</option>{{range .Groups}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</select>
+    </div>
+    <div class="field">
+      <label for="bind-user">Or the number of a user</label>
+      <input id="bind-user" name="user_id" inputmode="numeric" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="bind-claim">Or a group of the identity provider</label>
+      <input id="bind-claim" name="claim_value" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="field">
+      <label for="bind-role">Role</label>
+      <input id="bind-role" name="role" value="reader" autocomplete="off" spellcheck="false" required aria-describedby="bind-role-hint">
+      <p class="hint" id="bind-role-hint">A built-in or custom role on that one repository. A role's definition is the registry's and is not changed here.</p>
+    </div>
+    <div class="buttons"><button type="submit" class="secondary">Bind role</button></div>
+  </form>
+</section>
+
+<section aria-labelledby="tokens-h">
+  <h2 id="tokens-h">Tokens</h2>
+  {{if .Tokens}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Token</th><th scope="col">Repositories</th><th scope="col">Scopes</th><th scope="col">State</th><th scope="col"><span class="visually-hidden">Revoke</span></th></tr></thead>
+    <tbody>
+    {{range .Tokens}}<tr>
+      <th scope="row"><bdi>{{.Name}}</bdi></th>
+      <td>{{range $i, $r := .Repositories}}{{if $i}}, {{end}}{{$r}}{{end}}</td>
+      <td>{{range $i, $s := .Scopes}}{{if $i}}, {{end}}{{$s}}{{end}}</td>
+      <td>{{if .Active $now}}active{{else if .RevokedAt.IsZero}}expired{{else}}revoked{{end}}</td>
+      <td>{{if .RevokedAt.IsZero}}<form method="post" action="{{$base}}/tokens/{{.Name}}/revoke" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <button type="submit" class="danger" aria-label="Revoke the token {{.Name}}">Revoke</button>
+      </form>{{end}}</td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No tokens of this project.</p>{{end}}
+  <form method="post" action="{{$base}}/tokens" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="token-name">New token</label>
+      <input id="token-name" name="name" value="{{.Prefix}}" autocomplete="off" spellcheck="false" required aria-describedby="token-name-hint">
+      <p class="hint" id="token-name-hint">Starts with <code>{{.Prefix}}</code>. A project's token works in the project's repositories it names and nowhere else, never on this API.</p>
+    </div>
+    <fieldset><legend>Repositories</legend>
+      {{range .Repositories}}{{if not .Missing}}<label><input type="checkbox" name="repositories" value="{{.Repository}}"> {{.Repository}}</label> {{end}}{{end}}
+    </fieldset>
+    <fieldset><legend>Scopes</legend>
+      <label><input type="checkbox" name="scopes" value="read" checked> read</label>
+      <label><input type="checkbox" name="scopes" value="write"> write</label>
+      <label><input type="checkbox" name="scopes" value="delete"> delete</label>
+    </fieldset>
+    <div class="buttons"><button type="submit" class="secondary">Create token</button></div>
+  </form>
+</section>
+
+<section aria-labelledby="settings-h">
+  <h2 id="settings-h">Settings</h2>
+  <form method="post" action="{{$base}}" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="name">Name</label>
+      <input id="name" name="name" value="{{.Project.Name}}" autocomplete="off" required>
+    </div>
+    <div class="field">
+      <label for="description">Description</label>
+      <input id="description" name="description" value="{{.Project.Description}}" autocomplete="off">
+    </div>
+    {{if .Own}}
+    <div class="field">
+      <label for="quota_bytes">Storage quota, in bytes</label>
+      <input id="quota_bytes" name="quota_bytes" inputmode="numeric" value="{{.Quota}}" autocomplete="off" aria-describedby="quota_bytes-hint">
+      <p class="hint" id="quota_bytes-hint">What the project's repositories may store together{{if .Project.QuotaBytes}}: now {{size .Project.QuotaBytes}}{{end}}. Empty for none. An upload that would pass it is refused, as with a repository's own quota.</p>
+    </div>
+    <div class="field">
+      <label for="max_repositories">Most repositories</label>
+      <input id="max_repositories" name="max_repositories" inputmode="numeric" value="{{if .Project.MaxRepositories}}{{.Project.MaxRepositories}}{{end}}" autocomplete="off">
+    </div>
+    {{else}}
+    <dl class="settings">
+      <dt>Key</dt><dd><code>{{.Project.Key}}</code></dd>
+      <dt>Storage quota</dt><dd>{{if .Project.QuotaBytes}}{{size .Project.QuotaBytes}}{{else}}none{{end}}</dd>
+      <dt>Most repositories</dt><dd>{{if .Project.MaxRepositories}}{{.Project.MaxRepositories}}{{else}}no limit{{end}}</dd>
+    </dl>
+    <p class="muted">The quota and the limit are set by the registry's admins.</p>
+    {{end}}
+    <div class="buttons"><button type="submit">Save</button></div>
+  </form>
+</section>
+
+<section aria-labelledby="audit-h">
+  <h2 id="audit-h">Changes</h2>
+  {{if .Audit}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">When</th><th scope="col">What</th><th scope="col">By</th><th scope="col">Detail</th></tr></thead>
+    <tbody>{{range .Audit}}<tr>
+      <td><time datetime="{{iso .Time}}" title="{{when .Time}}">{{ago $now .Time}}</time></td><td>{{.Action}}</td><td>{{.Principal}}</td><td>{{.Reason}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<p class="muted">Nothing recorded yet.</p>{{end}}
+  <p class="muted">The newest changes of the project, its repositories' places in it, its shares and its members. What happens inside a repository is in that repository's audit log.</p>
+</section>
+{{end}}
+{{end}}{{end}}

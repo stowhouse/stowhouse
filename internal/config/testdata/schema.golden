@@ -309,6 +309,13 @@ key profiles[].name string
 key profiles[].repositories map string to string
 key profiling block
 key profiling.listen string
+key projects block
+key projects.enabled bool
+key projects.repositories block
+key projects.repositories.formats list of string
+key projects.repositories.required_policy list of string
+key projects.repositories.types list of string
+key projects.repositories.upstreams list of string
 key query block
 key query.enabled bool
 key query.max_concurrent int
