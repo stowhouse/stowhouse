@@ -181,6 +181,7 @@ func (f *federation) verify(ctx context.Context, tok string) (_ *entry, unmatche
 		return newEntry(PrincipalPrefix+rule.name+":"+t.Subject, nil, nil, nil), true, nil
 	}
 	e := rule.entry(t.Subject)
+	e.platform = &platformToken{rule: rule, expires: t.ExpiresAt}
 	f.a.log.LogAttrs(ctx, slog.LevelInfo, "auth: workload token verified", fedLogAttrs(rule, t)...)
 	until := now.Add(f.cacheTTL)
 	if t.ExpiresAt.Before(until) {
@@ -188,6 +189,13 @@ func (f *federation) verify(ctx context.Context, tok string) (_ *entry, unmatche
 	}
 	f.store(key, e, until)
 	return e, false, nil
+}
+
+// platformToken is the rule that admitted a platform token, and when the
+// token expires: what a registry token issued for it refers to (registry.go).
+type platformToken struct {
+	rule    *fedRule
+	expires time.Time
 }
 
 // fedLogAttrs are what a log line says of token t under rule: never the

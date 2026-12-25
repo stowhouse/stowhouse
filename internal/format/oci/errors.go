@@ -69,6 +69,10 @@ func WriteError(w http.ResponseWriter, status int, code, msg string) {
 	_, _ = w.Write(append(b, '\n'))
 }
 
+// WriteParseError writes err, an error of ParseRoute, as the repository's
+// handler would.
+func WriteParseError(w http.ResponseWriter, err error) { writeErr(w, err) }
+
 // writeErr writes err, an *Error from this package's parsers, with its
 // status and code.
 func writeErr(w http.ResponseWriter, err error) {

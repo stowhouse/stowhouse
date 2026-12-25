@@ -255,6 +255,9 @@ type entry struct {
 	run audit.Run
 	// workload is whose exchanged token this is, nil for any other.
 	workload *workload
+	// platform is the rule that admitted a workload's platform token, and
+	// when that token expires, nil for any other credential.
+	platform *platformToken
 	// from are the address ranges the token is accepted from; see ranges.go.
 	from sources
 	// robot marks a robot token; expires is when it stops working (zero:
@@ -332,6 +335,9 @@ type Authenticator struct {
 	// certs are the rules of auth.client_certificates, nil without them;
 	// see certs.go. Immutable after New.
 	certs *certRules
+	// registry is nil unless oci.token_auth.key_file is set; see
+	// registry.go. Immutable after New.
+	registry *registryTokens
 	// linkKey signs download links; nil without auth.download_links; see
 	// links.go. Immutable after New.
 	linkKey []byte
@@ -391,6 +397,9 @@ func New(o Options) (*Authenticator, error) {
 	}
 	a.fed.Store(fed)
 	if a.exchange, err = newExchanger(o.Config.Auth.TokenExchange); err != nil {
+		return nil, err
+	}
+	if a.registry, err = newRegistryTokens(o.Config.OCI.TokenAuth); err != nil {
 		return nil, err
 	}
 	if f := o.Config.Auth.DownloadLinks.KeyFile; f != "" {
