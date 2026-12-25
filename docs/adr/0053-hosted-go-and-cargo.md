@@ -52,6 +52,7 @@ protocols and what of the shared machinery applies.
    the registry per dependency. A group would add metadata merging for
    both formats, and for Go a second way to reach a hosted name through a
    proxy member, for no client that needs it.
+   (Groups of both formats were added by [ADR 0154](0154-format-depth.md).)
 5. **Promotion** (ADR 0035) covers both formats: a version is its files.
 6. **A version is deleted as a version.** The content API's file delete
    answers `versioned_file` for a module zip, a go.mod or a crate, as it

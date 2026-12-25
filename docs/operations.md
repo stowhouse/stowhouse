@@ -3302,9 +3302,56 @@ it has directory entries.
   else pseudo-version. Policy coordinates are `go:<module>@<version>`.
 - A token's `paths` match the module path: `git.example.com/acme/*`.
 - Publishing needs only `write`.
-- **Not done:** no checksum database, no group repositories (list the
-  repositories in `GOPROXY`), no version queries (`@branch`), no
-  `retention.order: version`, no namespace quotas.
+- **Not done:** no checksum database (name the modules in `GONOSUMDB`), no
+  version queries (`@branch`), no `retention.order: version`, no namespace
+  quotas.
+
+### Go groups
+
+A `type: group` go repository puts hosted and proxy members behind one
+`GOPROXY` URL ([ADR 0154](adr/0154-format-depth.md)); the rules of
+[Group repositories](#group-repositories) apply.
+
+```yaml
+repositories:
+  - name: go-all
+    format: go
+    type: group
+    group:
+      members: [go-internal, go]      # hosted first; go is the proxy
+      writable_member: go-internal    # optional; PUT and DELETE go to it
+      exclusive: ["git.example.com/**"]
+```
+
+```sh
+export GOPROXY=https://stowhouse.example.com/repository/go-all
+export GONOSUMDB=git.example.com     # the hosted module paths
+```
+
+- `@v/list` is the members' lists merged and sorted. A version comes from
+  the first member that has it; one that a member's policy refuses is left
+  out of the list and is not taken from a later member's list.
+- `.info`, `.mod` and `.zip` come from the first member that has the
+  version, with that member's policy, checksum database verification and
+  audit. A refusal (403) is final.
+- `@latest` is the highest version of the merged list (the highest release,
+  else pre-release). For a module that no member lists a version of, it is
+  the highest of what the members that have the module answer for
+  `@latest`.
+- A module path that a hosted member has, or had (a claim), or that
+  `group.exclusive` matches, is never asked of a proxy: a public module
+  under an internal path is neither listed nor served. Patterns match the
+  module path as the go command spells it, capitals included.
+- `/sumdb/<name>/...` is answered by the first proxy member that proxies
+  that checksum database, so the go command verifies public modules through
+  the group and needs no route to `sum.golang.org`: leave `GOSUMDB` at its
+  default (or set it to the key of the database the proxy names in
+  `go.sumdb`). Hosted modules are in no checksum database. Without
+  `GONOSUMDB` naming them the go command refuses them ("verifying module:
+  ... 404"), which is the safe failure; do not use `GOPRIVATE`, which also
+  bypasses the group.
+- A group takes no `go:` block: `private_patterns` and `sumdb` are the
+  proxy members'.
 
 ## Cargo registry
 
@@ -3415,8 +3462,51 @@ the cargo proxy repository, configured as a source replacement as before.
   came by promotion, replication or a bundle is not found until a version is
   published in the repository itself; it still resolves.
 - **Not done:** `cargo owner` and `cargo login`'s token page answer
-  404; no group repositories; no `retention.order: version`; no namespace
-  quotas.
+  404; no `retention.order: version`; no namespace quotas.
+
+### Cargo groups
+
+A `type: group` cargo repository puts hosted and proxy members behind one
+sparse index ([ADR 0154](adr/0154-format-depth.md)); the rules of
+[Group repositories](#group-repositories) apply.
+
+```yaml
+repositories:
+  - name: cargo-all
+    format: cargo
+    type: group
+    group:
+      members: [crates-internal, crates]   # hosted first
+      writable_member: crates-internal     # optional; publish and yank go to it
+      exclusive: ["acme-*"]
+```
+
+```toml
+# ~/.cargo/config.toml
+[registries.stowhouse]
+index = "sparse+https://stowhouse.example.com/repository/cargo-all/"
+
+[source.crates-io]
+replace-with = "stowhouse"
+```
+
+- `config.json` is the group's: `dl` and `api` point at the group, and
+  `auth-required` follows the group's own anonymous read.
+- An index file holds a line per version, the hosted members' first. A
+  version comes from the first member that lists it, with that member's
+  line and checksum; one that a member's policy refuses is not taken from a
+  later member. When the first member that answers refuses every version,
+  its 403 is the answer.
+- A download goes to the first member that has the version, with that
+  member's policy, checksum verification and audit.
+- A crate that a hosted member has, or had, or that `group.exclusive`
+  matches, is never asked of a proxy. A crate is known as had by the name
+  it was published under in lowercase: one first published with capitals
+  and then deleted entirely is not recognised, so list such names in
+  `group.exclusive`.
+- `cargo publish --registry stowhouse`, `cargo yank` and the delete of a
+  version go to `writable_member`. `cargo search` is answered by the first
+  hosted member; a proxy has no search.
 
 ## apt repositories
 
@@ -7008,7 +7098,7 @@ repositories:
 
 ## Group repositories
 
-A group (`type: group`, npm, PyPI, Maven, generic, oci, [helm](#helm-chart-repositories), [nuget](#nuget-repositories), [conda](#conda-channels), [rubygems](#rubygems-repositories), [terraform](#terraform-and-opentofu), [composer](#composer-php), [conan](#conan-cc), [apk](#alpine-apk-repositories), [pub](#pub-repositories-dart-and-flutter), [swift](#swift-package-registries), [apt or rpm](#apt-and-rpm-groups)) serves its `group.members`
+A group (`type: group`, npm, PyPI, [go](#go-groups), [cargo](#cargo-groups), Maven, generic, oci, [helm](#helm-chart-repositories), [nuget](#nuget-repositories), [conda](#conda-channels), [rubygems](#rubygems-repositories), [terraform](#terraform-and-opentofu), [composer](#composer-php), [conan](#conan-cc), [apk](#alpine-apk-repositories), [pub](#pub-repositories-dart-and-flutter), [swift](#swift-package-registries), [apt or rpm](#apt-and-rpm-groups)) serves its `group.members`
 from one URL: one registry or index URL for clients, hosted packages and
 proxied public ones side by side.
 

@@ -52,8 +52,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -500,6 +502,10 @@ func (h *HostedHandler) allowed(w http.ResponseWriter, r *http.Request, rt route
 	if err != nil {
 		h.hosted.Fail(w, r, c, err)
 		return nil, 0, false
+	}
+	if format.GroupRead(r, h.repo) && len(refused) > 0 {
+		// A group does not take these from a later member (ADR 0154).
+		format.SetList(w.Header(), format.HeaderRefusedVersions, slices.Sorted(maps.Keys(refused)))
 	}
 	out := make(map[string]time.Time, len(stored))
 	for _, v := range stored {

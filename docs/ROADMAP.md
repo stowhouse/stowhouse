@@ -244,7 +244,7 @@ and metalink answers, opt-in SHA-1-only repositories and Range requests) and hos
 `updateinfo` and `comps` listed in it, no sqlite metadata), and hosted Go and
 Cargo (ADR 0053: module zips by PUT behind the GOPROXY protocol, `cargo
 publish`, `cargo yank` and `cargo search` (ADR 0132) with a generated sparse index; no checksum database
-and no groups for either); folders of a hosted generic repository as a zip or
+for hosted modules; groups of both since ADR 0154); folders of a hosted generic repository as a zip or
 tar, and listed and deleted recursively (ADR 0018, amendment); apt and rpm groups (ADR 0059: hosted and proxy members
 behind one URL, indexes merged and signed with the group's own key, a public
 package under an internal name never served; source packages, `updateinfo` and `comps`
