@@ -10,10 +10,13 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stowhouse/stowhouse/internal/auth"
+	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
+	"github.com/stowhouse/stowhouse/internal/meta"
 )
 
 const gitlfsConfig = `version: 1
@@ -43,8 +46,9 @@ auth:
 func gitlfsToken(name string) string { return "stw_gitlfs_" + name }
 
 type gitlfsWorld struct {
-	t *testing.T
-	r *running
+	t     *testing.T
+	r     *running
+	store *fakeStore
 }
 
 func gitlfsStart(t *testing.T) *gitlfsWorld {
@@ -57,9 +61,10 @@ func gitlfsStart(t *testing.T) *gitlfsWorld {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := start(t, fakeOptions(cfg, newFakeStore()))
+	store := newFakeStore()
+	r := start(t, fakeOptions(cfg, store))
 	r.waitReady(t)
-	return &gitlfsWorld{t: t, r: r}
+	return &gitlfsWorld{t: t, r: r, store: store}
 }
 
 // do sends a request as git-lfs does: Basic credentials, the token as the
@@ -210,6 +215,22 @@ func TestGitLFSObjects(t *testing.T) {
 		t.Errorf("download batch in another project = %+v", got)
 	}
 	w.want(404, http.MethodPost, "lfs/acme/other/objects/"+oid+"/verify", "writer", fmt.Sprintf(`{"oid":%q,"size":%d}`, oid, len(data)))
+
+	// A file that something other than an upload placed at an object's
+	// path, with other content, is not the object: no route serves it.
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if _, err := w.store.PutHosted(t.Context(), meta.HostedPublish{Repo: "lfs", Name: "acme/app", Time: at, Actor: "import",
+		Version: &meta.HostedVersion{Version: otherOID},
+		Files:   []meta.HostedFile{{Path: gitlfs.StoredPath("acme/app", otherOID), Digest: blob.Sum(data), Size: int64(len(data)), SHA1: make([]byte, 20), ContentType: "application/octet-stream"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.want(404, http.MethodGet, "lfs/acme/app/objects/"+otherOID, "reader", nil)
+	w.want(404, http.MethodGet, "lfs/acme/app/objects/"+otherOID, "reader", nil, "Range", "bytes=0-3")
+	w.want(404, http.MethodPost, "lfs/acme/app/objects/"+otherOID+"/verify", "writer", fmt.Sprintf(`{"oid":%q,"size":%d}`, otherOID, len(data)))
+	if got := w.batch(200, "lfs/acme/app", "reader", "download", otherOID, len(data)); got.Objects[0].Error == nil || got.Objects[0].Error.Code != 404 {
+		t.Errorf("download batch of a planted file = %+v", got)
+	}
 
 	for _, want := range []string{`"action":"hosted_publish"`, `"coords":"gitlfs:acme/app@` + oid + `"`, `"action":"serve"`} {
 		if !strings.Contains(w.r.audit.String(), want) {

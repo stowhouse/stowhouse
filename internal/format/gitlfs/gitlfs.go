@@ -187,6 +187,14 @@ func ValidOID(oid string) bool {
 // StoredPath is the path of the hosted file that is object oid of project.
 func StoredPath(project, oid string) string { return project + "/objects/" + oid }
 
+// HostedFilePath reports whether path is where a gitlfs repository keeps
+// the object version of the project name: what a bundle import checks,
+// since the handler serves and authorizes an object as its path says.
+func HostedFilePath(name, version, path string) bool {
+	project, ok := Project(name)
+	return ok && project == name && ValidOID(version) && path == StoredPath(name, version)
+}
+
 // IsBatch reports whether r, by its escaped path below the mount, is a
 // batch request: a POST that only reads when its operation is download.
 // The handler authorizes it by the operation in its body, so the server

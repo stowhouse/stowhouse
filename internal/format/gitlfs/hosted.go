@@ -140,7 +140,8 @@ func (h *Handler) endpoint(r *http.Request, project string) string {
 	return format.RepoURL(r, h.deps.BaseURL, h.deps.TrustedProxies, h.repo) + "/" + strings.Join(segs, "/")
 }
 
-// stored returns the object oid of project, or found false.
+// stored returns the object oid of project, or found false. A file at the
+// object's path with other content is not the object.
 func (h *Handler) stored(ctx context.Context, project, oid string) (f meta.HostedFile, found bool, err error) {
 	f, err = h.deps.Hosted.GetHostedFile(ctx, h.repo, StoredPath(project, oid))
 	switch {
@@ -148,6 +149,11 @@ func (h *Handler) stored(ctx context.Context, project, oid string) (f meta.Hoste
 		return f, false, nil
 	case err != nil:
 		return f, false, fmt.Errorf("gitlfs: object %s of %s/%s: %w", oid, h.repo, project, err)
+	case f.Digest.Hex() != oid:
+		// Not stored by an upload, which checks: an import or a restore
+		// placed other content here. It is not the object.
+		h.log.ErrorContext(ctx, "gitlfs: a stored file is not the object its path names", "repo", h.repo, "path", f.Path, "digest", f.Digest.String())
+		return f, false, nil
 	}
 	return f, true, nil
 }
@@ -257,29 +263,33 @@ func (h *Handler) download(w http.ResponseWriter, r *http.Request, rf ref) {
 	hdr.Set("Accept-Ranges", "bytes")
 	hdr.Set("Cache-Control", "no-cache")
 	format.Sandbox(hdr)
+	if err := h.hosted.Authorize(r, auth.ActionRead, rf.project); err != nil {
+		h.hosted.Fail(w, r, c, err)
+		return
+	}
+	f, found, err := h.stored(r.Context(), rf.project, rf.oid)
+	switch {
+	case err != nil:
+		h.hosted.Fail(w, r, c, err)
+		return
+	case !found:
+		writeError(w, http.StatusNotFound, "the object is not in this project")
+		return
+	}
 	if v := r.Header.Get("Range"); v != "" && r.Method == http.MethodGet {
-		if h.downloadRange(w, r, rf, c, v) {
+		if h.downloadRange(w, r, f, c, v) {
 			return
 		}
 	}
 	h.hosted.ServeFile(w, r, StoredPath(rf.project, rf.oid), "application/octet-stream", c)
 }
 
-// downloadRange answers the byte range v of an object, for a download the
+// downloadRange answers the byte range v of the object f, for a download the
 // client resumes, and reports whether it answered: not for a range it
 // does not honour, which gets the whole object.
-func (h *Handler) downloadRange(w http.ResponseWriter, r *http.Request, rf ref, c coord.Coordinates, v string) bool {
+func (h *Handler) downloadRange(w http.ResponseWriter, r *http.Request, f meta.HostedFile, c coord.Coordinates, v string) bool {
 	ctx := r.Context()
-	if err := h.hosted.Authorize(r, auth.ActionRead, rf.project); err != nil {
-		h.hosted.Fail(w, r, c, err)
-		return true
-	}
-	f, found, err := h.stored(ctx, rf.project, rf.oid)
-	if err != nil {
-		h.hosted.Fail(w, r, c, err)
-		return true
-	}
-	if !found || !format.IfRange(r.Header.Get("If-Range"), `"`+f.Digest.Hex()+`"`, time.Time{}) {
+	if !format.IfRange(r.Header.Get("If-Range"), `"`+f.Digest.Hex()+`"`, time.Time{}) {
 		return false
 	}
 	br, ok, satisfiable := format.ParseByteRange(v, f.Size)

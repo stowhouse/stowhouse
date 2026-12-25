@@ -137,6 +137,16 @@ func SplitStoredPath(name, rev, stored string) (path string, ok bool) {
 	return strings.CutPrefix(stored, name+"/resolve/"+rev+"/")
 }
 
+// HostedFilePath reports whether path is where a hosted repository keeps a
+// file of revision version of the model or dataset name: what a bundle
+// import checks, since the handler serves, authorizes and judges a file as
+// its path says.
+func HostedFilePath(name, version, path string) bool {
+	_, repo := SplitName(name)
+	file, ok := SplitStoredPath(name, version, path)
+	return ok && validRepo(repo) && ValidHostedRevision(version) && ValidPath(file)
+}
+
 // ValidHostedRevision reports whether rev can name a hosted revision:
 // letters, digits, '.', '_' and '-', starting with a letter or digit, and
 // not the 40 hex digits of a commit id.
