@@ -60,6 +60,9 @@ func (s *Store) CreateRobotToken(_ context.Context, t meta.RobotToken) (meta.Rob
 	if r.byName == nil {
 		r.byName = map[string]meta.RobotToken{}
 	}
+	if t.Project != "" && !s.projectExists(t.Project) {
+		return meta.RobotToken{}, notFound("create robot token %q: project %q", t.Name, t.Project)
+	}
 	if t.OwnerUserID != 0 && s.userDisabled(t.OwnerUserID) {
 		return meta.RobotToken{}, fmt.Errorf("create robot token %q: owner user %d: %w", t.Name, t.OwnerUserID, meta.ErrOwnerDisabled)
 	}

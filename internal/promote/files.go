@@ -313,7 +313,7 @@ func (s *Service) promoteFile(ctx context.Context, c Caller, req fileRequest, cs
 		ErrConflict, req.to, req.toPath, dst.Config.Hosted.Deployment)
 	p := meta.FilePromotion{From: req.from, To: req.to, Path: req.path, ToPath: req.toPath, Expect: file,
 		Move: req.move, Redeploy: redeploy, Actor: c.Principal, Time: s.now(),
-		MaxBytes: dst.Config.QuotaBytes(), NamespaceMaxBytes: dst.Config.NamespaceQuotas()}
+		MaxBytes: s.maxBytes(dst), NamespaceMaxBytes: dst.Config.NamespaceQuotas()}
 	failed := func(err error) error {
 		var exists *meta.ExistsError
 		var qe *meta.QuotaError

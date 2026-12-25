@@ -324,6 +324,9 @@ type Options struct {
 	// SCIM stores what provisioning clients provision (ADR 0141). Nil:
 	// RoleBindings itself when it is such a store; else provisioning fails.
 	SCIM meta.SCIM
+	// Projects stores projects (ADR 0156). Nil: RoleBindings itself when
+	// it is such a store; else the project operations fail.
+	Projects meta.Projects
 }
 
 // PasswordHasher hashes a new password; *users.Hasher is one.
@@ -371,6 +374,8 @@ type Service struct {
 	customRoles meta.CustomRoles
 	groups      meta.UserGroups
 	scim        meta.SCIM
+	// projects is nil without roles.
+	projects meta.Projects
 }
 
 // New returns a Service for o.
@@ -400,6 +405,10 @@ func New(o Options) (*Service, error) {
 		s.scim = o.SCIM
 		if sc, ok := s.roles.(meta.SCIM); ok && s.scim == nil {
 			s.scim = sc
+		}
+		s.projects = o.Projects
+		if ps, ok := s.roles.(meta.Projects); ok && s.projects == nil {
+			s.projects = ps
 		}
 	}
 	if s.now == nil {
@@ -621,6 +630,15 @@ func (s *Service) update(ctx context.Context, actor, name string, version int64,
 	}
 	if err := s.checkGroupBindings(ctx, eff); err != nil {
 		return Repository{}, err
+	}
+	if key, _, err := s.ProjectOf(ctx, name); err != nil {
+		return Repository{}, err
+	} else if key != "" {
+		// Whoever changes it: a group of a project has only members its
+		// project may read (ADR 0156).
+		if err := s.checkProjectGroup(ctx, key, eff); err != nil {
+			return Repository{}, err
+		}
 	}
 	before := s.storedRepository(ctx, eff)
 	m, err := s.store.UpdateRuntimeRepository(ctx, meta.RuntimeRepositoryWrite{

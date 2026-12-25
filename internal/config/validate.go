@@ -85,6 +85,7 @@ func (c *Config) validate(v *validator) error {
 	v.auth(c)
 	v.ui(c)
 	v.scim(c)
+	v.projects(c)
 	v.runtimeRepositories(&c.RuntimeRepositories, c)
 	v.upstreamCredentials(&c.UpstreamCredentials)
 	v.signingKeys(c)

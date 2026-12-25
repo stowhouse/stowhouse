@@ -209,6 +209,13 @@ type Identity struct {
 	// now. Without a list of those (no Options.Tokens), only for the names
 	// a grant spells out. Do not change it.
 	GrantedActions map[string]meta.RoleActions
+	// Projects are the projects the user is a member of, by key (ADR
+	// 0156): whether as their administrator, and which repositories are
+	// each one's now. What a membership allows on those repositories is in
+	// RepositoryRoles and Grants already. Nil while projects.enabled is
+	// off, for a token caller and for a user in no project. Do not change
+	// it.
+	Projects map[string]meta.ProjectAccess
 	// GrantRepositories are the names of the repositories some grant of
 	// Grants is on, limited to paths or not, sorted: those found as
 	// GrantedActions finds them. They are for a form to offer; they decide
@@ -261,6 +268,34 @@ func (id Identity) BoundRepositories() []string {
 	}
 	slices.Sort(out)
 	return slices.Compact(out)
+}
+
+// AdministersProject reports whether the caller's membership makes them
+// an administrator of the project key. It does not look at Role.
+func (id Identity) AdministersProject(key string) bool { return id.Projects[key].Admin }
+
+// AdministeredProjects returns the keys of the projects the caller
+// administers, sorted.
+func (id Identity) AdministeredProjects() []string {
+	out := []string{}
+	for key, p := range id.Projects {
+		if p.Admin {
+			out = append(out, key)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// AdministeredProjectOf returns the key of the project the caller
+// administers that the repository repo is in now, or "".
+func (id Identity) AdministeredProjectOf(repo string) string {
+	for key, p := range id.Projects {
+		if p.Admin && slices.Contains(p.Repositories, repo) {
+			return key
+		}
+	}
+	return ""
 }
 
 // HasBindings reports whether some binding of the caller grants something
@@ -404,6 +439,9 @@ type Manager struct {
 	// inFile tells the file's repositories when auth.repository_roles is
 	// on; nil when it is off.
 	inFile func(repo string) bool
+	// projects is projects.enabled: whether a membership of a project
+	// counts (ADR 0156).
+	projects bool
 	// local is local sign-in, nil unless ui.local_users.enabled.
 	local *localSignIn
 	// directory is sign-in through ui.ldap, nil without it.
@@ -468,6 +506,7 @@ func New(o Options) (*Manager, error) {
 	}
 	if o.Config.Auth.RepositoryRoles.Enabled {
 		m.inFile = o.Config.DeclaresRepository
+		m.projects = o.Config.Projects.Enabled
 	}
 	if !m.secure {
 		m.cookieName, m.loginName = InsecureCookieName, insecureLogin
@@ -900,6 +939,10 @@ func (m *Manager) access(b meta.BoundRoles) meta.Access {
 	if m.inFile == nil {
 		return meta.Access{}
 	}
+	if !m.projects {
+		// A membership of a project gives nothing while projects are off.
+		b = b.WithoutProjects()
+	}
 	return b.Access(m.inFile)
 }
 
@@ -1199,7 +1242,7 @@ func (m *Manager) Identify(r *http.Request) (Identity, error) {
 	}
 	granted, on := m.granted(s.access)
 	return Identity{Principal: s.Subject, Name: s.Name, Email: s.Email, Role: oidc.Role(s.Role), RepositoryRoles: s.access.Roles,
-		Grants: s.access.Grants, GrantedActions: granted, GrantRepositories: on,
+		Grants: s.access.Grants, GrantedActions: granted, GrantRepositories: on, Projects: s.access.Projects,
 		Via: ViaSession, CSRFToken: s.CSRFToken, ExpiresAt: s.ExpiresAt, UserID: s.UserID, SessionID: s.ID}, nil
 }
 

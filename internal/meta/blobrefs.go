@@ -94,6 +94,8 @@ var NotBlobRefColumns = []NotBlobRefColumn{
 	{Table: "gc_takeovers", Column: "digest", Reason: "GC's own bookkeeping"},
 	{Table: "blob_scrub", Column: "position", Reason: "where the scrub stands, not a use of the blob"},
 	{Table: "blob_scrub_findings", Column: "digest", Reason: "a problem found with a blob, which its own references keep"},
+	{Table: "project_repositories", Column: "shared_all", Reason: "whether a repository is shared with every project (ADR 0156); \"sha\" is in the name only"},
+	{Table: "project_repositories", Column: "shared_with", Reason: "the keys of the projects a repository is shared with (ADR 0156), not digests"},
 }
 
 // refMatch is the predicate of column c naming the digest expression e.

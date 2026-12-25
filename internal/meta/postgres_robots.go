@@ -16,7 +16,7 @@ import (
 )
 
 //nolint:gosec // Column names, not a credential.
-const robotTokenColumns = `id, name, sha256, repositories, scopes, paths, expires_at, created_at, created_by, revoked_at, last_used_at, owner_user_id, grants, rotated_at, previous_sha256, previous_expires_at, allowed_cidrs`
+const robotTokenColumns = `id, name, sha256, repositories, scopes, paths, expires_at, created_at, created_by, revoked_at, last_used_at, owner_user_id, grants, rotated_at, previous_sha256, previous_expires_at, allowed_cidrs, project`
 
 func scanRobotToken(row pgx.Row) (RobotToken, error) {
 	var t RobotToken
@@ -25,12 +25,13 @@ func scanRobotToken(row pgx.Row) (RobotToken, error) {
 	var expires, revoked, used, rotated, previousExpires pgtype.Timestamptz
 	var owner pgtype.Int8
 	var grants []byte
+	var project pgtype.Text
 	if err := row.Scan(&t.ID, &t.Name, &digest, &t.Repositories, &t.Scopes, &t.Paths,
 		&expires, &created, &t.CreatedBy, &revoked, &used, &owner, &grants,
-		&rotated, &previous, &previousExpires, &t.AllowedCIDRs); err != nil {
+		&rotated, &previous, &previousExpires, &t.AllowedCIDRs, &project); err != nil {
 		return RobotToken{}, err
 	}
-	t.OwnerUserID = owner.Int64
+	t.OwnerUserID, t.Project = owner.Int64, project.String
 	if grants != nil {
 		if err := json.Unmarshal(grants, &t.Grants); err != nil {
 			return RobotToken{}, fmt.Errorf("robot token %q: grants: %w", t.Name, err)
@@ -84,15 +85,26 @@ func (s *Postgres) CreateRobotToken(ctx context.Context, t RobotToken) (RobotTok
 				return err
 			}
 		}
+		var project any
+		if t.Project != "" {
+			// Locked against DeleteProject, which revokes the project's
+			// tokens: it has either deleted the project before this reads
+			// it, or revokes this token.
+			var one int
+			if err := tx.QueryRow(ctx, `SELECT 1 FROM projects WHERE key = $1 FOR KEY SHARE`, t.Project).Scan(&one); err != nil {
+				return wrapRead(err, "%s: project %q", what, t.Project)
+			}
+			project = t.Project
+		}
 		paths := t.Paths
 		if paths == nil {
 			paths = []string{}
 		}
 		r, err := scanRobotToken(tx.QueryRow(ctx, `INSERT INTO robot_tokens
-			(name, sha256, repositories, scopes, paths, expires_at, created_at, created_by, owner_user_id, grants, allowed_cidrs)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING `+robotTokenColumns,
+			(name, sha256, repositories, scopes, paths, expires_at, created_at, created_by, owner_user_id, grants, allowed_cidrs, project)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING `+robotTokenColumns,
 			t.Name, digest, repos, scopes, paths, nullTime(t.ExpiresAt), toDB(t.CreatedAt), t.CreatedBy,
-			nullID(t.OwnerUserID), grants, t.AllowedCIDRs))
+			nullID(t.OwnerUserID), grants, t.AllowedCIDRs, project))
 		if pgErr := (*pgconn.PgError)(nil); errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return fmt.Errorf("meta: %s: name or digest already exists: %w", what, ErrConflict)
 		}

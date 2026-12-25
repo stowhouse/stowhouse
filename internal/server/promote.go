@@ -40,7 +40,7 @@ func rawHandler(repo config.Repository, h http.Handler) http.Handler {
 
 // newPromotions builds the promotion service (ADR 0035).
 func (s *Server) newPromotions() *promote.Service {
-	return promote.New(promote.Options{Repositories: promoteRepos{s}, Store: s.meta, Blobs: s.blobs, Audit: s.audit, Logger: s.log})
+	return promote.New(promote.Options{Repositories: promoteRepos{s}, Store: s.meta, Blobs: s.blobs, Audit: s.audit, Logger: s.log, QuotaCap: s.quotaCap})
 }
 
 // mountPromotions mounts promote.Path. It authenticates with the

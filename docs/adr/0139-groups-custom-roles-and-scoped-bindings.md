@@ -168,13 +168,20 @@ is "is this scope within that one", on the same patterns. Nothing stored here
 would have to change: `role_bindings` would gain a nullable `project_id`, and
 `user_groups` likewise.
 
+*Amended 2026-12-25:* projects are ADR 0156, built differently: a row per
+repository instead of patterns, memberships instead of scoped bindings, and
+no `project_id` on bindings or groups.
+
 ## What was deliberately not built
 
 - **SCIM, SAML, WebAuthn.** Out of scope. Groups have a stable id, an
   `external_id` and a store interface (`meta.UserGroups`) for SCIM to use.
   *Amended 2026-12-25:* SCIM is ADR 0141, which uses exactly these; SAML is
   ADR 0138.
-- **A `manage` action**, above.
+- **A `manage` action**, above. *Amended 2026-12-25:* still none; ADR 0156
+  lets a project's administrator change the repositories of their project,
+  as a membership checked by the admin API and within limits, not as an
+  action a role can hold.
 - **Token scopes for `annotate`, `promote` and `audit`** alone.
 - **Paths in the API and UI**, above; and **paths on reads through a proxy or
   group repository**, where the guard has no path, as for tokens (ADR 0020).

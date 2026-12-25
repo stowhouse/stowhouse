@@ -254,6 +254,15 @@ only once every replica runs this release; the Helm chart refuses both formats
 with an older image tag. See [Hugging Face repositories](#hugging-face-repositories)
 and [Git LFS repositories](#git-lfs-repositories).
 
+**Unreleased: projects (migration 0079)**
+([ADR 0156](adr/0156-projects-and-delegated-administration.md)). The migration
+adds the empty tables `projects`, `project_repositories` and `project_members`
+and the nullable column `robot_tokens.project`; nothing existing is touched.
+Nothing changes until `projects.enabled` is set. A replica of the previous
+release refuses a configuration with a `projects` block and gives a
+membership nothing, so turn it on once every replica runs this release; the
+Helm chart refuses the key with an older image tag. See [Projects](#projects).
+
 **Unreleased: SCIM provisioning (migration 0073)**
 ([ADR 0141](adr/0141-scim-provisioning.md)). The migration adds the empty
 table `scim_users` and the nullable columns `users.provisioned_by` and
@@ -9115,6 +9124,88 @@ paths, reads through a proxy or group repository are not limited by path.
 A custom role that a binding names cannot be deleted (409 `in_use`).
 Deleting a user group deletes the bindings on it. With the key off, groups,
 roles and bindings can be read and deleted, and nothing else.
+
+#### Projects
+
+A project is a set of repositories with its own members and its own
+administrators, who manage it without a role on the registry
+([ADR 0156](adr/0156-projects-and-delegated-administration.md)). Off by
+default; it needs `auth.repository_roles.enabled` and the admin API.
+
+```yaml
+auth:
+  repository_roles: {enabled: true}
+projects:
+  enabled: true
+  repositories:                      # what a project's administrator may make
+    formats: [npm, pypi, generic]    # default: every format
+    types: [hosted, group, proxy]    # default: hosted and group
+    upstreams:                       # the only upstream.url a project's proxy may have
+      - https://registry.npmjs.org
+      - https://pypi.org
+    required_policy: [no-malware]    # rules every such repository lists first
+```
+
+**Set the limits before the first project.** A proxy fetches from the address
+its administrator names, from inside your network, and serves what it finds:
+leave `proxy` out of `types`, or list the upstreams you accept. There is no
+setting for "any upstream". A project's administrator can never set upstream
+credentials, an egress proxy, artifact hosts, certificates, `anonymous_read`,
+`dry_run` or replication; create such a repository as an admin, assign it,
+and the project changes the rest. They add rules to a repository and remove
+none.
+
+**Making a project** (admin; `POST /api/v1/projects` or Projects in the web
+UI): a key of 2 to 16 lowercase letters and digits, which never changes; a
+name; optionally `quota_bytes` over all its repositories and
+`max_repositories`. Then add the first administrator: a user group with the
+role `admin` (`POST /api/v1/projects/{key}/members`). Use a group provisioned
+over SCIM or mapped from an identity provider's group, so the team's lead is
+whoever the identity provider says; the page marks such groups. Existing
+repositories are assigned by an admin, whatever their name
+(`PUT /api/v1/projects/{key}/assignments/{name}`); new ones are created in the
+project and are named `<key>-…`.
+
+**What members get.** A member's role (`reader`, `publisher`, `maintainer` or
+a custom role) counts on every repository of the project from their next
+request. `admin` is the project's administrator: a maintainer of its
+repositories who also creates, changes and deletes its runtime repositories,
+manages its members, binds roles on single repositories of it, mints its
+tokens and shares its repositories. They sign in to the web UI (or use a
+session); a token never administers a project. On the registry's own pages
+and routes they are anyone with roles on some repositories: no users, no
+rules, no roles, no other project (its key answers 404).
+
+**Sharing.** `PUT /api/v1/projects/{key}/repositories/{name}/sharing` with
+`{"all": true}` or `{"projects": ["ops"]}` lets the members of other projects
+read the repository and lets a group repository of those projects include
+it. A group of a project takes only repositories of the project or shared
+with it; ending a share a group still uses answers 409 and names the group.
+
+**Tokens.** `POST /api/v1/projects/{key}/tokens` makes a token named
+`<key>-…` for repositories of the project named one by one, with `read`,
+`write` and `delete`. It stops for a repository that leaves the project, and
+deleting the project revokes it.
+
+**Quota.** `quota_bytes` is checked beside each repository's own quota on
+uploads and promotions, against usage read every 15 seconds, so it can be
+passed by what arrives in that time. Restoring from the trash, bundle import
+and replication do not check it. `GET /api/v1/projects/{key}/usage` and the
+project's page show the usage; metrics are
+`stowhouse_project_usage_bytes`, `stowhouse_project_quota_bytes` and
+`stowhouse_project_repositories`, by `project`. Alert on usage over 90% of
+the quota.
+
+**Audit.** Every change of a project, its repositories' places, shares and
+members is an audit event (`project_*`), read with
+`GET /api/v1/projects/{key}/audit` and forwarded like any other.
+
+**Rollback.** Set `projects.enabled: false` and restart: the routes answer
+404, memberships and project tokens give nothing, no project quota applies,
+and people who had only a membership are signed out without being disabled.
+Repositories made in a project stay, as runtime repositories an admin
+manages. The rows stay and count again when it is turned back on. To go back
+to the previous release, remove the `projects` block first.
 
 #### Provisioning with SCIM
 

@@ -427,6 +427,24 @@ func (r *rights) within(most *rights) rights {
 	return out
 }
 
+// namedOnly returns the scopes of keep that r's grants give by name on
+// each of repos, and nothing else: no grant on "*", no scope about the
+// registry, no scoped grant. It is what a project's token may do (ADR
+// 0156): repos are the project's.
+func (r *rights) namedOnly(repos []string, keep scopeSet) rights {
+	var out rights
+	for _, repo := range repos {
+		if s := r.named[repo] & keep; s != 0 {
+			if out.named == nil {
+				out.named = map[string]scopeSet{}
+			}
+			out.named[repo] = s
+			out.held |= s
+		}
+	}
+	return out
+}
+
 // only returns r without any scope that is not in keep.
 func (r rights) only(keep scopeSet) rights {
 	out := rights{all: r.all, everywhere: r.everywhere & keep, held: r.held & keep}
