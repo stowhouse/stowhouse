@@ -155,6 +155,9 @@ existing row, not just refuses a new one; personal tokens expire after N days
 with no owner sign-in (default for the owner to set, recommended 30), and the
 "capped by role at use" check reads that row. Anything stronger needs SCIM,
 which is out of scope, and this ADR says so rather than imply otherwise.
+*Amended 2026-12-25:* SCIM is ADR 0141. A user that a SCIM client provisioned
+is not disabled by a sign-in that matches no role, only refused: the identity
+provider says whether they are active.
 *Amended 2026-12-22:* Entra group overage (`_claim_names` names the groups
 claim) is not "matches no role": the role is unknown, so the sign-in is
 refused and the row left alone. v0.10.0 disabled such a person. A token

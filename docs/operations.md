@@ -244,6 +244,19 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
+**Unreleased: SCIM provisioning (migration 0073)**
+([ADR 0141](adr/0141-scim-provisioning.md)). The migration adds the empty
+table `scim_users` and the nullable columns `users.provisioned_by` and
+`user_groups.managed_by`; nothing existing is touched. Nothing changes until
+`scim.enabled` is set. A replica of the previous release answers 404 at
+`/scim/v2`, lets an admin change a group a provisioning client manages, and
+disables a provisioned user who signs in before they have access, so enable
+SCIM once every replica runs this release. Nothing needs removing before a
+rollback: the previous release ignores the columns and the table, and the
+`scim` scope of a token in the file is unknown to it, so take the block and
+the token out of the file first. See
+[Provisioning with SCIM](#provisioning-with-scim).
+
 **Unreleased: user groups, custom roles and role bindings with a scope
 (migration 0069)**
 ([ADR 0139](adr/0139-groups-custom-roles-and-scoped-bindings.md)). The
@@ -8423,6 +8436,111 @@ A custom role that a binding names cannot be deleted (409 `in_use`).
 Deleting a user group deletes the bindings on it. With the key off, groups,
 roles and bindings can be read and deleted, and nothing else.
 
+#### Provisioning with SCIM
+
+An identity provider can create users and groups here before anybody signs
+in, and deactivate a person the moment they leave
+([ADR 0141](adr/0141-scim-provisioning.md)). stowhouse serves SCIM 2.0 at
+`<base_url>/scim/v2`; it is off by default and needs
+`auth.repository_roles.enabled`.
+
+```yaml
+auth:
+  repository_roles: {enabled: true}
+  tokens:
+    - name: scim-okta
+      sha256: "<stowhouse token hash>"    # the provider gets the token itself
+      repositories: ["*"]
+      scopes: [scim]                      # this scope and no other
+      allowed_cidrs: [203.0.113.0/24]     # optional: the provider's addresses
+scim:
+  enabled: true
+  clients:
+    - name: okta                          # "scim:okta" in the audit log
+      token: scim-okta
+      issuer: https://example.okta.com    # ui.oidc.issuer, an issuer of ui.oidc_providers, or saml:<name>
+      subject_attribute: externalId       # externalId or userName; see below
+```
+
+The token can also be a service token made with `POST /api/v1/tokens`
+(`{"name": "scim-okta", "repositories": ["*"], "scopes": ["scim"]}`); a
+personal token cannot have the scope. The `scim` scope opens `/scim/v2` and
+nothing else, and nothing else opens `/scim/v2`: an admin token is answered
+403 there. Rotate it as any token. A reverse proxy or Ingress that routes by
+path must route `/scim/v2/` to stowhouse.
+
+**`subject_attribute` decides whether provisioning works.** A provisioned
+user is the single sign-on user of `issuer` whose subject equals the value of
+this SCIM attribute, exactly. The subject is what the provider sends when the
+person signs in: the `sub` claim with OpenID Connect, the NameID (or the
+attribute named by the provider's `subject_attribute`) with SAML. Look at a
+user who has already signed in (*Users* in the UI shows the subject), find
+which SCIM attribute your provider fills with the same value, and name it. If
+they differ, people are provisioned as users nobody ever signs in as: the
+person is "not authorised" although their provisioned user has access. The
+value cannot be changed on an existing user (400 `mutability`); delete and
+create the user at the provider instead.
+
+**What the provider controls.**
+
+| At the provider | Here |
+|---|---|
+| A user is assigned | A user with no role, shown as provisioned by SCIM. Somebody who signed in before keeps their row and what is on it |
+| A user is deactivated (`active: false`) or unassigned | The user is disabled, their sessions end at the next request on every replica, and their personal tokens are revoked: at once on the replica that took the request, within `runtime_repositories.poll_interval` on the others |
+| A user is activated again | They may sign in again. Sessions and tokens do not come back |
+| A user is deleted (`DELETE`) | Disabled as above, then deleted as *Delete user* does: the row stays for the audit log with no role, token, binding or group |
+| A group is pushed | A user group managed by the client: its name and members change only through the provider. A change of members counts at the member's next request |
+| A group is deleted | The group goes with the role bindings on it |
+
+**What you control.** A provisioned group gives nothing until an admin puts a
+role binding on it (*Access*, or `POST /api/v1/role-bindings` with its
+`group_id`), and a provisioned user who is in no bound group and in none of
+the provider's admin or viewer groups cannot sign in yet. SCIM never gives the
+admin or viewer role, never creates a local user and never sets a password.
+A group made by hand is invisible to the client, and a pushed group with the
+name of one is refused (409). A managed group has no mappings from claim
+values; to combine both, bind both groups.
+
+**The provider wins.** It can deactivate the last admin, and it can enable a
+user you disabled by hand. To keep a provisioned person out, remove them at
+the provider. Keep a break-glass local admin or an admin token, and alert on
+`user_disable` events whose principal starts with `scim:`.
+
+**Okta.** Add SCIM provisioning to the application people sign in to
+stowhouse with: SCIM version 2.0, connector base URL `<base_url>/scim/v2`,
+authentication mode HTTP Header with the token as the bearer token. Okta
+deactivates with a PATCH of `active` and pushes group members with PATCH; both
+forms are supported. The `sub` of an Okta ID token is the Okta user id
+(`00u...`), and Okta's SCIM documentation shows that id in `externalId` of the
+user it creates; check in the integration's attribute mappings that yours
+sends it before setting `subject_attribute: externalId`.
+
+**Microsoft Entra ID.** In the enterprise application's *Provisioning*, the
+tenant URL is `<base_url>/scim/v2` and the secret token is the token. Entra's
+requests are accepted with or without its `aadOptscim062020` flag (it sends
+`"active": "False"` as a string without it). The OpenID Connect `sub` Entra
+issues is specific to the application and is not something its provisioning
+can send, so the join does not work over OpenID Connect; sign people in with
+SAML (`ui.saml_providers`) and make the SAML subject and a SCIM attribute the
+same value, for example NameID and `userName` both the user principal name
+with `issuer: "saml:<name>"` and `subject_attribute: userName`. Entra
+deactivates a user first and sends `DELETE` only when the account is removed
+for good.
+
+**Not supported:** bulk operations, sorting, ETags, `/Me`, `/.search`,
+filters other than `eq` joined by `and`, the enterprise extension, nested
+groups, and changing passwords. `GET /scim/v2/ServiceProviderConfig` says the
+same to the client. A request is limited to 1 MiB and 10 000 members.
+
+**Watching it.** `stowhouse_scim_requests_total{client,resource,operation,status}`
+counts requests; a run of 401 or 403 means the token or `scim.clients` is
+wrong, 409 `uniqueness` that the provider is creating what exists, and 400
+that it sends something not supported (the error body says what). Every
+change is in the audit log with principal `scim:<client>`: `user_provision`
+(with `adopted=true` when the person had signed in before),
+`user_provision_update`, `user_disable`, `user_enable`, `user_delete`,
+`token_revoke` and the `user_group_*` events.
+
 ### Client configuration
 
 Every client sends the token in the `Authorization` header. stowhouse
@@ -12811,6 +12929,12 @@ Custom roles and user groups (ADR 0139) are audited as `custom_role_create`,
 `user_group_member_remove` (`coords` `usergroup:<name>`; `group`, the
 mappings and for members `user_id` in `reason`; a delete also says how many
 members and `role_bindings` went with it). The admin is the `principal`.
+
+Provisioning over SCIM (ADR 0141) is audited as `user_provision` (a client
+made or adopted a user; `client`, `user_name`, `external_id` and `adopted` in
+`reason`) and `user_provision_update`, and as the same `user_disable`,
+`user_enable`, `user_delete`, `token_revoke` and `user_group_*` events an
+admin's change writes. The `principal` is `scim:<client>`.
 
 What is recorded:
 

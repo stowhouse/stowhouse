@@ -391,6 +391,10 @@ type userGroupPage struct {
 	General      []string
 	// MemberError is why a member was not added.
 	MemberError string
+	// ManagedLive is whether the SCIM client that manages the group
+	// (Group.ManagedBy, ADR 0141) is still configured: the group cannot
+	// be deleted here then.
+	ManagedLive bool
 }
 
 type userGroupMemberRow struct {
@@ -456,6 +460,9 @@ func (h *Handler) loadUserGroup(w http.ResponseWriter, r *http.Request, id sessi
 	}
 	p := userGroupPage{rolesState: h.rolesState(), Group: g, Errors: map[string]string{},
 		Form: userGroupForm{Name: g.Name, Description: g.Description, ExternalID: g.ExternalID, Mappings: formatMappings(g.Mappings)}}
+	if g.ManagedBy != "" {
+		_, p.ManagedLive = h.cfg.SCIMClientNamed(g.ManagedBy)
+	}
 	members, err := h.svc.ListUserGroupMembers(ctx, id, n, 0, api.MaxPageLimit)
 	if err != nil {
 		h.fail(w, r, id, err)

@@ -178,6 +178,11 @@ func (s *Service) newToken(ctx context.Context, spec TokenSpec) (secret string, 
 	case s.authority != nil && s.authority.FileTokenNamed(spec.Name):
 		errs = append(errs, &config.FieldError{Path: "name", Msg: fmt.Sprintf("%q is a token in the tokens file; choose another name", spec.Name)})
 	}
+	if spec.OwnerUserID != 0 && slices.ContainsFunc(grants, func(g meta.RobotGrant) bool { return slices.Contains(g.Scopes, config.ScopeSCIM) }) {
+		// Whatever the owner's role: it would stop with its owner, and
+		// internal/auth takes it from no token that has one.
+		errs = append(errs, &config.FieldError{Path: "scopes", Msg: fmt.Sprintf("%q is for a service token, which no person owns: create it with an admin token, or in the configuration", config.ScopeSCIM)})
+	}
 	if spec.OwnerUserID != 0 {
 		trusted, err := s.vexSender(ctx, spec.Name)
 		if err != nil {

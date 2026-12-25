@@ -173,6 +173,9 @@ type userJSON struct {
 	DisabledAt         time.Time `json:"disabled_at,omitzero"`
 	Disabled           bool      `json:"disabled"`
 	DeletedAt          time.Time `json:"deleted_at,omitzero"`
+	// ProvisionedBy is the scim.clients entry that provisioned the user
+	// (ADR 0141), absent for a user no client did.
+	ProvisionedBy string `json:"provisioned_by,omitempty"`
 }
 
 func toUserJSON(u meta.User) userJSON {
@@ -181,6 +184,7 @@ func toUserJSON(u meta.User) userJSON {
 		DisplayName: u.DisplayName, Email: u.Email, MustChangePassword: u.MustChangePassword,
 		PasswordChangedAt: u.PasswordChangedAt, MFAEnrolledAt: u.MFAEnrolledAt,
 		CreatedAt: u.CreatedAt, LastSignInAt: u.LastSignInAt, DisabledAt: u.DisabledAt, Disabled: u.Disabled(), DeletedAt: u.DeletedAt,
+		ProvisionedBy: u.ProvisionedBy,
 	}
 }
 

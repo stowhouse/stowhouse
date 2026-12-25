@@ -147,6 +147,8 @@ providers and modules.
 - **Sign-in** to the web UI works with OIDC, SAML 2.0, LDAP, Active Directory or local users,
   or through a [reverse proxy](docs/ui.md#sign-in-by-a-reverse-proxy) that signs people in. `npm login`
   works through it.
+- **Provisioning.** An identity provider can create, change and deactivate users and groups over
+  [SCIM 2.0](docs/operations.md#provisioning-with-scim); off by default.
 - **Closed by default.** Anonymous read is opt-in.
 
 ### Operations
