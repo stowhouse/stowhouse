@@ -444,6 +444,13 @@ first one when every replica runs this release, upgrade a replication or
 bundle target before its source, and remove them before a rollback. See
 [Ansible Galaxy collections](#ansible-galaxy-collections).
 
+**Unreleased: the `cran` format**
+([ADR 0151](adr/0151-cran-repositories.md), no migration). The same holds: the
+previous release refuses a file with `format: cran`, so add the first one when
+every replica runs this release, upgrade a replication or bundle target before
+its source, and remove them before a rollback. See
+[R package repositories (CRAN)](#r-package-repositories-cran).
+
 **Unreleased: rules for some stages and packages (no migration)**
 ([ADR 0113](adr/0113-rule-stages-and-packages.md)). Rules may have `stages` and
 `packages`. Nothing changes for rules without them, cached decisions included.
@@ -2580,6 +2587,7 @@ of segments. They match the package name, not the request path:
 | pub | package name | `acme_*` |
 | swift | `<scope>.<name>`, lowercase | `acme.*` |
 | ansible | `<namespace>.<name>`, lowercase | `acme.*` |
+| cran | package name, case as R spells it | `corp*` |
 | helm | chart name | `acme-*` |
 | conda | package name, lowercase, without channel or build | `acme-*` |
 | rubygems | gem name, with its capitals, without version or platform | `acme-*` |
@@ -5676,6 +5684,124 @@ licence report cover these repositories as they do the others. `make e2e` runs
 `ansible-galaxy` from a venv that uv makes, and fails without it under
 `STOWHOUSE_REQUIRE_ANSIBLE=1`; CI does not set that.
 
+## R package repositories (CRAN)
+
+`format: cran` serves R packages in the layout of CRAN, as `install.packages`
+and `available.packages` read it
+([ADR 0151](adr/0151-cran-repositories.md)). It is tested with requests as R
+sends them against a stand-in for a CRAN mirror: neither R nor
+cloud.r-project.org could be reached where it was built, so run
+`install.packages` against a new repository before relying on it.
+
+```yaml
+repositories:
+  - name: cran
+    format: cran
+    type: proxy              # upstream.url defaults to https://cloud.r-project.org
+    policy: [min-age]
+  - name: r-internal
+    format: cran
+    type: hosted
+  - name: r
+    format: cran
+    type: group
+    group:
+      members: [r-internal, cran]
+      writable_member: r-internal
+      exclusive: ["corp*"]
+```
+
+```r
+# ~/.Rprofile
+local({
+  token <- Sys.getenv("STOWHOUSE_TOKEN")
+  options(repos = c(CRAN = sprintf("https://stowhouse:%s@stowhouse.example.com/repository/r", token)))
+})
+```
+
+R sends the user and password of the URL as basic authentication; the
+password is the token and the user name is not read. Name this repository
+only, so that no package comes from a mirror directly.
+
+**What is served.** `src/contrib/PACKAGES` and `PACKAGES.gz`, the source
+packages `src/contrib/<package>_<version>.tar.gz`,
+`src/contrib/Archive/<package>/<package>_<version>.tar.gz`, and the same for
+binary packages in `bin/windows/contrib/<R x.y>/` (`.zip`),
+`bin/macosx/contrib/<R x.y>/` and `bin/macosx/<platform>/contrib/<R x.y>/`
+(`.tgz`). `PACKAGES.rds` is answered 404: it is R's serialization of the same
+index, which cannot be filtered, and R then reads `PACKAGES.gz`. Anything
+else (the web pages of a mirror, `bin/linux`, task views) is 404. An upstream
+that serves Linux binaries at `src/contrib` under another root, as Posit
+Package Manager does, works when `upstream.url` is that root.
+
+**Policy.** Coordinates are `cran:<package>@<version>`, the name as R spells
+it (case matters), for example `cran:data.table@1.15.4`; a binary package has
+the coordinates of its source package.
+
+- The index is the upstream's without the packages a rule refuses, written
+  anew with the fields R reads (`Package`, `Version`, `Depends`, `Imports`,
+  `LinkingTo`, `Suggests`, `Enhances`, `License`, `MD5sum`,
+  `NeedsCompilation`, `Built` and a few more). CRAN's index has one version of
+  a package: when that one is refused the package is absent, and R does not
+  fall back to an older one. Take the older one from `Archive` by URL
+  (`remotes::install_version`), which is judged like any download.
+- The index states no publish time. `min-age` counts from when this server
+  first saw the version in an index.
+- The licence is the index's `License`, mapped to SPDX where the name is one
+  of R's standard ones: `GPL-2` is `GPL-2.0-only`, `GPL (>= 2)` is
+  `GPL-2.0-or-later`, `MIT + file LICENSE` is `MIT`, and alternatives
+  (`GPL-2 | GPL-3`) become an `OR`. Any other text (`file LICENSE`) is passed
+  as it is, which matches no allow-list. A version from `Archive` has no
+  known licence.
+- OSV advisories of the ecosystem `CRAN` apply; versions are compared as R
+  compares them (`1.0-2` equals `1.0.2`). SBOMs and VEX use `pkg:cran/`.
+- A version scheme for `versions:` in a package list is R's: `versions:
+  ["<1.2"]`.
+
+**Integrity.** A package file is served only while the upstream's index lists
+it, and must have the `MD5sum` the index states: one that does not is a 502,
+audited under the rule `cran:integrity`, and is not cached. MD5 is all a CRAN
+index has, so it guards against damage and a mirror out of step, not against
+an upstream that lies in both places; the SHA-256 of what was first stored is
+kept and the file is served by it from then on. A file from `Archive` has no
+checksum upstream at all: it is trusted on its first fetch. CRAN builds a
+binary package again under the same version; the proxy then fetches the new
+file, while a source package of a version never changes.
+
+**Hosted repositories.**
+
+```sh
+R CMD build .
+curl -fsS -u "stowhouse:$STOWHOUSE_TOKEN" --upload-file corpkit_1.4.0.tar.gz \
+  https://stowhouse.example.com/repository/r-internal/src/contrib/corpkit_1.4.0.tar.gz
+```
+
+- R has no publish command: a package file is stored by `PUT` at the path it
+  is served from, or in the web UI. The `DESCRIPTION` in it must name the
+  package and version of the file's name; a source package is refused in a
+  directory of binaries and the other way round (`Built`).
+- `PACKAGES` and `PACKAGES.gz` of each directory are written from the
+  `DESCRIPTION` files with the `MD5sum` of each file, and list the highest
+  version of each package that policy allows. Older versions stay
+  downloadable at their path and below `src/contrib/Archive/<package>/`.
+- A binary package is a version of its own in the web UI, the API and
+  retention, named `<version>_<target>` (`1.4.0_windows-4.4`,
+  `1.4.0_macosx.big-sur-arm64-4.4`); rules see `1.4.0`.
+- The publish time is the upload's; `Date/Publication` of a DESCRIPTION is
+  not used. `DELETE` on a file's path with a token that may delete removes
+  it.
+
+**Groups** merge the members' indexes: a package comes from one member only,
+hosted members first. A package that a hosted member has or has claimed, or
+that `group.exclusive` names, never comes from a proxy, and one that a
+member's policy withholds does not come from a later member.
+
+Promotion (from a proxy's cache: source packages only), bundles, retention,
+quotas, the trash, search and the licence report cover these repositories.
+`make e2e` reads a node's repositories with the requests of
+`install.packages`, and runs R itself (`Rscript`) where it is installed; it
+fails without it under `STOWHOUSE_REQUIRE_R=1`, which CI does not set.
+
 ## Swift package registries
 
 `format: swift` is a Swift package registry for SwiftPM 5.7 and later
@@ -6632,7 +6758,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   every dist-tag that names the version in the source at it in prod (a tag
   prod holds already moves; the response lists them); without it prod's
   `latest` is its highest version unless set. The target
-  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk, pub, swift, ansible; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
+  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk, pub, swift, ansible, cran; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
   and `Packages`, `repodata/`, `APKINDEX.tar.gz`) is generated from what the target holds, so
   the promoted version is listed there on the next read; nothing else is
   written. `"move": true` also removes
@@ -6681,7 +6807,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   target's rules in full: every promoted file is judged at the promote
   and the publish stage, as above.
 - **From a proxy's cache.** `from` may be a proxy repository of an npm,
-  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift, ansible or oci format. Only what was pulled through the
+  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift, ansible, cran or oci format. Only what was pulled through the
   proxy is promoted; nothing is fetched from its upstream, so a version it
   has cached no file of is 404, and an oci image it holds only a part of
   (every platform's manifest and layer are needed; pull them all, for
@@ -8424,6 +8550,7 @@ repositories:
   | pub | package name | names are always lowercase |
   | swift | `scope.name`, lowercase | names are always lowercase |
   | ansible | `namespace.name`, lowercase | names are always lowercase |
+  | cran | package name | case matters, as it does to R |
   | helm | chart name, without a repository | `deny` ignores case; `allow` does not |
   | conda | package name, lowercase, without a channel | names are always lowercase |
   | rubygems | gem name, with its capitals | `deny` ignores case; `allow` does not |
@@ -13164,6 +13291,7 @@ as it serves one published to directly.
 | pub | archives with their pubspecs | the lists of versions |
 | Swift | source archives with their manifests, metadata and signatures | the lists of releases |
 | Ansible | collection tarballs with what their `MANIFEST.json` says | the collection and version documents |
+| CRAN | package files with what their `DESCRIPTION` says | `PACKAGES` and `PACKAGES.gz` |
 | NuGet | `.nupkg` files | the registration and flat container documents |
 | Helm | charts and `.prov` files | `index.yaml` |
 | conda | packages by subdir | `repodata.json` |
@@ -13345,7 +13473,7 @@ a unit is deleted; any protection keeps it.
 | Repository | Unit | Criteria |
 | --- | --- | --- |
 | hosted npm, PyPI | a version and its files | `keep_last` (newest N by publish time, or by version with `order: version`), `older_than`, `unused_for` (at least 7d) |
-| hosted Go, Cargo, Helm, terraform, composer, pub, swift, ansible, conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
+| hosted Go, Cargo, Helm, terraform, composer, pub, swift, ansible, cran (a binary package is a version of its own), conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
 | hosted generic | a file | `keep_last` (newest N per directory), `older_than`, `unused_for` (at least 7d) |
 | hosted Maven | a version and its files; with `keep_snapshot_builds`, also a timestamped build of a SNAPSHOT version | `keep_last` (newest N by first deploy), `older_than`, `unused_for` (at least 7d); `keep_snapshot_builds` (newest N builds per SNAPSHOT version, N at most 100) |
 | hosted OCI | a tag, then an unreachable manifest | `keep_last_tags`, `untagged_after` |
@@ -13893,7 +14021,7 @@ What a namespace is depends on the format and cannot be configured:
 | OCI | the first path segment of the image name; an image without a slash is its own | `team` for `team/app` and `team/tools/cli` |
 | generic | the first directory of the file's path; files at the root are in none | `releases` |
 | Maven | the groupId, whole | `com.example` (not `com.example.sub`) |
-| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan, pub, swift, ansible | none: the configuration is refused | |
+| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan, pub, swift, ansible, cran | none: the configuration is refused | |
 
 A namespace that is not listed has no limit of its own, and content in no
 namespace counts against `quota.max_bytes` only. Both limits bind; the

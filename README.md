@@ -87,6 +87,7 @@ checksums or signatures that the upstream publishes.
 | Conan (C and C++) | `conan upload` | [Conan](docs/operations.md#conan-cc) |
 | Pub (Dart, Flutter) | `dart pub publish` | [Pub](docs/operations.md#pub-repositories-dart-and-flutter) |
 | Ansible Galaxy collections | `ansible-galaxy collection publish` | [Ansible](docs/operations.md#ansible-galaxy-collections) |
+| R packages (CRAN layout) | `curl --upload-file` (R has no publish command) | [CRAN](docs/operations.md#r-package-repositories-cran) |
 | Swift packages | `swift package-registry publish` | [Swift](docs/operations.md#swift-package-registries) |
 | Terraform and OpenTofu | HTTP `PUT` | [Terraform](docs/operations.md#terraform-and-opentofu) |
 | Hugging Face models and datasets | HTTP `PUT` | [Hugging Face](docs/operations.md#hugging-face-repositories) |

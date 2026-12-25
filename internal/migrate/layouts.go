@@ -18,6 +18,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
@@ -102,6 +103,7 @@ var layouts = map[string]func(product string, target config.Repository) layout{
 	config.FormatHelm:    func(string, config.Repository) layout { return &helmLayout{} },
 	config.FormatConda:   func(string, config.Repository) layout { return condaLayout{} },
 	config.FormatAnsible: func(string, config.Repository) layout { return ansibleLayout{} },
+	config.FormatCRAN:    func(string, config.Repository) layout { return cranLayout{} },
 	config.FormatApt:     func(_ string, t config.Repository) layout { return &aptLayout{target: t} },
 	config.FormatRPM:     func(string, config.Repository) layout { return rpmLayout{} },
 	config.FormatGeneric: func(string, config.Repository) layout { return genericLayout{} },
@@ -587,6 +589,47 @@ func (ansibleLayout) build(ctx context.Context, r *repoRun, u *unit) ([]record.R
 		return nil, desc, inStore("reading the collection", err)
 	}
 	return []record.Record{r.version(u, md, r.file(f, f.target, ansible.TarContentType))}, desc, nil
+}
+
+// cranLayout: both products keep an R repository in CRAN's layout, which
+// is the one served: src/contrib/<package>_<version>.tar.gz, binaries
+// below bin/, and older source packages below src/contrib/Archive, which
+// are stored beside the others. PACKAGES is written anew, and the
+// DESCRIPTION in a file must agree with its name.
+type cranLayout struct{}
+
+func (cranLayout) place(f SourceFile) placement {
+	name, ver, target, index, ok := cran.Place(f.Path)
+	switch {
+	case index || strings.HasPrefix(f.Path, "."):
+		return placement{generated: true}
+	case !ok:
+		return placement{unsupported: "it is not a package file in the layout of CRAN: src/contrib/<package>_<version>.tar.gz or a binary below bin/"}
+	}
+	return placement{key: name + "\x00" + ver, name: name, version: ver, target: target}
+}
+
+func (cranLayout) build(ctx context.Context, r *repoRun, u *unit) ([]record.Record, format.Description, error) {
+	rv, _ := cran.SplitVersion(u.version)
+	desc := format.Description{Name: u.name, Version: rv}
+	var stored []*placed
+	for _, f := range u.files {
+		if f.st != nil {
+			stored = append(stored, f)
+		}
+	}
+	if len(stored) != 1 {
+		return nil, desc, &conflictError{"the source holds " + u.name + " " + u.version + " at more than one path"}
+	}
+	f := stored[0]
+	_, _, md, err := cran.ReadStored(ctx, r.o.Blobs, f.st.digest, f.target)
+	switch {
+	case errors.Is(err, cran.ErrPackage):
+		return nil, desc, err
+	case err != nil:
+		return nil, desc, inStore("reading the package", err)
+	}
+	return []record.Record{r.version(u, md, r.file(f, f.target, cran.ContentTypeOf(f.target)))}, desc, nil
 }
 
 // apt: the control file says which package a .deb is. The source's pool

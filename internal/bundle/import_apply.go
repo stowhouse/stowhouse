@@ -25,6 +25,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
 	"github.com/stowhouse/stowhouse/internal/format/huggingface"
@@ -220,7 +221,9 @@ var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.Format
 //     (gitlfs.HostedFilePath);
 //   - Ansible: "download/<namespace>-<name>-<version>.tar.gz"
 //     (ansible.HostedFilePath);
-//   - pub: "packages/<name>/versions/<version>.tar.gz" (pub.HostedFilePath).
+//   - pub: "packages/<name>/versions/<version>.tar.gz" (pub.HostedFilePath);
+//   - CRAN: "src/contrib/<name>_<version>.tar.gz", or a binary in the
+//     directory its version names (cran.HostedFilePath).
 func misplacedFile(format, name, version, path string) bool {
 	switch format {
 	case config.FormatMaven:
@@ -255,6 +258,8 @@ func misplacedFile(format, name, version, path string) bool {
 		return !gitlfs.HostedFilePath(name, version, path)
 	case config.FormatAnsible:
 		return !ansible.HostedFilePath(name, version, path)
+	case config.FormatCRAN:
+		return !cran.HostedFilePath(name, version, path)
 	case config.FormatPub:
 		return !pub.HostedFilePath(name, version, path)
 	case config.FormatSwift:

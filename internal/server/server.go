@@ -132,6 +132,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
@@ -216,6 +217,7 @@ var formats = map[string]format.Format{
 	config.FormatGitLFS:      gitlfs.Format{},
 	config.FormatSwift:       swift.Format{},
 	config.FormatAnsible:     ansible.Format{},
+	config.FormatCRAN:        cran.Format{},
 	config.FormatPub:         pub.Format{},
 }
 
