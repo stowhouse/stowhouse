@@ -86,6 +86,7 @@ checksums or signatures that the upstream publishes.
 | Composer (PHP) | HTTP `PUT` | [Composer](docs/operations.md#composer-php) |
 | Conan (C and C++) | `conan upload` | [Conan](docs/operations.md#conan-cc) |
 | Terraform and OpenTofu | HTTP `PUT` | [Terraform](docs/operations.md#terraform-and-opentofu) |
+| Hugging Face models and datasets | HTTP `PUT` | [Hugging Face](docs/operations.md#hugging-face-repositories) |
 | Generic files | HTTP `PUT`, `stowhouse artifact` | [Files](docs/operations.md#files-from-the-command-line) |
 
 Terraform and OpenTofu proxies serve providers only. Hosted repositories take

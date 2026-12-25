@@ -54,6 +54,7 @@ func (r Repository) Clone() Repository {
 		r.PyPI = &p
 	}
 	r.Generic = r.Generic.clone()
+	r.HuggingFace = r.HuggingFace.clone()
 	if r.DryRun != nil {
 		d := *r.DryRun
 		r.DryRun = &d
@@ -180,6 +181,9 @@ func (c *Config) MergeRuntimeRepository(r Repository) (Repository, error) {
 		if len(g.Checksums) == 0 {
 			g.Checksums = nil
 		}
+	}
+	if h := r.HuggingFace; h != nil && len(h.RefuseFiles) == 0 {
+		h.RefuseFiles = nil
 	}
 	if r.Apt != nil && len(r.Apt.SigningKeyEnvs) == 0 {
 		r.Apt.SigningKeyEnvs = nil
