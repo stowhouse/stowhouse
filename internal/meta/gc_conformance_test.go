@@ -700,6 +700,18 @@ func blobRefWriters(t *testing.T) map[string]func(s Store, d blob.Digest, p blob
 			_, _, err := s.PutSBOM(ctx, sb, sbomComponents)
 			return err
 		},
+		"trash_blobs.digest": func(s Store, d blob.Digest, p blob.PinID) error {
+			// The only writer of the column is a delete that moves a file
+			// to the trash (ADR 0137): afterwards the entry alone
+			// references d.
+			f := hostedFile("trashed.bin", "x")
+			f.Digest, f.Pin = d, p
+			if _, err := s.PutHosted(ctx, HostedPublish{Repo: "files", Name: "trashed.bin", Files: []HostedFile{f}, Actor: "ci", Time: t0}); err != nil {
+				return err
+			}
+			_, err := s.DeleteHostedFile(WithTrash(ctx, TrashIntent{Actor: "admin", Cause: TrashCauseAdmin, Retention: time.Hour}), "files", "trashed.bin")
+			return err
+		},
 		"bundle_imports.manifest_digest":  bundleImportWriter,
 		"bundle_imports.signature_digest": bundleImportWriter,
 	}

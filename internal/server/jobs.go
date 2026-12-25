@@ -103,6 +103,8 @@ func (s *Server) backgroundJobs() []jobs.Job {
 			Setting: gcInterval, Interval: c.Policy.GCInterval.Std(), Lock: meta.LockSessionGC, Run: collect(s.sessGC.CollectOnce)},
 		jobs.Job{ID: jobs.AgentRunGC, Description: "Deletes agent runs that expired more than 30 days ago.",
 			Setting: gcInterval, Interval: c.Policy.GCInterval.Std(), Lock: meta.LockAgentRunGC, Run: collect(s.runGC.CollectOnce)},
+		jobs.Job{ID: jobs.TrashPurge, Description: "Deletes for good what has been in the trash for longer than its retention.",
+			Setting: "trash.purge_interval", Interval: c.Trash.PurgeInterval.Std(), Deletes: true, Lock: meta.LockTrashPurge, Run: collect(s.trash.PurgeOnce)},
 		jobs.Job{ID: jobs.UploadSweep, Description: "Deletes expired container image uploads that were never finished.",
 			Setting: gcInterval, Interval: c.Policy.GCInterval.Std(),
 			Run: func(ctx context.Context) error { _, err := oci.SweepUploadsOnce(ctx, s.meta, s.jobRuns); return err }},

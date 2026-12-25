@@ -417,9 +417,13 @@ func (s *Store) RetentionOCIImage(_ context.Context, repo, name string) (meta.Re
 func keptErr(reason string) error { return &meta.RetentionKeptError{Reason: reason} }
 
 // DeleteHostedVersionIf implements meta.Retention.
-func (s *Store) DeleteHostedVersionIf(_ context.Context, c meta.HostedVersionCond) ([]meta.HostedFile, error) {
+func (s *Store) DeleteHostedVersionIf(ctx context.Context, c meta.HostedVersionCond) ([]meta.HostedFile, error) {
 	if c.Repo == "" || c.Name == "" || c.Version == "" || c.KeepNewer < 1 || c.AgeBefore.IsZero() {
 		return nil, fmt.Errorf("retention: hosted version condition: %w", meta.ErrInvalid)
+	}
+	plan, err := trashPlanOf(ctx)
+	if err != nil {
+		return nil, err
 	}
 	h := &s.hosted
 	h.mu.Lock()
@@ -446,21 +450,21 @@ func (s *Store) DeleteHostedVersionIf(_ context.Context, c meta.HostedVersionCon
 		return nil, keptErr(reason)
 	}
 	delete(h.versions, hostedKey(c.Repo, c.Name, c.Version))
-	tags := h.tags[hostedKey(c.Repo, c.Name)]
-	for tag, tv := range tags {
-		if tv == c.Version {
-			delete(tags, tag)
-		}
-	}
+	removed := h.dropTags(c.Repo, c.Name, c.Version)
 	files := h.deleteFiles(c.Repo, func(f meta.HostedFile) bool { return f.Name == c.Name && f.Version == c.Version })
 	s.dropAccess(c.Repo, c.Name, c.Version)
+	h.toTrash(plan, c.Repo, []meta.HostedVersion{v}, true, files, removed)
 	return files, nil
 }
 
 // DeleteHostedFileIf implements meta.Retention.
-func (s *Store) DeleteHostedFileIf(_ context.Context, c meta.HostedFileCond) (meta.HostedFile, error) {
+func (s *Store) DeleteHostedFileIf(ctx context.Context, c meta.HostedFileCond) (meta.HostedFile, error) {
 	if c.Repo == "" || c.Path == "" || c.Digest.IsZero() || c.AgeBefore.IsZero() || c.KeepNewer < 0 {
 		return meta.HostedFile{}, fmt.Errorf("retention: hosted file condition: %w", meta.ErrInvalid)
+	}
+	plan, err := trashPlanOf(ctx)
+	if err != nil {
+		return meta.HostedFile{}, err
 	}
 	h := &s.hosted
 	h.mu.Lock()
@@ -486,19 +490,29 @@ func (s *Store) DeleteHostedFileIf(_ context.Context, c meta.HostedFileCond) (me
 	delete(h.files, hostedKey(c.Repo, c.Path))
 	h.changed(c.Repo, time.Time{})
 	s.dropAccess(c.Repo, c.Path, "")
+	var versions []meta.HostedVersion
+	if v, ok := h.versions[hostedKey(c.Repo, f.Name, f.Version)]; ok && f.Version != "" {
+		versions = append(versions, v)
+	}
+	h.toTrash(plan, c.Repo, versions, false, []meta.HostedFile{f}, nil)
 	return cloneHostedFile(f), nil
 }
 
 // DeleteSnapshotBuildIf implements meta.Retention.
-func (s *Store) DeleteSnapshotBuildIf(_ context.Context, c meta.SnapshotBuildCond) ([]meta.HostedFile, error) {
+func (s *Store) DeleteSnapshotBuildIf(ctx context.Context, c meta.SnapshotBuildCond) ([]meta.HostedFile, error) {
 	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	plan, err := trashPlanOf(ctx)
+	if err != nil {
 		return nil, err
 	}
 	h := &s.hosted
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.init()
-	if _, ok := h.versions[hostedKey(c.Repo, c.Name, c.Version)]; !ok {
+	v, ok := h.versions[hostedKey(c.Repo, c.Name, c.Version)]
+	if !ok {
 		return nil, notFound("hosted version %s %q %q", c.Repo, c.Name, c.Version)
 	}
 	var st meta.SnapshotBuildState
@@ -518,7 +532,9 @@ func (s *Store) DeleteSnapshotBuildIf(_ context.Context, c meta.SnapshotBuildCon
 	for _, f := range c.Files {
 		build[f.Path] = true
 	}
-	return h.deleteFiles(c.Repo, func(f meta.HostedFile) bool { return f.Name == c.Name && f.Version == c.Version && build[f.Path] }), nil
+	files := h.deleteFiles(c.Repo, func(f meta.HostedFile) bool { return f.Name == c.Name && f.Version == c.Version && build[f.Path] })
+	h.toTrash(plan, c.Repo, []meta.HostedVersion{v}, false, files, nil)
+	return files, nil
 }
 
 // DeleteArtifactsIf implements meta.Retention.

@@ -16,6 +16,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/retention"
+	"github.com/stowhouse/stowhouse/internal/trash"
 )
 
 const retentionUsage = `usage:
@@ -172,7 +173,23 @@ func openRetention(ctx context.Context, cfg *config.Config, stderr io.Writer) (*
 		}
 		blobs, closeBlobs = bs, func() { _ = bs.Close() }
 	}
-	r, err := retention.New(retention.Options{Config: cfg.Retention, Store: ms, Blobs: blobs, Audit: rec, Latest: npm.PickLatest,
+	// What the run deletes from a hosted repository goes to its trash when
+	// that is on, as the server's own runs do (ADR 0137).
+	can, err := trash.New(trash.Options{Config: cfg, Store: ms, Audit: rec, Repository: func(name string) (config.Repository, bool) {
+		i := slices.IndexFunc(repos, func(r config.Repository) bool { return r.Name == name })
+		if i < 0 {
+			return config.Repository{}, false
+		}
+		return repos[i], true
+	}})
+	if err != nil {
+		closeBlobs()
+		_ = rec.Close(context.Background())
+		_ = out.Close()
+		_ = ms.Close()
+		return nil, err
+	}
+	r, err := retention.New(retention.Options{Config: cfg.Retention, Store: ms, Blobs: blobs, Audit: rec, Trash: can, Latest: npm.PickLatest,
 		Repositories: func() []config.Repository { return repos }})
 	if err != nil {
 		closeBlobs()

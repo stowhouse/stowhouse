@@ -29,6 +29,10 @@ type hosted struct {
 	// revisions are the repositories' revision markers
 	// (meta.Hosted.HostedRevision), advanced by changed.
 	revisions map[string]time.Time
+	// trash are the entries of the trash can (trash.go), by id, and
+	// trashSeq the last id given.
+	trash    map[int64]meta.TrashEntry
+	trashSeq int64
 }
 
 // changed advances repo's revision marker as a statement that changed
@@ -106,7 +110,14 @@ func (s *Store) PutHosted(ctx context.Context, p meta.HostedPublish) (meta.Hoste
 // drops: p.Forget and the other versions of the files it replaced
 // (meta.HostedPublish.ForgetMoved).
 func (s *Store) putHosted(_ context.Context, p meta.HostedPublish) (meta.HostedPutResult, []coord.Coordinates, error) {
-	p, err := p.Normalize()
+	return s.putHostedWith(p, nil, nil)
+}
+
+// putHostedWith is putHosted with two steps of a restore from the trash,
+// both under the hosted lock: before runs first and its error fails the
+// publish, after runs once everything is written.
+func (s *Store) putHostedWith(p meta.HostedPublish, before func(*hosted) error, after func(*hosted)) (_ meta.HostedPutResult, _ []coord.Coordinates, err error) {
+	p, err = p.Normalize()
 	if err != nil {
 		return meta.HostedPutResult{}, nil, err
 	}
@@ -124,6 +135,18 @@ func (s *Store) putHosted(_ context.Context, p meta.HostedPublish) (meta.HostedP
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.init()
+	if before != nil {
+		if err := before(h); err != nil {
+			return meta.HostedPutResult{}, nil, err
+		}
+	}
+	if after != nil {
+		defer func() {
+			if err == nil {
+				after(h)
+			}
+		}()
+	}
 	var res meta.HostedPutResult
 	created := false
 	if v := p.Version; v != nil {
@@ -541,27 +564,47 @@ func (h *hosted) deleteFiles(repo string, match func(meta.HostedFile) bool) []me
 }
 
 // DeleteHostedVersion implements meta.Hosted.
-func (s *Store) DeleteHostedVersion(_ context.Context, repo, name, version string) ([]meta.HostedFile, error) {
+func (s *Store) DeleteHostedVersion(ctx context.Context, repo, name, version string) ([]meta.HostedFile, error) {
+	plan, err := trashPlanOf(ctx)
+	if err != nil {
+		return nil, err
+	}
 	h := &s.hosted
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	k := hostedKey(repo, name, version)
-	if _, ok := h.versions[k]; !ok {
+	v, ok := h.versions[k]
+	if !ok {
 		return nil, notFound("hosted version %s %q %q", repo, name, version)
 	}
 	delete(h.versions, k)
+	removed := h.dropTags(repo, name, version)
+	s.dropAccess(repo, name, version)
+	files := h.deleteFiles(repo, func(f meta.HostedFile) bool { return f.Name == name && f.Version == version })
+	h.toTrash(plan, repo, []meta.HostedVersion{v}, true, files, removed)
+	return files, nil
+}
+
+// dropTags removes the dist-tags of the package naming version and
+// returns them, tag to version. h.mu is held.
+func (h *hosted) dropTags(repo, name, version string) map[string]string {
+	removed := map[string]string{}
 	tags := h.tags[hostedKey(repo, name)]
 	for tag, v := range tags {
 		if v == version {
+			removed[tag] = v
 			delete(tags, tag)
 		}
 	}
-	s.dropAccess(repo, name, version)
-	return h.deleteFiles(repo, func(f meta.HostedFile) bool { return f.Name == name && f.Version == version }), nil
+	return removed
 }
 
 // DeleteHostedFile implements meta.Hosted.
-func (s *Store) DeleteHostedFile(_ context.Context, repo, path string) (meta.HostedFile, error) {
+func (s *Store) DeleteHostedFile(ctx context.Context, repo, path string) (meta.HostedFile, error) {
+	plan, err := trashPlanOf(ctx)
+	if err != nil {
+		return meta.HostedFile{}, err
+	}
 	h := &s.hosted
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -574,40 +617,47 @@ func (s *Store) DeleteHostedFile(_ context.Context, repo, path string) (meta.Hos
 	h.changed(repo, time.Time{})
 	if f.Version == "" {
 		s.dropAccess(repo, path, "")
+		h.toTrash(plan, repo, nil, false, []meta.HostedFile{f}, nil)
 		return f, nil
+	}
+	var versions []meta.HostedVersion
+	if v, ok := h.versions[hostedKey(repo, f.Name, f.Version)]; ok {
+		versions = append(versions, v)
 	}
 	for _, other := range h.files {
 		if other.Repo == repo && other.Name == f.Name && other.Version == f.Version {
+			h.toTrash(plan, repo, versions, false, []meta.HostedFile{f}, nil)
 			return f, nil
 		}
 	}
 	delete(h.versions, hostedKey(repo, f.Name, f.Version))
-	tags := h.tags[hostedKey(repo, f.Name)]
-	for tag, v := range tags {
-		if v == f.Version {
-			delete(tags, tag)
-		}
-	}
+	removed := h.dropTags(repo, f.Name, f.Version)
 	s.dropAccess(repo, f.Name, f.Version)
+	h.toTrash(plan, repo, versions, true, []meta.HostedFile{f}, removed)
 	return f, nil
 }
 
 // DeleteHostedPackage implements meta.Hosted.
-func (s *Store) DeleteHostedPackage(_ context.Context, repo, name string) ([]meta.HostedFile, error) {
+func (s *Store) DeleteHostedPackage(ctx context.Context, repo, name string) ([]meta.HostedFile, error) {
+	plan, err := trashPlanOf(ctx)
+	if err != nil {
+		return nil, err
+	}
 	h := &s.hosted
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	versions := 0
+	var versions []meta.HostedVersion
 	for k, v := range h.versions {
 		if v.Repo == repo && v.Name == name {
 			delete(h.versions, k)
-			versions++
+			versions = append(versions, v)
 		}
 	}
 	files := h.deleteFiles(repo, func(f meta.HostedFile) bool { return f.Name == name })
-	if versions == 0 && len(files) == 0 {
+	if len(versions) == 0 && len(files) == 0 {
 		return nil, notFound("hosted package %s %q", repo, name)
 	}
+	h.toTrash(plan, repo, versions, true, files, h.tags[hostedKey(repo, name)])
 	delete(h.tags, hostedKey(repo, name))
 	s.dropPackageAccess(repo, name)
 	return files, nil

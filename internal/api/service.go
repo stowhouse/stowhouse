@@ -71,6 +71,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/policy"
 	"github.com/stowhouse/stowhouse/internal/sbom"
 	"github.com/stowhouse/stowhouse/internal/session"
+	"github.com/stowhouse/stowhouse/internal/trash"
 )
 
 // Page sizes.
@@ -313,6 +314,9 @@ type Service struct {
 	// licenceReads holds one value for each page of the licence report
 	// being read.
 	licenceReads chan struct{}
+	// trash is the trash can (ADR 0137), nil until SetTrash: its
+	// operations then answer ErrTrashUnavailable.
+	trash Trash
 }
 
 // NewService returns a Service over the repository service a and the
@@ -1298,6 +1302,17 @@ func Status(err error) Problem {
 		return Problem{Status: http.StatusConflict, Message: strings.TrimPrefix(memberInUse.Error(), "admin: "), Code: CodeInUse}
 	case errors.As(err, &mismatch):
 		return Problem{Status: http.StatusConflict, Message: strings.TrimPrefix(mismatch.Error(), "admin: "), Code: CodeMemberMismatch}
+	case errors.Is(err, ErrTrashUnavailable):
+		return Problem{Status: http.StatusNotFound, Message: ErrTrashUnavailable.Error()}
+	case errors.Is(err, trash.ErrNotFound):
+		return Problem{Status: http.StatusNotFound, Message: "no such trash entry in that repository"}
+	case errors.Is(err, trash.ErrRepository):
+		return Problem{Status: http.StatusConflict, Message: trashMessage(err), Code: CodeUnsupported}
+	case errors.Is(err, trash.ErrConflict):
+		return Problem{Status: http.StatusConflict, Message: trashMessage(err) +
+			"; delete what is in its place first, or purge the entry", Code: CodeExists}
+	case errors.Is(err, ErrTrashOverQuota):
+		return Problem{Status: http.StatusConflict, Message: trashMessage(err), Code: CodeConflict}
 	case errors.Is(err, admin.ErrNotHosted):
 		return Problem{Status: http.StatusNotFound, Message: admin.ErrNotHosted.Error()}
 	case errors.Is(err, admin.ErrNotProxy):

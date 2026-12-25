@@ -43,6 +43,7 @@ var BlobRefColumns = []BlobRefColumn{
 	{Table: "sboms", Column: "document_digest", Name: "ecosystem || ':' || name || '@' || version"},
 	{Table: "bundle_imports", Column: "manifest_digest", Name: "bundle_id"},
 	{Table: "bundle_imports", Column: "signature_digest", Name: "bundle_id"},
+	{Table: "trash_blobs", Column: "digest", Repo: "repo", Name: "'trash entry ' || entry"},
 }
 
 // NotBlobRefColumns are the digest columns that keep no blob alive.

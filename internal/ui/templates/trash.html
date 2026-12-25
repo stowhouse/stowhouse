@@ -1,0 +1,71 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}{{$repo := .Filter.Repo}}
+<div class="heading">
+  <div class="title">{{if $repo}}<p class="crumbs"><a href="/ui/trash">Trash</a> /</p>
+    <h1>Trash of {{$repo}}</h1>{{else}}<h1>Trash</h1>{{end}}
+    <p class="lede">What was deleted from hosted repositories and can still be restored. {{if .Enabled}}{{if $repo}}Deletes in this repository{{else}}Deletes in hosted repositories{{end}} are kept for {{.Retention}}, then purged for good.{{else if $repo}}The trash is off for this repository: a delete there is final. Entries made while it was on stay until they expire.{{else}}The trash is off unless a repository turns it on for itself (<span class="file">trash.enabled</span>): a delete is final.{{end}} What is here counts toward no quota and is not served to clients.</p></div>
+  {{if and $repo .Entries}}<div class="actions"><form method="post" action="/ui/trash/{{$repo}}/empty">
+    <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+    <button type="submit" class="danger">Empty the trash of {{$repo}}</button></form></div>{{end}}
+</div>
+<div class="panel">
+<form method="get" action="/ui/trash" class="filters" role="search" aria-label="Filter the trash">
+  <div class="field">
+    <label for="repo">Repository</label>
+    <input id="repo" name="repo" value="{{$repo}}" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="field">
+    <label for="package">Package or path</label>
+    <input id="package" name="package" value="{{.Filter.Name}}" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="field">
+    <label for="deleted_by">Deleted by</label>
+    <input id="deleted_by" name="deleted_by" value="{{.Filter.DeletedBy}}" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="field">
+    <label for="cause">Through</label>
+    <select id="cause" name="cause">
+      <option value="">any</option>
+      {{$c := .Filter.Cause}}{{range .Causes}}<option value="{{.}}"{{if eq . $c}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+  </div>
+  <div class="field">
+    <label for="since">From (UTC)</label>
+    <input id="since" name="since" type="date" value="{{.Since}}">
+  </div>
+  <div class="field">
+    <label for="until">Before (UTC)</label>
+    <input id="until" name="until" type="date" value="{{.Until}}">
+  </div>
+  <div class="field submit">
+    <button type="submit">Filter</button>{{if .Filtered}} <a class="button quiet clear-link" href="/ui/trash{{if $repo}}?repo={{$repo}}{{end}}">Clear</a>{{end}}
+  </div>
+</form>
+</div>
+{{if .Total.Entries}}<p class="muted">{{.Total.Entries}} {{if eq .Total.Entries 1}}entry{{else}}entries{{end}}, {{size .Total.Bytes}} in the trash{{if $repo}} of {{$repo}}{{else}}{{if gt (len .Usage) 1}}:{{range $i, $u := .Usage}}{{if $i}},{{end}} <a href="/ui/trash?repo={{$u.Repo}}">{{$u.Repo}}</a> {{size $u.Bytes}}{{end}}{{end}}{{end}}.</p>{{end}}
+{{if .Entries}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Deleted</th><th scope="col">Repository</th><th scope="col">Package or path</th><th scope="col">Version</th><th scope="col">Files</th><th scope="col">Size</th><th scope="col">By</th><th scope="col">Purged</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {{range .Entries}}<tr>
+    <td><time datetime="{{iso .DeletedAt}}" title="{{when .DeletedAt}}">{{ago $now .DeletedAt}}</time></td>
+    <td><a href="/ui/trash?repo={{.Repo}}">{{.Repo}}</a></td>
+    <th scope="row" class="pkg">{{.Name}}</th>
+    <td>{{if .Version}}{{.Version}}{{else}}<span class="muted">none</span>{{end}}</td>
+    <td class="num">{{.Files}}</td>
+    <td class="num">{{size .Size}}</td>
+    <td>{{.DeletedBy}}<span class="reason">{{.Cause}}</span></td>
+    <td><time datetime="{{iso .ExpiresAt}}">{{when .ExpiresAt}}</time></td>
+    <td><form class="file" method="post" action="/ui/trash/{{.Repo}}/{{.ID}}/restore">
+        <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+        <button type="submit" aria-label="Restore {{.Name}} {{.Version}}">Restore</button></form>
+      <form class="file" method="post" action="/ui/trash/{{.Repo}}/{{.ID}}/purge">
+        <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+        <button type="submit" class="secondary" aria-label="Purge {{.Name}} {{.Version}}">Purge</button></form></td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{if .NextURL}}<nav class="pager" aria-label="Trash pages"><a href="{{.NextURL}}" rel="next">Older entries</a></nav>{{end}}
+{{else}}
+<div class="empty"><p>{{if or .Filtered .Filter.Before}}Nothing in the trash matches.{{else if $repo}}The trash of {{$repo}} is empty.{{else}}The trash is empty.{{end}}</p></div>
+{{end}}
+{{end}}{{end}}

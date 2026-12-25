@@ -1,0 +1,25 @@
+{{define "content"}}{{with .Page}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/trash">Trash</a> / <a href="{{.Back}}">{{.Repo}}</a> /</p>
+    <h1 class="pkg">{{with .Entry}}Purge {{.Name}}{{with .Version}} {{.}}{{end}}?{{else}}Empty the trash of {{.Repo}}?{{end}}</h1></div>
+</div>
+<div class="panel">
+{{with .Entry}}
+<p>The entry is deleted for good and cannot be restored after that. Its bytes stay in the blob store until garbage collection finds nothing else uses them.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Digest</th></tr></thead>
+  <tbody>
+  {{range .Content.Files}}<tr><th scope="row" class="pkg"><span class="filename">{{.Path}}</span></th><td class="num">{{size .Size}}</td><td><code title="{{.Digest}}">{{digest .Digest}}</code></td></tr>{{end}}
+  </tbody>
+</table></div>
+{{else}}
+<p>{{if .Entries}}Every entry of this repository is deleted for good: {{.Entries}} {{if eq .Entries 1}}entry{{else}}entries{{end}}, {{size .Size}}. None of them can be restored after that.{{else}}The trash of this repository is empty already.{{end}}</p>
+{{end}}
+<form method="post" action="{{.Action}}" class="confirm">
+  <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">
+  <input type="hidden" name="confirm" value="yes">
+  <button type="submit" class="danger">{{if .Entry}}Purge{{else}}Empty the trash{{end}}</button>
+  <a href="{{.Back}}">Cancel</a>
+</form>
+</div>
+{{end}}{{end}}

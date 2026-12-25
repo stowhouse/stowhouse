@@ -731,6 +731,7 @@ type Store interface {
 	CustomRoles
 	UserGroups
 	Hosted
+	Trash
 	HostedProperties
 	HostedFolders
 	HostedIndexes

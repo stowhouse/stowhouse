@@ -474,9 +474,24 @@ func (s *Postgres) DeleteHostedVersionIf(ctx context.Context, c HostedVersionCon
 	}
 	what := fmt.Sprintf("retention delete hosted version %s %q %q", c.Repo, c.Name, c.Version)
 	var files []HostedFile
-	err := s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+	err := s.withTrashPlan(ctx, what, c.Repo, `name = $2 AND version = $3`, []any{c.Name, c.Version}, func(plan trashPlan) error {
+		return s.deleteHostedVersionIf(ctx, what, c, plan, &files)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+// deleteHostedVersionIf is DeleteHostedVersionIf's transaction under plan.
+func (s *Postgres) deleteHostedVersionIf(ctx context.Context, what string, c HostedVersionCond, plan trashPlan, files *[]HostedFile) error {
+	return s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+		tok, err := s.guard(ctx, tx, plan.refs()...)
+		if err != nil {
+			return plan.guardErr(what, err)
+		}
 		var st HostedVersionState
-		err := tx.QueryRow(ctx, `SELECT created_at FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3 FOR UPDATE`,
+		err = tx.QueryRow(ctx, `SELECT created_at FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3 FOR UPDATE`,
 			c.Repo, c.Name, c.Version).Scan(&st.CreatedAt)
 		if err != nil {
 			return wrapRead(err, "%s", what)
@@ -521,25 +536,29 @@ func (s *Postgres) DeleteHostedVersionIf(ctx context.Context, c HostedVersionCon
 		if reason := c.Recheck(st); reason != "" {
 			return kept(reason)
 		}
+		versions, err := plan.versions(ctx, tx, c.Repo, `name = $2 AND version = $3`, c.Name, c.Version)
+		if err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3`, c.Repo, c.Name, c.Version); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
-		if files, err = deleteHostedFiles(ctx, tx, c.Repo, `name = $2 AND version = $3`, c.Name, c.Version); err != nil {
+		if *files, err = deleteHostedFiles(ctx, tx, c.Repo, `name = $2 AND version = $3`, c.Name, c.Version); err != nil {
 			return fmt.Errorf("meta: %s: files: %w", what, err)
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM hosted_dist_tags WHERE repo = $1 AND name = $2 AND version = $3`, c.Repo, c.Name, c.Version); err != nil {
+		removed, err := deleteDistTags(ctx, tx, c.Repo, c.Name, &c.Version)
+		if err != nil {
 			return fmt.Errorf("meta: %s: dist-tags: %w", what, err)
 		}
 		if err := deleteAccess(ctx, tx, c.Repo, c.Name, c.Version); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
+		if err := plan.write(ctx, tx, tok, c.Repo, versions, true, *files, removed); err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
 		return s.emit(ctx, tx, StoreEvent{Type: EventDeleted, Repos: []string{c.Repo}, Name: c.Name, Version: c.Version,
-			Files: eventFiles(files), VersionDeleted: true, Retention: true, Actor: AuditPrincipalSystem})
+			Files: eventFiles(*files), VersionDeleted: true, Retention: true, Actor: AuditPrincipalSystem})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return files, nil
 }
 
 // DeleteHostedFileIf implements Retention.
@@ -552,11 +571,26 @@ func (s *Postgres) DeleteHostedFileIf(ctx context.Context, c HostedFileCond) (Ho
 	}
 	what := fmt.Sprintf("retention delete hosted file %s %q", c.Repo, c.Path)
 	var f HostedFile
-	err := s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+	err := s.withTrashPlan(ctx, what, c.Repo, `path = $2`, []any{c.Path}, func(plan trashPlan) error {
+		return s.deleteHostedFileIf(ctx, what, c, plan, &f)
+	})
+	if err != nil {
+		return HostedFile{}, err
+	}
+	return f, nil
+}
+
+// deleteHostedFileIf is DeleteHostedFileIf's transaction under plan.
+func (s *Postgres) deleteHostedFileIf(ctx context.Context, what string, c HostedFileCond, plan trashPlan, f *HostedFile) error {
+	return s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+		tok, err := s.guard(ctx, tx, plan.refs()...)
+		if err != nil {
+			return plan.guardErr(what, err)
+		}
 		var st HostedFileState
 		var d []byte
 		var version *string
-		err := tx.QueryRow(ctx, `SELECT digest, created_at, version FROM hosted_files WHERE repo = $1 AND path = $2 FOR UPDATE`,
+		err = tx.QueryRow(ctx, `SELECT digest, created_at, version FROM hosted_files WHERE repo = $1 AND path = $2 FOR UPDATE`,
 			c.Repo, c.Path).Scan(&d, &st.CreatedAt, &version)
 		if err != nil {
 			return wrapRead(err, "%s", what)
@@ -594,20 +628,31 @@ func (s *Postgres) DeleteHostedFileIf(ctx context.Context, c HostedFileCond) (Ho
 		if reason := c.Recheck(st); reason != "" {
 			return kept(reason)
 		}
-		if f, err = scanHostedFile(c.Repo)(tx.QueryRow(ctx, `DELETE FROM hosted_files WHERE repo = $1 AND path = $2
+		// The row of the file's version, if it has one: it stays, and the
+		// entry keeps it as it is now.
+		var versions []HostedVersion
+		if st.Version != "" {
+			var name string
+			if err := tx.QueryRow(ctx, `SELECT name FROM hosted_files WHERE repo = $1 AND path = $2`, c.Repo, c.Path).Scan(&name); err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+			if versions, err = plan.versions(ctx, tx, c.Repo, `name = $2 AND version = $3`, name, st.Version); err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+		}
+		if *f, err = scanHostedFile(c.Repo)(tx.QueryRow(ctx, `DELETE FROM hosted_files WHERE repo = $1 AND path = $2
 			RETURNING `+hostedFileColumns, c.Repo, c.Path)); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		if err := deleteAccess(ctx, tx, c.Repo, c.Path, ""); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
+		if err := plan.write(ctx, tx, tok, c.Repo, versions, false, []HostedFile{*f}, nil); err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
 		return s.emit(ctx, tx, StoreEvent{Type: EventDeleted, Repos: []string{c.Repo}, Name: f.Name, Version: f.Version,
-			Files: eventFiles([]HostedFile{f}), Retention: true, Actor: AuditPrincipalSystem})
+			Files: eventFiles([]HostedFile{*f}), Retention: true, Actor: AuditPrincipalSystem})
 	})
-	if err != nil {
-		return HostedFile{}, err
-	}
-	return f, nil
 }
 
 // DeleteSnapshotBuildIf implements Retention. It locks the version's row
@@ -636,9 +681,24 @@ func (s *Postgres) DeleteSnapshotBuildIf(ctx context.Context, c SnapshotBuildCon
 	}
 	what := fmt.Sprintf("retention delete snapshot build of %s %q %q", c.Repo, c.Name, c.Version)
 	var files []HostedFile
-	err := s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+	err := s.withTrashPlan(ctx, what, c.Repo, `name = $2 AND version = $3 AND path = ANY($4)`, []any{c.Name, c.Version, paths}, func(plan trashPlan) error {
+		return s.deleteSnapshotBuildIf(ctx, what, c, paths, plan, &files)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+// deleteSnapshotBuildIf is DeleteSnapshotBuildIf's transaction under plan.
+func (s *Postgres) deleteSnapshotBuildIf(ctx context.Context, what string, c SnapshotBuildCond, paths []string, plan trashPlan, files *[]HostedFile) error {
+	return s.inTxRetry(ctx, what, func(tx pgx.Tx) error {
+		tok, err := s.guard(ctx, tx, plan.refs()...)
+		if err != nil {
+			return plan.guardErr(what, err)
+		}
 		var one int
-		err := tx.QueryRow(ctx, `SELECT 1 FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3 FOR UPDATE`,
+		err = tx.QueryRow(ctx, `SELECT 1 FROM hosted_versions WHERE repo = $1 AND name = $2 AND version = $3 FOR UPDATE`,
 			c.Repo, c.Name, c.Version).Scan(&one)
 		if err != nil {
 			return wrapRead(err, "%s", what)
@@ -666,16 +726,19 @@ func (s *Postgres) DeleteSnapshotBuildIf(ctx context.Context, c SnapshotBuildCon
 		if reason := c.Recheck(st); reason != "" {
 			return kept(reason)
 		}
-		if files, err = deleteHostedFiles(ctx, tx, c.Repo, `name = $2 AND version = $3 AND path = ANY($4)`, c.Name, c.Version, paths); err != nil {
+		versions, err := plan.versions(ctx, tx, c.Repo, `name = $2 AND version = $3`, c.Name, c.Version)
+		if err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
+		if *files, err = deleteHostedFiles(ctx, tx, c.Repo, `name = $2 AND version = $3 AND path = ANY($4)`, c.Name, c.Version, paths); err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
+		if err := plan.write(ctx, tx, tok, c.Repo, versions, false, *files, nil); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		return s.emit(ctx, tx, StoreEvent{Type: EventDeleted, Repos: []string{c.Repo}, Name: c.Name, Version: c.Version,
-			Files: eventFiles(files), Retention: true, Actor: AuditPrincipalSystem})
+			Files: eventFiles(*files), Retention: true, Actor: AuditPrincipalSystem})
 	})
-	if err != nil {
-		return nil, err
-	}
-	return files, nil
 }
 
 // DeleteArtifactsIf implements Retention.
