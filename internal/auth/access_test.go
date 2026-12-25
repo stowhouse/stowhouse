@@ -356,3 +356,42 @@ func TestTokenAndOwnerBothLimitedToPaths(t *testing.T) {
 		}
 	}
 }
+
+// TestRunFollowsOwnerGrants: the token of an agent run, made from a
+// personal token, does no more than the token's owner may now: a role
+// limited to paths holds the run to them, and leaving the group ends what
+// the run does with no run or token written.
+func TestRunFollowsOwnerGrants(t *testing.T) {
+	e := newRunEnv(t, func(o *Options) { o.Config.Auth.RepositoryRoles.Enabled = true })
+	bob := addLocal(t, e.store, "bob", meta.UserRoleNone)
+	team := addGroup(t, e.store, "team", bob)
+	bindScoped(t, e.store, meta.GroupSubject(team), meta.RepositoryPublisher, meta.RoleScope{Repositories: []string{"np*"}, Paths: []string{"@acme/*"}})
+	createGrants(t, e.store, "bob-laptop", tokOwned, bob, nil, mrg("npm pypi", "read write delete"))
+	poll := func() {
+		t.Helper()
+		if err := e.a.ApplyRobotTokens(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	poll()
+	tok, _ := e.mint(t, tokOwned, meta.AgentRun{Scopes: RunScopes})
+	want := func(what, rights string) {
+		t.Helper()
+		id, err := whoIs(t, e.a, tok, "")
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if got := may(e.a, id); got != rights {
+			t.Errorf("%s: may %q, want %q", what, got, rights)
+		}
+		if e.a.Authorize(id, "npm", ActionRead, "lodash") == nil {
+			t.Errorf("%s: the run reads outside its owner's paths", what)
+		}
+	}
+	want("a member", "npm:read npm:write")
+	if _, err := e.store.RemoveUserGroupMember(t.Context(), team, bob); err != nil {
+		t.Fatal(err)
+	}
+	poll()
+	want("out of the group", "")
+}
