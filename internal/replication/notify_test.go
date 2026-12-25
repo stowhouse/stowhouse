@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -225,6 +226,36 @@ func TestNotifyWhileLocked(t *testing.T) {
 	}
 	unlock()
 	within(t, 5*time.Second, "the pull after the lock", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+}
+
+// TestNotifiedPullRetried checks a pull the source's notification asked
+// for and that failed is tried again without waiting for the interval:
+// the source has said its news once and will not repeat it.
+func TestNotifiedPullRetried(t *testing.T) {
+	nt := newNotified(t, time.Hour, time.Hour)
+	run(t, nt.tg.p.Run)
+	run(t, nt.n.Run)
+	within(t, 5*time.Second, "the first round", func() bool {
+		_, err := nt.tg.store.GetReplicationState(t.Context(), "mirror")
+		return err == nil
+	})
+	var failed atomic.Int32
+	nt.src.failWith(func(w http.ResponseWriter, _ *http.Request) bool {
+		if failed.Add(1) > 2 {
+			return false
+		}
+		http.Error(w, "the replication feed is being prepared; retry", http.StatusServiceUnavailable)
+		return true
+	})
+	nt.src.publish("npm", "lib", "1.0.0", nil)
+	nt.n.Changed("npm")
+	within(t, 5*time.Second, "the pull after two failures", func() bool { return nt.tg.applier.has(record.KindHostedVersion, "mirror", "lib", "1.0.0") })
+	if nt.seen() != 1 {
+		t.Errorf("the target was notified %d times, want once", nt.seen())
+	}
+	if pending(nt.tg.p) {
+		t.Error("the notification is still pending after the pull")
+	}
 }
 
 // TestNotificationLost checks a notification that cannot be delivered

@@ -337,19 +337,25 @@ const (
 	// another replica holds the repository's replication lock.
 	chaseMin = 50 * time.Millisecond
 	chaseMax = time.Second
+	// chaseFailedMax bounds it once a round has failed: a source in
+	// trouble is asked less often than a lock is looked at.
+	chaseFailedMax = 30 * time.Second
 )
 
 // chase pulls until the target has what the notifications named. A round
 // that ran to the feed's end has done so whatever the notification said.
 // While another replica (or a job run by hand) holds the repository's
 // lock the round does nothing: that round may have asked the source
-// before the change, so chase looks at the stored cursor and tries again,
-// for at most one interval, after which Run's own round follows. A round
-// that fails ends it: the next interval retries, as without notifications.
+// before the change, so chase looks at the stored cursor and tries again.
+// A round that fails is tried again too, at a growing distance: the
+// source said there is news and will not say so twice, so giving up
+// would leave the change for the interval, which an installation that
+// relies on notifications sets long. Both end after one interval, when
+// Run's own round follows.
 func (p *Puller) chase(ctx context.Context) {
 	repo := p.o.Repo.Name
 	deadline := time.Now().Add(p.rp.Interval.Std())
-	delay := chaseMin
+	delay, limit := chaseMin, chaseMax
 	for ctx.Err() == nil {
 		p.notified.Lock()
 		want := p.notified.head
@@ -358,23 +364,24 @@ func (p *Puller) chase(ctx context.Context) {
 			return
 		}
 		more, ran, err := p.attempt(ctx)
-		if err != nil {
-			if ctx.Err() == nil {
-				p.o.Logger.ErrorContext(ctx, "replication: round failed", "repo", repo, "source", p.rp.SourceURL, "err", err)
+		switch {
+		case err != nil:
+			if ctx.Err() != nil {
+				return
 			}
-			return
-		}
-		if more {
+			p.o.Logger.ErrorContext(ctx, "replication: round failed", "repo", repo, "source", p.rp.SourceURL, "err", err)
+			limit = chaseFailedMax
+		case more:
 			continue
-		}
-		if ran {
+		case ran:
 			p.reached(repo, max(want, p.cursor.Load()))
 			return
-		}
-		st, err := p.o.Store.GetReplicationState(ctx, repo)
-		if err == nil && st.Cursor >= want {
-			p.reached(repo, st.Cursor)
-			return
+		default:
+			st, err := p.o.Store.GetReplicationState(ctx, repo)
+			if err == nil && st.Cursor >= want {
+				p.reached(repo, st.Cursor)
+				return
+			}
 		}
 		if !time.Now().Before(deadline) {
 			return
@@ -384,7 +391,7 @@ func (p *Puller) chase(ctx context.Context) {
 			return
 		case <-time.After(delay):
 		}
-		delay = min(2*delay, chaseMax)
+		delay = min(2*delay, limit)
 	}
 }
 
