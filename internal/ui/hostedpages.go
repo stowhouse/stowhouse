@@ -554,6 +554,9 @@ func (h *Handler) deleteFileForm(w http.ResponseWriter, r *http.Request, id sess
 				c.Blocked = "A chart archive is deleted with its version, so its provenance file does not outlive it. Delete version " + f.Version + " of " + f.Name + " instead."
 			}
 		case config.FormatNuGet:
+			if strings.HasSuffix(f.Path, ".snupkg") {
+				break // a symbol package is optional
+			}
 			c.Blocked = "A NuGet package is deleted with its version, so the version list never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		}
 		if c.Blocked != "" {

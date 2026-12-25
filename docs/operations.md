@@ -5265,9 +5265,19 @@ dotnet nuget push bin/Release/Acme.Core.1.2.0.nupkg --source stowhouse
   `--skip-duplicate` goes on. With `deployment: allow_redeploy` it is
   replaced.
 - A package needs one `.nuspec` at its root, and no file whose path leaves
-  the package or that is there twice. Ids are ASCII. Symbol packages
-  (`.snupkg`) are refused; push with `--no-symbols` if one is beside the
-  package.
+  the package or that is there twice. Ids are ASCII.
+- **Symbol packages** ([ADR 0154](adr/0154-format-depth.md)). The service
+  index names `api/v2/symbolpackage` as `SymbolPackagePublish/4.9.0`, so
+  `dotnet nuget push` sends the `.snupkg` beside a package there after the
+  package. It is taken only for a version that is stored (404 otherwise),
+  needs `write` on the id, follows `hosted.deployment` (409 for a second
+  one without `allow_redeploy`) and the quota, and is checked as a package
+  is. It is served at
+  `v3/flatcontainer/<id>/<version>/<id>.<version>.snupkg`, judged by policy
+  as its package is, and is deleted with the version; `DELETE` of that path
+  (the `delete` scope), the UI or the admin API remove it alone. A
+  `.snupkg` sent to `api/v2/package` is 400. There is no symbol server: a
+  debugger does not find the PDBs by itself (see below).
 - `dotnet nuget delete <id> <version>` **unlists**, as on nuget.org: the
   version is no longer found, still restores, and cannot be pushed again. It
   needs the `write` scope. `POST` to the same URL,
@@ -5288,7 +5298,9 @@ use) covers what the repository holds, and for a proxy what was fetched
 through it; it never asks the upstream. A proxy answers it only to a caller
 with a token.
 
-Not supported: symbol packages, the autocomplete and repository-signature
+Not supported: a symbol server (the `symsrv`/SSQP lookup by PDB id that
+debuggers use: download the `.snupkg` and point the debugger at its PDBs),
+symbols for a proxy or of an upstream, the autocomplete and repository-signature
 resources, V2 (OData) feeds, ids with non-ASCII letters, and packages with
 65,535 files or more.
 

@@ -242,6 +242,9 @@ func (s *Service) DeleteHostedFile(ctx context.Context, actor, repo, path string
 		if r.Config.Format == config.FormatHelm && strings.HasSuffix(path, ".prov") {
 			break // a chart's provenance file is optional
 		}
+		if r.Config.Format == config.FormatNuGet && strings.HasSuffix(path, ".snupkg") {
+			break // so is a package's symbol package (ADR 0154)
+		}
 		if _, err := s.hosted.GetHostedFile(ctx, repo, path); err != nil {
 			return meta.HostedFile{}, hostedStoreError(err, "delete file %q in %q", path, repo)
 		}

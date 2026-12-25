@@ -92,6 +92,7 @@ var (
 const (
 	flatType            = "PackageBaseAddress/3.0.0"
 	publishType         = "PackagePublish/2.0.0"
+	symbolPublishType   = "SymbolPackagePublish/4.9.0"
 	vulnerabilitiesType = "VulnerabilityInfo/6.7.0"
 )
 
@@ -109,6 +110,7 @@ func renderService(base string, push, vulnerabilities bool) ([]byte, error) {
 	}
 	if push {
 		idx.Resources = append(idx.Resources, serviceResource{URL: base + publishPath, Type: publishType, Comment: "Push, unlist and relist."})
+		idx.Resources = append(idx.Resources, serviceResource{URL: base + symbolPublishPath, Type: symbolPublishType, Comment: "Push of symbol packages (.snupkg)."})
 	}
 	if vulnerabilities {
 		idx.Resources = append(idx.Resources, serviceResource{URL: base + vulnerabilitiesDir + "index.json", Type: vulnerabilitiesType, Comment: "The upstream's known vulnerabilities, for NuGetAudit."})
