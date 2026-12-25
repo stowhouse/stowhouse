@@ -6,6 +6,9 @@ job releases its own (the amendment below). Extended by ADR 0080:
 `gc check -verify` also reads the content. Extended by ADR 0121: during a
 move between blob stores a run lists and deletes in both, checks the
 ownership marker of each, and sessions also say which store they write to.
+Amended by ADR 0137: deleted hosted content can be kept restorable in a
+trash can, whose entries are blob references; the passages below that
+said there is no trash now point there.
 
 ## Context
 
@@ -549,7 +552,8 @@ blob that is already gone makes Delete a no-op.
 after its last reference was removed. Usually it is deleted within
 `sweep_delay` plus two `interval`s: the run that marks it, then the first
 run after the delay. `sweep_delay` is validated to be at least `min_age`.
-**This window is the only undo.** Until the sweep, restoring the deleted
+**For content that is not in the trash can (ADR 0137) this window is the
+only undo.** Until the sweep, restoring the deleted
 rows (from a database backup, by re-promoting, or by re-publishing)
 brings the content back intact.
 
@@ -719,14 +723,17 @@ in **transaction** pooling mode. The sweeper's session lock
 (`LockBlobGC`, ADR 0028) needs a real session: it connects directly or in
 session mode. **Statement pooling is unsupported.**
 
-**There is no undo.** GC-1 has no trash or soft-delete. Recovery depends
+**GC-1 itself undoes nothing.** A delete in a hosted repository can keep
+what it removed in the trash can of ADR 0137 (off by default), whose
+entries are blob references that a run honours like any other; restoring
+from there is the first recovery. For everything else, recovery depends
 on the content:
 
 - **Within `sweep_delay`:** restore the rows; the blobs are still there.
 - **Proxy-cached content** returns from upstream after its stale row is
   deleted.
-- **Hosted, OCI, attestation and SBOM content** is lost unless the
-  platform kept a copy. Operations.md recommends:
+- **Hosted, OCI, attestation and SBOM content** that was not in the
+  trash can is lost unless the platform kept a copy. Operations.md recommends:
   - **S3 bucket versioning**, with noncurrent versions expiring after N
     days, or **filesystem snapshots**;
   - restoring exactly the keys in `gc_deleted`, then running
@@ -749,10 +756,12 @@ on the content:
   which is a new version, and so would close the fence residual. But it
   removes that version permanently, which destroys the recovery that
   bucket versioning provides for a mistaken delete. Recovery wins in v1.
-  This can be revisited with a `trash` design.
-- **A trash or soft-delete prefix.** A copy on S3 doubles the request
-  cost; versioning and snapshots do the job outside stowhouse's failure
-  domain.
+  The trash can of ADR 0137 keeps deleted rows, not deleted blobs, and
+  does not change this.
+- **A trash prefix in the blob store.** A copy on S3 doubles the request
+  cost. ADR 0137 keeps deleted hosted content restorable without copying
+  a byte: it keeps the rows, and with them the blobs. Versioning and
+  snapshots remain the recovery outside stowhouse's failure domain.
 - **A replica heartbeat table.** Old replicas do not write to it;
   `pg_stat_activity` and the `application_name` tag see every session.
 - **A trigger that takes `L(d)` or checks the pin itself.** That needs

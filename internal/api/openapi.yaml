@@ -6481,12 +6481,26 @@ components:
               items: {type: string}
     TrashList:
       type: object
-      required: [entries]
+      required: [entries, usage]
       properties:
         entries:
           type: array
           items: {$ref: '#/components/schemas/TrashEntry'}
         next_before: {type: integer, description: The `before` of the next page; absent at the end.}
+        usage:
+          type: array
+          description: >-
+            What each repository holds in the trash, whatever the other filters say: every
+            repository's, or with `repo` that one's. A repository with nothing in the trash is
+            left out. The bytes are those of the entries' files; a file whose content is also
+            live, or in another entry, is counted in each.
+          items:
+            type: object
+            required: [repository, entries, size]
+            properties:
+              repository: {type: string}
+              entries: {type: integer}
+              size: {type: integer}
     TrashRestored:
       type: object
       required: [restored, skipped_dist_tags]

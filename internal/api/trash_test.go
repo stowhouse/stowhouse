@@ -67,6 +67,10 @@ type trashEntryReply struct {
 type trashListReply struct {
 	Entries    []trashEntryReply
 	NextBefore int64 `json:"next_before"`
+	Usage      []struct {
+		Repository    string
+		Entries, Size int64
+	}
 }
 
 func (e *env) trash(t *testing.T, query string) trashListReply {
@@ -98,6 +102,13 @@ func TestTrashAPI(t *testing.T) {
 	if got.Repository != "npm-int" || got.Kind != "version" || got.Package != "widget" || got.Version != "1.0.0" || got.Cause != "admin" ||
 		got.DeletedBy == "" || got.Files != 1 || got.Size != 1 || got.Contents != nil {
 		t.Errorf("entry = %+v", got)
+	}
+	// What each repository holds, whatever else is filtered; another
+	// repository's is not in the answer about one.
+	for query, want := range map[string]string{"": "[{npm-int 1 1}]", "?cause=client": "[{npm-int 1 1}]", "?repo=npm-int": "[{npm-int 1 1}]", "?repo=files": "[]"} {
+		if u := e.trash(t, query).Usage; u == nil || fmt.Sprint(u) != want {
+			t.Errorf("usage of %q = %v, want %s", query, u, want)
+		}
 	}
 	if keep := got.ExpiresAt.Sub(got.DeletedAt); keep != 48*time.Hour {
 		t.Errorf("the entry expires after %s, want trash.retention", keep)

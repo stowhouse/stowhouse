@@ -41,6 +41,7 @@
   </div>
 </form>
 </div>
+{{if .Total.Entries}}<p class="muted">{{.Total.Entries}} {{if eq .Total.Entries 1}}entry{{else}}entries{{end}}, {{size .Total.Bytes}} in the trash{{if $repo}} of {{$repo}}{{else}}{{if gt (len .Usage) 1}}:{{range $i, $u := .Usage}}{{if $i}},{{end}} <a href="/ui/trash?repo={{$u.Repo}}">{{$u.Repo}}</a> {{size $u.Bytes}}{{end}}{{end}}{{end}}.</p>{{end}}
 {{if .Entries}}
 <div class="table-wrap"><table>
   <thead><tr><th scope="col">Deleted</th><th scope="col">Repository</th><th scope="col">Package or path</th><th scope="col">Version</th><th scope="col">Files</th><th scope="col">Size</th><th scope="col">By</th><th scope="col">Purged</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>

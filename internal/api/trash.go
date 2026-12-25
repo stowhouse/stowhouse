@@ -112,13 +112,19 @@ func (s *Service) ListTrash(ctx context.Context, id session.Identity, f meta.Tra
 	return page, nil
 }
 
-// TrashUsage returns what each repository holds in the trash, for who may
-// delete content everywhere.
-func (s *Service) TrashUsage(ctx context.Context, id session.Identity) ([]meta.TrashUsage, error) {
-	if err := s.authorizeTrash(id, "", true); err != nil {
+// TrashUsage returns what each repository holds in the trash, by name:
+// every repository's for who may delete content everywhere, and with repo
+// that one's, also for who may delete content there. A repository with
+// nothing in the trash is left out.
+func (s *Service) TrashUsage(ctx context.Context, id session.Identity, repo string) ([]meta.TrashUsage, error) {
+	if err := s.authorizeTrash(id, repo, true); err != nil {
 		return nil, err
 	}
-	return s.trash.Usage(ctx)
+	us, err := s.trash.Usage(ctx)
+	if err != nil || repo == "" {
+		return us, err
+	}
+	return slices.DeleteFunc(us, func(u meta.TrashUsage) bool { return u.Repo != repo }), nil
 }
 
 // TrashEntry returns the entry id of repo with its content.
@@ -247,12 +253,26 @@ func (h *Handler) listTrash(w http.ResponseWriter, r *http.Request, id session.I
 		h.fail(w, r, err)
 		return
 	}
+	usage, err := h.svc.TrashUsage(r.Context(), id, f.Repo)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	type usageJSON struct {
+		Repository string `json:"repository"`
+		Entries    int64  `json:"entries"`
+		Size       int64  `json:"size"`
+	}
 	out := struct {
 		Entries    []trashEntryJSON `json:"entries"`
 		NextBefore int64            `json:"next_before,omitempty"`
-	}{Entries: make([]trashEntryJSON, 0, len(page.Entries)), NextBefore: page.Next}
+		Usage      []usageJSON      `json:"usage"`
+	}{Entries: make([]trashEntryJSON, 0, len(page.Entries)), NextBefore: page.Next, Usage: make([]usageJSON, 0, len(usage))}
 	for _, e := range page.Entries {
 		out.Entries = append(out.Entries, toTrashEntryJSON(e, false))
+	}
+	for _, u := range usage {
+		out.Usage = append(out.Usage, usageJSON{Repository: u.Repo, Entries: u.Entries, Size: u.Bytes})
 	}
 	writeJSON(w, http.StatusOK, out)
 }

@@ -1101,6 +1101,19 @@ of theirs. The pages change nothing: make and promote releases with
   works only with delete, and N must be the eligible count from a recent
   dry run. A run's page (`/ui/gc/<id>`) shows the listed, eligible,
   marked and deleted counts with bytes, and the skipped counts by reason.
+- **Trash** (`/ui/trash`, ADR 0137) lists what was deleted from hosted
+  repositories and can still be restored, newest first: when, by whom and
+  through what (a client, an administrator or retention), the files and bytes,
+  and when the entry is purged. It filters by repository, package or path, who
+  deleted, cause and date, and says how much each repository holds. **Restore**
+  puts a version or file back as it was published; a version or path that
+  exists again is not replaced, and the page says so. **Purge** deletes one
+  entry for good, and **Empty the trash** all of a repository's, each after a
+  confirmation page that lists what goes. Admins see every repository's trash;
+  a maintainer sees their repository's (`/ui/trash?repo=<name>`), and reaches it
+  from the page of its content. The confirmation page of a delete says whether
+  the delete goes to the trash and for how long, or is final. The trash is off
+  unless the configuration turns it on; see docs/operations.md, "Trash can".
 
 - **Background jobs** (`/ui/jobs`, ADR 0116) lists the periodic work of all
   replicas: schedule and its configuration key, state (a disabled job names
@@ -1690,6 +1703,11 @@ on any replica sees a write at once.
 | `PATCH /api/v1/hosted/{repo}/packages/{name}/versions/{version}/properties` | repository token, `write` | Set and, with `null`, remove properties: `{"build": "4711", "draft": null}`. Those not named stay. 200 with all of them (left out for a token without `read`); 400 for a key, value or number of them past the limits, and nothing is changed; 405 in a `read_only` repository. Audited as `hosted_properties`, with the keys |
 | `GET`, `PATCH /api/v1/hosted/{repo}/properties/{path}` | repository token | The same for a file of a generic repository, by its path |
 | `DELETE /api/v1/hosted/{repo}/packages/{name}/versions/{version}` | admin, maintainer | Delete the version with its files and the dist-tags naming it, whatever the policy and deployment policy say; audited as `hosted_delete`. 200 with the `deleted` files; 404 if unknown |
+| `GET /api/v1/trash?repo=&package=&deleted_by=&cause=&since=&until=&before=&limit=` | admin; maintainer, with `repo` naming the repository | What deletes left in the trash (ADR 0137), newest first: `id`, `repository`, `kind` (`version` or `file`), `package`, `version`, `deleted_at`, `deleted_by`, `cause` (`admin`, `client`, `retention`), `expires_at`, `files`, `size`. `package` and `deleted_by` match exactly; `since` and `until` are RFC 3339 times or dates. `limit` default 100, at most 500; pass `next_before` as `before`. `usage` is what each repository holds (`repository`, `entries`, `size`), or the one named. 400 for a bad filter |
+| `GET /api/v1/trash/{repo}/{id}` | admin, maintainer | One entry with its `contents`: `version_deleted`, the `files` as the hosted listing gives them, and `dist_tags`. 404 if unknown or of another repository |
+| `POST /api/v1/trash/{repo}/{id}/restore` | admin, maintainer | Put the entry back as it was published and remove it from the trash; audited as `trash_restore`. 200 with `restored` and `skipped_dist_tags` (dist-tags that exist again and were left). 409 `exists` if the version or path is there again, 409 `conflict` over the repository's quota, 409 `unsupported` if the repository is gone, is no hosted repository or is a replication target; the entry stays in each case |
+| `DELETE /api/v1/trash/{repo}/{id}` | admin, maintainer | Purge the entry: it cannot be restored after that, and garbage collection may free its blobs. Audited as `trash_purge`. 200 with `purged`; 404 if unknown |
+| `DELETE /api/v1/trash/{repo}` | admin, maintainer | Purge every entry of the repository. 200 with `repository`, `purged` (entries) and `size` |
 | `GET /api/v1/hosted/{repo}/files?prefix=&after=&limit=` | any, reader | Files of a hosted repository by path, paged; pass `next_after` as `after`. A generic file has `downloads` and `last_downloaded` (ADR 0081) |
 | `GET /api/v1/hosted/{repo}/tree?path=&after=&limit=` | any, reader | One folder of a hosted repository (ADR 0103): `path`, its `folders` (`name`, `path`, `file_count`, and `file_count_more` when there are more than the 1000 counted) and its `files` as above. `path` is the root without a value; the final "/" is optional. Pass `next_after` as `after`: a page holds the next entries in the order of their paths, folders and files together. 400 for an OCI repository, 404 for a folder without files |
 | `GET /api/v1/hosted/{repo}/claims?prefix=&after=&limit=` | any, reader | Package names the repository has claimed (published once; kept when every version is deleted), paged: `package`, `claimed_at`, `claimed_by`; pass `next_after` as `after` |

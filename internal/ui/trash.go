@@ -37,6 +37,10 @@ type trashView struct {
 	// Retention is how long, in words.
 	Retention string
 	Filtered  bool
+	// Usage is what each repository holds in the trash, or with a
+	// repository filter that one's; Total sums it.
+	Usage []meta.TrashUsage
+	Total meta.TrashUsage
 	// NextURL is the next page, or "".
 	NextURL string
 }
@@ -88,6 +92,14 @@ func (h *Handler) trashPage(w http.ResponseWriter, r *http.Request, id session.I
 	if err != nil {
 		h.fail(w, r, id, err)
 		return
+	}
+	if p.Usage, err = h.svc.TrashUsage(r.Context(), id, f.Repo); err != nil {
+		h.fail(w, r, id, err)
+		return
+	}
+	for _, u := range p.Usage {
+		p.Total.Entries += u.Entries
+		p.Total.Bytes += u.Bytes
 	}
 	p.Filter, p.Entries = f, page.Entries
 	p.Filtered = f.Name != "" || f.DeletedBy != "" || f.Cause != "" || p.Since != "" || p.Until != ""
@@ -193,16 +205,14 @@ func (h *Handler) emptyTrash(w http.ResponseWriter, r *http.Request, id session.
 		return
 	}
 	if r.PostForm.Get("confirm") != "yes" {
-		// The first page of the list says whether there is anything to
-		// ask about; the count is of that page, so "at least".
-		page, err := h.svc.ListTrash(r.Context(), id, meta.TrashFilter{Repo: repo, Limit: api.MaxPageLimit})
+		usage, err := h.svc.TrashUsage(r.Context(), id, repo)
 		if err != nil {
 			h.fail(w, r, id, err)
 			return
 		}
-		c := trashConfirm{Repo: repo, Entries: len(page.Entries), Action: TrashPath + "/" + url.PathEscape(repo) + "/empty", Back: trashList(repo)}
-		for _, e := range page.Entries {
-			c.Size += e.Size
+		c := trashConfirm{Repo: repo, Action: TrashPath + "/" + url.PathEscape(repo) + "/empty", Back: trashList(repo)}
+		for _, u := range usage {
+			c.Entries, c.Size = int(u.Entries), u.Bytes
 		}
 		h.render(w, r, http.StatusOK, "trashconfirm.html", view{Title: "Empty the trash of " + repo + "?", Nav: "trash", ID: id, Page: c})
 		return

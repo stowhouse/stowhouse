@@ -13,7 +13,7 @@
   </tbody>
 </table></div>
 {{else}}
-<p>{{if .Entries}}Every entry of this repository is deleted for good: {{if ge .Entries 500}}at least {{end}}{{.Entries}} {{if eq .Entries 1}}entry{{else}}entries{{end}}, {{size .Size}}. None of them can be restored after that.{{else}}The trash of this repository is empty already.{{end}}</p>
+<p>{{if .Entries}}Every entry of this repository is deleted for good: {{.Entries}} {{if eq .Entries 1}}entry{{else}}entries{{end}}, {{size .Size}}. None of them can be restored after that.{{else}}The trash of this repository is empty already.{{end}}</p>
 {{end}}
 <form method="post" action="{{.Action}}" class="confirm">
   <input type="hidden" name="{{$.CSRFField}}" value="{{$.ID.CSRFToken}}">

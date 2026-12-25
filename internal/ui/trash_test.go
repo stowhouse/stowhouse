@@ -66,7 +66,7 @@ func TestTrashPage(t *testing.T) {
 
 	r := e.get(t, "/ui/trash", admin)
 	expect(t, "trash", r, http.StatusOK, "@acme/widget", "1.0.0", "dist/a.txt", "dist/&lt;b&gt;.txt", `<a href="/ui/trash?repo=npm-int">npm-int</a>`, "alice",
-		`<span class="reason">admin</span>`)
+		`<span class="reason">admin</span>`, "3 entries, ", " in the trash: ", `<a href="/ui/trash?repo=files">files</a> 3 B, `)
 	if strings.Contains(r.body, "<b>") || strings.Contains(r.body, "Empty the trash of") {
 		t.Errorf("the page of every repository holds a raw name or the empty button:\n%s", r.body)
 	}
