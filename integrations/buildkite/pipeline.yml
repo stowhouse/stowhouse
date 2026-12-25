@@ -1,0 +1,17 @@
+# Buildkite: a step that signs in to stowhouse with an OIDC token the agent
+# requests for it, with no stored secret, and publishes an npm package. See
+# docs/ci.md, "Buildkite". Copy integrations/setup-stowhouse/setup.sh and
+# load.sh to ci/stowhouse/ in the repository. "$$" is how a pipeline file
+# writes a "$" that the step's shell, not the upload, is to read.
+steps:
+  - label: Publish
+    key: publish
+    branches: main
+    command: |
+      STOWHOUSE_SETUP=ci/stowhouse/setup.sh
+      STOWHOUSE_URL=https://stowhouse.example.com
+      STOWHOUSE_ID_TOKEN=$$(buildkite-agent oidc request-token --audience https://stowhouse.example.com --lifetime 600)
+      STOWHOUSE_NPM="npm-all npm-internal"
+      . ci/stowhouse/load.sh
+      npm ci
+      npm publish --registry "$$STOWHOUSE_URL/repository/npm-internal/"

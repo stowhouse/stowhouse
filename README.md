@@ -190,6 +190,8 @@ default. Read the [hardening guide](docs/hardening.md) before production.
 
 - [Operations](docs/operations.md): the reference for running stowhouse and for
   every format and feature.
+- [Sizing](docs/sizing.md): what decides how large an installation must be,
+  the benchmarks there are, and what nobody has measured.
 - [Moving from Nexus or Artifactory](docs/migration.md): running beside the old
   server, copying repositories and content, cutting over.
 - [Supply chain](docs/supply-chain.md): letting only packages with verified
