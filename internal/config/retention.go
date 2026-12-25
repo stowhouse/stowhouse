@@ -616,6 +616,7 @@ const (
 	retentionGeneric = "generic"
 	retentionOCI     = "oci"
 	retentionMaven   = "maven"
+	retentionGitLFS  = "gitlfs"
 )
 
 var retentionCriteriaOrder = []string{"keep_last", "older_than", "unused_for", "keep_last_tags", "untagged_after", "keep_snapshot_builds"}
@@ -628,6 +629,10 @@ var retentionCriteria = map[string]string{
 	retentionGeneric: "keep_last older_than unused_for",
 	retentionOCI:     "keep_last_tags untagged_after",
 	retentionMaven:   "keep_last older_than unused_for keep_snapshot_builds",
+	// A version is one object, and which objects the history of a Git
+	// repository still names is not known here: no count and no age says
+	// that an object is done with (ADR 0148).
+	retentionGitLFS: "unused_for",
 }
 
 // retentionReleaseTypeFormats are the formats whose version scheme says
@@ -649,6 +654,8 @@ func retentionKind(r *Repository) string {
 		return retentionOCI
 	case FormatMaven:
 		return retentionMaven
+	case FormatGitLFS:
+		return retentionGitLFS
 	default:
 		return retentionGeneric
 	}
