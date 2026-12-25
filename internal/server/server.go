@@ -94,6 +94,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"io"
@@ -124,29 +125,35 @@ import (
 	"github.com/stowhouse/stowhouse/internal/evaluate"
 	"github.com/stowhouse/stowhouse/internal/exploit"
 	"github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/huggingface"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
 	"github.com/stowhouse/stowhouse/internal/format/oci"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/gc"
 	"github.com/stowhouse/stowhouse/internal/inspector"
 	"github.com/stowhouse/stowhouse/internal/jobs"
 	"github.com/stowhouse/stowhouse/internal/ldap"
+	"github.com/stowhouse/stowhouse/internal/loglevel"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/metrics"
 	"github.com/stowhouse/stowhouse/internal/npmlogin"
@@ -209,6 +216,11 @@ var formats = map[string]format.Format{
 	config.FormatNuGet:       nuget.Format{},
 	config.FormatHuggingFace: huggingface.Format{},
 	config.FormatGitLFS:      gitlfs.Format{},
+	config.FormatSwift:       swift.Format{},
+	config.FormatAnsible:     ansible.Format{},
+	config.FormatCRAN:        cran.Format{},
+	config.FormatHex:         hex.Format{},
+	config.FormatPub:         pub.Format{},
 }
 
 // Options configure New. Only Config is required; the other fields exist
@@ -225,6 +237,11 @@ type Options struct {
 	// Logger receives operational logs. Nil discards them. Audit events go
 	// to config audit.output instead.
 	Logger *slog.Logger
+	// LogLevel is the controller of the level of Logger (ADR 0155), whose
+	// handler Logger must already pass through. Nil means one of the
+	// server's own over Logger, which can then only lower what Logger's
+	// own handler lets through.
+	LogLevel *loglevel.Controller
 	// OpenMeta opens the metadata store. Nil means meta.Open.
 	OpenMeta func(context.Context, config.Metadata) (meta.Store, error)
 	// OpenBlobs opens the blob store. Nil means blob.New.
@@ -300,11 +317,20 @@ type Server struct {
 	// 0077); nil when not configured.
 	auditForwarder *auditlog.Forwarder
 	auditPruner    *auditlog.Pruner
-	gc             *policy.GC
-	negGC          *upstream.NegativeGC
-	sessGC         *session.GC
-	runGC          *agentrun.GC
-	authn          *auth.Authenticator
+	// auditSealer extends the audit log's hash chain (ADR 0146), which is
+	// auditChain and verifies with auditChainKeys; all nil or empty unless
+	// audit.chain is enabled.
+	auditSealer    *auditlog.Sealer
+	auditChain     meta.AuditChain
+	auditChainKeys []ed25519.PublicKey
+	// auditChainOff is the store's chain while audit.chain is off, to
+	// record that.
+	auditChainOff meta.AuditChain
+	gc            *policy.GC
+	negGC         *upstream.NegativeGC
+	sessGC        *session.GC
+	runGC         *agentrun.GC
+	authn         *auth.Authenticator
 	// held is the approval queue of held names, every engine's review
 	// source (ADR 0032, as amended).
 	held *heldNames
@@ -316,8 +342,13 @@ type Server struct {
 	blobGC *gc.GC
 	// jobs lists and starts the background jobs, whose runs jobRuns records
 	// (ADR 0116).
-	jobs    *jobs.Service
-	jobRuns *jobs.Recorder
+	jobs *jobs.Service
+	// remoteKeys are the keys of signing_keys that Vault holds (ADR 0155),
+	// opened once at start; nil without one.
+	remoteKeys *format.RemoteKeys
+	// logLevel changes the level of log at runtime (ADR 0155).
+	logLevel *loglevel.Controller
+	jobRuns  *jobs.Recorder
 	// tombstones is the source's tombstone pruner, nil without one.
 	tombstones *replication.Pruner
 	// access records downloads (ADR 0040) through the audit log's serve
@@ -328,6 +359,9 @@ type Server struct {
 	trash *trash.Service
 	// usage reports storage usage and reconciles it (ADR 0044).
 	usage *usage.Usage
+	// projectUsage reads the usage of projects and enforces their quotas
+	// (ADR 0156); nil while projects.enabled is off.
+	projectUsage *usage.Projects
 	// scanFacts are the scan results the vulnerability rule reads and
 	// rescanner the rescan loop (ADR 0042); both nil unless scan.enabled.
 	scanFacts *scan.Facts
@@ -394,6 +428,10 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	if s.logLevel = o.LogLevel; s.logLevel == nil {
+		s.logLevel = loglevel.New(loglevel.Options{Default: cfg.Log.SlogLevel()})
+		s.log = slog.New(s.logLevel.Handler(s.log.Handler()))
+	}
 	// Every line logged with a request's context names the request.
 	s.log = slog.New(requestid.Handler(s.log.Handler()))
 	if s.buildInfo == "" {
@@ -455,6 +493,11 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	s.registry = metrics.NewRegistry()
 	metrics.RegisterRuntime(s.registry, versionOrDev(o.Version))
 	s.metrics = metrics.New(s.registry)
+	if slices.ContainsFunc(cfg.SigningKeys, func(k config.SigningKey) bool { return k.Vault != nil }) {
+		// Before any repository is built: one that signs with a key in
+		// Vault takes its signers from here.
+		s.remoteKeys = format.OpenRemoteKeys(ctx, cfg.SigningKeys, format.RemoteKeyOptions{Observe: s.metrics.ObserveKMS, Logger: s.log})
+	}
 	s.search.obs = s.metrics
 	s.cert.observe(s.metrics)
 	if s.clientCerts != nil {
@@ -588,6 +631,11 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	}); err != nil {
 		return nil, fmt.Errorf("server: %w", err)
 	}
+	if store, ok := ms.(meta.RuntimeLogLevels); ok {
+		s.logLevel.Attach(store, s.audit, s.log, cfg.RuntimeRepositories.PollInterval.Std())
+		// A failure leaves the file's level until the next poll.
+		_ = s.logLevel.Load(ctx)
+	}
 	s.held = newHeldNames(s.meta, cfg.RuntimeRepositories.PollInterval.Std(), s.log)
 	// A store failure here only delays the decisions to the next poll;
 	// load has logged it.
@@ -646,7 +694,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		passwords = hasher
 	}
 	if s.admin, err = admin.New(admin.Options{
-		Config: cfg, Store: s.meta, Applier: s, Logger: s.log, Credentials: s.credentials,
+		Config: cfg, Store: s.meta, Applier: s, Logger: s.log, Credentials: s.credentials, RemoteKeys: s.remoteKeys,
 		Tokens: s.meta, TokenAuthority: s.authn, Audit: s.audit, Hosted: s.meta, Search: s.meta, Trash: s.trash,
 		Federation: s.meta, FederationAuthority: s.authn, HeldNames: s.meta, HeldNameAuthority: s.held,
 		Rescans:   rescans,
@@ -688,6 +736,12 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		Metrics: s.registry, Logger: s.log, Jobs: s.jobRuns,
 	}); err != nil {
 		return nil, fmt.Errorf("server: %w", err)
+	}
+
+	if cfg.Projects.Enabled {
+		if s.projectUsage, err = usage.NewProjects(s.meta, cfg.DeclaresRepository, s.registry, s.log); err != nil {
+			return nil, fmt.Errorf("server: %w", err)
+		}
 	}
 
 	if s.pullers, err = s.newPullers(o.ReplicationApplier, replicationClient(o.ReplicationHTTPClient)); err != nil {
@@ -744,7 +798,14 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		apiHandler.SetGC(s.blobGC)
 		apiHandler.SetRetention(s.retention)
 		apiHandler.SetUsage(s.usage)
+		if s.projectUsage != nil {
+			apiHandler.SetProjectUsage(s.projectUsage)
+		}
 		apiHandler.SetJobs(s.jobs)
+		apiHandler.SetLogLevel(s.logLevel)
+		if s.auditChain != nil {
+			apiHandler.SetAuditChain(s.verifyAuditChain)
+		}
 		if cfg.Replication.Config != nil {
 			apiHandler.SetConfigReplication(s.meta)
 		}
@@ -753,7 +814,10 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 		}
 		apiHandler.Mount(func(pattern string, h http.Handler) { s.endpoint(mux, pattern, h) })
 		uiOptions := ui.Options{Config: cfg, API: s.api, Sessions: s.sessions, Ready: s.Ready, LastReady: s.LastReady, BuildInfo: s.buildInfo, Promote: s.promote, Builds: s.builds, Releases: s.releases, Retention: s.retention, Usage: s.usage, Replication: s.meta, NPMLogins: s.logins,
-			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, Repositories: s.uploadTarget, Logger: s.log}
+			UsageList: s.usage, RetentionRuns: s.retention, GC: s.blobGC, Jobs: s.jobs, LogLevel: s.logLevel, Repositories: s.uploadTarget, Logger: s.log}
+		if s.projectUsage != nil {
+			uiOptions.ProjectUsage = s.projectUsage
+		}
 		if s.webhooks != nil {
 			apiHandler.SetWebhooks(s.webhooks)
 			uiOptions.Webhooks = s.webhooks
@@ -909,6 +973,18 @@ func (s *Server) mount(repo config.Repository, h http.Handler) (outer, member ht
 		// A batch request is a POST that a download only reads with:
 		// the handler authorizes it by its operation.
 		guarded = s.readsAudit(repo.Name, guarded, h, gitlfs.IsBatch)
+	}
+	if repo.Format == config.FormatAnsible {
+		guarded = ansible.TokenAuth(guarded) // "Authorization: Token" is the credential the guard reads
+	}
+	if repo.Format == config.FormatHex {
+		guarded = hex.KeyAuth(guarded) // mix sends its key as the whole Authorization header
+	}
+	if repo.Format == config.FormatSwift {
+		guarded = swift.Problems(guarded)
+	}
+	if repo.Format == config.FormatPub {
+		guarded = pub.Challenge(guarded) // the 401 that `dart pub` prints
 	}
 	if repo.Format == config.FormatNuGet && repo.Type != config.TypeProxy {
 		guarded = nuget.APIKey(guarded) // the key is the credential the guard reads
@@ -1219,7 +1295,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		h, err := gf.NewGroupHandler(repo, format.Deps{
 			Members: routerMembers{s}, GroupMemory: s.groupMemory, Metrics: s.metrics, BaseURL: s.cfg.Server.BaseURL, Search: s.meta, Hosted: s.meta,
 			TrustedProxies: s.cfg.Server.TrustedProxyPrefixes(), Logger: s.log, Auth: s.authn,
-			SigningKeys: s.cfg.SigningKeys,
+			SigningKeys: s.cfg.SigningKeys, RemoteKeys: s.remoteKeys,
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("server: repository %q: %w", repo.Name, err)
@@ -1296,6 +1372,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		Provenance:     recorder,
 		Access:         s.access,
 		SigningKeys:    s.cfg.SigningKeys,
+		RemoteKeys:     s.remoteKeys,
 	}
 	var h http.Handler
 	if hf != nil {
@@ -1303,6 +1380,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 		// The handler's deletes go to the trash when it is on for the
 		// repository (ADR 0137).
 		deps.Hosted, deps.OCI, deps.Members, deps.Usage = s.trash.Hosted(s.meta, repo), s.meta, routerMembers{s}, s.meta
+		deps.QuotaCap = s.quotaCap
 		deps.SBOMs = s.sboms
 		deps.VEX = vex.NewAttacher(s.meta, s.log)
 		deps.HostedIndexes = s.meta
@@ -1437,6 +1515,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	wg.Go(func() { s.retention.RunScheduled(bg) })
 	wg.Go(func() { s.retention.RunEviction(bg) })
 	wg.Go(func() { s.usage.Run(bg) })
+	if s.projectUsage != nil {
+		wg.Go(func() { s.projectUsage.Run(bg) })
+	}
 	wg.Go(func() { s.trash.Run(bg) })
 	if s.webhooks != nil {
 		wg.Go(func() { s.webhooks.Run(bg) })
@@ -1454,6 +1535,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if s.clientCerts != nil {
 		wg.Go(func() { s.clientCerts.Run(bg, s.certReload) })
 	}
+	wg.Go(func() { s.logLevel.Run(bg) })
 	wg.Go(func() { s.held.run(bg) })
 	wg.Go(func() { s.approvals.run(bg) })
 	wg.Go(func() { s.sigstore.Run(bg) })
@@ -1634,4 +1716,13 @@ func (s *Server) repositories() []config.Repository {
 		out = append(out, rt.repo)
 	}
 	return out
+}
+
+// quotaCap is what the quota of repo's project leaves it of its own quota
+// own (usage.Projects.Cap); own itself while projects are off.
+func (s *Server) quotaCap(repo string, own int64) int64 {
+	if s.projectUsage == nil {
+		return own
+	}
+	return s.projectUsage.Cap(repo, own)
 }

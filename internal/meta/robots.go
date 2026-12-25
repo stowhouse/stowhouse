@@ -53,6 +53,13 @@ type RobotToken struct {
 	// the token no rights: that is how a previous-release replica fails
 	// closed.
 	Grants []RobotGrant
+	// Project is the key of the project the token belongs to (ADR 0156);
+	// "" for any other token. A project's token is a service token
+	// (OwnerUserID is 0) that counts only on the repositories the project
+	// has when it is used. A reader that does not know the field holds
+	// the token to its grants alone, which name repositories of the
+	// project one by one.
+	Project string
 	// RotatedAt is when RotateRobotToken last replaced SHA256 (ADR 0083);
 	// zero if never. PreviousSHA256 is the digest it replaced, "" if never.
 	// That digest authenticates too until PreviousExpiresAt, unless this is
@@ -244,6 +251,8 @@ func (t RobotToken) Validate() error {
 		return invalid("robot token %q: an empty list of allowed ranges", t.Name)
 	case t.OwnerUserID < 0:
 		return invalid("robot token %q: owner user ID is negative", t.Name)
+	case t.Project != "" && (!ValidProjectKey(t.Project) || t.OwnerUserID != 0):
+		return invalid("robot token %q: a project's token names a project and has no owner", t.Name)
 	}
 	fields := []string{"name", t.Name, "creator", t.CreatedBy}
 	type list struct {

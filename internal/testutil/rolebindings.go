@@ -174,7 +174,7 @@ func (s *Store) CountRoleBindings(_ context.Context, source meta.RepositorySourc
 
 // bound returns what u's bindings give. Call with mu held.
 func (x *users) bound(u meta.User) meta.BoundRoles {
-	return meta.NewBoundRoles(x.readAll(x.bindingsOf(u)))
+	return x.withProjects(meta.NewBoundRoles(x.readAll(x.bindingsOf(u))), u.ID, x.groupsOf(u))
 }
 
 // bindingsOf returns the bindings that count for u. Call with mu held.
@@ -226,7 +226,7 @@ func (s *Store) SignInRoles(_ context.Context, issuer, subject string, values []
 			}
 		}
 	}
-	return meta.NewMappedSignInRoles(s.users.readAll(s.users.bindings.where(func(b meta.RoleBinding) bool {
+	out := meta.NewMappedSignInRoles(s.users.readAll(s.users.bindings.where(func(b meta.RoleBinding) bool {
 		switch {
 		case b.Subject.UserID != 0:
 			return b.Subject.UserID == id
@@ -234,5 +234,7 @@ func (s *Store) SignInRoles(_ context.Context, issuer, subject string, values []
 			return in[b.Subject.GroupID]
 		}
 		return b.Subject.Issuer == issuer && slices.Contains(values, b.Subject.ClaimValue)
-	})), mapped), nil
+	})), mapped)
+	out.Bound = s.users.withProjects(out.Bound, id, in)
+	return out, nil
 }

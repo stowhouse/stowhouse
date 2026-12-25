@@ -50,6 +50,10 @@ var BlobRefColumns = []BlobRefColumn{
 var NotBlobRefColumns = []NotBlobRefColumn{
 	{Table: "build_dependencies", Column: "sha256", Reason: "the digest a job says something it used had, which need not be stored here; a build keeps no blob alive (ADR 0112, 0145)"},
 	{Table: "runtime_webhooks", Column: "secret", Reason: "a webhook's signing secret, sealed (ADR 0146)"},
+	{Table: "audit_chain", Column: "hash", Reason: "the hash of a link of the audit log's chain (ADR 0146), not of a blob"},
+	{Table: "audit_chain_state", Column: "head_hash", Reason: "the hash of the audit chain's last link"},
+	{Table: "audit_chain_checkpoints", Column: "hash", Reason: "the hash of the link a checkpoint was signed for"},
+	{Table: "audit_chain_checkpoints", Column: "signature", Reason: "a checkpoint's Ed25519 signature"},
 	{Table: "releases", Column: "manifest", Reason: "the text of a release's manifest; a release keeps no blob alive (ADR 0127)"},
 	{Table: "releases", Column: "signatures", Reason: "the signatures of a release's manifest, as text"},
 	{Table: "documents", Column: "etag", Reason: "an HTTP validator stored verbatim, not a digest"},
@@ -90,6 +94,8 @@ var NotBlobRefColumns = []NotBlobRefColumn{
 	{Table: "gc_takeovers", Column: "digest", Reason: "GC's own bookkeeping"},
 	{Table: "blob_scrub", Column: "position", Reason: "where the scrub stands, not a use of the blob"},
 	{Table: "blob_scrub_findings", Column: "digest", Reason: "a problem found with a blob, which its own references keep"},
+	{Table: "project_repositories", Column: "shared_all", Reason: "whether a repository is shared with every project (ADR 0156); \"sha\" is in the name only"},
+	{Table: "project_repositories", Column: "shared_with", Reason: "the keys of the projects a repository is shared with (ADR 0156), not digests"},
 }
 
 // refMatch is the predicate of column c naming the digest expression e.

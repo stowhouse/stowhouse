@@ -14,6 +14,7 @@ import (
 
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/testutil"
 )
@@ -388,9 +389,23 @@ func TestNewErrors(t *testing.T) {
 			t.Error("New accepted a nil config")
 		}
 	})
+	t.Run("go and cargo groups", func(t *testing.T) {
+		cfg := w.config(t, "public")
+		for _, f := range []string{config.FormatGo, config.FormatCargo} {
+			cfg.Repositories = append(cfg.Repositories, config.Repository{Name: f + "-all", Format: f,
+				Type: config.TypeGroup, Group: &config.Group{Members: []string{"npm"}}})
+		}
+		if _, err := New(t.Context(), fakeOptions(cfg, newFakeStore())); err != nil {
+			t.Errorf("err = %v", err)
+		}
+	})
 	// A group of a format with no group handler (validation refuses one;
 	// New does not validate again) is refused, not served half-built.
 	t.Run("group of a format without groups", func(t *testing.T) {
+		// Every format has groups since ADR 0154, so one is stood in for.
+		was := formats[config.FormatCargo]
+		formats[config.FormatCargo] = struct{ format.Format }{was}
+		t.Cleanup(func() { formats[config.FormatCargo] = was })
 		cfg := w.config(t, "public")
 		cfg.Repositories = append(cfg.Repositories, config.Repository{Name: "all", Format: config.FormatCargo,
 			Type: config.TypeGroup, Group: &config.Group{Members: []string{"npm"}}})

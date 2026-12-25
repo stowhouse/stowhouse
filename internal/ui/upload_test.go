@@ -161,6 +161,7 @@ func TestUploadFormats(t *testing.T) {
 		with, err := config.Parse(strings.NewReader(testConfig(t, "http://127.0.0.1:1", "http://127.0.0.1:2", true) + `  - {name: deb, format: apt, type: hosted, apt: {signing_key_env: ` + keyEnv + `, distributions: [stable, testing], components: [main]}}
   - {name: rpms, format: rpm, type: hosted, rpm: {signing_key_env: ` + keyEnv + `}}
   - {name: alp, format: apk, type: hosted, apk: {signing_key_env: ` + rsaEnv + `}}
+  - {name: hexpkgs, format: hex, type: hosted, hex: {signing_key_env: ` + rsaEnv + `}}
 `))
 		if err != nil {
 			t.Fatal(err)
@@ -177,6 +178,11 @@ func TestUploadFormats(t *testing.T) {
 	createHosted(t, e, "tf", config.FormatTerraform, nil)
 	createHosted(t, e, "tfmod", config.FormatTerraform, nil)
 	createHosted(t, e, "php", config.FormatComposer, nil)
+	createHosted(t, e, "dart", config.FormatPub, nil)
+	createHosted(t, e, "cols", config.FormatAnsible, nil)
+	createHosted(t, e, "rpkgs", config.FormatCRAN, nil)
+	createHosted(t, e, "rbins", config.FormatCRAN, nil)
+	createHosted(t, e, "spm", config.FormatSwift, nil)
 	rpm := fakeupstream.BuildRPM(t, fakeupstream.RPMSpec{Name: "hello", Version: "1.0", Release: "1", Arch: "noarch", Epoch: -1})
 	for _, tt := range []struct {
 		repo   string
@@ -208,6 +214,19 @@ func TestUploadFormats(t *testing.T) {
 			[]string{"v1/modules/corp/net/aws/1.0.0/module.tar.gz"}, "v1/modules/corp/net/aws/1.0.0/module.tar.gz"},
 		{"php", []string{"Name", "Version"}, []formPart{fieldPart("composername", "Corp/Web"), fieldPart("version", "1.0.0"), filePart("web-main.zip", string(fakeupstream.ComposerZip(t, "", map[string]any{"name": "corp/web"})))},
 			[]string{"dists/corp/web/1.0.0.zip"}, "dists/corp/web/1.0.0.zip"},
+		{"spm", []string{"Name", "Version"}, []formPart{fieldPart("swiftname", "Corp.Web"), fieldPart("version", "1.0.0"), filePart("web.zip", string(fakeupstream.SwiftPackage(t, "web", "1.0.0")))},
+			[]string{"corp/web/1.0.0.zip"}, "corp/web/1.0.0.zip"},
+		{"rpkgs", []string{"R version", "macOS build", "R CMD build"}, []formPart{fieldPart("rversion", ""), fieldPart("macplatform", ""), filePart("web_1.0-2.tar.gz", string(fakeupstream.CRANSource(t, "web", "1.0-2", nil)))},
+			[]string{"src/contrib/web_1.0-2.tar.gz"}, "src/contrib/web_1.0-2.tar.gz"},
+		{"rbins", []string{"R version"}, []formPart{fieldPart("rversion", "4.4"), fieldPart("macplatform", "big-sur-arm64"),
+			filePart("web_1.0-2.zip", string(fakeupstream.CRANWindowsBinary(t, "web", "1.0-2", nil))), filePart("web_1.0-2.tgz", string(fakeupstream.CRANMacBinary(t, "web", "1.0-2", nil)))},
+			[]string{"bin/macosx/big-sur-arm64/contrib/4.4/web_1.0-2.tgz", "bin/windows/contrib/4.4/web_1.0-2.zip"}, "bin/"},
+		{"hexpkgs", []string{"Files", "mix hex.build"}, []formPart{filePart("web-1.0.0.tar", string(uploadHexTarball(t, "web", "1.0.0")))},
+			[]string{"tarballs/web-1.0.0.tar"}, "tarballs/web-1.0.0.tar"},
+		{"cols", []string{"Files", "ansible-galaxy collection build"}, []formPart{filePart("corp-web-1.0.0.tar.gz", string(fakeupstream.AnsibleCollection(t, "corp", "web", "1.0.0", nil)))},
+			[]string{"download/corp-web-1.0.0.tar.gz"}, "download/corp-web-1.0.0.tar.gz"},
+		{"dart", []string{"Files", "pubspec.yaml"}, []formPart{filePart("corp_web-1.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))},
+			[]string{"packages/corp_web/versions/1.0.0.tar.gz"}, "packages/corp_web/versions/1.0.0.tar.gz"},
 		{"deb", []string{"Distribution", "Component"}, []formPart{fieldPart("distribution", "testing"), fieldPart("component", "main"),
 			filePart("hello_1.0_amd64.deb", string(fakeupstream.MinimalDeb(t, "hello", "1.0", "amd64")))},
 			[]string{"pool/testing/main/h/hello/hello_1.0_amd64.deb"}, "pool/testing/main/h/hello/hello_1.0_amd64.deb"},
@@ -265,6 +284,8 @@ func TestUploadRefusals(t *testing.T) {
 	createHosted(t, e, "gems", config.FormatRubyGems, nil)
 	createHosted(t, e, "tf", config.FormatTerraform, nil)
 	createHosted(t, e, "php", config.FormatComposer, nil)
+	createHosted(t, e, "dart", config.FormatPub, nil)
+	createHosted(t, e, "spm", config.FormatSwift, nil)
 	tfNames := func(n, v string) []formPart { return []formPart{fieldPart("tfname", n), fieldPart("version", v)} }
 	gav := func(g, a, v string) []formPart {
 		return []formPart{fieldPart("group", g), fieldPart("artifact", a), fieldPart("version", v)}
@@ -293,6 +314,11 @@ func TestUploadRefusals(t *testing.T) {
 		{"composer without a name", "php", []formPart{filePart("a.zip", "x")}, 400, []string{"Required."}, 0},
 		{"composer bad name and version", "php", []formPart{fieldPart("composername", "web"), fieldPart("version", "one two"), filePart("a.zip", "x")}, 400, []string{"Not a name", "Not a version"}, 0},
 		{"composer no zip", "php", []formPart{fieldPart("composername", "corp/web"), fieldPart("version", "1.0.0"), filePart("a.zip", "x")}, 400, []string{"not a usable package"}, 0},
+		{"swift name without a scope", "spm", []formPart{fieldPart("swiftname", "web"), fieldPart("version", "1.0.0"), filePart("web.zip", "x")}, 400, []string{"Not a package identifier"}, 0},
+		{"swift no archive", "spm", []formPart{fieldPart("swiftname", "corp.web"), fieldPart("version", "1.0.0"), filePart("web.zip", "x")}, 400, []string{"not a usable source archive"}, 0},
+		{"pub archive named otherwise", "dart", []formPart{filePart("package.tar.gz", "x")}, 400, []string{"The name must be"}, 0},
+		{"pub archive of another version", "dart", []formPart{filePart("corp_web-2.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))}, 400, []string{"says it is corp_web 1.0.0"}, 0},
+		{"pub no archive", "dart", []formPart{filePart("corp_web-2.0.0.tar.gz", "x")}, 400, []string{"not gzip"}, 0},
 		{"no zip", "tf", append(tfNames("corp/net/aws", "1.0.0"), filePart("m.zip", "x")), 400, []string{"not a usable archive"}, 0},
 		{"folder traversal", "files", []formPart{fieldPart("folder", "../../etc"), filePart("passwd", "x")}, 400, []string{"Not a folder path", `value="../../etc"`, "<code>passwd</code>"}, 0},
 		{"folder with a dot segment", "files", []formPart{fieldPart("folder", "a/./b"), filePart("x", "x")}, 400, []string{"Not a folder path"}, 0},
@@ -554,4 +580,10 @@ type failingPublish struct{ *testutil.Store }
 
 func (failingPublish) PutHosted(context.Context, meta.HostedPublish) (meta.HostedPutResult, error) {
 	return meta.HostedPutResult{}, fmt.Errorf("connect secret-dsn")
+}
+
+func uploadHexTarball(t *testing.T, name, version string) []byte {
+	t.Helper()
+	b, _, _ := fakeupstream.HexTarball(t, fakeupstream.HexPackage{Name: name, Version: version, Licences: []string{"MIT"}})
+	return b
 }

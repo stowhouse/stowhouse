@@ -244,14 +244,14 @@ and metalink answers, opt-in SHA-1-only repositories and Range requests) and hos
 `updateinfo` and `comps` listed in it, no sqlite metadata), and hosted Go and
 Cargo (ADR 0053: module zips by PUT behind the GOPROXY protocol, `cargo
 publish`, `cargo yank` and `cargo search` (ADR 0132) with a generated sparse index; no checksum database
-and no groups for either); folders of a hosted generic repository as a zip or
+for hosted modules; groups of both since ADR 0154); folders of a hosted generic repository as a zip or
 tar, and listed and deleted recursively (ADR 0018, amendment); apt and rpm groups (ADR 0059: hosted and proxy members
 behind one URL, indexes merged and signed with the group's own key, a public
 package under an internal name never served; source packages, `updateinfo` and `comps`
 merged too, flat and multi-path members, ADR 0123); Helm classic chart
 repositories (ADR 0067: proxy, hosted and group); NuGet over the v3 API
 (ADR 0073: proxy, hosted and group, with vulnerability data passed on for
-`dotnet restore`'s audit; no symbol packages); conda channels (ADR 0092:
+`dotnet restore`'s audit; symbol packages pushed and served since ADR 0154, no symbol server); conda channels (ADR 0092:
 proxy, hosted and group; no sharded repodata and no signatures); RubyGems repositories
 (ADR 0100: proxy, hosted and group; compact index, `gem push` and `gem yank`);
 Terraform and OpenTofu (ADR 0097: providers as proxy, hosted and group, modules hosted only);
@@ -259,16 +259,23 @@ Composer (ADR 0102: proxy, hosted and group, no Composer 1);
 Conan 2 (ADR 0110: proxy, hosted and group, no Conan 1 client);
 Alpine apk (ADR 0118: proxy, hosted and group, `APKINDEX.tar.gz` and no ADB);
 Hugging Face models and datasets (ADR 0147: proxy by commit, hosted by PUT and group; no commit API, no Xet, no malicious-model rule);
-Git LFS (ADR 0148: hosted only, the batch API with the basic adapter and file locking; no proxy); download counts and the
+Git LFS (ADR 0148: hosted only, the batch API with the basic adapter and file locking; no proxy);
+pub for Dart and Flutter (ADR 0150: proxy, hosted and group; licence unknown, no retraction on hosted);
+R package repositories in the layout of CRAN (ADR 0151: proxy, hosted and group with filtered `PACKAGES`; `PACKAGES.rds` not served, not yet run with R itself);
+Hex repositories (ADR 0152: proxy, hosted and group, each signing its registry with its own key; the upstream's RSA signature verified, the root-key scheme not; not yet run with mix);
+Ansible Galaxy collections (ADR 0153: proxy, hosted and group for `ansible-galaxy collection`; no roles, signatures passed on and not verified);
+Swift package registries (ADR 0149: proxy, hosted and group; signatures stored and not verified, not yet run with SwiftPM itself); download counts and the
 last download per version in the API and web UI (ADR 0081); audit events of
 sign-ins, refused sign-ins, lockouts and sign-outs (ADR 0085); sign-in with an LDAP
 or Active Directory account (ADR 0087) or by a header of a reverse proxy (ADR 0136) or with a SAML 2.0 identity provider (ADR 0138: no encrypted assertions, no single logout, not in the Helm chart yet); groups of
 users, custom roles made of single actions, and role bindings on a group, on patterns of
-repository names and on paths (ADR 0139; no projects); SCIM 2.0 provisioning of users and groups from an
+repository names and on paths (ADR 0139); projects with members, a quota and an administrator of their own who
+creates repositories within limits the file sets (ADR 0156: no project-level rules, no project webhooks); SCIM 2.0 provisioning of users and groups from an
 identity provider (ADR 0141: no bulk, no sort, no ETags); more webhook
-events, webhooks made at runtime and mail notifications (ADR 0146: all off by
-default; no HTML mail, no bounce handling, no event-handler plugins, no
-event stream); apt and
+events, webhooks made at runtime, mail notifications and a signed hash chain
+over the audit log (ADR 0146: all off by default; no HTML mail, no bounce
+handling, no event-handler plugins, no event stream, the end of the chain
+needs a receiver that keeps checkpoints); apt and
 rpm read gzip, bzip2, xz and zstd metadata and control archives.
 
 M5 exit: both halves are met. The air-gap half: `test/e2e/airgap_test.go`
@@ -309,8 +316,12 @@ the hosts it may be sent to (ADR 0088,
 Signing keys of apt, rpm and apk repositories can be replaced without breaking
 clients, with two signatures in between, and repositories created at runtime
 can sign with a key the configuration file names (ADR 0111,
-[#391](https://github.com/stowhouse/stowhouse/issues/391)). A signer in a KMS is
-not built.
+[#391](https://github.com/stowhouse/stowhouse/issues/391)). A key of
+`signing_keys` can stay in a HashiCorp Vault Transit mount, which then makes
+the signatures (ADR 0155: RSA keys, tested against a fake of the Transit API,
+not a Vault server). AWS, Google Cloud and Azure key services are not built,
+nor a KMS for the Ed25519 keys of releases, bundles, feeds and audit
+checkpoints.
 
 A policy rule can be for some stages (download, publish, promote) and some
 packages, so that a licence can block a promotion and only warn on a download
@@ -390,12 +401,16 @@ as a way to sign in are ADR 0142.
 PyPI's JSON API (`/pypi/<name>/json`) on proxy, hosted and group repositories,
 consistent with what policy lets the simple API show, and an optional list of
 all projects on a proxy (ADR 0104,
-[#386](https://github.com/stowhouse/stowhouse/issues/386)).
+[#386](https://github.com/stowhouse/stowhouse/issues/386)). Hosted PyPI
+releases are yanked and unyanked (PEP 592) and stored wheels serve their core
+metadata (PEP 658) since ADR 0154.
 
 A command line client: `stowhouse artifact put|get|ls|rm|search|promote` over the
 routes that were there, with patterns and checked digests (ADR 0106,
-[#388](https://github.com/stowhouse/stowhouse/issues/388)). No binary for Windows
-yet.
+[#388](https://github.com/stowhouse/stowhouse/issues/388)). The release has a
+Windows binary of the client commands since ADR 0155: cross-compiled and vetted in
+CI, never run on Windows there. The server stays Linux and macOS: on Windows
+`serve` and the commands that open the database refuse to start.
 
 Publishing from the browser: an upload form for generic, Maven, PyPI, Helm,
 conda, RubyGems, terraform, composer, apt, rpm and apk hosted repositories (ADR 0084,

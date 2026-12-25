@@ -132,15 +132,15 @@ func TestValidateOCI(t *testing.T) {
 			`metrics.path: "/v2" collides with a built-in route`},
 		"format list": {
 			`{name: images, format: docker, type: hosted}`, "",
-			`must be npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface or gitlfs, got "docker"`},
-		"group go omits oci": {
-			`{name: g, format: go, type: group, group: {members: [h]}}
+			`must be npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface, gitlfs, pub, swift, ansible, cran or hex, got "docker"`},
+		"group go with go settings": {
+			`{name: g, format: go, type: group, group: {members: [h]}, go: {private_patterns: ["corp.example"]}}
   - {name: h, format: go, type: hosted}`, "",
-			"go repositories can only be proxy or hosted; group repositories are npm, pypi, maven, generic, oci, apt, rpm, helm, nuget, conda, rubygems, terraform, composer, conan, apk and huggingface"},
-		"group cargo omits oci": {
+			"repositories[0].go: set only when type is proxy"},
+		"group cargo of another format": {
 			`{name: c, format: cargo, type: group, group: {members: [h]}}
   - {name: h, format: oci, type: hosted}`, "",
-			"cargo repositories can only be proxy or hosted; group repositories are npm, pypi, maven, generic, oci, apt, rpm, helm, nuget, conda, rubygems, terraform, composer, conan, apk and huggingface"},
+			`repositories[0].group.members[0]: "h" is a oci repository; members of a cargo group must be cargo repositories`},
 		"oci block on npm": {
 			`{name: n, format: npm, type: hosted, oci: {immutable_tags: ["*"]}}`, "",
 			"repositories[0].oci: set only when format is oci"},

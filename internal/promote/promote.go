@@ -72,18 +72,23 @@ import (
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/coord"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/cran"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	hexfmt "github.com/stowhouse/stowhouse/internal/format/hex"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/osv"
 	"github.com/stowhouse/stowhouse/internal/policy"
@@ -230,6 +235,10 @@ type Options struct {
 	Logger *slog.Logger
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// QuotaCap returns the most bytes a target may hold, given its own
+	// quota (0 for none): what the quota of its project leaves it (ADR
+	// 0156). Nil: the target's own quota.
+	QuotaCap func(repo string, own int64) int64
 }
 
 // Service promotes. It is safe for concurrent use.
@@ -240,6 +249,8 @@ type Service struct {
 	audit *audit.Recorder
 	log   *slog.Logger
 	now   func() time.Time
+	// quotaCap is Options.QuotaCap.
+	quotaCap func(repo string, own int64) int64
 	// releasing holds a token for each PromoteRelease under way.
 	releasing chan struct{}
 }
@@ -251,7 +262,7 @@ func New(o Options) *Service {
 	if o.Repositories == nil || o.Store == nil || o.Blobs == nil || o.Audit == nil {
 		panic("promote: New needs repositories, a store, a blob store and an audit recorder")
 	}
-	s := &Service{repos: o.Repositories, store: o.Store, blobs: o.Blobs, audit: o.Audit, log: o.Logger, now: o.Now, releasing: make(chan struct{}, 1)}
+	s := &Service{repos: o.Repositories, store: o.Store, blobs: o.Blobs, audit: o.Audit, log: o.Logger, now: o.Now, quotaCap: o.QuotaCap, releasing: make(chan struct{}, 1)}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -443,8 +454,18 @@ func (s *Service) complete(c Caller, req Request, dst Repository, p meta.HostedP
 	// target's whatever its deployment.
 	p.Redeploy = p.Redeploy || dst.Config.Hosted.Deployment == config.DeployAllowRedeploy
 	p.Actor, p.Time = c.Principal, s.now()
-	p.MaxBytes, p.NamespaceMaxBytes = dst.Config.QuotaBytes(), dst.Config.NamespaceQuotas()
+	p.MaxBytes, p.NamespaceMaxBytes = s.maxBytes(dst), dst.Config.NamespaceQuotas()
 	return p
+}
+
+// maxBytes is the quota a write into dst is checked against: its own,
+// lowered to what the quota of its project leaves it.
+func (s *Service) maxBytes(dst Repository) int64 {
+	own := dst.Config.QuotaBytes()
+	if s.quotaCap != nil {
+		return s.quotaCap(dst.Config.Name, own)
+	}
+	return own
 }
 
 // hostedFailed is the error of req, which the store refused with err.
@@ -649,7 +670,7 @@ func (s *infoReader) versionInfos(ctx context.Context, to config.Repository, f f
 		}
 		info := policy.VersionInfo{Coordinates: f.coords(v.Name, v.Version, file), Published: v.CreatedAt, ArtifactDigest: d, SHA256: file.Digest.String(), Licences: licences}
 		switch format {
-		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK:
+		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN, config.FormatHex:
 			// Their publishes judge the file's name: a PyPI publish
 			// attestation is bound to it as well as to its digest (ADR
 			// 0034).
@@ -981,12 +1002,29 @@ var formats = map[string]format{
 	// The package's name and version.arch, and the licence its .PKGINFO
 	// states.
 	config.FormatAPK: {name: same, version: same, coords: versionCoords(config.FormatAPK), licences: apk.StoredLicences},
+	// The collection as "namespace.name" and its version, and the licences
+	// of its MANIFEST.json.
+	config.FormatAnsible: {name: same, version: same, coords: versionCoords(config.FormatAnsible), licences: ansible.StoredLicences},
+	// The package and the version as stored: a source package's own, a
+	// binary's with what it was built for, which policy does not see. The
+	// licence is the DESCRIPTION's.
+	config.FormatCRAN: {name: same, version: same, licences: cran.StoredLicences,
+		coords: func(name, ver string, _ meta.HostedFile) coord.Coordinates { return cran.Coordinates(name, ver) }},
+	// The package and its version, and the licences of the tarball's
+	// metadata.config.
+	config.FormatHex: {name: same, version: same, coords: versionCoords(config.FormatHex), licences: hexfmt.StoredLicences},
 	// The model or dataset and the revision's name; the licence is read
 	// from the README.md by the handler, so a promotion is judged without
 	// one, as an upload of a file other than the README.md is not.
 	config.FormatHuggingFace: {name: same, version: same, coords: versionCoords(config.FormatHuggingFace)},
 	// The project and the object's OID; a gitlfs repository has no rules.
 	config.FormatGitLFS: {name: same, version: same, coords: versionCoords(config.FormatGitLFS)},
+	// The name and the version of the pubspec; no licence is read from an
+	// archive.
+	config.FormatPub: {name: same, version: same, coords: versionCoords(config.FormatPub), equal: pub.SameVersion},
+	// The identifier in lowercase and the version; a release states no
+	// licence.
+	config.FormatSwift: {name: strings.ToLower, version: same, coords: versionCoords(config.FormatSwift), equal: swift.SameVersion},
 	// The id and version in any spelling, and the licence expression of
 	// the .nuspec.
 	config.FormatNuGet: {name: nuget.NormalizeID, version: nuget.NormalizeVersion, coords: versionCoords(config.FormatNuGet), licences: nuget.StoredLicences},

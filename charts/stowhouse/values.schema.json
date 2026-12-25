@@ -137,6 +137,34 @@
                 }
               }
             },
+            "saml_providers": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "idp_entity_id"],
+                "anyOf": [{ "required": ["idp_metadata_file"] }, { "required": ["idp_metadata_url"] }],
+                "properties": {
+                  "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+                  "display_name": { "type": "string" },
+                  "idp_entity_id": { "type": "string", "minLength": 1 },
+                  "idp_metadata_file": { "type": "string", "pattern": "^/" },
+                  "idp_metadata_url": { "type": "string", "pattern": "^https?://" },
+                  "entity_id": { "type": "string" },
+                  "subject_attribute": { "type": "string" },
+                  "name_attribute": { "type": "string" },
+                  "email_attribute": { "type": "string" },
+                  "groups_attribute": { "type": "string" },
+                  "admin_groups": { "$ref": "#/$defs/stringList" },
+                  "viewer_groups": { "$ref": "#/$defs/stringList" },
+                  "clock_skew": { "$ref": "#/$defs/duration" },
+                  "request_signing_key_env": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" },
+                  "request_signing_key_file": { "type": "string", "pattern": "^/" },
+                  "allow_idp_initiated": { "type": "boolean" }
+                }
+              }
+            },
             "ldap": {
               "type": "object",
               "additionalProperties": false,
@@ -253,6 +281,7 @@
             "anyOf": [
               { "required": ["oidc"] },
               { "required": ["oidc_providers"], "properties": { "oidc_providers": { "minItems": 1 } } },
+              { "required": ["saml_providers"], "properties": { "saml_providers": { "minItems": 1 } } },
               { "required": ["ldap"] },
               { "required": ["proxy_sign_in"] },
               { "required": ["certificate_sign_in"] },
@@ -338,7 +367,17 @@
       "properties": {
         "existingSecret": { "type": "string" },
         "certKey": { "$ref": "#/$defs/secretKey" },
-        "keyKey": { "$ref": "#/$defs/secretKey" }
+        "keyKey": { "$ref": "#/$defs/secretKey" },
+        "clientCA": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": { "type": "string" },
+            "existingConfigMap": { "type": "string" },
+            "caKey": { "$ref": "#/$defs/secretKey" },
+            "crlKey": { "anyOf": [{ "const": "" }, { "$ref": "#/$defs/secretKey" }] }
+          }
+        }
       }
     },
     "upstreamCredentials": {

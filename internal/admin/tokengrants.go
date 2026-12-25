@@ -104,6 +104,9 @@ func (s *Service) tokenOwner(ctx context.Context, spec TokenSpec) (_ auth.OwnerR
 	if spec.OwnerRole != "" {
 		role = meta.LesserUserRole(role, spec.OwnerRole)
 	}
+	if !s.cfg.Projects.Enabled {
+		bound = bound.WithoutProjects()
+	}
 	return auth.NewOwnerAccess(role, bound.Access(s.cfg.DeclaresRepository)), role == meta.UserRoleAdmin, nil
 }
 

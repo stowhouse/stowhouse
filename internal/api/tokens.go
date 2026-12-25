@@ -49,6 +49,9 @@ type tokenJSON struct {
 	// ExceedsMaxLifetime marks an active token that was given longer to live
 	// than auth.max_token_lifetime allows now.
 	ExceedsMaxLifetime bool `json:"exceeds_max_lifetime,omitempty"`
+	// Project is the project a project's token belongs to (ADR 0156): it
+	// counts in that project's repositories only. Absent for any other.
+	Project string `json:"project,omitempty"`
 }
 
 // grantJSON is scopes on repositories.
@@ -100,7 +103,7 @@ func toTokenJSON(t meta.RobotToken, now time.Time, limit config.Duration) tokenJ
 		Name: t.Name, Repositories: repositories, Scopes: scopes, Grants: grants, Paths: paths, AllowedCIDRs: t.AllowedCIDRs, ExpiresAt: t.ExpiresAt,
 		CreatedAt: t.CreatedAt, CreatedBy: t.CreatedBy, RevokedAt: t.RevokedAt, LastUsedAt: t.LastUsedAt,
 		Active: t.Active(now), OwnerUserID: t.OwnerUserID, RotatedAt: t.RotatedAt,
-		ExceedsMaxLifetime: t.Active(now) && t.Outlives(limit.Std()),
+		ExceedsMaxLifetime: t.Active(now) && t.Outlives(limit.Std()), Project: t.Project,
 	}
 	if t.Overlapping(now) {
 		out.PreviousSecretExpiresAt = t.PreviousExpiresAt

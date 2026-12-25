@@ -156,6 +156,7 @@ var nexusFormats = map[string]FormatMapping{
 	"conda":  supported(config.FormatConda),
 	"docker": supported(config.FormatOCI),
 	"raw":    supported(config.FormatGeneric),
+	"r":      supported(config.FormatCRAN),
 	"nuget":  unsupported(nugetReason),
 	// Nexus has proxies of the Hub only: there is no content to move.
 	"huggingface": unsupported(huggingFaceReason),
@@ -178,11 +179,16 @@ var artifactoryFormats = map[string]FormatMapping{
 	"oci":           supported(config.FormatOCI),
 	"helmoci":       supported(config.FormatOCI),
 	"generic":       supported(config.FormatGeneric),
+	"ansible":       supported(config.FormatAnsible),
+	"cran":          supported(config.FormatCRAN),
+	"hex":           supported(config.FormatHex),
 	"nuget":         unsupported(nugetReason),
 	"huggingfaceml": unsupported(huggingFaceReason),
 	"gitlfs":        unsupported(gitLFSReason),
 	"ivy":           unsupported("an Ivy layout is not a Maven repository's"),
 	"sbt":           unsupported("an sbt repository has an Ivy layout, which is not a Maven repository's"),
+	"pub":           unsupported(pubReason),
+	"swift":         unsupported(swiftReason),
 }
 
 const (
@@ -191,6 +197,13 @@ const (
 	// and content are not read from a source yet.
 	huggingFaceReason = "this tool does not migrate Hugging Face repositories yet: define a huggingface proxy by hand, which fills its cache as clients ask"
 	gitLFSReason      = "this tool does not migrate Git LFS repositories yet: define a gitlfs repository by hand and run git lfs push --all against it from a clone that has every object"
+)
+
+// stowhouse has the two formats; this tool has no layout for how
+// Artifactory stores them. Nexus Repository has neither.
+const (
+	pubReason   = "this tool does not migrate pub repositories yet"
+	swiftReason = "this tool does not migrate Swift repositories yet"
 )
 
 // baseSource is what both products share.

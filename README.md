@@ -85,6 +85,11 @@ checksums or signatures that the upstream publishes.
 | RubyGems | `gem push` | [RubyGems](docs/operations.md#rubygems-repositories) |
 | Composer (PHP) | HTTP `PUT` | [Composer](docs/operations.md#composer-php) |
 | Conan (C and C++) | `conan upload` | [Conan](docs/operations.md#conan-cc) |
+| Pub (Dart, Flutter) | `dart pub publish` | [Pub](docs/operations.md#pub-repositories-dart-and-flutter) |
+| Ansible Galaxy collections | `ansible-galaxy collection publish` | [Ansible](docs/operations.md#ansible-galaxy-collections) |
+| Hex (Elixir, Erlang, Gleam) | `mix hex.publish package` | [Hex](docs/operations.md#hex-repositories) |
+| R packages (CRAN layout) | `curl --upload-file` (R has no publish command) | [CRAN](docs/operations.md#r-package-repositories-cran) |
+| Swift packages | `swift package-registry publish` | [Swift](docs/operations.md#swift-package-registries) |
 | Terraform and OpenTofu | HTTP `PUT` | [Terraform](docs/operations.md#terraform-and-opentofu) |
 | Hugging Face models and datasets | HTTP `PUT` | [Hugging Face](docs/operations.md#hugging-face-repositories) |
 | Git LFS (hosted only) | `git lfs push` | [Git LFS](docs/operations.md#git-lfs-repositories) |
@@ -188,6 +193,8 @@ default. Read the [hardening guide](docs/hardening.md) before production.
 
 - [Operations](docs/operations.md): the reference for running stowhouse and for
   every format and feature.
+- [Sizing](docs/sizing.md): what decides how large an installation must be,
+  the benchmarks there are, and what nobody has measured.
 - [Moving from Nexus or Artifactory](docs/migration.md): running beside the old
   server, copying repositories and content, cutting over.
 - [Supply chain](docs/supply-chain.md): letting only packages with verified

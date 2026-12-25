@@ -52,6 +52,9 @@ type cacheEnv struct {
 	gems  *fakeupstream.RubyGems
 	tf    *fakeupstream.Terraform
 	php   *fakeupstream.Composer
+	ans   *fakeupstream.Galaxy
+	cran  *fakeupstream.CRAN
+	hex   *fakeupstream.Hex
 	cpp   *fakeupstream.Conan
 	apk   *fakeupstream.APK
 	nuget *fakeupstream.NuGet
@@ -66,7 +69,7 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 	t.Setenv(cacheSigningKeyEnv, string(key.SecretKey(t)))
 	e := &cacheEnv{store: testutil.NewStore(), npm: fakeupstream.NewNPM(t), pypi: fakeupstream.NewPyPI(t), maven: fakeupstream.NewMaven(t),
 		apt: fakeupstream.NewApt(t, fakeupstream.AptOptions{}), rpm: fakeupstream.NewRPM(t, fakeupstream.RPMOptions{}), oci: fakeupstream.NewOCI(t), helm: fakeupstream.NewHelm(t),
-		nuget: fakeupstream.NewNuGet(t), conda: fakeupstream.NewConda(t), gems: fakeupstream.NewRubyGems(t), tf: fakeupstream.NewTerraform(t), php: fakeupstream.NewComposer(t), cpp: fakeupstream.NewConan(t), apk: fakeupstream.NewAPK(t), mavenKey: key}
+		nuget: fakeupstream.NewNuGet(t), conda: fakeupstream.NewConda(t), gems: fakeupstream.NewRubyGems(t), tf: fakeupstream.NewTerraform(t), php: fakeupstream.NewComposer(t), ans: fakeupstream.NewGalaxy(t), cran: fakeupstream.NewCRAN(t), hex: fakeupstream.NewHex(t), cpp: fakeupstream.NewConan(t), apk: fakeupstream.NewAPK(t), mavenKey: key}
 	t.Setenv(cacheAPKKeyEnv, fakeupstream.NewAPKKey(t, 1).PrivateKey(t))
 	ada, err := e.store.CreateLocalUser(t.Context(), meta.User{Kind: meta.UserLocal, Username: "ada", PasswordHash: "x",
 		Role: meta.UserRoleAdmin, CreatedAt: time.Now()})
@@ -101,6 +104,9 @@ func newCacheEnv(t *testing.T) *cacheEnv {
 		{"rubygems", e.gems.URL, "", ""},
 		{"terraform", e.tf.URL, "", ""},
 		{"composer", e.php.URL, "", ""},
+		{"ansible", e.ans.URL, "", ""},
+		{"cran", e.cran.URL, "", ""},
+		{"hex", e.hex.URL, fmt.Sprintf(", hex: {keys: [%q], signing_key_env: %s}", e.hex.PublicKey(t), cacheAPKKeyEnv), ", hex: {signing_key_env: " + cacheAPKKeyEnv + "}"},
 		{"conan", e.cpp.URL, "", ""},
 		{"apk", e.apk.URL, fmt.Sprintf(", apk: {keys: [%q], signing_key_env: %s}", e.apk.Key.PublicKey(t), cacheAPKKeyEnv), ", apk: {signing_key_env: " + cacheAPKKeyEnv + "}"},
 		{"nuget", e.nuget.URL, "", ""},
@@ -729,6 +735,91 @@ func TestPromoteCacheComposer(t *testing.T) {
 	}
 	refusedBy(t, e.promote(t, "composer-proxy", "composer-aged", "acme/web", "v1.0.0"), "composer-aged", "promote")
 	e.strictRefuses(t, "composer", "acme/web", "v1.0.0", coord.Coordinates{Ecosystem: "composer", Name: "acme/web", Version: "v1.0.0"})
+}
+
+// TestPromoteCacheAnsible promotes a collection's version out of a proxy's
+// cache: its tarball, with what its MANIFEST.json says.
+func TestPromoteCacheAnsible(t *testing.T) {
+	e := newCacheEnv(t)
+	tar := e.ans.Add(t, "acme", "web", "1.0.0", map[string]any{"created_at": time.Now().UTC().Format(time.RFC3339), "license": []any{"Apache-2.0"}})
+	e.ans.Add(t, "acme", "other", "1.0.0", nil)
+	const path = "download/acme-web-1.0.0.tar.gz"
+
+	notCached(t, e.promote(t, "ansible-proxy", "ansible-prod", "acme.web", "1.0.0"))
+	e.mustGet(t, "/repository/ansible-proxy/"+path)
+	promoted(t, e.promote(t, "ansible-proxy", "ansible-prod", "acme.web", "1.0.0"), path)
+	if got := e.mustGet(t, "/repository/ansible-prod/"+path); string(got) != string(tar) {
+		t.Error("prod serves other bytes than the proxy did")
+	}
+	if doc := string(e.mustGet(t, "/repository/ansible-prod/api/v3/collections/acme/web/versions/1.0.0/")); !strings.Contains(doc, `"Apache-2.0"`) {
+		t.Errorf("prod's version = %s", doc)
+	}
+	for _, c := range [][2]string{{"acme.web", "1.0"}, {"acme", "1.0.0"}, {"acme.other", "1.0.0"}} {
+		notCached(t, e.promote(t, "ansible-proxy", "ansible-prod", c[0], c[1]))
+	}
+	refusedBy(t, e.promote(t, "ansible-proxy", "ansible-aged", "acme.web", "1.0.0"), "ansible-aged", "promote")
+	e.strictRefuses(t, "ansible", "acme.web", "1.0.0", coord.Coordinates{Ecosystem: "ansible", Name: "acme.web", Version: "1.0.0"})
+}
+
+// TestPromoteCacheHex promotes a release out of a proxy's cache: its
+// tarball, with what its metadata.config says.
+func TestPromoteCacheHex(t *testing.T) {
+	e := newCacheEnv(t)
+	tar := e.hex.Add(t, fakeupstream.HexPackage{Name: "web", Version: "1.2.0", Licences: []string{"MIT"}})
+	e.hex.Add(t, fakeupstream.HexPackage{Name: "other", Version: "1.0.0"})
+	e.hex.Add(t, fakeupstream.HexPackage{Name: "old", Version: "1.0.0", NoChecksum: true})
+	const path = "tarballs/web-1.2.0.tar"
+
+	notCached(t, e.promote(t, "hex-proxy", "hex-prod", "web", "1.2.0"))
+	e.mustGet(t, "/repository/hex-proxy/"+path)
+	promoted(t, e.promote(t, "hex-proxy", "hex-prod", "web", "1.2.0"), path)
+	if got := e.mustGet(t, "/repository/hex-prod/"+path); string(got) != string(tar) {
+		t.Error("prod serves other bytes than the proxy did")
+	}
+	if doc := string(e.mustGet(t, "/repository/hex-prod/api/packages/web")); !strings.Contains(doc, `"latest_version":"1.2.0"`) || !strings.Contains(doc, `"licenses":["MIT"]`) {
+		t.Errorf("prod's package = %s", doc)
+	}
+	for _, c := range [][2]string{{"web", "1.2"}, {"Web", "1.2.0"}, {"other", "1.0.0"}} {
+		notCached(t, e.promote(t, "hex-proxy", "hex-prod", c[0], c[1]))
+	}
+	// A tarball a hosted repository would not take by upload.
+	e.mustGet(t, "/repository/hex-proxy/tarballs/old-1.0.0.tar")
+	if rec := e.promote(t, "hex-proxy", "hex-prod", "old", "1.0.0"); rec.status != http.StatusBadRequest || !strings.Contains(rec.body, "no CHECKSUM") {
+		t.Errorf("promoting a tarball without CHECKSUM = %d %s", rec.status, rec.body)
+	}
+	// The age is counted from the time the upstream's registry states.
+	e.hex.Release("web", "1.2.0").Published = time.Now().Add(-time.Hour)
+	e.strictRefuses(t, "hex", "web", "1.2.0", coord.Coordinates{Ecosystem: "hex", Name: "web", Version: "1.2.0"})
+}
+
+// TestPromoteCacheCRAN promotes an R package's version out of a proxy's
+// cache: its source package, with what its DESCRIPTION says.
+func TestPromoteCacheCRAN(t *testing.T) {
+	e := newCacheEnv(t)
+	tar := e.cran.Add(t, "src/contrib", "web", "1.2-0", map[string]string{"License": "GPL (>= 2)"})
+	e.cran.Add(t, "src/contrib", "other", "1.0", nil)
+	archived := e.cran.Archive(t, "web", "1.1")
+	const path = "src/contrib/web_1.2-0.tar.gz"
+
+	notCached(t, e.promote(t, "cran-proxy", "cran-prod", "web", "1.2-0"))
+	e.mustGet(t, "/repository/cran-proxy/"+path)
+	promoted(t, e.promote(t, "cran-proxy", "cran-prod", "web", "1.2-0"), path)
+	if got := e.mustGet(t, "/repository/cran-prod/"+path); string(got) != string(tar) {
+		t.Error("prod serves other bytes than the proxy did")
+	}
+	if idx := string(e.mustGet(t, "/repository/cran-prod/src/contrib/PACKAGES")); !strings.Contains(idx, "Package: web\nVersion: 1.2-0\n") || !strings.Contains(idx, "License: GPL (>= 2)\nMD5sum: "+fakeupstream.CRANMD5(tar)) {
+		t.Errorf("prod's index = %s", idx)
+	}
+	// A version the upstream has archived.
+	e.mustGet(t, "/repository/cran-proxy/src/contrib/Archive/web/web_1.1.tar.gz")
+	promoted(t, e.promote(t, "cran-proxy", "cran-prod", "web", "1.1"), "src/contrib/web_1.1.tar.gz")
+	if got := e.mustGet(t, "/repository/cran-prod/src/contrib/Archive/web/web_1.1.tar.gz"); string(got) != string(archived) {
+		t.Error("prod serves other bytes of the archived version")
+	}
+	for _, c := range [][2]string{{"web", "1.2"}, {"Web", "1.2-0"}, {"other", "1.0"}} {
+		notCached(t, e.promote(t, "cran-proxy", "cran-prod", c[0], c[1]))
+	}
+	e.strictRefuses(t, "cran", "web", "1.2-0", coord.Coordinates{Ecosystem: "cran", Name: "web", Version: "1.2-0"})
 }
 
 // TestPromoteCacheConan promotes a recipe revision out of a proxy's cache:

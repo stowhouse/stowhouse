@@ -15,7 +15,7 @@ import (
 // The kinds of key a repository signs its indexes with.
 const (
 	KeyOpenPGP = "openpgp" // apt and rpm
-	KeyRSA     = "rsa"     // apk
+	KeyRSA     = "rsa"     // apk and hex
 )
 
 // SigningKeys are the keys that environment variables hold, all of one
@@ -46,7 +46,7 @@ func ReadSigningKeys(names []string, getenv func(string) string, now time.Time) 
 
 // SigningKeyKind is the kind of key a repository of format signs with.
 func SigningKeyKind(format string) string {
-	if format == config.FormatAPK {
+	if format == config.FormatAPK || format == config.FormatHex {
 		return KeyRSA
 	}
 	return KeyOpenPGP
@@ -63,7 +63,7 @@ func CheckSigningKeyKind(format, kind string) error {
 	case kind == want:
 		return nil
 	case want == KeyRSA:
-		return fmt.Errorf("%w: it is an OpenPGP key, and an apk repository signs with an RSA key in PEM form", ErrSigningKeyKind)
+		return fmt.Errorf("%w: it is an OpenPGP key, and an %s repository signs with an RSA key in PEM form", ErrSigningKeyKind, format)
 	}
 	return fmt.Errorf("%w: it is an RSA key in PEM form, and an %s repository signs with an OpenPGP key", ErrSigningKeyKind, format)
 }
@@ -76,6 +76,17 @@ func CheckSigningKeyKind(format, kind string) error {
 // expired and is therefore left out.
 func (d Deps) Signers(repo config.Repository) (*pgp.Signers, error) {
 	now := time.Now()
+	if k, ok := d.SigningKeys.VaultFor(repo); ok {
+		rk, err := d.RemoteKeys.lookup(k.Name)
+		if err == nil {
+			err = CheckSigningKeyKind(repo.Format, rk.kind)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)
+		}
+		d.logSigners(repo, rk.pgp, now)
+		return rk.pgp, nil
+	}
 	s, err := pgp.ReadSigners(d.SigningKeys.EnvsFor(repo), os.Getenv, now)
 	if err != nil {
 		return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)
@@ -86,6 +97,17 @@ func (d Deps) Signers(repo config.Repository) (*pgp.Signers, error) {
 
 // RSASigners is Signers for an apk repository.
 func (d Deps) RSASigners(repo config.Repository) (*apksign.Signers, error) {
+	if k, ok := d.SigningKeys.VaultFor(repo); ok {
+		rk, err := d.RemoteKeys.lookup(k.Name)
+		if err == nil {
+			err = CheckSigningKeyKind(repo.Format, rk.kind)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)
+		}
+		d.logSigners(repo, rk.rsa, time.Now())
+		return rk.rsa, nil
+	}
 	s, err := apksign.ReadSigners(d.SigningKeys.EnvsFor(repo), os.Getenv)
 	if err != nil {
 		return nil, fmt.Errorf("%s: repository %s: %s: %w", repo.Format, repo.Name, repo.SigningKeyField(), err)

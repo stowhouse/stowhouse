@@ -69,7 +69,9 @@ server:
 
 # The operational log on stderr (ADR 0117): the least severe level written,
 # debug, info, warn or error. The access log's lines are info. The audit log
-# is separate. Read at startup only.
+# is separate. Read at startup; an admin can override it while the server
+# runs, with an expiry (PUT /api/v1/log-level or the settings page, ADR 0155),
+# and this stays the default and the level after the expiry.
 # log:
 #   level: info
 #
@@ -528,6 +530,100 @@ repositories:
   #     members: [php-internal, packagist]
   #     writable_member: php-internal
   #     exclusive: ["acme/*"]
+  # Dart and Flutter packages of pub.dev (ADR 0150). Clients set
+  # PUB_HOSTED_URL and add a token: see docs/operations.md. The osv rules
+  # need Pub in osv.ecosystems when that is set, as below.
+  # - name: pub-dev
+  #   format: pub
+  #   type: proxy
+  #   upstream:
+  #     url: "https://pub.dev" # the default for format pub
+  #   policy: [osv-malicious, min-age]
+  # Your own packages: dart pub publish.
+  # - name: dart-internal
+  #   format: pub
+  #   type: hosted
+  # - name: dart
+  #   format: pub
+  #   type: group
+  #   group:
+  #     members: [dart-internal, pub-dev]
+  #     writable_member: dart-internal
+  #     exclusive: ["corp_*"]
+  # Hex packages for mix, rebar3 and gleam (ADR 0152). upstream.url defaults
+  # to https://repo.hex.pm, whose registry is verified with hex.pm's key;
+  # another upstream needs hex.keys. Every hex repository signs what it
+  # serves with its own RSA key (PEM, in the environment variable named):
+  # clients add the repository under its name with GET <repo>/public_key.
+  # - name: hexpm-proxy
+  #   format: hex
+  #   type: proxy
+  #   policy: [min-age]
+  #   hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  # - name: hex-internal
+  #   format: hex
+  #   type: hosted
+  #   hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  # - name: hex
+  #   format: hex
+  #   type: group
+  #   group:
+  #     members: [hex-internal, hexpm-proxy]
+  #     writable_member: hex-internal
+  #     exclusive: ["corp_*"]
+  #   hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  # R packages in the layout of CRAN for install.packages (ADR 0151).
+  # upstream.url defaults to https://cloud.r-project.org. PACKAGES is
+  # filtered by policy; min-age counts from the first sight of a version.
+  # - name: cran
+  #   format: cran
+  #   type: proxy
+  #   policy: [min-age]
+  # - name: r-internal
+  #   format: cran
+  #   type: hosted
+  # - name: r
+  #   format: cran
+  #   type: group
+  #   group:
+  #     members: [r-internal, cran]
+  #     writable_member: r-internal
+  # Ansible Galaxy collections for ansible-galaxy collection install and
+  # publish (ADR 0153). upstream.url defaults to https://galaxy.ansible.com.
+  # OSV has no data for these. Roles are not served.
+  # - name: galaxy
+  #   format: ansible
+  #   type: proxy
+  #   policy: [min-age]
+  # - name: collections-internal
+  #   format: ansible
+  #   type: hosted
+  # - name: collections
+  #   format: ansible
+  #   type: group
+  #   group:
+  #     members: [collections-internal, galaxy]
+  #     writable_member: collections-internal
+  #     exclusive: ["corp.*"]
+  # A Swift package registry (ADR 0149). There is no public registry to
+  # proxy by default: upstream.url is required. OSV has no data for these.
+  # - name: swift-up
+  #   format: swift
+  #   type: proxy
+  #   upstream:
+  #     url: "https://registry.example.com"
+  #   policy: [min-age]
+  # Your own packages: swift package-registry publish.
+  # - name: swift-internal
+  #   format: swift
+  #   type: hosted
+  # - name: swift
+  #   format: swift
+  #   type: group
+  #   group:
+  #     members: [swift-internal, swift-up]
+  #     writable_member: swift-internal
+  #     exclusive: ["corp.*"]
   # Conan 2 recipes and binaries of ConanCenter (ADR 0110). Clients also have
   # to disable the remote conancenter: see docs/operations.md. The osv rules
   # have no data for this format.
@@ -628,7 +724,8 @@ repositories:
 
   # A hosted npm repository: it stores what `npm publish` sends (ADR 0018).
   # Hosted formats are npm, pypi, maven, go, cargo, generic, oci, helm,
-  # nuget, conda, rubygems, terraform, composer, conan, apk, apt and rpm; no upstream block.
+  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, ansible, cran, hex, apt and rpm; no
+  # upstream block.
   - name: npm-internal
     format: npm
     type: hosted
@@ -773,6 +870,23 @@ repositories:
   - name: cargo-internal
     format: cargo
     type: hosted
+
+  # Go and Cargo groups (ADR 0154): the hosted repository and the proxy
+  # behind one GOPROXY URL or one sparse index. A module path or crate a
+  # hosted member has is never the proxy's. The go command reads the
+  # proxy's checksum database through the group; GONOSUMDB still names the
+  # hosted module paths.
+  # - name: go-all
+  #   format: go
+  #   type: group
+  #   group:
+  #     members: [go-internal, go]
+  #     writable_member: go-internal
+  #     exclusive: ["git.example.com/**"]
+  # - name: cargo-all
+  #   format: cargo
+  #   type: group
+  #   group: {members: [cargo-internal, cargo], writable_member: cargo-internal}
 
   # Container images, Helm charts and other OCI artifacts (ADR 0021).
   # Clients address them as <host>/images/<image>, under /v2/ at the root
@@ -1317,6 +1431,14 @@ audit:
   #     ca_file: /etc/stowhouse/siem-ca.pem      # default: the system's authorities
   #     allow_private_addresses: false # true: may connect to private addresses, and use http and syslog+tcp
   #     timeout: 10s                   # one attempt; 1s to 1m
+  # A signed hash chain over the rows (ADR 0146): `stowhouse audit verify`
+  # then finds the first row that was changed, removed or put in. Off by
+  # default. See docs/operations.md, "Tamper-evident audit log".
+  # chain:
+  #   enabled: false
+  #   signing_key_envs: [STOWHOUSE_AUDIT_CHAIN_KEY]   # PKCS#8 PEM Ed25519; the first signs the checkpoints
+  #   trusted_keys: []                # files with public keys that also verify: retired keys
+  #   checkpoint_interval: 10m        # 1m to 24h
 
 metrics:
   # enabled: true
@@ -1482,6 +1604,26 @@ auth:
 #       subject_attribute: externalId  # externalId or userName: the SCIM attribute that
 #                                      # holds the subject sent at sign-in (OIDC sub, SAML
 #                                      # NameID). Required, no default.
+
+# Projects (ADR 0156): sets of repositories with an administrator of their
+# own. An admin makes a project (a key, a name, an optional storage quota
+# and repository limit), assigns repositories to it and names its members;
+# a member with the role admin then creates and changes the project's
+# runtime repositories ("<key>-..."), its members, its role bindings and
+# its tokens, and nothing outside it. Projects, their repositories and
+# members are made in the admin API (/api/v1/projects) and the web UI, not
+# here. Needs auth.repository_roles.enabled. See docs/operations.md,
+# "Projects".
+# projects:
+#   enabled: false
+#   repositories:                      # what a project's administrator may make
+#     formats: [npm, pypi]             # allowed formats; default: every format
+#     types: [hosted, group]           # allowed types; default hosted and group.
+#                                      # proxy needs upstreams.
+#     upstreams:                       # the upstream.url a project's proxy may have,
+#       - https://registry.npmjs.org   # compared exactly but for a trailing slash
+#     required_policy: [no-malware]    # rules of policy.rules every such repository
+#                                      # lists first, in this order
 
 # Admin API (/api/v1) and web UI (/ui/), ADR 0015, with OIDC sign-in
 # (ADR 0016). Off by default; when off neither is mounted. Enabling it needs
@@ -1690,6 +1832,27 @@ auth:
 #     key_envs: [STOWHOUSE_PACKAGES_KEY]
 #     # Required: the repositories that may sign with it, or ["*"] for all.
 #     repositories: [debs-team, rpms-team]
+#   # Or a key that stays in a HashiCorp Vault Transit mount (ADR 0155;
+#   # docs/operations.md, "A signing key that stays in Vault"): stowhouse
+#   # asks Vault for each signature and never holds the private key. Instead
+#   # of key_envs.
+#   - name: packages-vault
+#     repositories: [debs-team]
+#     vault:
+#       address: "https://vault.example.com:8200"
+#       key: packages                # an RSA key of the Transit mount
+#       versions: [1]                # always named; two while one replaces the other
+#       token_env: STOWHOUSE_VAULT_TOKEN   # or token_file: /vault/secrets/token (read for every request)
+#       # mount: transit             # the default
+#       # namespace: team-a          # Vault Enterprise
+#       # ca_file: /etc/stowhouse/vault-ca.pem   # default: the system's
+#       # timeout: 10s               # one request; 1s to 2m
+#       # For apt and rpm repositories: the OpenPGP key made around the
+#       # public key. Both are part of the key clients install; choose them
+#       # once. Without this block the key signs apk indexes.
+#       openpgp:
+#         user_id: "Example Packages <packages@example.com>"
+#         created: "2026-01-01T00:00:00Z"
 
 # Profiles for agent sandboxes and CI runners (ADR 0135): the repository each
 # package client is to use, normally the group of its format.

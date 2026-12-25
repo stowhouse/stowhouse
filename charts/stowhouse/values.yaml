@@ -201,6 +201,21 @@ tls:
   existingSecret: ""
   certKey: tls.crt
   keyKey: tls.key
+  # The certificate authorities of config.server.tls.client_auth (ADR 0142):
+  # a client's certificate must chain to one of them. From an existing Secret
+  # or an existing ConfigMap (one of the two; a bundle of public certificates
+  # is not a secret, and trust-manager writes a ConfigMap). It is mounted
+  # read-only in the directory of config.server.tls.client_auth.ca_file, which
+  # needs a directory of its own, and a changed bundle is used without a
+  # restart. crlKey is the key of the revocation lists, for
+  # client_auth.crl_file in the same directory; empty: none. Without either
+  # object, mount the files yourself with extraVolumes. See docs/helm.md,
+  # "Client certificates".
+  clientCA:
+    existingSecret: ""
+    existingConfigMap: ""
+    caKey: ca.crt
+    crlKey: ""
 
 # OIDC client secret for the web UI, from an existing Secret, when
 # config.ui.enabled. The variable name is config.ui.oidc.client_secret_env

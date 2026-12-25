@@ -109,6 +109,7 @@ tags:
   - name: users
   - name: role-bindings
   - name: roles
+  - name: projects
   - name: user-groups
   - name: webhooks
 paths:
@@ -1567,6 +1568,685 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: The projects the caller may read, by key (ADR 0156).
+      description: |
+        Every project for an admin and a viewer; for anyone else those they are a member of.
+        Every project route answers 404 while `projects.enabled` is off.
+      responses:
+        '200':
+          description: The projects.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createProject
+      tags: [projects]
+      summary: Create a project (admin); audited as project_create.
+      description: |
+        A project is a key, which never changes and starts the names of the repositories created in
+        it, a name, and optionally a storage quota across its repositories and a limit on how many it
+        has. 409 `exists` for a key that is taken.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectRequest'}
+      responses:
+        '201':
+          description: The new project.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Project'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: getProject
+      tags: [projects]
+      summary: One project, for its members and whoever reads the registry.
+      description: |
+        Anyone else is answered 404, as for a project that does not exist.
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Project'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    put:
+      operationId: updateProject
+      tags: [projects]
+      summary: Replace a project's name and description, and for an admin its limits; audited as project_update.
+      description: |
+        For the project's administrators and admins. `quota_bytes` and `max_repositories` change
+        only for an admin: from a project's administrator they are ignored, and the limits stay.
+        `key`, when sent, must be the project's.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectRequest'}
+      responses:
+        '200':
+          description: The project as changed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Project'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteProject
+      tags: [projects]
+      summary: Delete a project that has no repositories (admin); audited as project_delete.
+      description: |
+        Its members go with it and its tokens are revoked. 409 `in_use` while it has repositories.
+      responses:
+        '204':
+          description: Deleted.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/repositories:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: listProjectRepositories
+      tags: [projects]
+      summary: The repositories of a project, by name, each with whom it is shared with.
+      responses:
+        '200':
+          description: The repositories.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectRepositoryList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createProjectRepository
+      tags: [projects]
+      summary: Create a runtime repository in a project; audited as the repository change and project_repository_add.
+      description: |
+        For the project's administrators and admins. The name starts with the project's key and
+        "-". A project's administrator is held to `projects.repositories`: the format and type
+        are among those allowed, a proxy's `upstream.url` is one of the listed upstreams, the policy
+        starts with the required rules, and only the name, format, type, upstream.url and the
+        upstream's timeouts, sizes, breaker, include, exclude and offline, hosted, group, policy,
+        retention, quota, cache and trash are set. A group's members are repositories of the project
+        or shared with it. 409 `conflict` when the project has as many repositories as its limit
+        allows, 409 `disabled` with `runtime_repositories.enabled` off.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RepositorySpec'}
+      responses:
+        '201':
+          description: The new repository, with its ETag.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Repository'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/repositories/{name}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+      - {$ref: '#/components/parameters/ProjectRepositoryName'}
+    get:
+      operationId: getProjectRepository
+      tags: [projects]
+      summary: A repository of a project with its whole configuration, for the project's administrators and admins.
+      responses:
+        '200':
+          description: The repository; a runtime one with its ETag.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Repository'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    put:
+      operationId: updateProjectRepository
+      tags: [projects]
+      summary: Replace the settings of a runtime repository of a project; audited as the repository change.
+      description: |
+        As the create, and: what the stored repository has that a project's administrator may not
+        set stays as it is, and its policy keeps every rule it has, in their order. A repository of
+        the configuration file is 409 `read_only`.
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RepositorySpec'}
+      responses:
+        '200':
+          description: Replaced, with its new ETag.
+          headers:
+            ETag: {$ref: '#/components/headers/ETag'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Repository'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/Stale'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteProjectRepository
+      tags: [projects]
+      summary: Delete a runtime repository of a project.
+      description: |
+        For the project's administrators and admins. As deleting any runtime repository: its content stays in the stores.
+      parameters:
+        - {$ref: '#/components/parameters/IfMatch'}
+      responses:
+        '204':
+          description: Deleted.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '412': {$ref: '#/components/responses/Stale'}
+        '428': {$ref: '#/components/responses/PreconditionRequired'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/repositories/{name}/sharing:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+      - {$ref: '#/components/parameters/ProjectRepositoryName'}
+    put:
+      operationId: shareProjectRepository
+      tags: [projects]
+      summary: Set which other projects may read a repository of a project; audited as project_repository_share.
+      description: |
+        For the project's administrators and admins. The members of the projects named, or with
+        `all` of every project, read the repository and nothing more, and a group repository of
+        theirs may have it as a member. 409 `in_use` when the change would take it from a group
+        repository of another project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectSharing'}
+      responses:
+        '200':
+          description: The repository as shared now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectRepository'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/assignments/{name}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+      - {$ref: '#/components/parameters/ProjectRepositoryName'}
+    put:
+      operationId: assignProjectRepository
+      tags: [projects]
+      summary: Put an existing repository into a project under the name it has (admin); audited as project_repository_add.
+      description: |
+        A repository of the configuration file or a runtime one; it is in at most one project.
+        409 `exists` when it is in one already, 409 `conflict` at the project's limit.
+      responses:
+        '200':
+          description: The repository as the project has it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectRepository'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: removeProjectRepository
+      tags: [projects]
+      summary: Take a repository out of a project (admin); audited as project_repository_remove.
+      description: |
+        The repository stays, and so do the role bindings on it; what the project gave its members on it ends at once.
+        409 `in_use` while a group repository of another project has it as a member.
+      responses:
+        '204':
+          description: Removed.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/members:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: listProjectMembers
+      tags: [projects]
+      summary: The members of a project, by id, for its administrators and admins.
+      responses:
+        '200':
+          description: The members.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectMemberList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: addProjectMember
+      tags: [projects]
+      summary: Make a user or a group of users a member of a project; audited as project_member_add.
+      description: |
+        For the project's administrators and admins. The role is `admin`, which administers the
+        project and maintains its repositories, or reader, publisher, maintainer or a custom role,
+        which the member has on every repository of the project, also those added later. A group
+        can be one a SCIM client provisions or one with mappings to groups of an identity provider.
+        409 `exists` for a second membership of the same user or group.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectMemberRequest'}
+      responses:
+        '201':
+          description: The new member.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectMember'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/members/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+      - {$ref: '#/components/parameters/ProjectObjectID'}
+    put:
+      operationId: setProjectMemberRole
+      tags: [projects]
+      summary: Give a member of a project another role; audited as project_member_update.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RoleBindingRoleChange'}
+      responses:
+        '200':
+          description: The member as changed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectMember'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: removeProjectMember
+      tags: [projects]
+      summary: End a membership of a project; audited as project_member_remove.
+      responses:
+        '204':
+          description: Removed.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/groups:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: listProjectGroups
+      tags: [projects]
+      summary: The groups of users that can be members of a project, for its administrators and admins.
+      description: |
+        Every group of users, with the SCIM client that provisions it and how many mappings to
+        groups of identity providers it has. It names no member.
+      responses:
+        '200':
+          description: The groups.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectGroupList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/role-bindings:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: listProjectRoleBindings
+      tags: [projects]
+      summary: The role bindings on single repositories of a project, for its administrators and admins.
+      description: |
+        At most 1000; `more` says there are others. Bindings on patterns of names are not among them.
+      responses:
+        '200':
+          description: The bindings.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectRoleBindingList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createProjectRoleBinding
+      tags: [projects]
+      summary: Bind a role on one repository of a project; audited as role_binding_create.
+      description: |
+        For the project's administrators and admins. `repository` must be a repository of the
+        project, and `repositories`, `paths` and `exclude_paths` are refused: a binding on a
+        pattern of names is an admin's.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RoleBindingRequest'}
+      responses:
+        '201':
+          description: The new binding.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RoleBinding'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/role-bindings/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+      - {$ref: '#/components/parameters/ProjectObjectID'}
+    put:
+      operationId: setProjectRoleBindingRole
+      tags: [projects]
+      summary: Give a binding on a repository of a project another role; audited as role_binding_update.
+      description: |
+        A binding that is not on a single repository of the project is 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RoleBindingRoleChange'}
+      responses:
+        '200':
+          description: The binding as changed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RoleBinding'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: deleteProjectRoleBinding
+      tags: [projects]
+      summary: Delete a binding on a repository of a project; audited as role_binding_delete.
+      responses:
+        '204':
+          description: Deleted.
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/tokens:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: listProjectTokens
+      tags: [projects]
+      summary: The tokens of a project, revoked ones included, for its administrators and admins.
+      responses:
+        '200':
+          description: The tokens.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TokenList'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    post:
+      operationId: createProjectToken
+      tags: [projects]
+      summary: Create a service token of a project, shown only in this answer; audited as token_create.
+      description: |
+        For the project's administrators and admins. The name starts with the project's key and
+        "-"; `repositories` names repositories of the project one by one, and `scopes` are read,
+        write and delete. `grants` is refused. Whatever it names, the token counts only where the
+        repository is the project's when it is used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TokenRequest'}
+      responses:
+        '201':
+          description: The token with its secret.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedToken'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/tokens/{name}:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+      - {$ref: '#/components/parameters/ProjectTokenName'}
+    delete:
+      operationId: revokeProjectToken
+      tags: [projects]
+      summary: Revoke a token of a project; audited as token_revoke.
+      description: |
+        A token that is not the project's is 404.
+      responses:
+        '200':
+          description: The token, revoked.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Token'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/tokens/{name}/rotate:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+      - {$ref: '#/components/parameters/ProjectTokenName'}
+    post:
+      operationId: rotateProjectToken
+      tags: [projects]
+      summary: Give a token of a project a new secret, shown only in this answer; audited as token_rotate.
+      description: |
+        As rotating any service token. A token that is not the project's is 404.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TokenRotation'}
+      responses:
+        '200':
+          description: The token with its new secret.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CreatedToken'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/usage:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: getProjectUsage
+      tags: [projects]
+      summary: What the repositories of a project hold together, with the project's quota.
+      description: |
+        For the project's members and whoever reads the registry.
+      responses:
+        '200':
+          description: The usage.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectUsage'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/projects/{key}/audit:
+    parameters:
+      - {$ref: '#/components/parameters/ProjectKey'}
+    get:
+      operationId: listProjectAudit
+      tags: [projects]
+      summary: The newest changes of a project itself, for its administrators and admins.
+      description: |
+        Changes of its settings, repositories, shares and members. What happens in a
+        repository is in that repository's audit log, which its maintainers read.
+      parameters:
+        - name: before
+          in: query
+          description: Only events with a smaller id; the last id of the page before.
+          schema: {type: integer}
+        - {$ref: '#/components/parameters/PageLimit'}
+      responses:
+        '200':
+          description: The events, newest first.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectAudit'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/v1/user-groups:
     get:
       operationId: listUserGroups
@@ -1800,6 +2480,96 @@ paths:
         '400': {$ref: '#/components/responses/Invalid'}
         '401': {$ref: '#/components/responses/Unauthenticated'}
         '403': {$ref: '#/components/responses/Forbidden'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/log-level:
+    get:
+      operationId: getLogLevel
+      tags: [operations]
+      summary: The level of the operational log on the replica that answers (ADR 0155).
+      description: |
+        `default` is `log.level` of the configuration file and `effective` what the
+        replica logs at now. An override set through this API is in force when
+        `override` is true; one that ran out is reported with `expired`. Another
+        replica applies a change within its poll interval (30 seconds at most). 404
+        when the metadata store cannot hold the override.
+      responses:
+        '200':
+          description: The level.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LogLevel'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    put:
+      operationId: setLogLevel
+      tags: [operations]
+      summary: Change the log level on every replica without a restart (admin; ADR 0155).
+      description: |
+        Replaces the override. `level` is the general level (empty keeps the file's);
+        `components` gives single components a level of their own, a component being
+        the text before the first colon of a log message, or its first word. With
+        `expires_in_seconds` (at most 604800) every replica goes back to its file's
+        level by itself. The audit log is not affected by the level. Audited as
+        `log_level_set`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LogLevelWrite'}
+      responses:
+        '200':
+          description: The level in force on the replica that took the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LogLevel'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: resetLogLevel
+      tags: [operations]
+      summary: Remove the override, so the configuration file's level applies (admin; ADR 0155).
+      description: Audited as `log_level_set`.
+      responses:
+        '200':
+          description: The level in force on the replica that took the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LogLevel'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/audit/chain:
+    get:
+      operationId: verifyAuditChain
+      tags: [operations]
+      summary: Verify the audit log's hash chain (admin or viewer; ADR 0146).
+      description: |
+        Needs `audit.chain.enabled`; 404 without it. Walks every link from the
+        anchor to the head, which reads every chained row of the audit log, and
+        answers the first one that does not hold in `break`. The answer is a 200
+        whether the chain holds or not: read `ok`. `stowhouse audit verify` does
+        the same against the database, without a running server.
+      responses:
+        '200':
+          description: What the walk found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditChainReport'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
   /api/v1/audit:
@@ -2155,7 +2925,7 @@ paths:
         - name: format
           in: query
           description: Only repositories of this format.
-          schema: {type: string, enum: [npm, pypi, go, cargo, maven, generic, oci, apt, rpm, helm, nuget, conda, rubygems, terraform, composer, conan, apk]}
+          schema: {type: string, enum: [npm, pypi, go, cargo, maven, generic, oci, apt, rpm, helm, nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift]}
         - name: repo
           in: query
           description: Only this repository; a group searches its members.
@@ -5622,6 +6392,30 @@ components:
       required: true
       description: The role binding's numeric id.
       schema: {type: integer}
+    ProjectKey:
+      name: key
+      in: path
+      required: true
+      description: 'The project''s key: 2 to 16 lower-case letters and digits, the first a letter.'
+      schema: {type: string}
+    ProjectRepositoryName:
+      name: name
+      in: path
+      required: true
+      description: The repository's name.
+      schema: {type: string}
+    ProjectTokenName:
+      name: name
+      in: path
+      required: true
+      description: The token's name.
+      schema: {type: string}
+    ProjectObjectID:
+      name: id
+      in: path
+      required: true
+      description: The numeric id of the member or role binding.
+      schema: {type: integer}
     UserGroupID:
       name: id
       in: path
@@ -5854,7 +6648,7 @@ components:
       properties:
         id: {type: string, description: 'Required in a create; in a replace absent or the id of the path. Same syntax as a repository name.'}
         repository: {type: string, description: 'A repository''s name, file or runtime, or "*".'}
-        ecosystem: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan or apk; absent or empty for any.'}
+        ecosystem: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, pub or swift; absent or empty for any.'}
         package: {type: string}
         versions:
           type: array
@@ -5926,6 +6720,143 @@ components:
       required: [error]
       properties:
         error: {type: string}
+    Project:
+      type: object
+      description: A set of repositories with administrators of its own (ADR 0156).
+      required: [key, name, description, quota_bytes, max_repositories, repositories, members, created_at, created_by, updated_at, can_manage]
+      properties:
+        key: {type: string, description: 'Never changes. A repository created in the project has a name that starts with it and "-".'}
+        name: {type: string}
+        description: {type: string}
+        quota_bytes: {type: integer, description: 'The most bytes the project''s repositories hold together; 0 for no quota.'}
+        max_repositories: {type: integer, description: 'The most repositories the project has; 0 for no limit.'}
+        repositories: {type: integer, description: How many repositories are assigned to it.}
+        members: {type: integer, description: How many members it has.}
+        created_at: {type: string, format: date-time}
+        created_by: {type: string}
+        updated_at: {type: string, format: date-time}
+        can_manage: {type: boolean, description: 'Whether the caller administers the project. Advice for a front end: the operations check again.'}
+    ProjectList:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items: {$ref: '#/components/schemas/Project'}
+    ProjectRequest:
+      type: object
+      required: [name]
+      properties:
+        key: {type: string, description: 'Required for a create; for an update absent or the project''s.'}
+        name: {type: string, description: At most 128 bytes.}
+        description: {type: string}
+        quota_bytes: {type: integer, description: 'Admins only; 0 for no quota.'}
+        max_repositories: {type: integer, description: 'Admins only; 0 for no limit.'}
+    ProjectRepository:
+      type: object
+      required: [repository, source, shared_all, shared_with, added_at, added_by]
+      properties:
+        repository: {type: string}
+        source: {type: string, enum: [file, runtime], description: Where the repository was declared when it was assigned.}
+        format: {type: string}
+        type: {type: string}
+        missing: {type: boolean, description: 'True when no repository of the name and source is served now; the assignment then gives nothing.'}
+        shared_all: {type: boolean, description: Whether the members of every project read it.}
+        shared_with: {type: array, items: {type: string}, description: The keys of the projects whose members read it.}
+        added_at: {type: string, format: date-time}
+        added_by: {type: string}
+    ProjectRepositoryList:
+      type: object
+      required: [repositories]
+      properties:
+        repositories:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectRepository'}
+    ProjectSharing:
+      type: object
+      description: Either all, or the keys of up to 50 projects; neither shares with nobody.
+      properties:
+        all: {type: boolean}
+        projects: {type: [array, 'null'], items: {type: string}}
+    ProjectMember:
+      type: object
+      required: [id, role, actions, created_at, created_by]
+      properties:
+        id: {type: integer}
+        role: {type: string, description: 'admin, reader, publisher, maintainer or the name of a custom role.'}
+        actions: {type: array, items: {$ref: '#/components/schemas/RoleAction'}, description: What the role allows on the project's repositories now.}
+        user_id: {type: integer}
+        user: {type: string, description: 'How the user signs in: a local user''s name or the subject of an identity provider.'}
+        name: {type: string, description: The user's display name.}
+        group_id: {type: integer}
+        group: {type: string, description: The user group's name now.}
+        managed_by: {type: string, description: 'The SCIM client that provisions the group (ADR 0141); absent for a group made here.'}
+        mappings: {type: integer, description: How many groups of identity providers make someone a member of the group.}
+        created_at: {type: string, format: date-time}
+        created_by: {type: string}
+    ProjectMemberList:
+      type: object
+      required: [members]
+      properties:
+        members:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectMember'}
+    ProjectMemberRequest:
+      type: object
+      description: Exactly one of user_id and group_id.
+      required: [role]
+      properties:
+        user_id: {type: integer}
+        group_id: {type: integer}
+        role: {type: string, description: 'admin, reader, publisher, maintainer or the name of a custom role.'}
+    ProjectGroupList:
+      type: object
+      required: [groups]
+      properties:
+        groups:
+          type: array
+          items:
+            type: object
+            required: [id, name, mappings, members]
+            properties:
+              id: {type: integer}
+              name: {type: string}
+              description: {type: string}
+              managed_by: {type: string, description: The SCIM client that provisions it.}
+              mappings: {type: integer}
+              members: {type: integer}
+    ProjectRoleBindingList:
+      type: object
+      required: [role_bindings]
+      properties:
+        role_bindings:
+          type: array
+          items: {$ref: '#/components/schemas/RoleBinding'}
+        more: {type: boolean}
+    ProjectUsage:
+      type: object
+      required: [project, bytes, files, quota_bytes, repositories]
+      properties:
+        project: {type: string}
+        bytes: {type: integer}
+        files: {type: integer}
+        quota_bytes: {type: integer, description: 'The project''s quota; 0 for none.'}
+        repositories:
+          type: array
+          items:
+            type: object
+            required: [repo, bytes, files]
+            properties:
+              repo: {type: string}
+              bytes: {type: integer}
+              files: {type: integer}
+    ProjectAudit:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          items: {$ref: '#/components/schemas/AuditEvent'}
     Me:
       type: object
       required: [principal, role, auth, can_write]
@@ -5966,6 +6897,19 @@ components:
         expires_at: {type: string, format: date-time}
         csrf_token: {type: string, description: 'The session''s CSRF token, for X-CSRF-Token.'}
         user_id: {type: integer, description: 'The user a session belongs to (ADR 0062); absent for a token and a session without a user.'}
+        projects:
+          type: array
+          description: >-
+            The projects the signed-in user is a member of (ADR 0156); absent without any and
+            while projects.enabled is off.
+          items:
+            type: object
+            required: [key, admin, repositories]
+            properties:
+              key: {type: string}
+              admin: {type: boolean, description: Whether the user administers the project.}
+              repositories: {type: array, items: {type: string}, description: The project's repositories now.}
+              shared: {type: array, items: {type: string}, description: Repositories of other projects that are shared with it.}
     Repository:
       type: object
       required: [name, source, dry_run, anonymous_read, config]
@@ -6018,7 +6962,7 @@ components:
       required: [name, repositories, fingerprints]
       properties:
         name: {type: string}
-        kind: {type: string, enum: [openpgp, rsa], description: 'What it is: an OpenPGP key, for apt and rpm repositories, or an RSA key, for apk ones. Absent while it cannot be read.'}
+        kind: {type: string, enum: [openpgp, rsa], description: 'What it is: an OpenPGP key, for apt and rpm repositories, or an RSA key, for apk and hex ones. Absent while it cannot be read.'}
         repositories: {type: array, items: {type: string}, description: 'The repositories that may sign with it; ["*"]: every one.'}
         fingerprints: {type: array, items: {type: string}, description: 'The fingerprints (of an RSA key, the SHA-256 of its public half) of the keys that sign, the one in use first; two while one replaces the other.'}
         expired: {type: array, items: {type: string}, description: The fingerprints of its keys that have expired and no longer sign.}
@@ -6055,7 +6999,7 @@ components:
       required: [name, format, type]
       properties:
         name: {type: string, description: 1 to 64 of a-z 0-9 . _ - starting with a letter or digit; the stable identifier.}
-        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface or gitlfs.'}
+        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface, gitlfs, pub, swift, ansible, cran or hex.'}
         type: {type: string, description: 'proxy, hosted or group.'}
         upstream: {$ref: '#/components/schemas/UpstreamSpec'}
         go:
@@ -6131,6 +7075,14 @@ components:
             signing_key_env: {type: string, description: 'The environment variable holding the RSA private key, in PEM form, that indexes are signed with. Not in a runtime repository.'}
             signing_key_envs: {type: array, items: {type: string}, maxItems: 2, description: 'Instead of signing_key_env while one key replaces another: the variable of the key clients have, then of the one that replaces it. Both sign. Not in a runtime repository (ADR 0111).'}
             signing_key: {type: string, description: 'Instead of either: the name of a key of the configuration file''s signing_keys (GET /api/v1/signing-keys), of kind rsa. The only one a runtime repository may set (ADR 0111).'}
+        hex:
+          type: object
+          description: Hex package repositories (ADR 0152). Every one signs the registry it serves with its own RSA key.
+          properties:
+            keys: {type: array, items: {type: string}, description: 'Proxy only: the RSA public keys, in PEM form, of which one must have signed the upstream''s registry resources. Required for an upstream other than https://repo.hex.pm, here or in key_files.'}
+            key_files: {type: array, items: {type: string}, description: 'Proxy only: files with such keys. Not in a runtime repository.'}
+            signing_key_env: {type: string, description: 'The environment variable holding the RSA private key, in PEM form, that registry resources are signed with. Not in a runtime repository.'}
+            signing_key: {type: string, description: 'Instead: the name of a key of the configuration file''s signing_keys (GET /api/v1/signing-keys), of kind rsa. The only one a runtime repository may set (ADR 0111).'}
         maven:
           type: object
           properties:
@@ -6598,6 +7550,7 @@ components:
         exceeds_max_lifetime:
           type: boolean
           description: True on an active token that was given longer to live than auth.max_token_lifetime allows now; else absent.
+        project: {type: string, description: 'The project a project''s token belongs to (ADR 0156): it counts in that project''s repositories only. Absent for any other.'}
     CreatedToken:
       type: object
       required: [token, name, repositories, scopes, paths, created_at, created_by, active]
@@ -6619,6 +7572,7 @@ components:
         rotated_at: {type: string, format: date-time, description: As in Token.}
         previous_secret_expires_at: {type: string, format: date-time, description: As in Token.}
         exceeds_max_lifetime: {type: boolean, description: As in Token.}
+        project: {type: string, description: As in Token.}
     TokenRotation:
       type: object
       properties:
@@ -8211,6 +9165,32 @@ components:
         jobs:
           type: array
           items: {$ref: '#/components/schemas/Job'}
+    LogLevel:
+      type: object
+      required: [default, effective, components, override, expired, level, expires_at, updated_by, updated_at, generation]
+      properties:
+        default: {type: string, enum: [debug, info, warn, error], description: '`log.level` of the configuration file.'}
+        effective: {type: string, enum: [debug, info, warn, error], description: The general level in force now.}
+        components:
+          type: object
+          description: The component levels in force now.
+          additionalProperties: {type: string, enum: [debug, info, warn, error]}
+        override: {type: boolean, description: Whether an override is in force.}
+        expired: {type: boolean, description: Whether the last override ran out.}
+        level: {type: string, description: 'The general level of the last override, or empty.'}
+        expires_at: {type: [string, 'null'], format: date-time}
+        updated_by: {type: string}
+        updated_at: {type: [string, 'null'], format: date-time}
+        generation: {type: integer, description: Counts the changes; 0 when none was made.}
+    LogLevelWrite:
+      type: object
+      properties:
+        level: {type: string, enum: ['', debug, info, warn, error]}
+        components:
+          type: object
+          description: At most 16 components.
+          additionalProperties: {type: string, enum: [debug, info, warn, error]}
+        expires_in_seconds: {type: integer, description: 'From 0 to 604800; 0 or absent means until the next change.'}
     JobStarted:
       type: object
       required: [id]
@@ -8232,6 +9212,29 @@ components:
         pending: {type: integer}
         dead: {type: integer}
         oldest_pending_at: {type: [string, 'null'], format: date-time}
+    AuditChainReport:
+      type: object
+      required: [ok, active, anchor_seq, head_seq, head_hash, verified, checkpoints, waiting, unchained]
+      properties:
+        ok: {type: boolean, description: Whether every link from the anchor to the head holds.}
+        active: {type: boolean, description: Whether rows are being chained now.}
+        anchor_seq: {type: integer, description: 'The checkpoint the walk started from; 0 for the first link ever. Retention deleted what was before it.'}
+        anchor_time: {type: string, format: date-time, description: When the anchor's checkpoint was signed.}
+        head_seq: {type: integer, description: The last link.}
+        head_hash: {type: string, description: 'The last link''s hash, in hex.'}
+        verified: {type: integer, description: How many links were checked.}
+        checkpoints: {type: integer, description: How many checkpoint signatures were checked.}
+        waiting: {type: integer, description: Rows written since the sealer last ran.}
+        unchained: {type: integer, description: 'Rows the sealer passed that have no link: visible long after they were written, or put in with an old ID.'}
+        break:
+          type: object
+          required: [kind, seq, detail]
+          properties:
+            kind: {type: string, description: 'anchor, gap, missing_row, hash, checkpoint, truncated or expected.'}
+            seq: {type: integer, description: The first link that does not hold.}
+            audit_id: {type: integer, description: 'Its audit event, when one is known.'}
+            detail: {type: string}
+        warnings: {type: array, items: {type: string}}
     WebhookWrite:
       type: object
       properties:

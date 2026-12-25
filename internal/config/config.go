@@ -272,6 +272,9 @@ type Config struct {
 	// SCIM configures provisioning of users and groups by an identity
 	// provider (SCIM 2.0, ADR 0141). Off by default.
 	SCIM SCIM `yaml:"scim"`
+	// Projects configures projects: repositories with an administrator of
+	// their own (ADR 0156). Off by default.
+	Projects Projects `yaml:"projects"`
 	// RuntimeRepositories lets the admin API add, change and remove
 	// repositories stored in the metadata store (ADR 0014). Off by default.
 	RuntimeRepositories RuntimeRepositories `yaml:"runtime_repositories"`
@@ -608,7 +611,7 @@ type Repository struct {
 	// Format is FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt,
 	// FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm,
 	// FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer,
-	// FormatConan, FormatAPK, FormatHuggingFace or FormatGitLFS. Required. Go and cargo
+	// FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS or FormatAnsible. Required. Go and cargo
 	// repositories are proxy or hosted, never group.
 	Format string `yaml:"format"`
 	// Type is TypeProxy, TypeHosted or TypeGroup. Required, so that adding
@@ -634,6 +637,9 @@ type Repository struct {
 	// APK holds the settings of an apk repository (ADR 0118); it is set only
 	// for FormatAPK, and filled with its defaults when omitted there.
 	APK *APKSettings `yaml:"apk,omitempty"`
+	// Hex holds the settings of a hex repository (ADR 0152); it is set only
+	// for FormatHex.
+	Hex *HexSettings `yaml:"hex,omitempty"`
 	// Maven holds the settings of a maven repository; it is set only for
 	// FormatMaven, and filled with its defaults when omitted there.
 	Maven *MavenSettings `yaml:"maven"`
@@ -726,6 +732,12 @@ func OSVEcosystem(format string) string {
 		return "Packagist"
 	case FormatNuGet:
 		return "NuGet"
+	case FormatPub:
+		return "Pub"
+	case FormatCRAN:
+		return "CRAN"
+	case FormatHex:
+		return "Hex"
 	default:
 		return ""
 	}
@@ -1274,6 +1286,31 @@ type Audit struct {
 	// Forward lists receivers the table's rows are sent to; at most
 	// MaxAuditSinks. Default none.
 	Forward []AuditSink `yaml:"forward,omitempty"`
+	// Chain makes the table's rows a signed hash chain (ADR 0146). Off by
+	// default.
+	Chain AuditChain `yaml:"chain"`
+}
+
+// AuditChain configures the audit log's hash chain (ADR 0146).
+type AuditChain struct {
+	// Enabled chains the rows of the audit_log table: every row gets a
+	// hash over itself and the row before, and `stowhouse audit verify`
+	// finds the first row that was changed, removed or put in. Default
+	// false.
+	Enabled bool `yaml:"enabled"`
+	// SigningKeyEnvs names environment variables, each holding a PKCS#8
+	// PEM Ed25519 private key (as replication.signing_key_envs). The first
+	// signs the checkpoints; checkpoints signed by any of them verify. At
+	// least one while Enabled; at most MaxReplicationKeys.
+	SigningKeyEnvs []string `yaml:"signing_key_envs,omitempty"`
+	// TrustedKeys are files, each holding one PKIX PEM Ed25519 public key
+	// that checkpoints may also be signed by: a retired key's, or every
+	// key for a host that verifies and never signs.
+	TrustedKeys []string `yaml:"trusted_keys,omitempty"`
+	// CheckpointInterval is the time between signed checkpoints; from
+	// MinAuditCheckpointInterval to MaxAuditCheckpointInterval. Default
+	// 10m.
+	CheckpointInterval Duration `yaml:"checkpoint_interval"`
 }
 
 // Metrics configures the Prometheus text endpoint on the main listener.
@@ -1959,7 +1996,7 @@ func Default() *Config {
 			MaxDownloadBytes: defaultOSVMaxDownload,
 		},
 		ExploitFeeds: defaultExploitFeeds(),
-		Audit:        Audit{Output: AuditStderr},
+		Audit:        Audit{Output: AuditStderr, Chain: AuditChain{CheckpointInterval: Duration(defaultAuditCheckpointInterval)}},
 		Metrics:      Metrics{Enabled: true, Path: "/metrics"},
 		Auth: Auth{TokensFileCheckInterval: Duration(defaultTokensFileInterval),
 			TokenExchange: TokenExchange{TokenLifetime: Duration(DefaultExchangeTokenLifetime)},
@@ -2174,6 +2211,9 @@ func applyRepositoryDefaults(r *Repository) {
 	if r.Format == FormatRubyGems && u.URL == "" {
 		u.URL = DefaultRubyGemsURL
 	}
+	if r.Format == FormatPub && u.URL == "" {
+		u.URL = DefaultPubURL
+	}
 	if r.Format == FormatNuGet && u.URL == "" {
 		u.URL = DefaultNuGetURL
 	}
@@ -2233,6 +2273,20 @@ func applyRepositoryDefaults(r *Repository) {
 		}
 		if u.MaxArtifactBytes == 0 {
 			u.MaxArtifactBytes = DefaultHuggingFaceMaxArtifactBytes
+		}
+	}
+	if r.Format == FormatCRAN && u.URL == "" {
+		u.URL = DefaultCRANURL
+	}
+	if r.Format == FormatHex && u.URL == "" {
+		u.URL = DefaultHexURL
+	}
+	if r.Format == FormatAnsible {
+		if u.URL == "" {
+			u.URL = DefaultAnsibleURL
+		}
+		if u.ArtifactHosts == nil && isAnsibleGalaxyURL(u.URL) {
+			u.ArtifactHosts = slices.Clone(DefaultAnsibleArtifactHosts)
 		}
 	}
 	if r.Format == FormatGo {

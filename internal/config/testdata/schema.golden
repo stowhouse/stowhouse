@@ -2,6 +2,7 @@ default access.enabled = true
 default access.flush_interval = 30s
 default access.max_pending = 100000
 default access.resolution = 1h0m0s
+default audit.chain.checkpoint_interval = 10m0s
 default audit.output = stderr
 default auth.agent_runs.default_lifetime = 1h0m0s
 default auth.agent_runs.max_active = 100
@@ -117,6 +118,11 @@ key access.flush_interval duration
 key access.max_pending int
 key access.resolution duration
 key audit block
+key audit.chain block
+key audit.chain.checkpoint_interval duration
+key audit.chain.enabled bool
+key audit.chain.signing_key_envs list of string
+key audit.chain.trusted_keys list of string
 key audit.forward list of struct
 key audit.forward[].allow_private_addresses bool
 key audit.forward[].authorization_env string
@@ -303,6 +309,13 @@ key profiles[].name string
 key profiles[].repositories map string to string
 key profiling block
 key profiling.listen string
+key projects block
+key projects.enabled bool
+key projects.repositories block
+key projects.repositories.formats list of string
+key projects.repositories.required_policy list of string
+key projects.repositories.types list of string
+key projects.repositories.upstreams list of string
 key query block
 key query.enabled bool
 key query.max_concurrent int
@@ -375,6 +388,11 @@ key repositories[].group block
 key repositories[].group.exclusive list of string
 key repositories[].group.members list of string
 key repositories[].group.writable_member string
+key repositories[].hex block
+key repositories[].hex.key_files list of string
+key repositories[].hex.keys list of string
+key repositories[].hex.signing_key string
+key repositories[].hex.signing_key_env string
 key repositories[].hosted block
 key repositories[].hosted.deployment string
 key repositories[].hosted.max_upload_bytes int64
@@ -574,6 +592,19 @@ key signing_keys list of struct
 key signing_keys[].key_envs list of string
 key signing_keys[].name string
 key signing_keys[].repositories list of string
+key signing_keys[].vault block
+key signing_keys[].vault.address string
+key signing_keys[].vault.ca_file string
+key signing_keys[].vault.key string
+key signing_keys[].vault.mount string
+key signing_keys[].vault.namespace string
+key signing_keys[].vault.openpgp block
+key signing_keys[].vault.openpgp.created string
+key signing_keys[].vault.openpgp.user_id string
+key signing_keys[].vault.timeout duration
+key signing_keys[].vault.token_env string
+key signing_keys[].vault.token_file string
+key signing_keys[].vault.versions list of int
 key storage block
 key storage.blob block
 key storage.blob.azure block

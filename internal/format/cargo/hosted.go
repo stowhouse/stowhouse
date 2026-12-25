@@ -177,6 +177,12 @@ func (h *HostedHandler) resolve(w http.ResponseWriter, r *http.Request, action a
 			h.hosted.Fail(w, r, coords(name, vers), err)
 			return "", false
 		}
+		if stored == "" && format.GroupRead(r, h.repo) {
+			// A name published here once stays internal to a group
+			// (ADR 0154); the claim is under the name as published.
+			h.hosted.PackageNotFound(w, r, coords(name, vers), name)
+			return "", false
+		}
 		h.hosted.WriteError(w, http.StatusNotFound, "not found: "+name)
 		return "", false
 	}
@@ -306,6 +312,9 @@ func (h *HostedHandler) serveIndex(w http.ResponseWriter, r *http.Request, crate
 	if err != nil {
 		h.hosted.Fail(w, r, c, err)
 		return
+	}
+	if format.GroupRead(r, h.repo) {
+		format.SetList(w.Header(), format.HeaderRefusedVersions, sortedKeys(refused))
 	}
 	if len(refused) == len(versions) {
 		format.WriteTextError(w, http.StatusForbidden, hostedAllRefused(name, versions, refused))

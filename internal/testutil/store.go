@@ -50,9 +50,11 @@ type Store struct {
 	approvals  policyApprovals
 	builds     builds
 	releases   releases
+	logLevel   logLevelMem
 
 	mu     sync.Mutex
 	audit  []meta.AuditEvent
+	chain  auditChain
 	closed bool
 	locks  map[string]bool // Locks held; guarded by mu.
 	// jobRuns are the recorded runs of background jobs; guarded by mu.

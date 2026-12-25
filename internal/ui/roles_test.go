@@ -105,6 +105,7 @@ var pages = map[string]pageAccess{
 	"POST /ui/repositories/{name}/promote":     promotePage,
 	"GET /ui/hosted/{repo}/packages/{name}/versions/{version}/delete":  deletePage,
 	"POST /ui/hosted/{repo}/packages/{name}/versions/{version}/delete": deletePage,
+	"POST /ui/hosted/{repo}/packages/{name}/versions/{version}/yank":   deletePage,
 	"GET /ui/hosted/{repo}/files/delete/{path...}":                     deletePage,
 	"POST /ui/hosted/{repo}/files/delete/{path...}":                    deletePage,
 
@@ -192,6 +193,7 @@ var pages = map[string]pageAccess{
 	"POST /ui/approvals/{id}/edit":                adminPage,
 	"POST /ui/approvals/{id}/revoke":              adminPage,
 	"GET /ui/settings":                            adminPage,
+	"POST /ui/settings/log-level":                 adminPage,
 	"GET /ui/users":                               adminPage,
 	"GET /ui/users/{id}":                          adminPage,
 	"GET /ui/users/{id}/disable":                  adminPage,
@@ -564,6 +566,8 @@ func TestRolesWalk(t *testing.T) {
 					switch {
 					case maintainer && method == http.MethodGet:
 						want = http.StatusOK
+					case maintainer && strings.HasSuffix(mine, "/yank"):
+						want = http.StatusBadRequest // Allowed, but only PyPI has it; see TestDepthYankPage.
 					case maintainer && strings.Contains(mine, "/files/"):
 						want = http.StatusNotFound // Deleted just before, with its version.
 					case maintainer:

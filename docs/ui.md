@@ -147,7 +147,7 @@ optional one-sentence lede and the page's actions. A format badge
   `GOSUMDB` and `GOPRIVATE` when the repository has its own checksum
   database or `private_patterns`); Cargo `config.toml`; Maven
   `settings.xml` with the snapshot profile, and Gradle; `docker login`
-  and pull; apt sources and `auth.conf`; a dnf `.repo` file; `helm repo add`; a `nuget.config`; `.condarc`, pixi and `.netrc`; Bundler's mirror and `gem sources`; `.terraformrc`; `composer.json` and `auth.json`; `conan remote add`; `/etc/apk/repositories`, `.netrc` and the signing key; curl for a
+  and pull; apt sources and `auth.conf`; a dnf `.repo` file; `helm repo add`; a `nuget.config`; `.condarc`, pixi and `.netrc`; Bundler's mirror and `gem sources`; `.terraformrc`; `composer.json` and `auth.json`; `conan remote add`; `PUB_HOSTED_URL` and `dart pub token add`; `ansible.cfg`; an `.Rprofile`; `mix hex.repo add` with the repository's public key; `swift package-registry set` and `login`; `/etc/apk/repositories`, `.netrc` and the signing key; curl for a
   generic repository. Publishing commands appear for a hosted repository
   that is not read-only and for a group whose writable member is one. A
   hosted npm, PyPI or Maven repository's page says that it serves only
@@ -1263,6 +1263,11 @@ JavaScript.
 | conda | `.conda` and `.tar.bz2` | the platform, such as `linux-64` or `noarch` |
 | terraform | a provider's `.zip` files, or a module's `.zip` or `.tar.gz` | name and version |
 | composer | `.zip` from `composer archive` | the version, unless composer.json has it |
+| ansible | `<namespace>-<name>-<version>.tar.gz` with a `MANIFEST.json` that says the same | nothing |
+| hex | `<name>-<version>.tar` with a `metadata.config` that says the same | none |
+| cran | `<package>_<version>.tar.gz`, `.zip` or `.tgz` with a `DESCRIPTION` that says the same | for binary packages the R version, and optionally the macOS build |
+| pub | `<name>-<version>.tar.gz` with a `pubspec.yaml` that says the same | nothing |
+| swift | `.zip` from `swift package archive-source` | name (`scope.name`) and version; no metadata and no signature |
 
 npm, Cargo, Go, Conan and OCI repositories have no form: their clients send
 more than the file.
@@ -1459,8 +1464,8 @@ keeps both.
   repository's own); create a new remote instead.
 - **Hosted and group repositories** have their own create forms. The
   hosted form (`/ui/new/hosted`) has the format (npm, pypi, maven,
-  generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, and apt,
-  rpm and apk, which sign with a key chosen from the configuration file's
+  generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift, ansible, cran, and apt,
+  rpm, apk and hex, which sign with a key chosen from the configuration file's
   [`signing_keys`](operations.md#signing-keys-for-runtime-repositories)),
   name, deployment policy (`disable_redeploy`
   by default, `allow_redeploy`, `read_only`), upload limit in bytes (empty
@@ -1892,6 +1897,23 @@ admins only.
   without the forms to change them, and without *Delete* while its client is
   configured; *Give this group a role* works as on any group.
 
+## Projects
+
+With `projects.enabled` ([ADR 0156](adr/0156-projects-and-delegated-administration.md);
+[operations](operations.md#projects)) the navigation has *Projects* for admins,
+viewers and everyone who is in one. The list shows the projects the caller
+may see; an admin creates one there. A project's page shows its repositories
+with whom each is shared, and its usage against its quota. For the project's
+administrators and for admins it also has: a form for a new repository within
+the limits of `projects.repositories` (more settings through the API), the
+sharing of each repository, the members with their roles (user groups
+provisioned over SCIM or mapped from an identity provider's group are
+marked), role bindings on single repositories, the project's tokens (a new
+one is shown once), the settings and the project's own changes. Assigning an
+existing repository, the quota, the limit on repositories and deleting the
+project are for admins. Someone who administers no project and is no member
+gets 404 for it, as for a key that does not exist.
+
 ## Admin API
 
 JSON under `/api/v1/`, authenticated by the session cookie (browsers) or
@@ -1988,6 +2010,19 @@ on any replica sees a write at once.
 | `GET /api/v1/role-bindings/{id}` | admin | One binding; 404 if unknown |
 | `PUT /api/v1/role-bindings/{id}` | admin | Change its role in one step: `{"role": "publisher"}`. No `If-Match`. Audited as `role_binding_update`; the role it has already changes nothing. 200 with the binding; 409 `disabled` with the key off, `conflict` when its repository is gone; 404 if unknown |
 | `DELETE /api/v1/role-bindings/{id}` | admin | Delete it, also with the key off. Audited as `role_binding_delete`. 204; 404 if unknown |
+| `GET /api/v1/projects`, `GET /api/v1/projects/{key}` | signed in | Projects (ADR 0156), with `projects.enabled`; otherwise every route here answers 404. An admin and a viewer get all, everyone else those they are in. `key`, `name`, `description`, `quota_bytes`, `max_repositories`, `repositories`, `members`, `can_manage`. Someone outside a project gets 404 for it |
+| `POST /api/v1/projects`, `DELETE /api/v1/projects/{key}` | admin | Create one: `{"key", "name", "description", "quota_bytes", "max_repositories"}`; delete an empty one, which revokes its tokens (409 `in_use` with repositories). Audited as `project_create`, `project_delete` |
+| `PUT /api/v1/projects/{key}` | project admin | Change `name` and `description`; `quota_bytes` and `max_repositories` only count from an admin. Audited as `project_update` |
+| `PUT`, `DELETE /api/v1/projects/{key}/assignments/{name}` | admin | Put an existing repository into the project as it is named, or take it out. 409 if it is in a project, if the project is full, or while a group of another project uses a share of it |
+| `GET /api/v1/projects/{key}/repositories` | member | The project's repositories: `repository`, `source`, `format`, `type`, `shared_all`, `shared_with` |
+| `POST /api/v1/projects/{key}/repositories`, `GET`, `PUT`, `DELETE …/repositories/{name}` | project admin | A runtime repository of the project, with the body, `ETag` and `If-Match` of `/api/v1/repositories`. The name starts with `<key>-`. From a project's administrator, 400 for a format, type or upstream outside `projects.repositories`, for a policy that does not start with the required rules or drops a stored one, and for any setting that is an admin's |
+| `PUT /api/v1/projects/{key}/repositories/{name}/sharing` | project admin | `{"all": bool, "projects": [keys]}`: who else reads it. Audited as `project_repository_share` |
+| `GET`, `POST /api/v1/projects/{key}/members`, `PUT`, `DELETE …/members/{id}` | project admin | Members: `{"user_id" or "group_id", "role"}`, the role `admin`, a built-in or a custom one. Audited as `project_member_add`, `project_member_update`, `project_member_remove` |
+| `GET /api/v1/projects/{key}/groups` | project admin | The user groups a member or binding can name, with `managed_by` for one provisioned over SCIM and how many `mappings` it has |
+| `GET`, `POST /api/v1/projects/{key}/role-bindings`, `PUT`, `DELETE …/role-bindings/{id}` | project admin | Bindings on one repository of the project: `{"repository", "role", "user_id" or "group_id" or "claim_value"}`. 400 for patterns, paths and a repository that is not the project's; 404 for a binding that is not |
+| `GET`, `POST /api/v1/projects/{key}/tokens`, `DELETE …/tokens/{name}`, `POST …/tokens/{name}/rotate` | project admin | The project's tokens: `{"name": "<key>-…", "repositories": [names of the project], "scopes": [read, write, delete]}` |
+| `GET /api/v1/projects/{key}/usage` | member | `bytes`, `files`, `quota_bytes` and each repository's part |
+| `GET /api/v1/projects/{key}/audit?before=&limit=` | project admin | The project's own changes, newest first |
 | `GET /api/v1/roles`, `GET /api/v1/roles/{name}` | admin | The roles a binding can name (ADR 0139): `name`, `description`, `actions`, `built_in` |
 | `POST /api/v1/roles` | admin | Create a custom role: `{"name", "description", "actions"}`, actions among `read`, `write`, `annotate`, `promote`, `delete`, `audit`. Audited as `custom_role_create`. 201; 400 for a name that is taken by a built-in or global role, no `read`, or `write` without `annotate` and `promote`; 409 `exists`, `disabled` with the key off |
 | `PUT /api/v1/roles/{name}` | admin | Change its `description` and `actions`; every binding that names it follows at once. Audited as `custom_role_update`. 400 for a built-in role |
@@ -2030,6 +2065,9 @@ on any replica sees a write at once.
 | `GET /api/v1/packages/{repo}/{name}/{version}/sbom` | any, reader | The version's SBOMs (ADR 0036) that describe bytes the repository holds, oldest first: `format`, `spec_version`, `name`, `tool`, `file`, `artifact_digest`, `document_digest`, `document_size`, `media_type`, `component_count`, `source`, `created_at`, `created_by`, `components` (`name`, `version`, `purl`, `licences`), and `scans` (ADR 0042: per scanner `scanner`, `driver`, `scanner_version`, `db_version`, `scanned_at` (absent until a scan succeeds), `attempted_at`, `error` (a viewer gets "the last scan failed; an admin can see why"), and `findings`: `id`, `aliases`, `package`, `version`, `purl`, `severity`, `fixed_versions`). `{name}` is one path segment (`@acme%2Fwidget`, `acme%2Fapp`); an oci version is a manifest digest. 400 for a group (`field: repo`); 404 for an unknown repository. Uploads go through `PUT /api/v1/hosted/{repo}/sboms/{name}/{version}`, authenticated by repository token, not the admin API (see operations.md) |
 | `DELETE /api/v1/hosted/{repo}/files/{path...}` | admin, maintainer | Delete one file (generic or PyPI); a PyPI release goes with its last file. 200 with the `deleted` file; 404 if unknown; 409 for an npm tarball, which goes with its version |
 | `GET /api/v1/inspections?state=&limit=` | any | [Content inspection](operations.md#content-inspection) (ADR 0140): `enabled`, `secrets_enabled`, `secrets_scanner`, the `repositories` inspected, the `extractor` number, `counts` by state, and the latest `inspections` (at most `limit`, default 50, at most 500; `state` is `done`, `skipped` or `failed`), each with `format`, `package`, `version`, `artifact_digest`, `state`, `detail`, `extractor`, `components`, `secrets`, `attempts` and `inspected_at` |
+| `GET /api/v1/log-level` | any | The level of the operational log on the replica that answers (ADR 0155): `default` (the file's `log.level`), `effective`, `components`, `override`, `expired`, `level`, `expires_at`, `updated_by`, `updated_at`, `generation` |
+| `PUT /api/v1/log-level` | admin | Change the level on every replica without a restart: `level`, `components` (name to level), `expires_in_seconds` (0 to 604800). 200 with the level; 400 names the field. Audited as `log_level_set` |
+| `DELETE /api/v1/log-level` | admin | Remove the override: the file's level applies. 200. Audited as `log_level_set` |
 | `GET /api/v1/jobs` | any | The background jobs of all replicas (ADR 0116): `id`, `description`, `enabled`, `setting`, `interval`, `mode`, `deletes`, `running` (null for a job without a lock), `runnable` and else `reason`, `last_run` (`trigger`, `started_at`, `finished_at`, `outcome`, `error`), `last_success_at`, `next_run_by` |
 | `GET /api/v1/jobs/{id}` | any | One job. 404 if unknown |
 | `POST /api/v1/jobs/{id}/run` | admin | Start a job ahead of its schedule, in its configured mode. 202 with `id` and `Location`; 404 if unknown; 409 `disabled`, `busy` or `unsupported`. Audited as `job_run` |
@@ -2037,6 +2075,7 @@ on any replica sees a write at once.
 | `POST /api/v1/webhooks` | admin | Make a webhook at runtime (ADR 0146; 404 without `webhooks.runtime.enabled`): `name`, `url` (https, write-only), `events`, `repositories`, `min_severity`, `body_template`, `timeout_seconds`, `max_attempts`, `max_pending`, `secret` (write-only; left out, the server makes one and answers it once). 201 with `webhook` and, once, `secret`; 400 with what is wrong; 409 for a name that is taken. Audited as `webhook_create` |
 | `PUT /api/v1/webhooks/{name}` | admin | Replace a runtime webhook's definition at `version`; an empty `url` keeps it, `rotate_secret` replaces the secret. 409 when it changed since or is the file's. Audited as `webhook_update` |
 | `DELETE /api/v1/webhooks/{name}?version=` | admin | Delete a runtime webhook. 204. Audited as `webhook_delete` |
+| `GET /api/v1/audit/chain` | any | Verify the audit log's [hash chain](operations.md#tamper-evident-audit-log) (ADR 0146; 404 without `audit.chain.enabled`): `ok`, `head_seq`, `head_hash`, `verified`, `checkpoints`, and the first broken link in `break` |
 | `POST /api/v1/webhooks/{name}/test` | admin | Queue a `webhook.test` event. 202 with its `event_id`; 404 if unknown; 409 while the outbox is full. Audited as `webhook_test` |
 | `GET /api/v1/webhook-deliveries?webhook=&state=&event=&sort=&before=&after=&limit=` | any | Deliveries newest first (`limit` default and at most 100; `before` an id), or with `sort=created` the oldest first (`after` an id): `webhook`, `event_id`, `event`, `state` (`pending`, `delivered`, `dead`), `attempts`, times, `status_code` and `error` (for a viewer only "the attempt failed; an admin can see why") |
 | `GET /api/v1/webhook-deliveries/{id}` | any | One delivery with its `payload`. 404 if unknown |

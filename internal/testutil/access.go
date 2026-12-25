@@ -92,6 +92,9 @@ func (s *Store) DeleteCustomRole(_ context.Context, name string) (meta.CustomRol
 	if slices.ContainsFunc(s.users.bindings.list, func(b meta.RoleBinding) bool { return string(b.Role) == name }) {
 		return meta.CustomRole{}, fmt.Errorf("delete custom role %q: a role binding names it: %w", name, meta.ErrConflict)
 	}
+	if slices.ContainsFunc(s.users.projects.members, func(m meta.ProjectMember) bool { return string(m.Role) == name }) {
+		return meta.CustomRole{}, fmt.Errorf("delete custom role %q: a project member names it: %w", name, meta.ErrConflict)
+	}
 	out := *r
 	x.list = slices.DeleteFunc(x.list, func(o meta.CustomRole) bool { return o.Name == name })
 	return out, nil
@@ -226,6 +229,8 @@ func (s *Store) DeleteUserGroup(_ context.Context, id int64) (meta.UserGroup, in
 	b := &s.users.bindings
 	before := len(b.list)
 	b.list = slices.DeleteFunc(b.list, func(o meta.RoleBinding) bool { return o.Subject.GroupID == id })
+	pm := &s.users.projects
+	pm.members = slices.DeleteFunc(pm.members, func(m meta.ProjectMember) bool { return m.Subject.GroupID == id })
 	x.list = slices.DeleteFunc(x.list, func(o *userGroup) bool { return o.ID == id })
 	return g.read(), int64(before - len(b.list)), nil
 }

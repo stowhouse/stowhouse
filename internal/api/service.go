@@ -207,6 +207,13 @@ const (
 	// custom roles (ADR 0139). Like ActionRoleBindings its reads are for
 	// admins only: they say who may do what.
 	ActionAccess
+	// ActionProjects makes, changes or deletes projects and assigns
+	// repositories to them (ADR 0156). What a project's administrator may
+	// do in their project is decided by authorizeProject.
+	ActionProjects
+	// ActionLogLevel changes the level of the operational log at runtime
+	// (ADR 0155). Reading it is ActionRead, like the settings.
+	ActionLogLevel
 )
 
 func (a Action) String() string {
@@ -255,6 +262,10 @@ func (a Action) String() string {
 		return "change properties"
 	case ActionAccess:
 		return "list or change groups of users or custom roles"
+	case ActionProjects:
+		return "make or change projects"
+	case ActionLogLevel:
+		return "change the log level"
 	}
 	return fmt.Sprintf("action %d", int(a))
 }
@@ -1089,6 +1100,16 @@ func (s *Service) DeleteHostedVersion(ctx context.Context, id session.Identity, 
 	return s.admin.DeleteHostedVersion(ctx, id.Principal, repo, name, version)
 }
 
+// YankHostedRelease yanks a release of a hosted pypi repository (PEP 592),
+// or takes the yank back (admins and the repository's maintainers, as a
+// delete: it takes the release away from installers).
+func (s *Service) YankHostedRelease(ctx context.Context, id session.Identity, clientIP, repo, name, version, reason string, yank bool) error {
+	if err := AuthorizeRepository(id, ActionDeleteContent, repo); err != nil {
+		return err
+	}
+	return s.admin.YankHostedRelease(ctx, audit.Request{Repo: repo, ClientIP: clientIP, Principal: id.Principal}, name, version, reason, yank)
+}
+
 // DeleteHostedFile deletes the file at path in the hosted repository repo
 // (admins and the repository's maintainers) and returns it.
 func (s *Service) DeleteHostedFile(ctx context.Context, id session.Identity, repo, path string) (meta.HostedFile, error) {
@@ -1397,6 +1418,24 @@ func Status(err error) Problem {
 		return Problem{Status: http.StatusConflict, Message: admin.ErrTokenEnded.Error(), Code: CodeConflict}
 	case errors.Is(err, admin.ErrTokenChanged):
 		return Problem{Status: http.StatusConflict, Message: admin.ErrTokenChanged.Error(), Code: CodeConflict}
+	case errors.Is(err, admin.ErrProjectNotFound):
+		return Problem{Status: http.StatusNotFound, Message: admin.ErrProjectNotFound.Error()}
+	case errors.Is(err, admin.ErrProjectConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectConflict.Error(), Field: "key", Code: CodeExists}
+	case errors.Is(err, admin.ErrProjectNotEmpty):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectNotEmpty.Error(), Code: CodeInUse}
+	case errors.Is(err, admin.ErrProjectFull):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectFull.Error(), Code: CodeConflict}
+	case errors.Is(err, admin.ErrProjectRepositoryConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectRepositoryConflict.Error(), Code: CodeExists}
+	case errors.Is(err, admin.ErrProjectMemberNotFound):
+		return Problem{Status: http.StatusNotFound, Message: admin.ErrProjectMemberNotFound.Error()}
+	case errors.Is(err, admin.ErrProjectMemberConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectMemberConflict.Error(), Code: CodeExists}
+	case errors.Is(err, admin.ErrProjectShared):
+		return Problem{Status: http.StatusConflict, Message: strings.TrimPrefix(err.Error(), "admin: "), Code: CodeInUse}
+	case errors.Is(err, admin.ErrProjectsDisabled):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrProjectsDisabled.Error(), Code: CodeDisabled}
 	case errors.Is(err, admin.ErrRuleNotFound):
 		return Problem{Status: http.StatusNotFound, Message: admin.ErrRuleNotFound.Error()}
 	case errors.Is(err, admin.ErrRuleConflict):

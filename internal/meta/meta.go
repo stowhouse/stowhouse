@@ -399,6 +399,11 @@ type AuditEvent struct {
 	// and nothing proves them. All three are set or none is.
 	AgentRun         int64
 	AgentName, RunID string
+	// ChainSeq and ChainHash (hex) are the event's place in the audit log's
+	// hash chain (ADR 0146). Only the forwarder fills them; no store reads
+	// or writes them with the event.
+	ChainSeq  int64
+	ChainHash string
 }
 
 // Values of AuditEvent.Asked.
@@ -742,6 +747,7 @@ type Store interface {
 	RoleBindings
 	CustomRoles
 	UserGroups
+	Projects
 	SCIM
 	Hosted
 	Trash

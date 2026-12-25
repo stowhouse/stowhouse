@@ -166,6 +166,10 @@ func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, crate strin
 		return
 	}
 
+	if format.GroupRead(r, h.repo) {
+		// A group does not take these from a later member (ADR 0154).
+		format.SetList(w.Header(), format.HeaderRefusedVersions, sortedKeys(v.refused))
+	}
 	keep := make(map[int]bool, len(x.entries)-len(v.refused))
 	length := 0
 	for _, e := range x.entries {

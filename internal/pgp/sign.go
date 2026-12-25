@@ -25,6 +25,9 @@ var ErrSigningKey = errors.New("pgp: unusable signing key")
 type Signer struct {
 	entity *openpgp.Entity
 	public *Keyring
+	// remote is set for a key behind a remote signer (NewRemoteSigner),
+	// whose errors the library does not pass on.
+	remote *recordingSigner
 }
 
 // ParseSigningKey parses data, one ASCII-armored or binary OpenPGP secret
@@ -170,13 +173,14 @@ func clearsignWith(keys []*Signer, text []byte, now time.Time) ([]byte, error) {
 		private[i] = k.PrivateKey
 	}
 	var b bytes.Buffer
+	marks := remoteMarks(keys)
 	w, err := clearsign.EncodeMulti(&b, private, signConfig(now))
 	if err == nil {
 		// Writes go to b, which does not fail; Close signs.
 		_, _ = w.Write(text)
 		err = w.Close()
 	}
-	if err != nil {
+	if err = remoteFailure(keys, marks, err); err != nil {
 		return nil, fmt.Errorf("pgp: clearsign: %w", err)
 	}
 	out := b.Bytes()
@@ -199,7 +203,9 @@ func detachSignWith(keys []*Signer, data []byte, now time.Time) ([]byte, error) 
 		entities[i] = s.entity
 	}
 	var b bytes.Buffer
-	if err := openpgp.ArmoredDetachSign(&b, entities, bytes.NewReader(data), &openpgp.SignParams{Config: signConfig(now)}); err != nil {
+	marks := remoteMarks(keys)
+	err := openpgp.ArmoredDetachSign(&b, entities, bytes.NewReader(data), &openpgp.SignParams{Config: signConfig(now)})
+	if err = remoteFailure(keys, marks, err); err != nil {
 		return nil, fmt.Errorf("pgp: detach sign: %w", err)
 	}
 	out, err := withChecksum(b.Bytes())
@@ -207,6 +213,31 @@ func detachSignWith(keys []*Signer, data []byte, now time.Time) ([]byte, error) 
 		return nil, err
 	}
 	return append(out, '\n'), nil
+}
+
+// remoteMarks notes where the remote signers among keys stand before a
+// signature, for remoteFailure.
+func remoteMarks(keys []*Signer) []int {
+	marks := make([]int, len(keys))
+	for i, k := range keys {
+		if k.remote != nil {
+			marks[i] = k.remote.mark()
+		}
+	}
+	return marks
+}
+
+// remoteFailure returns err, the library's, with the error of a remote
+// signer among keys that failed since marks; and that error alone when
+// the library reported none, so that a failed remote signature is never
+// taken for a made one.
+func remoteFailure(keys []*Signer, marks []int, err error) error {
+	for i, k := range keys {
+		if k.remote != nil {
+			err = k.remote.since(marks[i], err)
+		}
+	}
+	return err
 }
 
 // signatureBlock starts an armored signature.
@@ -241,7 +272,9 @@ func (s *Signer) DetachSignBinary(data []byte, now time.Time) ([]byte, error) {
 		return nil, err
 	}
 	var b bytes.Buffer
-	if err := openpgp.DetachSign(&b, []*openpgp.Entity{s.entity}, bytes.NewReader(data), signConfig(now)); err != nil {
+	marks := remoteMarks([]*Signer{s})
+	err := openpgp.DetachSign(&b, []*openpgp.Entity{s.entity}, bytes.NewReader(data), signConfig(now))
+	if err = remoteFailure([]*Signer{s}, marks, err); err != nil {
 		return nil, fmt.Errorf("pgp: detach sign: %w", err)
 	}
 	return b.Bytes(), nil

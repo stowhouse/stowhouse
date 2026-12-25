@@ -41,6 +41,14 @@ func TestInMemoryAccess(t *testing.T) {
 	}
 }
 
+// TestInMemoryProjects holds testutil.Store to the conformance suite of
+// projects that Postgres passes.
+func TestInMemoryProjects(t *testing.T) {
+	for name, fn := range meta.ProjectConformance {
+		t.Run(name, func(t *testing.T) { fn(t, meta.AutoPin(testutil.NewStore())) })
+	}
+}
+
 // TestInMemorySCIM holds testutil.Store to the conformance suite of what
 // provisioning clients store that Postgres passes.
 func TestInMemorySCIM(t *testing.T) {

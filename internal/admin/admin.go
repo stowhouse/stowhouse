@@ -243,6 +243,9 @@ type Options struct {
 	// Resolver resolves upstream hosts for the write-time address check.
 	// Nil means net.DefaultResolver.
 	Resolver netguard.Resolver
+	// RemoteKeys are the keys of signing_keys that a key management
+	// service holds, as the server opened them (ADR 0155). Nil: none.
+	RemoteKeys *format.RemoteKeys
 	// Getenv reads the environment for the write-time check that the
 	// variables a runtime repository's upstream credentials name are set.
 	// Nil means os.Getenv.
@@ -324,6 +327,9 @@ type Options struct {
 	// SCIM stores what provisioning clients provision (ADR 0141). Nil:
 	// RoleBindings itself when it is such a store; else provisioning fails.
 	SCIM meta.SCIM
+	// Projects stores projects (ADR 0156). Nil: RoleBindings itself when
+	// it is such a store; else the project operations fail.
+	Projects meta.Projects
 }
 
 // PasswordHasher hashes a new password; *users.Hasher is one.
@@ -339,10 +345,12 @@ type Service struct {
 	applier  Applier
 	resolver netguard.Resolver
 	getenv   func(string) string
-	creds    *upstream.CredentialDir
-	signing  map[string]signingKey // by name; read-only after New
-	now      func() time.Time
-	log      *slog.Logger
+	// remoteKeys are Options.RemoteKeys.
+	remoteKeys *format.RemoteKeys
+	creds      *upstream.CredentialDir
+	signing    map[string]signingKey // by name; read-only after New
+	now        func() time.Time
+	log        *slog.Logger
 
 	tokens    meta.RobotTokens
 	authority TokenAuthority
@@ -371,6 +379,8 @@ type Service struct {
 	customRoles meta.CustomRoles
 	groups      meta.UserGroups
 	scim        meta.SCIM
+	// projects is nil without roles.
+	projects meta.Projects
 }
 
 // New returns a Service for o.
@@ -401,10 +411,15 @@ func New(o Options) (*Service, error) {
 		if sc, ok := s.roles.(meta.SCIM); ok && s.scim == nil {
 			s.scim = sc
 		}
+		s.projects = o.Projects
+		if ps, ok := s.roles.(meta.Projects); ok && s.projects == nil {
+			s.projects = ps
+		}
 	}
 	if s.now == nil {
 		s.now = time.Now
 	}
+	s.remoteKeys = o.RemoteKeys
 	if s.getenv == nil {
 		s.getenv = os.Getenv
 	}
@@ -621,6 +636,15 @@ func (s *Service) update(ctx context.Context, actor, name string, version int64,
 	}
 	if err := s.checkGroupBindings(ctx, eff); err != nil {
 		return Repository{}, err
+	}
+	if key, _, err := s.ProjectOf(ctx, name); err != nil {
+		return Repository{}, err
+	} else if key != "" {
+		// Whoever changes it: a group of a project has only members its
+		// project may read (ADR 0156).
+		if err := s.checkProjectGroup(ctx, key, eff); err != nil {
+			return Repository{}, err
+		}
 	}
 	before := s.storedRepository(ctx, eff)
 	m, err := s.store.UpdateRuntimeRepository(ctx, meta.RuntimeRepositoryWrite{

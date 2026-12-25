@@ -27,8 +27,8 @@ import (
 // rpm and apk ones sign their indexes, so they need a key of the
 // configuration's signing_keys (ADR 0111).
 var (
-	hostedFormats = []string{config.FormatNPM, config.FormatPyPI, config.FormatGo, config.FormatCargo, config.FormatMaven, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatApt, config.FormatRPM, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS}
-	groupFormats  = []string{config.FormatNPM, config.FormatPyPI, config.FormatMaven, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatApt, config.FormatRPM, config.FormatAPK, config.FormatHuggingFace}
+	hostedFormats = []string{config.FormatNPM, config.FormatPyPI, config.FormatGo, config.FormatCargo, config.FormatMaven, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatApt, config.FormatRPM, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN, config.FormatHex}
+	groupFormats  = []string{config.FormatNPM, config.FormatPyPI, config.FormatGo, config.FormatCargo, config.FormatMaven, config.FormatGeneric, config.FormatOCI, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatApt, config.FormatRPM, config.FormatAPK, config.FormatHuggingFace, config.FormatPub, config.FormatSwift, config.FormatAnsible, config.FormatCRAN, config.FormatHex}
 )
 
 // deployments are the hosted deployment policies, in the order shown.
@@ -137,12 +137,12 @@ func (f createForm) spec(typ string, rules []admin.Rule) (config.Repository, map
 // distributions. A value another format has no use for is an error, not
 // dropped.
 func (f createForm) signing(r *config.Repository, errs map[string]string) {
-	signs, apt := slices.Contains([]string{config.FormatApt, config.FormatRPM, config.FormatAPK}, f.Format), f.Format == config.FormatApt
+	signs, apt := slices.Contains([]string{config.FormatApt, config.FormatRPM, config.FormatAPK, config.FormatHex}, f.Format), f.Format == config.FormatApt
 	switch {
 	case signs && f.SigningKey == "":
 		errs["signing_key"] = "required: an " + f.Format + " repository signs its indexes"
 	case !signs && f.SigningKey != "":
-		errs["signing_key"] = "only an apt, rpm or apk repository signs its indexes"
+		errs["signing_key"] = "only an apt, rpm or apk repository, or a hex one, signs its indexes"
 	}
 	if !apt && f.Distributions != "" {
 		errs["distributions"] = "only an apt repository has distributions"
@@ -166,6 +166,8 @@ func (f createForm) signing(r *config.Repository, errs map[string]string) {
 		s := config.DefaultAPK()
 		s.SigningKey = f.SigningKey
 		r.APK = &s
+	case config.FormatHex:
+		r.Hex = &config.HexSettings{SigningKey: f.SigningKey}
 	}
 }
 

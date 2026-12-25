@@ -238,6 +238,9 @@ type Options struct {
 	// Replication, when set, shows a replica's state and a source
 	// repository's re-seed horizon on the repository's page (ADR 0045).
 	Replication Replication
+	// ProjectUsage, when set, shows a project's usage on its page (ADR
+	// 0156).
+	ProjectUsage api.ProjectUsage
 	// UsageList, when set, gives the storage page every repository's usage
 	// and admins its recount (ADR 0044). Without it the page says usage is
 	// not enabled.
@@ -256,6 +259,9 @@ type Options struct {
 	Webhooks api.Webhooks
 	// Jobs, when set, lists the background jobs and lets an admin start one.
 	Jobs api.Jobs
+	// LogLevel, when set, shows the level of the operational log on the
+	// settings page and lets an admin change it (ADR 0155).
+	LogLevel api.LogLevel
 	// Repositories, when set, finds the repositories the upload form
 	// publishes to (ADR 0084). Without it there is no form.
 	Repositories Repositories
@@ -285,9 +291,12 @@ type Handler struct {
 	logins    *npmlogin.Service
 	webhooks  api.Webhooks
 	jobs      api.Jobs
+	logLevel  api.LogLevel
 	served    Repositories
 	log       *slog.Logger
 	now       func() time.Time
+
+	projectUsage api.ProjectUsage
 	// lastReady and buildInfo feed the status footer (see status).
 	lastReady func() (bool, time.Time)
 	buildInfo string
@@ -307,9 +316,11 @@ func New(o Options) (*Handler, error) {
 	}
 	h := &Handler{cfg: o.Config, writePage: PageWriter(o.Config), svc: o.API, sessions: o.Sessions, ready: o.Ready, promote: o.Promote, builds: o.Builds, releases: o.Releases, ret: o.Retention, usage: o.Usage, repl: o.Replication, log: o.Logger, now: o.Now}
 	h.usageList, h.runs, h.gc = o.UsageList, o.RetentionRuns, o.GC
+	h.projectUsage = o.ProjectUsage
 	h.logins = o.NPMLogins
 	h.webhooks = o.Webhooks
 	h.jobs = o.Jobs
+	h.logLevel = o.LogLevel
 	h.served = o.Repositories
 	h.lastReady, h.buildInfo = o.LastReady, o.BuildInfo
 	if h.log == nil {
@@ -417,6 +428,7 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 	routes = append(routes, h.sessionRoutes()...)
 	routes = append(routes, h.roleBindingRoutes()...)
 	routes = append(routes, h.accessRoutes()...)
+	routes = append(routes, h.projectRoutes()...)
 	routes = append(routes, h.npmLoginRoutes()...)
 	routes = append(routes, h.uploadRoutes()...)
 	for _, rt := range routes {
@@ -537,6 +549,9 @@ type view struct {
 	Notice string
 	// Page is the page's own data.
 	Page any
+	// Projects is whether to show the projects in the navigation: they
+	// are on, and the caller is in one or reads the registry.
+	Projects bool
 	// Now is the time ages are measured from.
 	Now time.Time
 	// Status is the status footer of a signed-in page; execute fills it.
@@ -646,6 +661,7 @@ func (h *Handler) execute(r *http.Request, page string, v view) ([]byte, error) 
 	v.CanWrite = v.CanWrite || (v.ID.Principal != "" && h.svc.CanWrite(v.ID))
 	v.Limited = v.ID.Principal != "" && api.Limited(v.ID)
 	v.CanCreate = v.CanWrite && h.cfg.RuntimeRepositories.Enabled
+	v.Projects = h.cfg.Projects.Enabled && v.ID.Principal != "" && (!v.Limited || len(v.ID.Projects) > 0)
 	v.Now = h.now()
 	v.Site = siteOf(h.cfg)
 	if v.SignedIn() {

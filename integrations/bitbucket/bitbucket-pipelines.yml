@@ -1,0 +1,22 @@
+# Bitbucket Pipelines: a step that signs in to stowhouse with its OIDC
+# token, with no stored secret, and publishes an npm package. See
+# docs/ci.md, "Bitbucket Pipelines". Copy
+# integrations/setup-stowhouse/setup.sh and load.sh to ci/stowhouse/ in the
+# repository.
+image: node:24
+
+pipelines:
+  branches:
+    main:
+      - step:
+          name: Publish
+          # Makes BITBUCKET_STEP_OIDC_TOKEN.
+          oidc: true
+          script:
+            - export STOWHOUSE_SETUP=ci/stowhouse/setup.sh
+            - export STOWHOUSE_URL=https://stowhouse.example.com
+            - export STOWHOUSE_ID_TOKEN=$BITBUCKET_STEP_OIDC_TOKEN
+            - export STOWHOUSE_NPM="npm-all npm-internal"
+            - . ci/stowhouse/load.sh
+            - npm ci
+            - npm publish --registry "$STOWHOUSE_URL/repository/npm-internal/"

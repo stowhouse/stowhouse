@@ -174,6 +174,9 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		if hosted {
 			return repoURL, hostedGoSnippets(repoURL, host, pub)
 		}
+		if repo.Type == config.TypeGroup {
+			return repoURL, groupGoSnippets(repoURL, host, pub)
+		}
 		text, note := "export GOPROXY="+shq(repoURL)+"\n", "List this proxy alone, without ,direct, and leave GOSUMDB at its default."
 		// The file go env -w writes. It is read after the environment.
 		env := "GOPROXY=" + repoURL + "\n"
@@ -216,13 +219,19 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 			"[source.crates-io]\nreplace-with = \"stowhouse\"\n\n" +
 			"[registry]\nglobal-credential-providers = [\"cargo:token\"]\n"
 		credentials := "[registries.stowhouse]\ntoken = \"" + tokenPlaceholder + "\"\n"
-		return repoURL + "/", []Snippet{
+		out := []Snippet{
 			{ID: "cargo-config", Title: "cargo", Where: "~/.cargo/config.toml", Text: settings,
 				Files: []File{{Path: ".cargo/config.toml", Text: settings}}},
 			{ID: "cargo-credentials", Title: "Credentials", Where: "~/.cargo/credentials.toml", Text: credentials,
 				Files: []File{{Path: ".cargo/credentials.toml", Text: credentials}},
 				Note:  "Or set CARGO_REGISTRIES_STOWHOUSE_TOKEN in the environment and keep the file out of it. cargo reads the value in the file as a TOML string: in an imported token that has a backslash or a double quote, write a backslash before each of them. A token Stowhouse generated has neither."},
 		}
+		if pub {
+			out = append(out, Snippet{ID: "cargo-publish", Title: "Publish", Where: "shell",
+				Text: "cargo publish --registry stowhouse\n",
+				Note: "The group hands the publish to its writable member. A publishing token needs the read and write scopes. cargo yank --registry stowhouse marks a version yanked."})
+		}
+		return repoURL + "/", out
 	case config.FormatMaven:
 		mavenNote := "Maven reads the token from the STOWHOUSE_TOKEN environment variable."
 		if hosted {
@@ -394,8 +403,62 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		return repoURL + "/", terraformSnippets(repo, repoURL, host, pub)
 	case config.FormatComposer:
 		return repoURL, composerSnippets(repoURL, scheme, host, hosted, pub)
+	case config.FormatCRAN:
+		// R sends the user and password of the repository's URL (ADR
+		// 0151); the token is read from the environment, so the profile
+		// can be committed.
+		withToken := strings.Replace(repoURL, "://", "://stowhouse:%s@", 1)
+		note := "In ~/.Rprofile, or the project's .Rprofile. R sends the token as the password in the repository's URL; the user name is not read. This repository is the only one named, so that no package comes from a CRAN mirror. Binary packages for Windows and macOS are served where the upstream has them; on Linux R installs source packages."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "rprofile", Title: "R", Where: ".Rprofile", Note: note,
+			Text: "local({\n  token <- Sys.getenv(\"STOWHOUSE_TOKEN\")\n  options(repos = c(CRAN = sprintf(\"" + withToken + "\", token)))\n})\n\n# R\ninstall.packages(\"<package>\")\n"}}
+		if pub {
+			out = append(out, Snippet{ID: "cran-upload", Title: "Publish", Where: "shell",
+				Text: "R CMD build .\ncurl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" --upload-file '<package>_<version>.tar.gz' \\\n  '" + repoURL + "/src/contrib/<package>_<version>.tar.gz'\n",
+				Note: "R has no command that publishes. A binary package goes to bin/windows/contrib/<R x.y>/<package>_<version>.zip or bin/macosx/<platform>/contrib/<R x.y>/<package>_<version>.tgz. The index PACKAGES is written by the server."})
+		}
+		return repoURL, out
+	case config.FormatHex:
+		// The repository under its own name, with its own public key
+		// (ADR 0152): mix checks that the registry it reads is signed for
+		// the repository it asked.
+		note := "mix keeps the repository in ~/.hex/hex.config; its name must be " + name + ", which every registry resource states. A dependency names it with repo: \"" + name + "\", or the built-in repository is replaced: mix hex.repo set hexpm --url " + repoURL + " --public-key stowhouse.pem --auth-key \"$STOWHOUSE_TOKEN\", with HEX_NO_VERIFY_REPO_ORIGIN=1 unless this repository is itself named hexpm. The registry is signed by this server with the key downloaded here, not by hex.pm."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "hex-repo", Title: "mix", Where: "shell", Note: note,
+			Text: "curl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" -o stowhouse.pem " + shq(repoURL+"/public_key") + "\nmix hex.repo add " + name + " " + shq(repoURL) + " --public-key stowhouse.pem --auth-key \"$STOWHOUSE_TOKEN\"\n\n# mix.exs\n{:<package>, \"~> 1.0\", repo: \"" + name + "\"}\n"}}
+		if pub {
+			out = append(out, Snippet{ID: "hex-publish", Title: "Publish", Where: "shell",
+				Text: "HEX_API_URL=" + shq(repoURL+"/api") + " HEX_API_KEY=\"$STOWHOUSE_TOKEN\" mix hex.publish package\n\n# or, without mix\nmix hex.build\ncurl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" --upload-file '<name>-<version>.tar' \\\n  '" + repoURL + "/tarballs/<name>-<version>.tar'\n",
+				Note: "The token must be one that may write. Documentation is not stored: publish the package alone. mix hex.retire and mix hex.publish --revert take the same two variables; a revert needs a token that may delete."})
+		}
+		return repoURL, out
+	case config.FormatAnsible:
+		// One Galaxy server, the repository's root (ADR 0153). The token
+		// is read from the environment, so ansible.cfg can be committed.
+		cfg := "[galaxy]\nserver_list = stowhouse\n\n[galaxy_server.stowhouse]\nurl = " + repoURL + "/\n"
+		note := "In the project's ansible.cfg, or ~/.ansible.cfg for every project. ansible-galaxy reads the token of the server named stowhouse from ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN; a line token = <YOUR_TOKEN> below url does the same. server_list names this server only, so that no collection comes from galaxy.ansible.com. Roles are not served: ansible-galaxy role install needs the Galaxy v1 API."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "ansible-cfg", Title: "ansible-galaxy", Where: "ansible.cfg", Note: note,
+			Text:  cfg + "\n# shell\nexport ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN=\"$STOWHOUSE_TOKEN\"\nansible-galaxy collection install '<namespace>.<name>'\n",
+			Files: []File{{Path: ".ansible.cfg", Text: cfg + "token = " + TokenPlaceholder + "\n"}}}}
+		if pub {
+			out = append(out, Snippet{ID: "ansible-publish", Title: "Publish", Where: "shell",
+				Text: "ansible-galaxy collection build\nansible-galaxy collection publish '<namespace>-<name>-<version>.tar.gz'\n",
+				Note: "The server and the token of ansible.cfg are used; the token must be one that may write. The command waits until the collection is stored, which it is when the upload is answered."})
+		}
+		return repoURL + "/", out
 	case config.FormatConan:
 		return repoURL, conanSnippets(name, repoURL, hosted, pub)
+	case config.FormatPub:
+		return repoURL, pubSnippets(repoURL, hosted, pub)
+	case config.FormatSwift:
+		return repoURL, swiftSnippets(repoURL, scheme, hosted, pub)
 	case config.FormatNuGet:
 		index, insecure := repoURL+"/index.json", ""
 		if scheme != "https" {
@@ -421,6 +484,51 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 
 // composerSnippets are the settings of Composer. The zips are on the
 // repository's host, so one entry of auth.json is for them and the metadata.
+// swiftSnippets are the blocks of a Swift package registry, for SwiftPM
+// 5.9 and later.
+func swiftSnippets(repoURL, scheme string, hosted, pub bool) []Snippet {
+	insecure := ""
+	if scheme != "https" {
+		insecure = " --allow-insecure-http"
+	}
+	note := "In the package's directory: it writes .swiftpm/configuration/registries.json there, to be committed. With --global it is for every package of the user. A dependency is then named by its identifier, .package(id: \"<scope>.<name>\", from: \"1.0.0\"), or, when it is named by the URL of its source repository, taken from here with swift build --replace-scm-with-registry."
+	if hosted {
+		note += " A hosted registry serves only what was published to it. To take one scope from here, add --scope <scope>."
+	}
+	if scheme != "https" {
+		note += " SwiftPM refuses a registry at an http URL without --allow-insecure-http, which SwiftPM 5.10 and later have, and sends no credentials to one."
+	}
+	out := []Snippet{
+		{ID: "swift-registry", Title: "SwiftPM", Where: "shell", Text: "swift package-registry set" + insecure + " " + shq(repoURL) + "\n", Note: note},
+		{ID: "swift-login", Title: "Credentials", Where: "shell", Text: "swift package-registry login " + shq(repoURL) + " --token \"$" + TokenEnv + "\" --no-confirm\n",
+			Note: "SwiftPM checks the token with the registry and stores it in the keychain on macOS, and in ~/.netrc elsewhere. It wants an https URL."},
+	}
+	if pub {
+		out = append(out, Snippet{ID: "swift-publish", Title: "Publish", Where: "shell",
+			Text: "swift package-registry publish '<scope>.<name>' '<version>' --url " + shq(repoURL) + "\n",
+			Note: "In the package's directory, with a token that has the read and write scopes stored as above. SwiftPM makes the source archive and sends it with the metadata of a package-metadata.json beside Package.swift, if there is one. A release is published once."})
+	}
+	return out
+}
+
+// pubSnippets are the blocks of a pub repository, for dart and flutter.
+func pubSnippets(repoURL string, hosted, pub bool) []Snippet {
+	note := "dart and flutter then ask this repository for every package that names no other, in place of pub.dev. A pubspec.lock written before names pub.dev for each package, and pub get keeps to it: delete the lock file once, or run dart pub upgrade."
+	if hosted {
+		note = "A hosted repository serves only what was published to it: to also resolve public packages, use a group with a proxy. To take single packages from here and the rest from pub.dev, leave the variable unset and name the repository in the pubspec: hosted: " + repoURL + " below the dependency."
+	}
+	out := []Snippet{
+		{ID: "pub-hosted-url", Title: "dart and flutter", Where: "shell", Text: "export PUB_HOSTED_URL=" + shq(repoURL) + "\ndart pub get\n", Note: note},
+		{ID: "pub-token", Title: "Credentials", Where: "shell", Text: "dart pub token add " + shq(repoURL) + " --env-var " + TokenEnv + "\n",
+			Note: "pub then sends the value of " + TokenEnv + " with every request to this repository, and stores the variable's name, not the token. Without --env-var it asks for the token and stores it in pub-tokens.json in dart's configuration directory. pub sends a token only over https, or to localhost."},
+	}
+	if pub {
+		out = append(out, Snippet{ID: "pub-publish", Title: "Publish", Where: "pubspec.yaml", Text: "publish_to: " + repoURL + "\n",
+			Note: "Then run dart pub publish in the package's directory, with a token that has the read and write scopes added as above. A version is published once."})
+	}
+	return out
+}
+
 func composerSnippets(repoURL, scheme, host string, hosted, pub bool) []Snippet {
 	note := "In the project's composer.json, or in the config.json of Composer's home for every project. The second entry turns packagist.org off: without it Composer asks there for packages this repository does not have. A composer.lock written before has GitHub's URLs, and an install takes those: run composer update --lock once, which keeps the versions."
 	if hosted {

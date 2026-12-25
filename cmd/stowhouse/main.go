@@ -12,10 +12,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/netip"
 	"os"
 	"os/signal"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -29,6 +31,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/ldap"
+	"github.com/stowhouse/stowhouse/internal/loglevel"
 	"github.com/stowhouse/stowhouse/internal/scan"
 	"github.com/stowhouse/stowhouse/internal/server"
 	"github.com/stowhouse/stowhouse/internal/upstream"
@@ -49,6 +52,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		usage(stderr)
 		return 2
+	}
+	if why := unsupportedCommand(runtime.GOOS, args); why != "" {
+		fmt.Fprintln(stderr, why)
+		return 1
 	}
 	switch args[0] {
 	case "version":
@@ -79,6 +86,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return migrateCmd(args[1:], stdout, stderr)
 	case "retention":
 		return retentionCmd(args[1:], stdout, stderr)
+	case "audit":
+		return auditCmd(args[1:], stdout, stderr)
 	case "policy":
 		return policyCmd(args[1:], stdin, stdout, stderr)
 	case "mcp":
@@ -181,6 +190,10 @@ Commands:
   retention explain -config FILE REPO NAME [VERSION]
                 show each unit of one package with the decision a run
                 would make now
+  audit verify -config FILE [-json] [-expect SEQ:HASH ...]
+                walk the audit log's hash chain (audit.chain) and report
+                the first link that does not hold (exit status 4 when one
+                does not)
   policy explain -url URL -repo NAME [-lockfile FILE ...] [COORDINATES ...]
                 ask a running server, with a token from the environment or a
                 file, whether the policy of a repository lets versions
@@ -276,7 +289,10 @@ func serve(args []string, stderr io.Writer) int {
 	}
 	cfg.OverrideListen(listen)
 
-	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.Log.SlogLevel()}))
+	// The level is the controller's to decide, so that it can change while
+	// the server runs (ADR 0155): the JSON handler lets everything through.
+	logLevel := loglevel.New(loglevel.Options{Default: cfg.Log.SlogLevel()})
+	logger := slog.New(logLevel.Handler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: slog.Level(math.MinInt)})))
 	fips := readFIPS()
 	if err := fips.check(); err != nil {
 		logger.Error("startup failed", "error", err.Error())
@@ -291,6 +307,7 @@ func serve(args []string, stderr io.Writer) int {
 		Version:   version,
 		BuildInfo: versionString(),
 		Logger:    logger,
+		LogLevel:  logLevel,
 	})
 	if err != nil {
 		logger.Error("startup failed", "error", err.Error())
@@ -464,6 +481,12 @@ func printCredentials(stdout io.Writer, cfg *config.Config) {
 func printSigningKeys(stdout io.Writer, cfg *config.Config) {
 	now := time.Now()
 	for _, k := range cfg.SigningKeys {
+		if v := k.Vault; v != nil {
+			// Not asked here: check-config makes no request to anything.
+			fmt.Fprintf(stdout, "# signing key %s is held by Vault (%s, %s/%s, versions %v): the server opens it when it starts\n",
+				k.Name, v.Address, v.MountPath(), v.Key, v.Versions)
+			continue
+		}
 		s, kind, err := format.ReadSigningKeys(k.KeyEnvs, os.Getenv, now)
 		if err != nil {
 			fmt.Fprintf(stdout, "# signing key %s cannot be used: %s\n", k.Name, strings.ReplaceAll(err.Error(), "\n", "; "))
@@ -588,6 +611,9 @@ func secretEnv(cfg *config.Config) []envRef {
 	for _, k := range cfg.SigningKeys {
 		for _, name := range k.KeyEnvs {
 			refs = append(refs, envRef{"signing key " + k.Name, name})
+		}
+		if k.Vault != nil && k.Vault.TokenEnv != "" {
+			refs = append(refs, envRef{"Vault token of signing key " + k.Name, k.Vault.TokenEnv})
 		}
 	}
 	for _, r := range cfg.Repositories {

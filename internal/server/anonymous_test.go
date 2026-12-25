@@ -41,13 +41,19 @@ func formatRepos(prefix, upstream, aptKey, apkKey string, open bool) []config.Re
 			r.RPM = &config.RPMSettings{VerifyRepomd: true, Keys: []string{aptKey}}
 		case config.FormatAPK:
 			r.APK = &config.APKSettings{Keys: []string{apkKey}, FilterIndex: true, SigningKeyEnv: apkKeyEnv}
+		case config.FormatHex:
+			r.Hex = &config.HexSettings{Keys: []string{apkKey}, SigningKeyEnv: apkKeyEnv}
 		}
 		if f != config.FormatGitLFS { // Hosted only.
 			out = append(out, anonymous(r.WithDefaults(), open))
 		}
 		if f != config.FormatApt && f != config.FormatRPM && f != config.FormatAPK {
 			h := config.DefaultHosted()
-			out = append(out, anonymous(config.Repository{Name: prefix + f + "-hosted", Format: f, Type: config.TypeHosted, Hosted: &h}.WithDefaults(), open))
+			hr := config.Repository{Name: prefix + f + "-hosted", Format: f, Type: config.TypeHosted, Hosted: &h}
+			if f == config.FormatHex {
+				hr.Hex = &config.HexSettings{SigningKeyEnv: apkKeyEnv}
+			}
+			out = append(out, anonymous(hr.WithDefaults(), open))
 		}
 	}
 	return out
@@ -75,6 +81,8 @@ func readPath(r config.Repository) string {
 		return mount + "index.yaml"
 	case config.FormatAPK:
 		return mount + "x86_64/APKINDEX.tar.gz"
+	case config.FormatHex:
+		return mount + "public_key"
 	case config.FormatHuggingFace:
 		return mount + "api/models/acme/bert"
 	case config.FormatGitLFS:

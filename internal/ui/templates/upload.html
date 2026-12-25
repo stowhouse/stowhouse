@@ -23,10 +23,16 @@
   {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0. A version that ends in -SNAPSHOT can be uploaded again." $errs}}
   {{else if eq .Format "conda"}}
   {{template "field" field "subdir" "Platform" (index $v "subdir") "The channel's directory for these packages: noarch, linux-64, osx-arm64, win-64 and so on. It must be the one the packages were built for." $errs}}
+  {{else if eq .Format "cran"}}
+  {{template "field" field "rversion" "R version" (index $v "rversion") "For binary packages only: the version of R they were built for, as 4.4. Source packages (.tar.gz) need none." $errs}}
+  {{template "field" field "macplatform" "macOS build" (index $v "macplatform") "For macOS binaries (.tgz) only, and optional: the build's directory, for example big-sur-arm64." $errs}}
   {{else if eq .Format "apk"}}
   {{template "field" field "arch" "Architecture" (index $v "arch") "The one the packages were built for: x86_64, aarch64 and so on. A package at noarch is in the index of every architecture." $errs}}
   {{else if eq .Format "terraform"}}
   {{template "field" field "tfname" "Name" (index $v "tfname") "A provider as namespace/type, for example corp/web, or a module as namespace/name/system, for example corp/network/aws." $errs}}
+  {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0, without a leading v." $errs}}
+  {{else if eq .Format "swift"}}
+  {{template "field" field "swiftname" "Name" (index $v "swiftname") "The package as scope.name, for example corp.networking." $errs}}
   {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0, without a leading v." $errs}}
   {{else if eq .Format "composer"}}
   {{template "field" field "composername" "Name" (index $v "composername") "The package as vendor/package, for example corp/web, as its composer.json has it." $errs}}

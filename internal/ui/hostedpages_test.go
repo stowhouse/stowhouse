@@ -525,3 +525,58 @@ func TestPromotionsLog(t *testing.T) {
 		t.Errorf("anonymous = %d", r.code)
 	}
 }
+
+// TestDepthYankPage: a PyPI release is yanked and unyanked from its
+// package page by who may delete in the repository (ADR 0154).
+func TestDepthYankPage(t *testing.T) {
+	e, _ := hpEnv(t)
+	p := meta.HostedPublish{Repo: "py", Name: "acme-widget", Version: &meta.HostedVersion{Version: "1"},
+		Files: []meta.HostedFile{hpFile("acme-widget/1.0/acme_widget-1.0-py3-none-any.whl", "w")}, Actor: "ci", Time: time.Now()}
+	p.Files[0].Name, p.Files[0].Version = "acme-widget", "1"
+	testutil.PinFiles(t, e.store, p.Files)
+	if _, err := e.store.PutHosted(t.Context(), p); err != nil {
+		t.Fatal(err)
+	}
+	admin, csrf := e.signIn(t, "ada", "admins")
+	viewer, viewerCSRF := e.signIn(t, "victor", "viewers")
+	const page, yank = "/ui/hosted/py/packages/acme-widget", "/ui/hosted/py/packages/acme-widget/versions/1/yank"
+	deprecated := func() string {
+		t.Helper()
+		v, err := e.store.GetHostedVersion(t.Context(), "py", "acme-widget", "1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.Deprecated
+	}
+
+	expect(t, "page", e.get(t, page, admin), http.StatusOK, `action="`+yank+`"`, "Yank acme-widget 1?", `name="reason" maxlength="512"`)
+	hpAbsent(t, "page, viewer", e.get(t, page, viewer), yank)
+	// Another format's versions have no yank.
+	hpAbsent(t, "npm page", e.get(t, "/ui/hosted/npm-int/packages/@acme%2Fwidget", admin), "/yank", "Yank ")
+
+	expect(t, "yank, viewer", e.post(t, yank, url.Values{"csrf": {viewerCSRF}}, viewer), http.StatusForbidden)
+	expect(t, "yank, no token", e.post(t, yank, url.Values{}, admin), http.StatusForbidden, "Request refused")
+	expect(t, "yank, two lines", e.post(t, yank, url.Values{"csrf": {csrf}, "reason": {"a\nb"}}, admin), http.StatusBadRequest, "one line of text")
+	expect(t, "yank, missing", e.post(t, "/ui/hosted/py/packages/acme-widget/versions/9/yank", url.Values{"csrf": {csrf}}, admin),
+		http.StatusNotFound, "There is no version 9 of acme-widget in py.")
+	expect(t, "yank, npm", e.post(t, "/ui/hosted/npm-int/packages/plain/versions/0.1.0/yank", url.Values{"csrf": {csrf}}, admin),
+		http.StatusBadRequest, "Only a release of a PyPI repository")
+	if got := deprecated(); got != "" {
+		t.Fatalf("refused yanks marked the release: %q", got)
+	}
+
+	hpRedirect(t, "yank", e.post(t, yank, url.Values{"csrf": {csrf}, "reason": {" broken <b> "}}, admin), page+"?done=yanked#v-1")
+	if got := deprecated(); got != "yanked: broken <b>" {
+		t.Errorf("mark = %q", got)
+	}
+	r := e.get(t, page+"?done=yanked", admin)
+	expect(t, "yanked page", r, http.StatusOK, "Release yanked.", `<span class="badge warn" title="broken &lt;b&gt;">yanked</span>`,
+		"Yanked: broken &lt;b&gt;.", `name="undo" value="1"`, "Take the yank back")
+	hpAbsent(t, "yanked page", r, "Deprecated:", "<b>")
+
+	hpRedirect(t, "unyank", e.post(t, yank, url.Values{"csrf": {csrf}, "undo": {"1"}}, admin), page+"?done=unyanked#v-1")
+	if got := deprecated(); got != "" {
+		t.Errorf("mark after unyank = %q", got)
+	}
+	expect(t, "unyanked page", e.get(t, page+"?done=unyanked", admin), http.StatusOK, "Yank taken back.")
+}

@@ -2,12 +2,16 @@ package server
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -15,15 +19,24 @@ import (
 )
 
 const (
+	eventsChainKeyEnv   = "STOWHOUSE_SERVER_TEST_CHAIN_KEY"   //nolint:gosec // A variable's name.
 	eventsWebhookKeyEnv = "STOWHOUSE_SERVER_TEST_WEBHOOK_KEY" //nolint:gosec // A variable's name.
 )
 
-// TestEventsServerPostgres starts a node with webhooks.runtime: a webhook
+// TestEventsServerPostgres starts a node with audit.chain and
+// webhooks.runtime: the rows its requests write are chained and verify
+// through the API, a row changed in the database is found, and a webhook
 // is made, listed without its URL or secret, and refused for an internal
 // address.
 func TestEventsServerPostgres(t *testing.T) {
 	dsn := postgresDSN(t)
 	t.Setenv("STOWHOUSE_SERVER_TEST_DSN", dsn)
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, _ := x509.MarshalPKCS8PrivateKey(priv)
+	t.Setenv(eventsChainKeyEnv, string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})))
 	seal := make([]byte, 32)
 	_, _ = rand.Read(seal)
 	t.Setenv(eventsWebhookKeyEnv, base64.StdEncoding.EncodeToString(seal))
@@ -32,16 +45,57 @@ func TestEventsServerPostgres(t *testing.T) {
 	schema := testSchema(t, dsn)
 	cfg := w.adminConfig(t, "")
 	cfg.Storage.Metadata.Postgres.Schema = schema
+	cfg.Audit.Chain = config.AuditChain{Enabled: true, SigningKeyEnvs: []string{eventsChainKeyEnv}, CheckpointInterval: config.Duration(10 * time.Minute)}
 	cfg.Webhooks.Runtime = config.WebhooksRuntime{Enabled: true, KeyEnvs: []string{eventsWebhookKeyEnv}}
 	a := start(t, Options{Config: cfg, Version: "test-build"})
 	a.waitReady(t)
 	admin := bearer(tokenCacheAdmin)
+	a.get(t, "/repository/npm/left-pad")
+
+	type report struct {
+		OK          bool
+		Verified    int64
+		Checkpoints int
+		Break       *struct {
+			Kind string
+			Seq  int64
+		}
+	}
+	verify := func() report {
+		t.Helper()
+		var rep report
+		code, body := a.get(t, "/api/v1/audit/chain", admin...)
+		if err := json.Unmarshal([]byte(body), &rep); code != http.StatusOK || err != nil {
+			t.Fatalf("audit chain: %d %s", code, body)
+		}
+		return rep
+	}
+	var rep report
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		if rep = verify(); rep.OK && rep.Verified > 0 && rep.Checkpoints > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the log was not chained in time: %+v\n%s", rep, a.logs.String())
+		}
+	}
+	if code, _ := a.get(t, "/api/v1/audit/chain"); code != http.StatusUnauthorized && code != http.StatusForbidden {
+		t.Errorf("the chain without a token = %d", code)
+	}
+
 	conn, err := pgx.Connect(t.Context(), dsn)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close(context.Background())
 	s := pgx.Identifier{schema}.Sanitize()
+	if _, err := conn.Exec(t.Context(), "UPDATE "+s+".audit_log SET reason = 'nothing to see' WHERE id = (SELECT audit_id FROM "+s+".audit_chain WHERE seq = 1)"); err != nil {
+		t.Fatal(err)
+	}
+	if rep := verify(); rep.OK || rep.Break == nil || rep.Break.Kind != "hash" || rep.Break.Seq != 1 {
+		t.Errorf("after a row was changed: %+v", rep)
+	}
+
 	// A webhook made at runtime.
 	json1 := []string{"Content-Type", "application/json"}
 	hdr := append(append([]string{}, admin...), json1...)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -149,10 +150,21 @@ func (h *Handler) wouldRefuse(res policy.Result) int {
 // falls back to /@latest exactly as it would for a module without tags.
 func (h *Handler) serveList(w http.ResponseWriter, r *http.Request, rt route) {
 	ctx := r.Context()
-	allowed, _, would, err := h.allowedVersions(ctx, r, rt)
+	allowed, results, would, err := h.allowedVersions(ctx, r, rt)
 	if err != nil {
 		h.failed(ctx, w, rt.module, err)
 		return
+	}
+	if format.GroupRead(r, h.repo) {
+		// A group does not take these from a later member (ADR 0154).
+		var refused []string
+		for v, res := range results {
+			if res.Refused() {
+				refused = append(refused, v)
+			}
+		}
+		slices.Sort(refused)
+		format.SetList(w.Header(), format.HeaderRefusedVersions, refused)
 	}
 	var body strings.Builder
 	for _, v := range allowed {

@@ -48,7 +48,7 @@ func TestCreateHostedForm(t *testing.T) {
 	admin, csrf := e.signIn(t, "alice", "admins")
 
 	expect(t, "hosted form", e.get(t, "/ui/new/hosted?format=pypi", admin), http.StatusOK, "<h1>New hosted repository</h1>",
-		`<option value="pypi" selected>`, `<option value="generic">`, `<option value="helm">`, `<option value="nuget">`, `<option value="conda">`, `<option value="rubygems">`, `<option value="terraform">`, `<option value="composer">`, `<option value="conan">`, `value="disable_redeploy" checked`, `id="rule-cooldown"`,
+		`<option value="pypi" selected>`, `<option value="generic">`, `<option value="helm">`, `<option value="nuget">`, `<option value="conda">`, `<option value="rubygems">`, `<option value="terraform">`, `<option value="composer">`, `<option value="conan">`, `<option value="pub">`, `<option value="swift">`, `value="disable_redeploy" checked`, `id="rule-cooldown"`,
 		`href="/ui/remotes/new/json?format=pypi&amp;type=hosted"`)
 	// This server has no signing_keys, which an apt or rpm one needs.
 	expect(t, "hosted form without signing keys", e.get(t, "/ui/new/hosted", admin), http.StatusOK, `<option value="apt">`, `<option value="rpm">`,
@@ -86,8 +86,9 @@ func TestCreateHostedForm(t *testing.T) {
 		t.Errorf("oci defaults = %+v, %v", got.Config.Hosted, err)
 	}
 
-	// go and cargo have hosted repositories (ADR 0053).
-	for _, f := range []string{config.FormatGo, config.FormatCargo} {
+	// go and cargo have hosted repositories (ADR 0053); pub and swift ones
+	// sign nothing, so the form asks for no key.
+	for _, f := range []string{config.FormatGo, config.FormatCargo, config.FormatPub, config.FormatSwift} {
 		r = e.post(t, "/ui/new/hosted", url.Values{"csrf": {csrf}, "format": {f}, "name": {f + "-int"}}, admin)
 		if r.code != http.StatusSeeOther {
 			t.Fatalf("create %s hosted = %d\n%s", f, r.code, r.body)
@@ -145,8 +146,8 @@ func TestCreateGroupForm(t *testing.T) {
 
 	expect(t, "group form", e.get(t, "/ui/new/group", admin), http.StatusOK, "<h1>New group</h1>", `<option value="npm" selected>`,
 		"<code>npm-int</code> (npm hosted)", "<code>npm</code> (npm proxy)", `href="/ui/remotes/new/json?format=npm&amp;type=group"`)
-	if r := e.get(t, "/ui/new/group", admin); !strings.Contains(r.body, `<option value="apt"`) || strings.Contains(r.body, `<option value="go"`) || strings.Contains(r.body, `name="policy"`) {
-		t.Error("group form does not offer apt, or offers go or policy rules")
+	if r := e.get(t, "/ui/new/group", admin); !strings.Contains(r.body, `<option value="apt"`) || !strings.Contains(r.body, `<option value="go"`) || !strings.Contains(r.body, `<option value="cargo"`) || strings.Contains(r.body, `name="policy"`) {
+		t.Error("group form does not offer apt, go or cargo, or offers policy rules")
 	}
 	expect(t, "group JSON start", e.get(t, "/ui/remotes/new/json?type=group&format=npm", admin), http.StatusOK,
 		"&#34;group&#34;", "&#34;members&#34;", `href="/ui/new/group?format=npm"`)
@@ -181,7 +182,7 @@ func TestCreateGroupForm(t *testing.T) {
 			[]string{`id="writable_member-error">&#34;npm&#34; is a proxy repository`}},
 		{"a writable member that is not a member", url.Values{"format": {"npm"}, "name": {"g"}, "members": {"npm"}, "writable_member": {"npm-int"}},
 			[]string{`id="writable_member-error">&#34;npm-int&#34; is not one of members`}},
-		{"a format with no groups", url.Values{"format": {"cargo"}, "name": {"g"}, "members": {"npm"}}, []string{`id="format-error">cargo repositories can only be proxy`}},
+		{"a member of another format in a cargo group", url.Values{"format": {"cargo"}, "name": {"g"}, "members": {"npm"}}, []string{"members of a cargo group must be cargo repositories"}},
 		{"hostile input", url.Values{"format": {hostile}, "name": {hostile}, "members": {hostile}, "writable_member": {hostile}}, []string{"Not saved."}},
 	} {
 		tc.form.Set("csrf", csrf)
@@ -216,7 +217,7 @@ func TestTypedJSONKeepsFormLink(t *testing.T) {
 		expect(t, tc.typ+" JSON refused", r, http.StatusBadRequest, append(want, "Not saved.")...)
 	}
 	// A remote keeps its own link and heading; unknown values are a remote.
-	for _, q := range []string{"", "?type=group&format=go", "?type=" + url.QueryEscape(hostile) + "&format=" + url.QueryEscape(hostile)} {
+	for _, q := range []string{"", "?type=group&format=nope", "?type=" + url.QueryEscape(hostile) + "&format=" + url.QueryEscape(hostile)} {
 		r := e.post(t, "/ui/remotes/new/json"+q, url.Values{"csrf": {csrf}, "spec": {"{"}}, admin)
 		expect(t, "remote JSON refused "+q, r, http.StatusBadRequest, `<li><a href="/ui/remotes/new">Form</a></li>`, "<h1>New remote</h1>",
 			`action="/ui/remotes/new/json"`)

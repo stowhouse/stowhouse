@@ -201,6 +201,26 @@ true
 {{- end -}}
 
 {{/*
+"true" when the web UI signs people in with a SAML identity provider
+(config.ui.saml_providers, ADR 0138).
+*/}}
+{{- define "stowhouse.samlEnabled" -}}
+{{- if and (include "stowhouse.uiEnabled" .) (dig "ui" "saml_providers" "" .Values.config) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+The directory config.server.tls.client_auth.ca_file is in, when
+tls.clientCA names the Secret or ConfigMap to mount there; empty otherwise.
+*/}}
+{{- define "stowhouse.clientCADir" -}}
+{{- if or .Values.tls.clientCA.existingSecret .Values.tls.clientCA.existingConfigMap -}}
+{{- clean (dir (toString (dig "server" "tls" "client_auth" "ca_file" "" .Values.config))) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 stowhouse.probe: a list of the root context and a probe. With
 config.server.tls, an httpGet to the container's port gets the scheme HTTPS.
 The kubelet does not check the certificate.
@@ -542,6 +562,8 @@ broken or unsafe release. It renders nothing.
 {{- $new = "ui.banner" -}}
 {{- else if dig "ui" "proxy_sign_in" "" $cfg -}}
 {{- $new = "ui.proxy_sign_in" -}}
+{{- else if dig "ui" "saml_providers" "" $cfg -}}
+{{- $new = "ui.saml_providers" -}}
 {{- else if dig "ui" "local_users" "mfa" "" $cfg -}}
 {{- $new = "ui.local_users.mfa" -}}
 {{- else if dig "ui" "local_users" "password_max_age" "" $cfg -}}
@@ -564,6 +586,8 @@ broken or unsafe release. It renders nothing.
 {{- $new = "oci" -}}
 {{- else if hasKey $cfg "query" -}}
 {{- $new = "query" -}}
+{{- else if hasKey $cfg "projects" -}}
+{{- $new = "projects" -}}
 {{- else if dig "releases" "signing_key_envs" "" $cfg -}}
 {{- $new = "releases.signing_key_envs" -}}
 {{- else if dig "profiles" "" $cfg -}}
@@ -572,12 +596,19 @@ broken or unsafe release. It renders nothing.
 {{- $new = "notifications" -}}
 {{- else if dig "webhooks" "runtime" "" $cfg -}}
 {{- $new = "webhooks.runtime" -}}
+{{- else if dig "audit" "chain" "" $cfg -}}
+{{- $new = "audit.chain" -}}
 {{- else -}}
 {{- range $kind := list "tokens" "federation" -}}
 {{- range (dig "auth" $kind list $cfg) | default list -}}
 {{- if hasKey . "allowed_cidrs" -}}
 {{- $new = printf "auth.%s[].allowed_cidrs" $kind -}}
 {{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range (dig "signing_keys" list $cfg) | default list -}}
+{{- if and (kindIs "map" .) (hasKey . "vault") -}}
+{{- $new = "signing_keys[].vault" -}}
 {{- end -}}
 {{- end -}}
 {{- range (dig "webhooks" "endpoints" list $cfg) -}}
@@ -686,6 +717,46 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- end -}}
 
+{{- /* Client certificates (ADR 0142). Without tls.clientCA the files are
+       the operator's to mount (extraVolumes). */ -}}
+{{- $ca := .Values.tls.clientCA -}}
+{{- $clientAuth := dig "server" "tls" "client_auth" dict $cfg | default dict -}}
+{{- $clientMode := toString ($clientAuth.mode | default "off") -}}
+{{- if or $ca.existingSecret $ca.existingConfigMap -}}
+{{- if and $ca.existingSecret $ca.existingConfigMap -}}
+{{- fail "tls.clientCA.existingSecret and tls.clientCA.existingConfigMap are both set: the authorities come from one of them" -}}
+{{- end -}}
+{{- $caFile := toString ($clientAuth.ca_file | default "") -}}
+{{- $crlFile := toString ($clientAuth.crl_file | default "") -}}
+{{- if or (eq $clientMode "off") (not (hasPrefix "/" $caFile)) -}}
+{{- fail "tls.clientCA needs config.server.tls.client_auth with mode request or require and ca_file, an absolute path where the authorities are mounted, such as /etc/stowhouse/client-ca/ca.crt" -}}
+{{- end -}}
+{{- $dir := clean (dir $caFile) -}}
+{{- $taken := list "/" "/tmp" "/etc/stowhouse" "/etc/stowhouse/config" -}}
+{{- if $tf -}}{{- $taken = append $taken (clean (dir $tf)) -}}{{- end -}}
+{{- with include "stowhouse.gcsKeyFile" . -}}{{- $taken = append $taken (clean (dir .)) -}}{{- end -}}
+{{- with include "stowhouse.upstreamCredentialsDir" . -}}{{- $taken = append $taken (clean .) -}}{{- end -}}
+{{- if .Values.tls.existingSecret -}}{{- $taken = append $taken (clean (dir (toString (dig "server" "tls" "cert_file" "" $cfg)))) -}}{{- end -}}
+{{- if or (has $dir $taken) (hasPrefix "/tmp/" $dir) -}}
+{{- fail (printf "config.server.tls.client_auth.ca_file %q needs a directory of its own (it is mounted from tls.clientCA), such as /etc/stowhouse/client-ca" $caFile) -}}
+{{- end -}}
+{{- if and $crlFile (not $ca.crlKey) -}}
+{{- fail "config.server.tls.client_auth.crl_file with tls.clientCA needs tls.clientCA.crlKey: the key of the revocation lists in the same Secret or ConfigMap" -}}
+{{- end -}}
+{{- if and $ca.crlKey (or (not $crlFile) (ne (clean (dir $crlFile)) $dir) (eq (base $crlFile) (base $caFile))) -}}
+{{- fail (printf "tls.clientCA.crlKey needs config.server.tls.client_auth.crl_file, another file in the directory of ca_file (%s), where it is mounted" $dir) -}}
+{{- end -}}
+{{- end -}}
+{{- /* The kubelet presents no certificate, so with mode require no httpGet
+       probe ever succeeds and no pod becomes ready. */ -}}
+{{- if eq $clientMode "require" -}}
+{{- range $name := list "startupProbe" "livenessProbe" "readinessProbe" -}}
+{{- if dig "httpGet" "" (index $.Values $name | default dict) -}}
+{{- fail (printf "config.server.tls.client_auth.mode require refuses the kubelet, which has no client certificate: %s.httpGet would never succeed. Use mode request (a client without a certificate then needs a token), or probes that are not httpGet" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* Development Secret. */ -}}
 {{- if .Values.secrets.create -}}
 {{- if not .Values.secrets.postgresDSN -}}
@@ -707,8 +778,8 @@ broken or unsafe release. It renders nothing.
 {{- if not (dig "server" "base_url" "" $cfg) -}}
 {{- fail "config.ui.enabled needs config.server.base_url: the OIDC redirect URI (<base_url>/ui/auth/callback), the session cookie and the CSRF origin check are built from it" -}}
 {{- end -}}
-{{- if not (or (include "stowhouse.oidcEnabled" .) (dig "ui" "ldap" "" $cfg) (dig "ui" "proxy_sign_in" "" $cfg) (dig "ui" "certificate_sign_in" "" $cfg) (dig "ui" "local_users" "enabled" false $cfg)) -}}
-{{- fail "config.ui.enabled needs a config.ui.oidc block (issuer, client_id, admin_groups or viewer_groups), config.ui.oidc_providers, a config.ui.ldap block, a config.ui.proxy_sign_in block, a config.ui.certificate_sign_in block or config.ui.local_users.enabled" -}}
+{{- if not (or (include "stowhouse.oidcEnabled" .) (include "stowhouse.samlEnabled" .) (dig "ui" "ldap" "" $cfg) (dig "ui" "proxy_sign_in" "" $cfg) (dig "ui" "certificate_sign_in" "" $cfg) (dig "ui" "local_users" "enabled" false $cfg)) -}}
+{{- fail "config.ui.enabled needs a config.ui.oidc block (issuer, client_id, admin_groups or viewer_groups), config.ui.oidc_providers, config.ui.saml_providers, a config.ui.ldap block, a config.ui.proxy_sign_in block, a config.ui.certificate_sign_in block or config.ui.local_users.enabled" -}}
 {{- end -}}
 {{- if include "stowhouse.oidcEnabled" . -}}
 {{- if .Values.secrets.create -}}
@@ -722,6 +793,15 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- if and .Values.networkPolicy.enabled (not (or .Values.networkPolicy.egress.upstream.cidrs .Values.networkPolicy.egress.oidc.cidrs .Values.networkPolicy.egress.oidc.to .Values.networkPolicy.egress.extra)) -}}
 {{- fail "networkPolicy.enabled with config.ui.enabled: the pods must reach the OIDC issuer, but networkPolicy.egress.upstream.cidrs, networkPolicy.egress.oidc and networkPolicy.egress.extra are all empty" -}}
+{{- end -}}
+{{- end -}}
+{{- if include "stowhouse.samlEnabled" . -}}
+{{- /* The request signing key, when there is one, is the operator's to give:
+       extraEnv from a Secret, or a file mounted with extraVolumes. */ -}}
+{{- range (dig "ui" "saml_providers" list $cfg) -}}
+{{- if and (kindIs "map" .) .idp_metadata_url (not .idp_metadata_file) $.Values.networkPolicy.enabled (not (or $.Values.networkPolicy.egress.upstream.cidrs $.Values.networkPolicy.egress.extra)) -}}
+{{- fail (printf "networkPolicy.enabled with config.ui.saml_providers: the pods must fetch the metadata of %q from idp_metadata_url, but networkPolicy.egress.upstream.cidrs and networkPolicy.egress.extra are both empty. Add a rule to networkPolicy.egress.extra, or mount the metadata and set idp_metadata_file" (toString .name)) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- if include "stowhouse.ldapEnabled" . -}}

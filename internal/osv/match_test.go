@@ -86,7 +86,11 @@ func TestAffected(t *testing.T) {
 		{"unparseable event", EcosystemNPM, nil, []meta.Range{rng(RangeSemVer, ev("i", "garbage"))}, "1.0.0", false, true},
 		{"unknown range type", EcosystemNPM, nil, []meta.Range{rng("WEIRD", ev("i", "0"))}, "1.0.0", false, true},
 		{"match wins over error", EcosystemNPM, nil, []meta.Range{rng("WEIRD", ev("i", "0")), all}, "1.0.0", true, false},
-		{"ecosystem range unsupported eco", "Hex", nil, []meta.Range{rng(RangeEcosystem, ev("i", "1.0.0"))}, "1.0.0", false, true},
+		// Hex: Semantic Versioning under either range type.
+		{"hex below fixed", EcosystemHex, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "1.10.0"))}, "1.9.5", true, false},
+		{"hex at fixed", EcosystemHex, nil, []meta.Range{rng(RangeSemVer, ev("i", "0"), ev("f", "1.10.0"))}, "1.10.0", false, false},
+		{"hex prerelease below fixed", EcosystemHex, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "2.0.0"))}, "2.0.0-rc.1", true, false},
+		{"ecosystem range unsupported eco", "Hackage", nil, []meta.Range{rng(RangeEcosystem, ev("i", "1.0.0"))}, "1.0.0", false, true},
 		{"nuget semver range over four parts", EcosystemNuGet, nil, []meta.Range{rng(RangeSemVer, ev("i", "0"), ev("f", "1.0.1"))}, "1.0.0.7", true, false},
 		{"nuget at fixed, spelled short", EcosystemNuGet, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "2.0"))}, "2.0.0", false, false},
 		{"nuget prerelease case", EcosystemNuGet, nil, []meta.Range{rng(RangeEcosystem, ev("i", "2.0.0-RC.1"))}, "2.0.0-rc.1", true, false},
@@ -126,6 +130,12 @@ func TestAffected(t *testing.T) {
 		{"packagist patch above fixed", EcosystemPackagist, nil, []meta.Range{rng(RangeEcosystem, ev("i", "2.0.0"), ev("f", "2.10.0"))}, "2.10.0-p1", false, false},
 		{"packagist listed", EcosystemPackagist, []string{"v1.0"}, nil, "1.0.0", true, false},
 		{"packagist branch", EcosystemPackagist, nil, []meta.Range{rng(RangeEcosystem, ev("i", "2.0.0"), ev("f", "2.10.0"))}, "dev-main#abc", false, true},
+		// CRAN: R's order, where '-' separates as '.' does, under either range type.
+		{"cran below fixed", EcosystemCRAN, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "0.9-12"))}, "0.9.11", true, false},
+		{"cran at fixed", EcosystemCRAN, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "0.9-12"))}, "0.9.12", false, false},
+		{"cran ten after nine", EcosystemCRAN, nil, []meta.Range{rng(RangeSemVer, ev("i", "1.9"), ev("f", "1.10"))}, "1.9.5", true, false},
+		{"cran listed", EcosystemCRAN, []string{"1.0-1"}, nil, "1.0.1", true, false},
+		{"cran not a version", EcosystemCRAN, nil, []meta.Range{rng(RangeEcosystem, ev("i", "0"), ev("f", "2.0"))}, "1.0_windows-4.4", false, true},
 		{"empty", EcosystemNPM, nil, nil, "1.0.0", false, false},
 		{"range without events", EcosystemNPM, nil, []meta.Range{rng(RangeSemVer)}, "1.0.0", false, false},
 	}
@@ -140,7 +150,7 @@ func TestAffected(t *testing.T) {
 			}
 		})
 	}
-	if _, err := Affected("Hex", nil, []meta.Range{rng(RangeEcosystem, ev("i", "1.0.0"))}, "1.0.0"); !errors.Is(err, ErrUnsupported) {
+	if _, err := Affected("Hackage", nil, []meta.Range{rng(RangeEcosystem, ev("i", "1.0.0"))}, "1.0.0"); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("unsupported ecosystem error %v does not wrap ErrUnsupported", err)
 	}
 }

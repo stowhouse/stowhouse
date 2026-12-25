@@ -52,6 +52,8 @@ const (
 	searchPath         = "v3/search"
 	vulnerabilitiesDir = "v3/vulnerabilities/"
 	publishPath        = "api/v2/package"
+	// symbolPublishPath takes symbol packages (ADR 0154).
+	symbolPublishPath = "api/v2/symbolpackage"
 
 	jsonContentType = "application/json; charset=utf-8"
 	// ContentType is what a package is stored and served as.
@@ -162,11 +164,20 @@ func HostedPackagePath(id, vers string) string {
 	return flatDir + id + "/" + vers + "/" + packageFile(id, vers)
 }
 
+func symbolFile(id, vers string) string { return id + "." + vers + ".snupkg" }
+
+// HostedSymbolsPath is where the symbol package of version vers of package
+// id is stored and served, both as stored (ADR 0154).
+func HostedSymbolsPath(id, vers string) string {
+	return flatDir + id + "/" + vers + "/" + symbolFile(id, vers)
+}
+
 // HostedFilePath reports whether path, below the repository root, is where
-// a hosted repository keeps version vers of package id. Bundle import and
-// replication check a record's files with it.
+// a hosted repository keeps version vers of package id, or its symbol
+// package. Bundle import and replication check a record's files with it.
 func HostedFilePath(id, vers, path string) bool {
-	return validID(id) && NormalizeID(id) == id && NormalizeVersion(vers) == vers && path == HostedPackagePath(id, vers)
+	return validID(id) && NormalizeID(id) == id && NormalizeVersion(vers) == vers &&
+		(path == HostedPackagePath(id, vers) || path == HostedSymbolsPath(id, vers))
 }
 
 type routeKind int
@@ -182,6 +193,8 @@ const (
 	routeSearch
 	routeVulnerabilities // the index, or with file set one page of it
 	routePublish         // api/v2/package, with an id and version to unlist
+	routeSymbolPublish   // api/v2/symbolpackage
+	routeSymbols         // a .snupkg
 )
 
 // route is what a request path names: id in lowercase and version in its
@@ -204,6 +217,8 @@ func parseRoute(p string) route {
 		return route{kind: routeSearch}
 	case publishPath, publishPath + "/":
 		return route{kind: routePublish}
+	case symbolPublishPath, symbolPublishPath + "/":
+		return route{kind: routeSymbolPublish}
 	case vulnerabilitiesDir + "index.json":
 		return route{kind: routeVulnerabilities}
 	}
@@ -238,6 +253,8 @@ func parseRoute(p string) route {
 			return versionRoute(routeNuspec, segs[:2])
 		case strings.EqualFold(segs[2], packageFile(segs[0], segs[1])):
 			return versionRoute(routePackage, segs[:2])
+		case strings.EqualFold(segs[2], symbolFile(segs[0], segs[1])):
+			return versionRoute(routeSymbols, segs[:2])
 		}
 	}
 	return route{}
