@@ -19,6 +19,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/bundle/record"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/coord"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
@@ -177,7 +178,7 @@ func misplacedError(format string, r *record.HostedVersion, path string) error {
 
 // placedFormats are the formats whose hosted versions misplacedFile
 // checks: every format a hosted_version record may go into (needVersion).
-var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS}
+var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS, config.FormatAnsible}
 
 // misplacedFile reports whether path is not where a hosted repository of
 // format keeps a file of version of name. Every handler derives the
@@ -214,7 +215,9 @@ var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.Format
 //   - Hugging Face: "<name>/resolve/<revision>/<file>"
 //     (huggingface.HostedFilePath);
 //   - Git LFS: "<project>/objects/<oid>", the version being the OID
-//     (gitlfs.HostedFilePath).
+//     (gitlfs.HostedFilePath);
+//   - Ansible: "download/<namespace>-<name>-<version>.tar.gz"
+//     (ansible.HostedFilePath).
 func misplacedFile(format, name, version, path string) bool {
 	switch format {
 	case config.FormatMaven:
@@ -247,6 +250,8 @@ func misplacedFile(format, name, version, path string) bool {
 		return !huggingface.HostedFilePath(name, version, path)
 	case config.FormatGitLFS:
 		return !gitlfs.HostedFilePath(name, version, path)
+	case config.FormatAnsible:
+		return !ansible.HostedFilePath(name, version, path)
 	}
 	return false
 }

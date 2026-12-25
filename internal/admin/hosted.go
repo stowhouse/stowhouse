@@ -230,15 +230,15 @@ func (s *Service) DeleteHostedVersion(ctx context.Context, actor, repo, name, ve
 // repo and audits it as actor. Its version goes with it when it was the
 // version's last file (a PyPI release's last file). An npm tarball, a
 // go module's zip or go.mod, a crate, a Helm chart, a Composer zip,
-// a NuGet package and a file of a Conan recipe revision or its binaries
-// are refused (ErrVersionedFile): delete the version.
+// a NuGet package, a collection's tarball and a file of a Conan recipe
+// revision or its binaries are refused (ErrVersionedFile): delete the version.
 func (s *Service) DeleteHostedFile(ctx context.Context, actor, repo, path string) (meta.HostedFile, error) {
 	r, err := s.hostedRepository(ctx, repo)
 	if err != nil {
 		return meta.HostedFile{}, err
 	}
 	switch r.Config.Format {
-	case config.FormatNPM, config.FormatGo, config.FormatCargo, config.FormatHelm, config.FormatComposer, config.FormatConan, config.FormatNuGet:
+	case config.FormatNPM, config.FormatGo, config.FormatCargo, config.FormatHelm, config.FormatComposer, config.FormatConan, config.FormatNuGet, config.FormatAnsible:
 		if r.Config.Format == config.FormatHelm && strings.HasSuffix(path, ".prov") {
 			break // a chart's provenance file is optional
 		}

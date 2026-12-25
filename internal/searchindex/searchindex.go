@@ -13,6 +13,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
@@ -45,6 +46,7 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatApt:         apt.Format{},
 	config.FormatCargo:       cargo.Format{},
 	config.FormatComposer:    composer.Format{},
+	config.FormatAnsible:     ansible.Format{},
 	config.FormatConan:       conan.Format{},
 	config.FormatConda:       conda.Format{},
 	config.FormatGeneric:     generic.Format{},

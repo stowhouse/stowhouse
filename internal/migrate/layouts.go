@@ -14,6 +14,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/bundle/record"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apt"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
@@ -100,6 +101,7 @@ var layouts = map[string]func(product string, target config.Repository) layout{
 	config.FormatCargo:   func(string, config.Repository) layout { return &cargoLayout{seen: map[string]string{}} },
 	config.FormatHelm:    func(string, config.Repository) layout { return &helmLayout{} },
 	config.FormatConda:   func(string, config.Repository) layout { return condaLayout{} },
+	config.FormatAnsible: func(string, config.Repository) layout { return ansibleLayout{} },
 	config.FormatApt:     func(_ string, t config.Repository) layout { return &aptLayout{target: t} },
 	config.FormatRPM:     func(string, config.Repository) layout { return rpmLayout{} },
 	config.FormatGeneric: func(string, config.Repository) layout { return genericLayout{} },
@@ -545,6 +547,46 @@ func (condaLayout) build(ctx context.Context, r *repoRun, u *unit) ([]record.Rec
 		files = append(files, r.file(f, p.Path, p.ContentType))
 	}
 	return []record.Record{r.version(u, md, files...)}, desc, nil
+}
+
+// Ansible Galaxy collections: a tarball's name says which collection and
+// version it is, wherever the source keeps it, and its MANIFEST.json must
+// agree.
+type ansibleLayout struct{}
+
+func (ansibleLayout) place(f SourceFile) placement {
+	file := baseName(f.Path)
+	name, ver, ok := ansible.TarballName(file)
+	if !ok {
+		if strings.HasPrefix(f.Path, ".") || strings.HasSuffix(file, ".json") || strings.HasSuffix(file, ".html") {
+			return placement{generated: true}
+		}
+		return placement{unsupported: "it is not named <namespace>-<name>-<version>.tar.gz"}
+	}
+	target, _ := ansible.UploadPath(name, ver)
+	return placement{key: name + "\x00" + ver, name: name, version: ver, target: target}
+}
+
+func (ansibleLayout) build(ctx context.Context, r *repoRun, u *unit) ([]record.Record, format.Description, error) {
+	desc := format.Description{Name: u.name, Version: u.version}
+	var stored []*placed
+	for _, f := range u.files {
+		if f.st != nil {
+			stored = append(stored, f)
+		}
+	}
+	if len(stored) != 1 {
+		return nil, desc, &conflictError{"the source holds the tarball of " + u.name + " " + u.version + " at more than one path"}
+	}
+	f := stored[0]
+	md, err := ansible.ReadStored(ctx, r.o.Blobs, f.st.digest, u.name, u.version)
+	switch {
+	case errors.Is(err, ansible.ErrArchive):
+		return nil, desc, err
+	case err != nil:
+		return nil, desc, inStore("reading the collection", err)
+	}
+	return []record.Record{r.version(u, md, r.file(f, f.target, ansible.TarContentType))}, desc, nil
 }
 
 // apt: the control file says which package a .deb is. The source's pool

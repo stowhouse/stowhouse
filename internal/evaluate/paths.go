@@ -10,6 +10,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/coord"
 	"github.com/stowhouse/stowhouse/internal/format"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
@@ -179,6 +180,8 @@ func (i Item) rel() (p string, ok bool) {
 			c.Version += "#" + i.File
 		}
 		return conan.VersionPath(c.Name, c.Version)
+	case config.FormatAnsible:
+		return ansible.UploadPath(c.Name, c.Version)
 	case config.FormatPyPI:
 		release, ok := version.PEP440Release(c.Version)
 		if !ok {

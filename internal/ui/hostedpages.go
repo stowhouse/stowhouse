@@ -545,6 +545,8 @@ func (h *Handler) deleteFileForm(w http.ResponseWriter, r *http.Request, id sess
 			c.Blocked = "The zip and go.mod of a module are deleted with their version, so the version list never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatCargo:
 			c.Blocked = "A crate file is deleted with its version, so the index never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
+		case config.FormatAnsible:
+			c.Blocked = "A collection's tarball is deleted with its version, so the version list never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatComposer:
 			c.Blocked = "A package's zip is deleted with its version, so the metadata never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatConan:

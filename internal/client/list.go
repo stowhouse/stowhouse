@@ -124,6 +124,7 @@ var publishWith = map[string]string{
 	config.FormatRubyGems:    "gem push",
 	config.FormatTerraform:   "the provider's or module's own PUT",
 	config.FormatComposer:    "the zip's own PUT",
+	config.FormatAnsible:     "ansible-galaxy collection publish",
 }
 
 // requireGeneric refuses a repository put and rm do not write to.

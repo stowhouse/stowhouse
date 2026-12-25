@@ -394,6 +394,23 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		return repoURL + "/", terraformSnippets(repo, repoURL, host, pub)
 	case config.FormatComposer:
 		return repoURL, composerSnippets(repoURL, scheme, host, hosted, pub)
+	case config.FormatAnsible:
+		// One Galaxy server, the repository's root (ADR 0153). The token
+		// is read from the environment, so ansible.cfg can be committed.
+		cfg := "[galaxy]\nserver_list = stowhouse\n\n[galaxy_server.stowhouse]\nurl = " + repoURL + "/\n"
+		note := "In the project's ansible.cfg, or ~/.ansible.cfg for every project. ansible-galaxy reads the token of the server named stowhouse from ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN; a line token = <YOUR_TOKEN> below url does the same. server_list names this server only, so that no collection comes from galaxy.ansible.com. Roles are not served: ansible-galaxy role install needs the Galaxy v1 API."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "ansible-cfg", Title: "ansible-galaxy", Where: "ansible.cfg", Note: note,
+			Text:  cfg + "\n# shell\nexport ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN=\"$STOWHOUSE_TOKEN\"\nansible-galaxy collection install '<namespace>.<name>'\n",
+			Files: []File{{Path: ".ansible.cfg", Text: cfg + "token = " + TokenPlaceholder + "\n"}}}}
+		if pub {
+			out = append(out, Snippet{ID: "ansible-publish", Title: "Publish", Where: "shell",
+				Text: "ansible-galaxy collection build\nansible-galaxy collection publish '<namespace>-<name>-<version>.tar.gz'\n",
+				Note: "The server and the token of ansible.cfg are used; the token must be one that may write. The command waits until the collection is stored, which it is when the upload is answered."})
+		}
+		return repoURL + "/", out
 	case config.FormatConan:
 		return repoURL, conanSnippets(name, repoURL, hosted, pub)
 	case config.FormatNuGet:

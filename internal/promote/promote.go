@@ -72,6 +72,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/coord"
+	"github.com/stowhouse/stowhouse/internal/format/ansible"
 	"github.com/stowhouse/stowhouse/internal/format/apk"
 	"github.com/stowhouse/stowhouse/internal/format/cargo"
 	"github.com/stowhouse/stowhouse/internal/format/composer"
@@ -649,7 +650,7 @@ func (s *infoReader) versionInfos(ctx context.Context, to config.Repository, f f
 		}
 		info := policy.VersionInfo{Coordinates: f.coords(v.Name, v.Version, file), Published: v.CreatedAt, ArtifactDigest: d, SHA256: file.Digest.String(), Licences: licences}
 		switch format {
-		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK:
+		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatAnsible:
 			// Their publishes judge the file's name: a PyPI publish
 			// attestation is bound to it as well as to its digest (ADR
 			// 0034).
@@ -981,6 +982,9 @@ var formats = map[string]format{
 	// The package's name and version.arch, and the licence its .PKGINFO
 	// states.
 	config.FormatAPK: {name: same, version: same, coords: versionCoords(config.FormatAPK), licences: apk.StoredLicences},
+	// The collection as "namespace.name" and its version, and the licences
+	// of its MANIFEST.json.
+	config.FormatAnsible: {name: same, version: same, coords: versionCoords(config.FormatAnsible), licences: ansible.StoredLicences},
 	// The model or dataset and the revision's name; the licence is read
 	// from the README.md by the handler, so a promotion is judged without
 	// one, as an upload of a file other than the README.md is not.

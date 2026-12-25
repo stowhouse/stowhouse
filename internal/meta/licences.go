@@ -14,7 +14,7 @@ import (
 // proxy records of the files it caches (Artifact.Licences). Versions of
 // the others are not in the licence report (ADR 0089) as declaring
 // anything; their SBOMs are.
-var LicenceEcosystems = []string{"npm", "pypi", "cargo", "rpm", "helm", "nuget", "conda", "rubygems", "composer", "conan", "apk"}
+var LicenceEcosystems = []string{"npm", "pypi", "cargo", "rpm", "helm", "nuget", "conda", "rubygems", "composer", "conan", "apk", "ansible"}
 
 // Bounds on what is recorded of one artifact's declared licences, which an
 // upstream chooses.

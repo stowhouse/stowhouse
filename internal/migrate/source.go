@@ -178,6 +178,7 @@ var artifactoryFormats = map[string]FormatMapping{
 	"oci":           supported(config.FormatOCI),
 	"helmoci":       supported(config.FormatOCI),
 	"generic":       supported(config.FormatGeneric),
+	"ansible":       supported(config.FormatAnsible),
 	"nuget":         unsupported(nugetReason),
 	"huggingfaceml": unsupported(huggingFaceReason),
 	"gitlfs":        unsupported(gitLFSReason),
