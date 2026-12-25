@@ -251,7 +251,7 @@ package under an internal name never served; source packages, `updateinfo` and `
 merged too, flat and multi-path members, ADR 0123); Helm classic chart
 repositories (ADR 0067: proxy, hosted and group); NuGet over the v3 API
 (ADR 0073: proxy, hosted and group, with vulnerability data passed on for
-`dotnet restore`'s audit; no symbol packages); conda channels (ADR 0092:
+`dotnet restore`'s audit; symbol packages pushed and served since ADR 0154, no symbol server); conda channels (ADR 0092:
 proxy, hosted and group; no sharded repodata and no signatures); RubyGems repositories
 (ADR 0100: proxy, hosted and group; compact index, `gem push` and `gem yank`);
 Terraform and OpenTofu (ADR 0097: providers as proxy, hosted and group, modules hosted only);
