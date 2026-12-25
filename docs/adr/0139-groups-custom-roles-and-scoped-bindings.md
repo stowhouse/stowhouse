@@ -172,6 +172,8 @@ would have to change: `role_bindings` would gain a nullable `project_id`, and
 
 - **SCIM, SAML, WebAuthn.** Out of scope. Groups have a stable id, an
   `external_id` and a store interface (`meta.UserGroups`) for SCIM to use.
+  *Amended 2026-12-25:* SCIM is ADR 0141, which uses exactly these; SAML is
+  ADR 0138.
 - **A `manage` action**, above.
 - **Token scopes for `annotate`, `promote` and `audit`** alone.
 - **Paths in the API and UI**, above; and **paths on reads through a proxy or

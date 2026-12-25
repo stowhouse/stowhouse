@@ -357,6 +357,9 @@ func (s *Service) UpdateUserGroup(ctx context.Context, actor string, id int64, s
 	if err != nil {
 		return meta.UserGroup{}, err
 	}
+	if err := s.unmanagedGroup(ctx, id, "change"); err != nil {
+		return meta.UserGroup{}, err
+	}
 	g.ID = id
 	out, err := s.groups.UpdateUserGroup(ctx, g, s.now())
 	if err != nil {
@@ -378,6 +381,19 @@ func (s *Service) DeleteUserGroup(ctx context.Context, actor string, id int64) (
 	if actor == "" {
 		return 0, errors.New("admin: a write needs an actor")
 	}
+	// A managed group whose client is configured would come back, or fail
+	// that client's next change; one whose client is gone is cleaned up
+	// here.
+	if g, err := s.groups.GetUserGroup(ctx, id); err == nil {
+		if _, configured := s.cfg.SCIMClientNamed(g.ManagedBy); configured {
+			return 0, groupManaged(g, "delete")
+		}
+	}
+	return s.deleteUserGroup(ctx, actor, id)
+}
+
+// deleteUserGroup is DeleteUserGroup once it is decided that actor may.
+func (s *Service) deleteUserGroup(ctx context.Context, actor string, id int64) (int64, error) {
 	g, n, err := s.groups.DeleteUserGroup(ctx, id)
 	if err != nil {
 		return 0, userGroupError(err, "delete", id)
@@ -427,6 +443,9 @@ func (s *Service) AddUserGroupMember(ctx context.Context, actor string, id, user
 	if err != nil {
 		return userGroupError(err, "add to", id)
 	}
+	if err := groupManaged(g, "add to"); err != nil {
+		return err
+	}
 	noUser := &config.FieldError{Path: "user_id", Msg: fmt.Sprintf("there is no user %d", userID)}
 	if userID < 1 {
 		return noUser
@@ -463,6 +482,9 @@ func (s *Service) RemoveUserGroupMember(ctx context.Context, actor string, id, u
 	if err != nil {
 		return userGroupError(err, "remove from", id)
 	}
+	if err := groupManaged(g, "remove from"); err != nil {
+		return err
+	}
 	removed, err := s.groups.RemoveUserGroupMember(ctx, id, userID)
 	if err != nil {
 		return userGroupError(err, "remove from", id)
@@ -486,6 +508,17 @@ func (s *Service) UserGroupsOf(ctx context.Context, id int64) ([]meta.UserGroup,
 	return gs, nil
 }
 
+// unmanagedGroup returns ErrUserGroupManaged if a provisioning client
+// manages the group id. A group that is not there is for the write to
+// report.
+func (s *Service) unmanagedGroup(ctx context.Context, id int64, action string) error {
+	g, err := s.groups.GetUserGroup(ctx, id)
+	if err != nil {
+		return nil //nolint:nilerr // The write that follows says what is wrong.
+	}
+	return groupManaged(g, action)
+}
+
 func userGroupError(err error, action string, id int64) error {
 	switch {
 	case errors.Is(err, meta.ErrNotFound):
@@ -500,6 +533,9 @@ func groupReason(g meta.UserGroup) string {
 	reason := fmt.Sprintf("group=%d", g.ID)
 	if g.ExternalID != "" {
 		reason += fmt.Sprintf(" external_id=%q", g.ExternalID)
+	}
+	if g.ManagedBy != "" {
+		reason += " managed_by=" + g.ManagedBy
 	}
 	ms := make([]string, len(g.Mappings))
 	for i, m := range g.Mappings {

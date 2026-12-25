@@ -742,6 +742,7 @@ type Store interface {
 	RoleBindings
 	CustomRoles
 	UserGroups
+	SCIM
 	Hosted
 	Trash
 	HostedProperties

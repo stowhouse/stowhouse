@@ -327,11 +327,14 @@ type userGroupJSON struct {
 	CreatedAt time.Time `json:"created_at"`
 	CreatedBy string    `json:"created_by"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// ManagedBy is the scim.clients entry that made the group and alone
+	// changes it and its members (ADR 0141), absent for a group made here.
+	ManagedBy string `json:"managed_by,omitempty"`
 }
 
 func toUserGroupJSON(g meta.UserGroup) userGroupJSON {
 	out := userGroupJSON{ID: g.ID, Name: g.Name, Description: g.Description, ExternalID: g.ExternalID, Mappings: make([]groupMappingJSON, len(g.Mappings)),
-		Members: g.Members, CreatedAt: g.CreatedAt, CreatedBy: g.CreatedBy, UpdatedAt: g.UpdatedAt}
+		Members: g.Members, CreatedAt: g.CreatedAt, CreatedBy: g.CreatedBy, UpdatedAt: g.UpdatedAt, ManagedBy: g.ManagedBy}
 	for i, m := range g.Mappings {
 		out.Mappings[i] = groupMappingJSON{Issuer: m.Issuer, ClaimValue: m.ClaimValue}
 	}

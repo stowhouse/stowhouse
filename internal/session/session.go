@@ -848,7 +848,7 @@ func (m *Manager) admit(w http.ResponseWriter, r *http.Request, p provider, who 
 		// sign-in that shows they lost every role disables their user
 		// (ADR 0062, threat model row 24). A token without the claim
 		// counts too: that is how Entra and others say "none".
-		u, err := m.disableSSOUser(ctx, p.issuer, who.subject)
+		u, err := m.disableSSOUser(ctx, row)
 		if err != nil {
 			m.fail(w, r, http.StatusInternalServerError, "sign-in: disable user with no role", err)
 			return meta.User{}, "", false
@@ -944,19 +944,32 @@ func (m *Manager) demoteSSOUser(ctx context.Context, row meta.User) (meta.User, 
 	return m.store.UpsertSSOUser(context.WithoutCancel(ctx), row, m.now())
 }
 
-// disableSSOUser disables the SSO user of subject at issuer, if there
+// disableSSOUser disables the SSO user of row's subject at its issuer, if there
 // is one, which ends their sessions, and revokes the tokens they own
 // (Options.DisableUser). It does so for a disabled user too, whose tokens
 // may still work: v0.10.0 revoked none, and a revoke can have failed. It
 // goes on if the browser hangs up. It returns the user as they were, the
-// zero User if there is none.
-func (m *Manager) disableSSOUser(ctx context.Context, issuer, subject string) (meta.User, error) {
+// zero User if there is none. A user that a provisioning client provisioned
+// and that is enabled is not disabled, only left without a global role.
+func (m *Manager) disableSSOUser(ctx context.Context, row meta.User) (meta.User, error) {
+	issuer, subject := row.Issuer, row.Subject
 	u, err := m.store.GetSSOUser(ctx, issuer, subject)
 	switch {
 	case errors.Is(err, meta.ErrNotFound):
 		return meta.User{}, nil
 	case err != nil:
 		return meta.User{}, err
+	}
+	if u.ProvisionedBy != "" && !u.Disabled() {
+		// A provisioning client says whether this person is active (ADR
+		// 0141), and it says they are: a sign-in before anybody gave them
+		// access must not end that. They lose the global role they had,
+		// as somebody whose bindings are not in effect does, and with no
+		// role and no binding their tokens do nothing.
+		m.log.LogAttrs(ctx, slog.LevelInfo, "sign-in: a provisioned user matches no admin or viewer group and no role binding; refused, not disabled",
+			slog.String("subject", subject), slog.Int64("user_id", u.ID), slog.String("provisioned_by", u.ProvisionedBy))
+		row.Role = meta.UserRoleNone
+		return m.store.UpsertSSOUser(context.WithoutCancel(ctx), row, m.now())
 	}
 	if err := m.disable(context.WithoutCancel(ctx), u.ID); err != nil {
 		return meta.User{}, err

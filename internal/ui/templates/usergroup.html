@@ -2,10 +2,11 @@
 <div class="heading">
   <div class="title"><p class="crumbs"><a href="/ui/user-groups">User groups</a> / {{if .New}}new{{else}}{{.Group.ID}}{{end}}</p>
   <h1>{{if .New}}New user group{{else}}<bdi>{{.Group.Name}}</bdi>{{end}}</h1></div>
-  {{if not .New}}<div class="actions"><button type="button" class="danger" popovertarget="confirm-delete">Delete user group</button></div>{{end}}
+  {{if and (not .New) (not .ManagedLive)}}<div class="actions"><button type="button" class="danger" popovertarget="confirm-delete">Delete user group</button></div>{{end}}
 </div>
 {{template "rolesoff" .}}
-{{if not .New}}<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
+{{if .Group.ManagedBy}}<div class="alert" role="note"><strong>Provisioned by SCIM.</strong> The client <code>{{.Group.ManagedBy}}</code> made this group and alone changes its name and its members: change them in the identity provider. Role bindings on it are made here.{{if not .ManagedLive}} That client is no longer in <code>scim.clients</code>, so nothing updates the group; it can be deleted.{{end}}</div>{{end}}
+{{if and (not .New) (not .ManagedLive)}}<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
   <h2 id="confirm-delete-h">Delete this user group?</h2>
   <p>Its members, its mappings and <strong>the role bindings on it</strong> go with it. What it gave ends at the next request, in open sessions too, and for its members' tokens. Someone left with no role at all is signed out. The users themselves stay.</p>
   <form method="post" action="/ui/user-groups/{{.Group.ID}}/delete" class="confirm">
@@ -19,7 +20,7 @@
   <h2 id="group-h">{{if .New}}Group{{else}}Settings{{end}}</h2>
   {{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
     {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
-  {{if or .New .Enabled}}
+  {{if and (or .New .Enabled) (not .Group.ManagedBy)}}
   <form method="post" action="{{if .New}}/ui/user-groups/new{{else}}/ui/user-groups/{{.Group.ID}}{{end}}" class="edit" novalidate>
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <div class="field{{if index $errs "name"}} invalid{{end}}">
@@ -56,7 +57,7 @@
     {{with .Group.ExternalID}}<dt>External ID</dt><dd><code>{{.}}</code></dd>{{end}}
     <dt>Mapped from</dt><dd>{{range $i, $m := .Group.Mappings}}{{if $i}}<br>{{end}}<code>{{$m.ClaimValue}}</code> <span class="muted">{{$m.Issuer}}</span>{{else}}nothing{{end}}</dd>
   </dl>
-  <p class="muted">Not changed while roles on repositories are off. Members can be removed and the group deleted.</p>
+  {{if not .Group.ManagedBy}}<p class="muted">Not changed while roles on repositories are off. Members can be removed and the group deleted.</p>{{end}}
   {{end}}
 </section>
 
@@ -65,23 +66,23 @@
   <h2 id="members-h">Members</h2>
   {{if .Members}}
   <div class="table-wrap"><table>
-    <thead><tr><th scope="col">User</th><th scope="col">Added</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+    <thead><tr><th scope="col">User</th><th scope="col">Added</th>{{if not .Group.ManagedBy}}<th scope="col"><span class="visually-hidden">Remove</span></th>{{end}}</tr></thead>
     <tbody>
     {{range .Members}}<tr>
       <th scope="row">{{with .User}}<a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> <span class="muted">{{.Kind}} user{{if .Disabled}}, disabled{{end}}</span>{{else}}user {{.UserID}}{{end}}</th>
       <td><time datetime="{{iso .AddedAt}}" title="{{when .AddedAt}}">{{ago $now .AddedAt}}</time> <span class="muted">by {{.AddedBy}}</span></td>
-      <td><form method="post" action="/ui/user-groups/{{$p.Group.ID}}/members/{{.UserID}}/remove" class="inline">
+      {{if not $p.Group.ManagedBy}}<td><form method="post" action="/ui/user-groups/{{$p.Group.ID}}/members/{{.UserID}}/remove" class="inline">
         <input type="hidden" name="csrf" value="{{$csrf}}">
         <button type="submit" class="secondary" aria-label="Remove {{with .User}}{{.Label}}{{else}}user {{.UserID}}{{end}} from the group">Remove</button>
-      </form></td>
+      </form></td>{{end}}
     </tr>{{end}}
     </tbody>
   </table></div>
   {{if .MoreMembers}}<p class="muted">Not every member is listed here; the API lists them all.</p>{{end}}
-  {{else}}<p class="muted">No members added here.</p>{{end}}
+  {{else}}<p class="muted">{{if .Group.ManagedBy}}No members.{{else}}No members added here.{{end}}</p>{{end}}
   {{if .Group.Mappings}}<p class="muted">People who are members through a mapping are not listed: their own page shows the group.</p>{{end}}
   {{if .MemberError}}<div class="alert" role="alert"><strong>Not added.</strong> {{.MemberError}}</div>{{end}}
-  {{if .Enabled}}<form method="post" action="/ui/user-groups/{{.Group.ID}}/members" class="edit">
+  {{if and .Enabled (not .Group.ManagedBy)}}<form method="post" action="/ui/user-groups/{{.Group.ID}}/members" class="edit">
     <input type="hidden" name="csrf" value="{{$csrf}}">
     <div class="field">
       <label for="user_id">Add a user</label>

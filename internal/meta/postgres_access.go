@@ -115,21 +115,21 @@ func (s *Postgres) DeleteCustomRole(ctx context.Context, name string) (CustomRol
 
 // userGroupColumns are a group's columns of a row "g": its own, its
 // mappings as two arrays in one order, and how many members it has.
-const userGroupColumns = `g.id, g.name, g.description, g.external_id, g.created_at, g.created_by, g.updated_at,
+const userGroupColumns = `g.id, g.name, g.description, g.external_id, g.managed_by, g.created_at, g.created_by, g.updated_at,
 	(SELECT array_agg(m.issuer ORDER BY m.issuer, m.claim_value) FROM user_group_mappings m WHERE m.group_id = g.id),
 	(SELECT array_agg(m.claim_value ORDER BY m.issuer, m.claim_value) FROM user_group_mappings m WHERE m.group_id = g.id),
 	(SELECT count(*) FROM user_group_members m WHERE m.group_id = g.id)`
 
 func scanUserGroup(row pgx.Row) (UserGroup, error) {
 	var g UserGroup
-	var external pgtype.Text
+	var external, managed pgtype.Text
 	var created, updated time.Time
 	var issuers, values []string
 	var members int64
-	if err := row.Scan(&g.ID, &g.Name, &g.Description, &external, &created, &g.CreatedBy, &updated, &issuers, &values, &members); err != nil {
+	if err := row.Scan(&g.ID, &g.Name, &g.Description, &external, &managed, &created, &g.CreatedBy, &updated, &issuers, &values, &members); err != nil {
 		return UserGroup{}, err
 	}
-	g.ExternalID, g.CreatedAt, g.UpdatedAt, g.Members = external.String, fromDB(created), fromDB(updated), int(members)
+	g.ExternalID, g.ManagedBy, g.CreatedAt, g.UpdatedAt, g.Members = external.String, managed.String, fromDB(created), fromDB(updated), int(members)
 	for i := range min(len(issuers), len(values)) {
 		g.Mappings = append(g.Mappings, GroupMapping{Issuer: issuers[i], ClaimValue: values[i]})
 	}
@@ -179,8 +179,8 @@ func (s *Postgres) CreateUserGroup(ctx context.Context, g UserGroup) (UserGroup,
 	var out UserGroup
 	err := s.inTx(ctx, "create user group", func(tx pgx.Tx) error {
 		var id int64
-		if err := tx.QueryRow(ctx, `INSERT INTO user_groups (name, description, external_id, created_at, created_by, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $4) RETURNING id`, g.Name, g.Description, nullText(g.ExternalID), toDB(g.CreatedAt), g.CreatedBy).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO user_groups (name, description, external_id, created_at, created_by, updated_at, managed_by)
+			VALUES ($1, $2, $3, $4, $5, $4, $6) RETURNING id`, g.Name, g.Description, nullText(g.ExternalID), toDB(g.CreatedAt), g.CreatedBy, nullText(g.ManagedBy)).Scan(&id); err != nil {
 			return err
 		}
 		if err := setGroupMappings(ctx, tx, id, g.Mappings); err != nil {
