@@ -101,6 +101,9 @@ func (m *Manager) principalOf(l liveSession) string {
 	if m.proxy != nil {
 		providers = append(providers, m.proxy.provider)
 	}
+	if m.cert != nil {
+		providers = append(providers, m.cert.provider)
+	}
 	for _, p := range providers {
 		if p.issuer == l.user.Issuer && strings.HasPrefix(l.Subject, p.prefix) {
 			return p.principal(strings.TrimPrefix(l.Subject, p.prefix))
@@ -111,7 +114,9 @@ func (m *Manager) principalOf(l liveSession) string {
 
 // choose is whether LoginPath asks how to sign in: single sign-on starts by
 // itself only where it is the one way that needs no form of its own.
-func (m *Manager) choose() bool { return len(m.sso) > 1 || len(m.sso) == 1 && m.proxy != nil }
+func (m *Manager) choose() bool {
+	return len(m.sso) > 1 || len(m.sso) == 1 && (m.proxy != nil || m.cert != nil)
+}
 
 // relyingParties is how many of the providers speak OpenID Connect: an answer
 // can be mixed up only among those.
@@ -158,6 +163,9 @@ func (m *Manager) ssoLinks(ret string) []Link {
 	if m.proxy != nil {
 		out = append(out, Link{Href: withReturn(ProxyLoginPath, ret), Text: "Sign in with " + m.proxy.label + " instead"})
 	}
+	if m.cert != nil {
+		out = append(out, Link{Href: withReturn(CertificateLoginPath, ret), Text: "Sign in with a certificate (" + m.cert.label + ") instead"})
+	}
 	return out
 }
 
@@ -170,6 +178,9 @@ func (m *Manager) serveChooser(w http.ResponseWriter, ret string) {
 	}
 	if m.proxy != nil {
 		p.Choices = append(p.Choices, Link{Href: withReturn(ProxyLoginPath, ret), Text: "Sign in with " + m.proxy.label})
+	}
+	if m.cert != nil {
+		p.Choices = append(p.Choices, Link{Href: withReturn(CertificateLoginPath, ret), Text: "Sign in with a certificate (" + m.cert.label + ")"})
 	}
 	if m.directory != nil {
 		p.Choices = append(p.Choices, Link{Href: withReturn(DirectoryLoginPath, ret), Text: "Sign in with a directory account"})

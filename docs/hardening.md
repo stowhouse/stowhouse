@@ -300,6 +300,33 @@ Prefer `ui.oidc`. If you use it:
 - Require multi-factor authentication at the proxy, and keep a local admin for
   when it is down.
 
+### Client certificates
+
+`server.tls.client_auth` ([operations.md](operations.md#client-certificates))
+lets a certificate stand in for a token, and with `ui.certificate_sign_in` for
+a person's sign-in.
+
+- **Give `ca_file` a private authority that issues client certificates only.**
+  Every certificate below an authority in the file verifies. With a public
+  authority there, or the one that issues your servers' certificates, anybody
+  who holds one of those is a client; only the extended key usage stands
+  between, and a certificate without that extension passes.
+- **Pin the authority in each rule** (`issuer_spki_sha256`) when the file has
+  more than one, so the authority for laptops cannot issue the build's name.
+- **Match the narrowest name.** A SPIFFE ID or a DNS name your authority issues
+  to one workload; `common_name` is free text in many authorities.
+- **Set `match` in `ui.certificate_sign_in`**, or every machine certificate is a
+  person's sign-in if its organization matches a group.
+- **Decide how a certificate ends** before one leaks: lifetimes of hours or
+  days, or `crl_file` with a job that replaces it well before the lists'
+  next update. A stale list refuses everybody.
+- **Do not end TLS in front of it and forward the certificate in a header.**
+  stowhouse reads no such header. Pass TLS through instead.
+- With `mode: require`, probes and the metrics scrape need certificates. It
+  shuts out clients without one before they can guess a token; it is not what
+  authorises anybody, the rules are.
+- A web session started with a certificate outlives it. Disable the user too.
+
 ### Local users and the bootstrap hash
 
 `ui.local_users.enabled` (default `false`) adds password sign-in. It is meant

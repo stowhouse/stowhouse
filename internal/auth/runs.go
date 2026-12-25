@@ -421,6 +421,8 @@ func (a *Authenticator) RunParent(id Identity) (RunParent, error) {
 		return RunParent{}, fmt.Errorf("%w: a token is needed", ErrNotRunParent)
 	case e.run.ID != 0:
 		return RunParent{}, fmt.Errorf("%w: it is the token of an agent run itself", ErrNotRunParent)
+	case e.cert:
+		return RunParent{}, fmt.Errorf("%w: a client certificate makes none; a token is needed", ErrNotRunParent)
 	}
 	p := RunParent{Principal: e.name, OwnerUserID: e.owner, ExpiresAt: e.expires, e: e}
 	key := e.digest

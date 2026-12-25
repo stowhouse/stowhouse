@@ -478,7 +478,7 @@ func TestTLSRequestLimit(t *testing.T) {
 		mu.Unlock()
 		<-release
 	})}
-	c.configure(srv)
+	c.configure(srv, nil)
 	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

@@ -125,6 +125,20 @@ key auth.agent_runs.enabled bool
 key auth.agent_runs.max_active int
 key auth.agent_runs.max_lifetime duration
 key auth.anonymous_read bool
+key auth.client_certificates list of struct
+key auth.client_certificates[].allowed_cidrs list of string
+key auth.client_certificates[].match block
+key auth.client_certificates[].match.common_name list of string
+key auth.client_certificates[].match.dns list of string
+key auth.client_certificates[].match.email list of string
+key auth.client_certificates[].match.issuer_spki_sha256 list of string
+key auth.client_certificates[].match.issuer_subject list of string
+key auth.client_certificates[].match.uri list of string
+key auth.client_certificates[].name string
+key auth.client_certificates[].paths list of string
+key auth.client_certificates[].principal string
+key auth.client_certificates[].repositories list of string
+key auth.client_certificates[].scopes list of string
 key auth.default_token_lifetime duration
 key auth.download_links block
 key auth.download_links.key_file string
@@ -487,6 +501,10 @@ key server.shutdown_drain_delay duration
 key server.terraform_repository string
 key server.tls block
 key server.tls.cert_file string
+key server.tls.client_auth block
+key server.tls.client_auth.ca_file string
+key server.tls.client_auth.crl_file string
+key server.tls.client_auth.mode string
 key server.tls.key_file string
 key server.trusted_proxies list of string
 key signing_keys list of struct
@@ -684,6 +702,20 @@ key ui.banner block
 key ui.banner.level config.BannerLevel
 key ui.banner.text string
 key ui.banner.url string
+key ui.certificate_sign_in block
+key ui.certificate_sign_in.admin_groups list of string
+key ui.certificate_sign_in.display_name string
+key ui.certificate_sign_in.groups_from string
+key ui.certificate_sign_in.match block
+key ui.certificate_sign_in.match.common_name list of string
+key ui.certificate_sign_in.match.dns list of string
+key ui.certificate_sign_in.match.email list of string
+key ui.certificate_sign_in.match.issuer_spki_sha256 list of string
+key ui.certificate_sign_in.match.issuer_subject list of string
+key ui.certificate_sign_in.match.uri list of string
+key ui.certificate_sign_in.name string
+key ui.certificate_sign_in.username_from string
+key ui.certificate_sign_in.viewer_groups list of string
 key ui.enabled bool
 key ui.ldap block
 key ui.ldap.admin_groups list of string
