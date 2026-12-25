@@ -414,6 +414,9 @@ type TLS struct {
 	// KeyFile is the absolute path of the certificate's PEM private key,
 	// not encrypted. Required; it may be the same file.
 	KeyFile string `yaml:"key_file"`
+	// ClientAuth asks clients for a certificate of their own (ADR 0142).
+	// Default: mode "off".
+	ClientAuth ClientAuth `yaml:"client_auth"`
 }
 
 // TrustedProxyPrefixes returns TrustedProxies parsed. It must only be called
@@ -1340,6 +1343,10 @@ type Auth struct {
 	// issue to workloads, presented wherever a token is accepted (ADR
 	// 0023). See FederationRule.
 	Federation []FederationRule `yaml:"federation,omitempty"`
+	// ClientCertificates grants clients that present a TLS client
+	// certificate what a token would hold (ADR 0142). It needs
+	// server.tls.client_auth. See CertificateRule.
+	ClientCertificates []CertificateRule `yaml:"client_certificates,omitempty"`
 	// TokenExchange lets a workload trade its platform token for a short
 	// stowhouse token (ADR 0023). Off unless its KeyFile is set.
 	TokenExchange TokenExchange `yaml:"token_exchange,omitempty"`
@@ -1582,6 +1589,10 @@ type UI struct {
 	// reverse proxy sets (ADR 0136). Off when the block is left out; when it
 	// is present it is validated and defaulted even if Enabled is false.
 	ProxySignIn *ProxySignIn `yaml:"proxy_sign_in,omitempty"`
+	// CertificateSignIn signs people in with the TLS client certificate
+	// their browser presents (ADR 0142). It needs server.tls.client_auth.
+	// Default nil.
+	CertificateSignIn *CertificateSignIn `yaml:"certificate_sign_in,omitempty"`
 }
 
 // BannerLevel is how urgent a Banner is.
@@ -2035,6 +2046,7 @@ func (c *Config) applyDefaults() {
 	if p := c.UI.ProxySignIn; p != nil {
 		applyProxySignInDefaults(p)
 	}
+	applyClientCertificateDefaults(c)
 	if b := c.UI.Banner; b != nil && b.Level == "" {
 		b.Level = BannerInfo
 	}

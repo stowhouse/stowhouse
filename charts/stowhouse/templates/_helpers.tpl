@@ -683,8 +683,8 @@ broken or unsafe release. It renders nothing.
 {{- if not (dig "server" "base_url" "" $cfg) -}}
 {{- fail "config.ui.enabled needs config.server.base_url: the OIDC redirect URI (<base_url>/ui/auth/callback), the session cookie and the CSRF origin check are built from it" -}}
 {{- end -}}
-{{- if not (or (include "stowhouse.oidcEnabled" .) (dig "ui" "ldap" "" $cfg) (dig "ui" "proxy_sign_in" "" $cfg) (dig "ui" "local_users" "enabled" false $cfg)) -}}
-{{- fail "config.ui.enabled needs a config.ui.oidc block (issuer, client_id, admin_groups or viewer_groups), config.ui.oidc_providers, a config.ui.ldap block, a config.ui.proxy_sign_in block or config.ui.local_users.enabled" -}}
+{{- if not (or (include "stowhouse.oidcEnabled" .) (dig "ui" "ldap" "" $cfg) (dig "ui" "proxy_sign_in" "" $cfg) (dig "ui" "certificate_sign_in" "" $cfg) (dig "ui" "local_users" "enabled" false $cfg)) -}}
+{{- fail "config.ui.enabled needs a config.ui.oidc block (issuer, client_id, admin_groups or viewer_groups), config.ui.oidc_providers, a config.ui.ldap block, a config.ui.proxy_sign_in block, a config.ui.certificate_sign_in block or config.ui.local_users.enabled" -}}
 {{- end -}}
 {{- if include "stowhouse.oidcEnabled" . -}}
 {{- if .Values.secrets.create -}}

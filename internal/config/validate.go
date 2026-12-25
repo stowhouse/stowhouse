@@ -152,6 +152,7 @@ func (v *validator) tls(s *Server) {
 			v.add(p, "%q must be an absolute path without control characters", f.val)
 		}
 	}
+	v.clientAuth(s.TLS.ClientAuth)
 	if u, err := url.Parse(s.BaseURL); err == nil && u.Scheme == "http" {
 		v.add("server.base_url", "%q must be https with server.tls: the listener does not answer plain http", s.BaseURL)
 	}
@@ -935,12 +936,12 @@ func (v *validator) metrics(m *Metrics) {
 
 func (v *validator) auth(c *Config) {
 	a := &c.Auth
-	if !a.AnonymousRead && len(a.Tokens) == 0 && a.TokensFile == "" && len(a.Federation) == 0 {
-		v.add("auth", "anonymous_read is false (the default), so tokens, tokens_file or federation must be set; "+
+	if !a.AnonymousRead && len(a.Tokens) == 0 && a.TokensFile == "" && len(a.Federation) == 0 && len(a.ClientCertificates) == 0 {
+		v.add("auth", "anonymous_read is false (the default), so tokens, tokens_file, federation or client_certificates must be set; "+
 			"set anonymous_read: true to serve without authentication")
 	}
-	if c.Metrics.RequireToken && len(a.Tokens) == 0 && a.TokensFile == "" && len(a.Federation) == 0 {
-		v.add("metrics.require_token", "needs auth.tokens, auth.tokens_file or auth.federation")
+	if c.Metrics.RequireToken && len(a.Tokens) == 0 && a.TokensFile == "" && len(a.Federation) == 0 && len(a.ClientCertificates) == 0 {
+		v.add("metrics.require_token", "needs auth.tokens, auth.tokens_file, auth.federation or auth.client_certificates")
 	}
 	if a.TokensFile != "" && !filepath.IsAbs(a.TokensFile) {
 		v.add("auth.tokens_file", "%q must be an absolute path", a.TokensFile)
@@ -950,6 +951,7 @@ func (v *validator) auth(c *Config) {
 	}
 	v.tokens("auth.tokens", a.Tokens, c)
 	v.federation(c)
+	v.certificateRules(c)
 	x := &a.TokenExchange
 	if x.KeyFile != "" && !filepath.IsAbs(x.KeyFile) {
 		v.add("auth.token_exchange.key_file", "%q must be an absolute path", x.KeyFile)
@@ -1126,11 +1128,14 @@ func (v *validator) ui(c *Config) {
 	if u.ProxySignIn != nil {
 		v.proxySignIn(c)
 	}
+	if u.CertificateSignIn != nil {
+		v.certificateSignIn(c)
+	}
 	v.localUsers(u)
 	if !u.Enabled {
 		return
 	}
-	if len(u.SSO()) == 0 && len(u.SAMLProviders) == 0 && u.LDAP == nil && u.ProxySignIn == nil && !u.LocalUsers.Enabled {
+	if len(u.SSO()) == 0 && len(u.SAMLProviders) == 0 && u.LDAP == nil && u.ProxySignIn == nil && u.CertificateSignIn == nil && !u.LocalUsers.Enabled {
 		v.add("ui.oidc", "required when ui.enabled is true, unless ui.oidc_providers, ui.saml_providers, ui.ldap or ui.proxy_sign_in is set or ui.local_users.enabled is true (local sign-in only)")
 	}
 	switch base := c.Server.BaseURL; {
