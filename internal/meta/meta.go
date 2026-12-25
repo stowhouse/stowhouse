@@ -767,6 +767,7 @@ type Store interface {
 	Assets
 	Promotions
 	Builds
+	Queries
 	Releases
 	Exporter
 	Retention

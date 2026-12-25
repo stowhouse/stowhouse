@@ -2,6 +2,7 @@ package meta
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -68,13 +69,20 @@ func (s *Postgres) PutBuild(ctx context.Context, b Build, claim BuildClaim) (Bui
 		if err := lockBuildArtifacts(ctx, tx, out.Artifacts, MaxBuildFiles); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `INSERT INTO builds (name, number, started_at, url, revision, created_at, created_by)
-			VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-			b.Name, b.Number, nullTime(b.StartedAt), b.URL, b.Revision, b.CreatedAt, b.CreatedBy).Scan(&out.ID); err != nil {
+		details, err := buildDetailsToDB(b.BuildDetails)
+		if err != nil {
+			return fmt.Errorf("meta: %s: %w", what, err)
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO builds (name, number, started_at, url, revision, created_at, created_by, finished_at, details)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			b.Name, b.Number, nullTime(b.StartedAt), b.URL, b.Revision, b.CreatedAt, b.CreatedBy, nullTime(b.FinishedAt), details).Scan(&out.ID); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		if err := insertArtifacts(ctx, tx, "build_artifacts", "build_id", out.ID, out.Artifacts); err != nil {
 			return fmt.Errorf("meta: %s: artifacts: %w", what, err)
+		}
+		if err := insertBuildDetails(ctx, tx, out); err != nil {
+			return fmt.Errorf("meta: %s: details: %w", what, err)
 		}
 		created = true
 		return nil
@@ -125,7 +133,7 @@ func insertArtifacts(ctx context.Context, tx pgx.Tx, table, owner string, id int
 
 // getArtifacts reads the rows of owner id in table, each with its State.
 func getArtifacts(ctx context.Context, q queryer, table, owner string, id int64) ([]BuildArtifact, error) {
-	rows, err := q.Query(ctx, `SELECT a.repo, a.ecosystem, a.name, a.version, a.tag, a.files, `+buildStateSQL+`
+	rows, err := q.Query(ctx, `SELECT a.repo, a.ecosystem, a.name, a.version, a.tag, a.files, `+buildStateSQL+`, `+artifactModule(table)+`
 		FROM `+table+` a WHERE a.`+owner+` = $1 ORDER BY a.position`, id)
 	if err != nil {
 		return nil, err
@@ -133,7 +141,7 @@ func getArtifacts(ctx context.Context, q queryer, table, owner string, id int64)
 	return collect(rows, func(row pgx.Row) (BuildArtifact, error) {
 		var a BuildArtifact
 		var files []byte
-		if err := row.Scan(&a.Repo, &a.Ecosystem, &a.Name, &a.Version, &a.Tag, &files, &a.State); err != nil {
+		if err := row.Scan(&a.Repo, &a.Ecosystem, &a.Name, &a.Version, &a.Tag, &files, &a.State, &a.Module); err != nil {
 			return a, err
 		}
 		var err error
@@ -145,21 +153,119 @@ func getArtifacts(ctx context.Context, q queryer, table, owner string, id int64)
 // listArtifacts reads the rows of the owners ids in table, without files and
 // state, and gives each to add.
 func listArtifacts(ctx context.Context, q queryer, table, owner string, ids []int64, add func(id int64, a BuildArtifact)) error {
-	rows, err := q.Query(ctx, `SELECT `+owner+`, repo, ecosystem, name, version, tag FROM `+table+`
-		WHERE `+owner+` = ANY($1) ORDER BY `+owner+`, position`, ids)
+	rows, err := q.Query(ctx, `SELECT a.`+owner+`, a.repo, a.ecosystem, a.name, a.version, a.tag, `+artifactModule(table)+` FROM `+table+` a
+		WHERE a.`+owner+` = ANY($1) ORDER BY a.`+owner+`, a.position`, ids)
 	if err != nil {
 		return err
 	}
 	_, err = collect(rows, func(row pgx.Row) (struct{}, error) {
 		var id int64
 		var a BuildArtifact
-		if err := row.Scan(&id, &a.Repo, &a.Ecosystem, &a.Name, &a.Version, &a.Tag); err != nil {
+		if err := row.Scan(&id, &a.Repo, &a.Ecosystem, &a.Name, &a.Version, &a.Tag, &a.Module); err != nil {
 			return struct{}{}, err
 		}
 		add(id, a)
 		return struct{}{}, nil
 	})
 	return err
+}
+
+// artifactModule is the module of row a of table: only a build's artifacts
+// have one (migration build_details).
+func artifactModule(table string) string {
+	if table == "build_artifacts" {
+		return "a.module"
+	}
+	return "''"
+}
+
+// buildDetailsJSON is the details column of builds: what is read with the
+// record and never searched by an index.
+type buildDetailsJSON struct {
+	VCSURL       string            `json:"vcs_url,omitempty"`
+	Branch       string            `json:"branch,omitempty"`
+	Agent        string            `json:"agent,omitempty"`
+	AgentVersion string            `json:"agent_version,omitempty"`
+	Environment  map[string]string `json:"environment,omitempty"`
+	Issues       []buildIssueJSON  `json:"issues,omitempty"`
+}
+
+type buildIssueJSON struct {
+	Key     string `json:"key,omitempty"`
+	URL     string `json:"url,omitempty"`
+	Summary string `json:"summary,omitempty"`
+}
+
+// buildDetailsToDB is d as the details column stores it: NULL for none.
+func buildDetailsToDB(d BuildDetails) (any, error) {
+	j := buildDetailsJSON{VCSURL: d.VCSURL, Branch: d.Branch, Agent: d.AgentName, AgentVersion: d.AgentVersion, Environment: d.Environment}
+	for _, i := range d.Issues {
+		j.Issues = append(j.Issues, buildIssueJSON(i))
+	}
+	if j.VCSURL == "" && j.Branch == "" && j.Agent == "" && j.AgentVersion == "" && len(j.Environment) == 0 && len(j.Issues) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(j)
+}
+
+// buildDetailsFromDB reads a details column into d.
+func buildDetailsFromDB(b []byte, d *BuildDetails) error {
+	if len(b) == 0 {
+		return nil
+	}
+	var j buildDetailsJSON
+	if err := json.Unmarshal(b, &j); err != nil {
+		return fmt.Errorf("meta: stored build details: %w", err)
+	}
+	d.VCSURL, d.Branch, d.AgentName, d.AgentVersion, d.Environment = j.VCSURL, j.Branch, j.Agent, j.AgentVersion, j.Environment
+	for _, i := range j.Issues {
+		d.Issues = append(d.Issues, BuildIssue(i))
+	}
+	return nil
+}
+
+// insertBuildDetails writes the modules of b's artifacts, just inserted, and
+// its dependencies.
+func insertBuildDetails(ctx context.Context, tx pgx.Tx, b Build) error {
+	batch := &pgx.Batch{}
+	for i, a := range b.Artifacts {
+		if a.Module != "" {
+			batch.Queue(`UPDATE build_artifacts SET module = $3 WHERE build_id = $1 AND position = $2`, b.ID, i, a.Module)
+		}
+	}
+	for i, d := range b.Dependencies {
+		var digest []byte
+		if !d.Digest.IsZero() {
+			digest = d.Digest[:]
+		}
+		batch.Queue(`INSERT INTO build_dependencies (build_id, position, module, repo, name, version, sha256, scope)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, b.ID, i, d.Module, d.Repo, d.Name, d.Version, digest, d.Scope)
+	}
+	if batch.Len() == 0 {
+		return nil
+	}
+	return tx.SendBatch(ctx, batch).Close()
+}
+
+// getBuildDependencies reads the dependencies of build id.
+func getBuildDependencies(ctx context.Context, q queryer, id int64) ([]BuildDependency, error) {
+	rows, err := q.Query(ctx, `SELECT module, repo, name, version, sha256, scope FROM build_dependencies WHERE build_id = $1 ORDER BY position`, id)
+	if err != nil {
+		return nil, err
+	}
+	out, err := collect(rows, func(row pgx.Row) (BuildDependency, error) {
+		var d BuildDependency
+		var digest []byte
+		err := row.Scan(&d.Module, &d.Repo, &d.Name, &d.Version, &digest, &d.Scope)
+		if len(digest) == len(d.Digest) {
+			copy(d.Digest[:], digest)
+		}
+		return d, err
+	})
+	if len(out) == 0 {
+		out = nil
+	}
+	return out, err
 }
 
 // lockBuildArtifact locks what a names FOR SHARE and returns a with the
@@ -262,9 +368,18 @@ type queryer interface {
 }
 
 func getBuild(ctx context.Context, q queryer, name, number string) (Build, error) {
-	b, err := scanBuild(q.QueryRow(ctx, `SELECT `+buildColumns+` FROM builds b WHERE b.name = $1 AND b.number = $2`, name, number))
+	var finished pgtype.Timestamptz
+	var details []byte
+	b, err := scanBuild(q.QueryRow(ctx, `SELECT `+buildColumns+`, b.finished_at, b.details FROM builds b WHERE b.name = $1 AND b.number = $2`, name, number), &finished, &details)
 	if err != nil {
 		return Build{}, wrapRead(err, "build %q %q", name, number)
+	}
+	b.FinishedAt = timeOrZero(finished)
+	if err := buildDetailsFromDB(details, &b.BuildDetails); err != nil {
+		return Build{}, err
+	}
+	if b.Dependencies, err = getBuildDependencies(ctx, q, b.ID); err != nil {
+		return Build{}, fmt.Errorf("meta: build %q %q: dependencies: %w", name, number, err)
 	}
 	if b.Artifacts, err = getArtifacts(ctx, q, "build_artifacts", "build_id", b.ID); err != nil {
 		return Build{}, fmt.Errorf("meta: build %q %q: artifacts: %w", name, number, err)

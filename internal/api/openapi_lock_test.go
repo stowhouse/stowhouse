@@ -142,6 +142,7 @@ func TestOpenAPILockCatchesAnAddition(t *testing.T) {
 func TestOpenAPICodedErrors(t *testing.T) {
 	s := loadSpec(t)
 	for _, key := range []string{"GET /api/v1/promotions", "POST /api/v1/promotions", "POST /api/v1/policy/evaluate", "POST /api/v1/policy/nearest", "GET /api/v1/profiles/{name}/client-config",
+		"POST /api/v1/query", "GET /api/v1/query/fields", "POST /api/v1/query/properties",
 		"GET /api/v1/builds", "GET /api/v1/builds/{name}/{number}", "PUT /api/v1/builds/{name}/{number}", "DELETE /api/v1/builds/{name}/{number}",
 		"GET /api/v1/builds/{name}/{number}/diff", "POST /api/v1/builds/{name}/{number}/promotions",
 		"GET /api/v1/releases", "GET /api/v1/releases/{name}/{version}", "PUT /api/v1/releases/{name}/{version}",

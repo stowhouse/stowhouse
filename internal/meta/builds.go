@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/stowhouse/stowhouse/internal/blob"
 )
 
 // Build records (ADR 0112) say which hosted artifacts one run of a CI job
@@ -23,6 +25,12 @@ const (
 const (
 	MaxBuildArtifacts = 500
 	MaxBuildFiles     = 5000
+	// The details of ADR 0145: what a build was made from and where.
+	MaxBuildDependencies   = 5000
+	MaxBuildEnvironment    = 64
+	MaxBuildIssues         = 100
+	MaxBuildDetailBytes    = 1024 // Of one name, version, value or summary.
+	MaxBuildEnvironmentKey = 128
 )
 
 // States of a recorded artifact against what its repository holds now.
@@ -73,6 +81,9 @@ type BuildArtifact struct {
 	Version string
 	// Tag is the tag an image was recorded by, or "".
 	Tag string
+	// Module is the part of the build that made the artifact, as its build
+	// tool names it, or "" (ADR 0145). A release's artifact has none.
+	Module string
 	// Files are what the version held when it was recorded, by path; none
 	// for an image, whose Version says it. For PutBuild, files given are
 	// expected to be exactly those stored, sizes left out; ListBuilds leaves
@@ -104,9 +115,121 @@ type Build struct {
 	Artifacts []BuildArtifact
 	CreatedAt time.Time
 	CreatedBy string
+	// BuildDetails are what else the CI job said (ADR 0145), from GetBuild
+	// and PutBuild only.
+	BuildDetails
 	// Matched are the repositories in which the artifact that
 	// BuildFilter.Unit asks for was recorded, sorted; from ListBuilds only.
 	Matched []string
+}
+
+// BuildDetails are what a build was made from and where (ADR 0145). All of
+// it is what the CI job said: nothing in stowhouse decides by it.
+//
+// Invariants: strings are storable and at most MaxBuildDetailBytes long;
+// FinishedAt is zero or not before a StartedAt that is set; there are at
+// most MaxBuildDependencies Dependencies, sorted and without repeats, at
+// most MaxBuildEnvironment variables and MaxBuildIssues Issues.
+type BuildDetails struct {
+	// FinishedAt is when the CI run ended, or zero.
+	FinishedAt time.Time
+	// VCSURL is the repository of the source and Branch the branch built;
+	// Build.Revision is the commit.
+	VCSURL, Branch string
+	// AgentName and AgentVersion are the CI system.
+	AgentName, AgentVersion string
+	// Environment are the variables the client chose to record, by name.
+	Environment map[string]string
+	Issues      []BuildIssue
+	// Dependencies are in Compare's order.
+	Dependencies []BuildDependency
+}
+
+// IsZero reports whether d says nothing.
+func (d BuildDetails) IsZero() bool {
+	return d.FinishedAt.IsZero() && d.VCSURL == "" && d.Branch == "" && d.AgentName == "" && d.AgentVersion == "" &&
+		len(d.Environment) == 0 && len(d.Issues) == 0 && len(d.Dependencies) == 0
+}
+
+// BuildIssue is a ticket a build resolves or a page about it.
+type BuildIssue struct{ Key, URL, Summary string }
+
+// BuildDependency is one thing a build used. It need not be stored here.
+type BuildDependency struct {
+	// Module is the part of the build that used it, or "".
+	Module string
+	// Repo is the repository it was taken from, when the job knows; "" else.
+	Repo string
+	// Name is required; Version may be "".
+	Name, Version string
+	// Digest is the SHA-256 of its file, or zero when not known.
+	Digest blob.Digest
+	// Scope is how it was used, in the build tool's word: "compile",
+	// "dev", "test". It may be "".
+	Scope string
+}
+
+// Compare orders dependencies as a record lists them.
+func (d BuildDependency) Compare(o BuildDependency) int {
+	return cmp.Or(cmp.Compare(d.Module, o.Module), cmp.Compare(d.Name, o.Name), cmp.Compare(d.Version, o.Version),
+		cmp.Compare(d.Repo, o.Repo), cmp.Compare(d.Scope, o.Scope), cmp.Compare(d.Digest.Hex(), o.Digest.Hex()))
+}
+
+// normalize checks d's invariants and returns it as stores keep it.
+func (d BuildDetails) normalize(started time.Time) (BuildDetails, error) {
+	short := func(what string, vs ...string) error {
+		for _, v := range vs {
+			if len(v) > MaxBuildDetailBytes || !storable(v) {
+				return invalid("build: %s must be at most %d bytes of UTF-8 text without NUL", what, MaxBuildDetailBytes)
+			}
+		}
+		return nil
+	}
+	if err := short("the source repository, branch and agent", d.VCSURL, d.Branch, d.AgentName, d.AgentVersion); err != nil {
+		return d, err
+	}
+	if !d.FinishedAt.IsZero() {
+		d.FinishedAt = toDB(d.FinishedAt)
+		if !started.IsZero() && d.FinishedAt.Before(toDB(started)) {
+			return d, invalid("build: it finished before it started")
+		}
+	}
+	if len(d.Environment) > MaxBuildEnvironment || len(d.Issues) > MaxBuildIssues || len(d.Dependencies) > MaxBuildDependencies {
+		return d, invalid("build: at most %d environment variables, %d issues and %d dependencies are taken",
+			MaxBuildEnvironment, MaxBuildIssues, MaxBuildDependencies)
+	}
+	for k, v := range d.Environment {
+		if k == "" || len(k) > MaxBuildEnvironmentKey {
+			return d, invalid("build: the name of an environment variable has 1 to %d bytes", MaxBuildEnvironmentKey)
+		}
+		if err := short("an environment variable", k, v); err != nil {
+			return d, err
+		}
+	}
+	if len(d.Environment) == 0 {
+		d.Environment = nil
+	}
+	d.Issues = slices.Clone(d.Issues)
+	for _, i := range d.Issues {
+		if i.Key == "" && i.URL == "" {
+			return d, invalid("build: an issue needs a key or a URL")
+		}
+		if err := short("an issue", i.Key, i.URL, i.Summary); err != nil {
+			return d, err
+		}
+	}
+	d.Dependencies = slices.Clone(d.Dependencies)
+	for _, dep := range d.Dependencies {
+		if dep.Name == "" {
+			return d, invalid("build: a dependency needs a name")
+		}
+		if err := short("a dependency", dep.Module, dep.Repo, dep.Name, dep.Version, dep.Scope); err != nil {
+			return d, err
+		}
+	}
+	slices.SortFunc(d.Dependencies, BuildDependency.Compare)
+	d.Dependencies = slices.Compact(d.Dependencies)
+	return d, nil
 }
 
 // BuildClaim says whose a build name is: whoever may publish package Package
@@ -190,6 +313,10 @@ func (b Build) Normalize() (Build, error) {
 	if !b.StartedAt.IsZero() {
 		b.StartedAt = toDB(b.StartedAt)
 	}
+	var err error
+	if b.BuildDetails, err = b.normalize(b.StartedAt); err != nil {
+		return b, err
+	}
 	return b, nil
 }
 
@@ -198,7 +325,10 @@ func validateArtifacts(as []BuildArtifact) error {
 		if a.Repo == "" || a.Ecosystem == "" || a.Name == "" || a.Tag != "" && a.Ecosystem != "oci" {
 			return &BuildArtifactError{i, invalid("repository, format and name are required, and only an image has a tag")}
 		}
-		if err := checkStorable("artifact", "repository", a.Repo, "format", a.Ecosystem, "name", a.Name, "version", a.Version, "tag", a.Tag); err != nil {
+		if len(a.Module) > MaxBuildDetailBytes {
+			return &BuildArtifactError{i, invalid("the module has more than %d bytes", MaxBuildDetailBytes)}
+		}
+		if err := checkStorable("artifact", "repository", a.Repo, "format", a.Ecosystem, "name", a.Name, "version", a.Version, "tag", a.Tag, "module", a.Module); err != nil {
 			return &BuildArtifactError{i, err}
 		}
 	}
