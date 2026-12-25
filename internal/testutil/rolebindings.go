@@ -14,7 +14,25 @@ import (
 // foreign key has it in Postgres.
 type roleBindings struct {
 	nextID int64
-	list   []meta.RoleBinding // By ID.
+	list   []meta.RoleBinding // By ID. Actions are filled in when read.
+}
+
+// read returns b as a read returns it: with its custom role's actions as
+// they are now, and a scope of the caller's own. Call with users.mu held.
+func (x *users) read(b meta.RoleBinding) meta.RoleBinding {
+	b.Actions, b.Scope = 0, b.Scope.Clone()
+	if r := x.roles.get(string(b.Role)); r != nil {
+		b.Actions = r.Actions
+	}
+	return b
+}
+
+// readAll is read for each of bs.
+func (x *users) readAll(bs []meta.RoleBinding) []meta.RoleBinding {
+	for i := range bs {
+		bs[i] = x.read(bs[i])
+	}
+	return bs
 }
 
 // where returns the bindings match selects, never nil.
@@ -46,8 +64,16 @@ func (s *Store) CreateRoleBinding(_ context.Context, b meta.RoleBinding) (meta.R
 	s.users.mu.Lock()
 	defer s.users.mu.Unlock()
 	x := &s.users.bindings
-	if slices.ContainsFunc(x.list, func(o meta.RoleBinding) bool { return o.Subject == b.Subject && o.Repository == b.Repository }) {
+	if b.Scope == nil && slices.ContainsFunc(x.list, func(o meta.RoleBinding) bool {
+		return o.Scope == nil && o.Subject == b.Subject && o.Repository == b.Repository
+	}) {
 		return meta.RoleBinding{}, fmt.Errorf("create role binding on %q: %w", b.Repository, meta.ErrConflict)
+	}
+	if !b.Role.Valid() && s.users.roles.get(string(b.Role)) == nil {
+		return meta.RoleBinding{}, fmt.Errorf("create role binding on %q: no custom role %q: %w", b.Repository, b.Role, meta.ErrInvalid)
+	}
+	if b.Subject.GroupID != 0 && s.users.groups.get(b.Subject.GroupID) == nil {
+		return meta.RoleBinding{}, notFound("create role binding: user group %d", b.Subject.GroupID)
 	}
 	if u := s.users.get(b.Subject.UserID); b.Subject.UserID != 0 && (u == nil || u.Deleted()) {
 		return meta.RoleBinding{}, userNotFound(b.Subject.UserID)
@@ -56,9 +82,9 @@ func (s *Store) CreateRoleBinding(_ context.Context, b meta.RoleBinding) (meta.R
 		return meta.RoleBinding{}, notFound("create role binding: runtime repository %q", b.Repository)
 	}
 	x.nextID++
-	b.ID, b.CreatedAt = x.nextID, dbTime(b.CreatedAt)
+	b.ID, b.CreatedAt, b.Actions, b.Scope = x.nextID, dbTime(b.CreatedAt), 0, b.Scope.Clone()
 	x.list = append(x.list, b)
-	return b, nil
+	return s.users.read(b), nil
 }
 
 // GetRoleBinding implements meta.RoleBindings.
@@ -67,7 +93,7 @@ func (s *Store) GetRoleBinding(_ context.Context, id int64) (meta.RoleBinding, e
 	defer s.users.mu.Unlock()
 	for _, b := range s.users.bindings.list {
 		if b.ID == id {
-			return b, nil
+			return s.users.read(b), nil
 		}
 	}
 	return meta.RoleBinding{}, notFound("role binding %d", id)
@@ -83,9 +109,9 @@ func (s *Store) ListRoleBindings(_ context.Context, f meta.RoleBindingFilter) ([
 	out := s.users.bindings.where(func(b meta.RoleBinding) bool {
 		return b.ID > f.After && (f.Repository == "" || b.Repository == f.Repository) &&
 			(f.Source == "" || b.Source == f.Source) && (f.Subject == meta.RoleSubject{} || b.Subject == f.Subject) &&
-			(f.ClaimValue == "" || b.Subject.ClaimValue == f.ClaimValue)
+			(f.ClaimValue == "" || b.Subject.ClaimValue == f.ClaimValue) && (f.Role == "" || b.Role == f.Role)
 	})
-	return out[:min(len(out), f.Limit)], nil
+	return s.users.readAll(out[:min(len(out), f.Limit)]), nil
 }
 
 // ListUserRoleBindings implements meta.RoleBindings.
@@ -96,21 +122,24 @@ func (s *Store) ListUserRoleBindings(_ context.Context, userID int64) ([]meta.Ro
 	if u == nil {
 		return []meta.RoleBinding{}, nil
 	}
-	return s.users.bindingsOf(*u), nil
+	return s.users.readAll(s.users.bindingsOf(*u)), nil
 }
 
 // SetRoleBindingRole implements meta.RoleBindings.
 func (s *Store) SetRoleBindingRole(_ context.Context, id int64, role meta.RepositoryRole) (meta.RoleBinding, meta.RepositoryRole, error) {
-	if !role.Valid() {
+	if !role.Valid() && !meta.ValidRoleName(string(role)) {
 		return meta.RoleBinding{}, "", fmt.Errorf("role binding %d: role %q: %w", id, role, meta.ErrInvalid)
 	}
 	s.users.mu.Lock()
 	defer s.users.mu.Unlock()
 	for i := range s.users.bindings.list {
 		if b := &s.users.bindings.list[i]; b.ID == id {
+			if !role.Valid() && s.users.roles.get(string(role)) == nil {
+				return meta.RoleBinding{}, "", fmt.Errorf("role binding %d: no custom role %q: %w", id, role, meta.ErrInvalid)
+			}
 			was := b.Role
 			b.Role = role
-			return *b, was, nil
+			return s.users.read(*b), was, nil
 		}
 	}
 	return meta.RoleBinding{}, "", notFound("set role of role binding %d", id)
@@ -123,6 +152,7 @@ func (s *Store) DeleteRoleBinding(_ context.Context, id int64) (meta.RoleBinding
 	x := &s.users.bindings
 	for i, b := range x.list {
 		if b.ID == id {
+			b = s.users.read(b)
 			x.list = slices.Delete(x.list, i, i+1)
 			return b, nil
 		}
@@ -132,7 +162,7 @@ func (s *Store) DeleteRoleBinding(_ context.Context, id int64) (meta.RoleBinding
 
 // CountRoleBindings implements meta.RoleBindings.
 func (s *Store) CountRoleBindings(_ context.Context, source meta.RepositorySource, repository string) (int64, error) {
-	if source != meta.RepositoryInFile && source != meta.RepositoryAtRuntime || !storableAll(repository) {
+	if source != meta.RepositoryInFile && source != meta.RepositoryAtRuntime && source != meta.RepositoryPatterns || !storableAll(repository) {
 		return 0, fmt.Errorf("count role bindings: %w", meta.ErrInvalid)
 	}
 	s.users.mu.Lock()
@@ -143,14 +173,20 @@ func (s *Store) CountRoleBindings(_ context.Context, source meta.RepositorySourc
 }
 
 // bound returns what u's bindings give. Call with mu held.
-func (x *users) bound(u meta.User) meta.BoundRoles { return meta.NewBoundRoles(x.bindingsOf(u)) }
+func (x *users) bound(u meta.User) meta.BoundRoles {
+	return meta.NewBoundRoles(x.readAll(x.bindingsOf(u)))
+}
 
 // bindingsOf returns the bindings that count for u. Call with mu held.
 func (x *users) bindingsOf(u meta.User) []meta.RoleBinding {
 	current := !u.ClaimsAsOf.IsZero() && u.ClaimsAsOf.Equal(u.LastSignInAt)
+	in := x.groupsOf(u)
 	return x.bindings.where(func(b meta.RoleBinding) bool {
-		if b.Subject.UserID != 0 {
+		switch {
+		case b.Subject.UserID != 0:
 			return b.Subject.UserID == u.ID
+		case b.Subject.GroupID != 0:
+			return in[b.Subject.GroupID]
 		}
 		return current && u.Issuer == b.Subject.Issuer && slices.Contains(u.ClaimValues, b.Subject.ClaimValue)
 	})
@@ -177,10 +213,26 @@ func (s *Store) SignInRoles(_ context.Context, issuer, subject string, values []
 			id = u.ID
 		}
 	}
-	return meta.NewSignInRoles(s.users.bindings.where(func(b meta.RoleBinding) bool {
-		if b.Subject.UserID != 0 {
+	in := map[int64]bool{}
+	var mapped []string
+	for _, g := range s.users.groups.list {
+		if _, ok := g.members[id]; ok {
+			in[g.ID] = true
+		}
+		for _, m := range g.Mappings {
+			if m.Issuer == issuer && slices.Contains(values, m.ClaimValue) {
+				in[g.ID] = true
+				mapped = append(mapped, m.ClaimValue)
+			}
+		}
+	}
+	return meta.NewMappedSignInRoles(s.users.readAll(s.users.bindings.where(func(b meta.RoleBinding) bool {
+		switch {
+		case b.Subject.UserID != 0:
 			return b.Subject.UserID == id
+		case b.Subject.GroupID != 0:
+			return in[b.Subject.GroupID]
 		}
 		return b.Subject.Issuer == issuer && slices.Contains(values, b.Subject.ClaimValue)
-	})), nil
+	})), mapped), nil
 }
