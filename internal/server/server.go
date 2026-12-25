@@ -135,6 +135,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
 	"github.com/stowhouse/stowhouse/internal/format/oci"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
@@ -202,6 +203,7 @@ var formats = map[string]format.Format{
 	config.FormatComposer:  composer.Format{},
 	config.FormatConan:     conan.Format{},
 	config.FormatAPK:       apk.Format{},
+	config.FormatPub:       pub.Format{},
 	config.FormatNuGet:     nuget.Format{},
 }
 
@@ -897,6 +899,9 @@ func (s *Server) mount(repo config.Repository, h http.Handler) (outer, member ht
 	}
 	if repo.Format == config.FormatComposer && repo.Type == config.TypeGroup {
 		guarded = s.readsAudit(repo.Name, guarded, h, composer.IsAudit)
+	}
+	if repo.Format == config.FormatPub {
+		guarded = pub.Challenge(guarded) // the 401 that `dart pub` prints
 	}
 	if repo.Format == config.FormatNuGet && repo.Type != config.TypeProxy {
 		guarded = nuget.APIKey(guarded) // the key is the credential the guard reads
