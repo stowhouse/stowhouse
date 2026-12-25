@@ -1762,6 +1762,13 @@ admins only.
 - **Audit.** `custom_role_create`, `custom_role_update`, `custom_role_delete`,
   `user_group_create`, `user_group_update`, `user_group_delete`,
   `user_group_member_add` and `user_group_member_remove`.
+- **Provisioned by SCIM.** With `scim.enabled` (ADR 0141; setup in
+  docs/operations.md, "Provisioning with SCIM") users and user groups that an
+  identity provider pushed carry a *SCIM* badge in the lists. A provisioned
+  user's page names the client and says that the provider decides whether
+  they are active. A provisioned group's page shows its name and members
+  without the forms to change them, and without *Delete* while its client is
+  configured; *Give this group a role* works as on any group.
 
 ## Admin API
 
@@ -1840,7 +1847,7 @@ on any replica sees a write at once.
 | `GET /api/v1/federation/{name}/history?limit=` | any | Change records, newest first, each with `action` (`create`, `update`, `delete`), `actor`, `time` and `config` |
 | `GET /api/v1/export/federation` | admin | Runtime federation rules as an `auth: federation:` YAML block, as an attachment named `federation.yaml` |
 | `DELETE /api/v1/tokens/{name}` | admin | Revoke it: refused at once by this replica and within `runtime_repositories.poll_interval` by the others. 200 with the record, also when it was already revoked; 404 if unknown With `auth.repository_roles` on, a session revokes its user's own too; another's is 404. |
-| `GET /api/v1/users?deleted=&after=&limit=` | admin | Users by id, disabled ones included (ADR 0062): `id`, `kind` (`local` or `sso`), `username` or `issuer` and `subject`, `role`, `display_name`, `email`, `must_change_password`, `password_changed_at` (local users), `mfa_enrolled_at`, `created_at`, `last_sign_in_at`, `disabled_at`, `disabled`, `deleted_at`. Deleted users only with `deleted=true`. Never a password hash or the lockout state. Pass `next_after` as `after`. Viewers get 403: the list names every person who signs in |
+| `GET /api/v1/users?deleted=&after=&limit=` | admin | Users by id, disabled ones included (ADR 0062): `id`, `kind` (`local` or `sso`), `username` or `issuer` and `subject`, `role`, `display_name`, `email`, `must_change_password`, `password_changed_at` (local users), `mfa_enrolled_at`, `created_at`, `last_sign_in_at`, `disabled_at`, `disabled`, `deleted_at`, and `provisioned_by` for a user a SCIM client provisioned (ADR 0141). Deleted users only with `deleted=true`. Never a password hash or the lockout state. Pass `next_after` as `after`. Viewers get 403: the list names every person who signs in |
 | `POST /api/v1/users` | admin | Create a local user (ADR 0071): `{"username", "role", "password"}` and optionally `"display_name"`, `"email"`. The password must be changed at the first sign-in and is never returned. Audited as `user_create`. 201 with `Location`; 409 `exists` for a username anyone has or had, `disabled` with `ui.local_users.enabled` off; 503 `busy` when too many passwords are being hashed |
 | `GET /api/v1/users/{id}` | admin | One user, deleted ones too; 404 if unknown |
 | `PUT /api/v1/users/{id}/role` | admin | `{"role": "admin"}`, `viewer` or `none` (with `auth.repository_roles.enabled`), for a local user: ends their sessions, keeps their tokens, capped by the new role. Audited as `user_role_change`. 200 with the user; 409 `unsupported` for an SSO user, `last_admin` |
@@ -1863,7 +1870,7 @@ on any replica sees a write at once.
 | `POST /api/v1/roles` | admin | Create a custom role: `{"name", "description", "actions"}`, actions among `read`, `write`, `annotate`, `promote`, `delete`, `audit`. Audited as `custom_role_create`. 201; 400 for a name that is taken by a built-in or global role, no `read`, or `write` without `annotate` and `promote`; 409 `exists`, `disabled` with the key off |
 | `PUT /api/v1/roles/{name}` | admin | Change its `description` and `actions`; every binding that names it follows at once. Audited as `custom_role_update`. 400 for a built-in role |
 | `DELETE /api/v1/roles/{name}` | admin | Delete it, also with the key off. Audited as `custom_role_delete`. 204; 409 `in_use` while a binding names it |
-| `GET /api/v1/user-groups?name=&external_id=&after=&limit=`, `GET /api/v1/user-groups/{id}` | admin | Groups of users by id: `id`, `name`, `description`, `external_id`, `mappings` (`issuer`, `claim_value`), `members` (how many were added) |
+| `GET /api/v1/user-groups?name=&external_id=&after=&limit=`, `GET /api/v1/user-groups/{id}` | admin | Groups of users by id: `id`, `name`, `description`, `external_id`, `mappings` (`issuer`, `claim_value`), `members` (how many were added), and `managed_by` for a group a SCIM client made (ADR 0141): changing it, its members, or deleting it while the client is configured is 409 `read_only` |
 | `POST /api/v1/user-groups`, `PUT /api/v1/user-groups/{id}` | admin | Create one, or replace everything but its members: `{"name", "description", "external_id", "mappings"}`. Audited as `user_group_create` and `user_group_update`. 409 `exists` for a name or external id that is taken, `disabled` with the key off |
 | `DELETE /api/v1/user-groups/{id}` | admin | Delete it with its members and the role bindings on it, also with the key off. Audited as `user_group_delete`. 204 |
 | `GET /api/v1/user-groups/{id}/members?after=&limit=` | admin | The users added to it, by user id |

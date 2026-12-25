@@ -52,7 +52,7 @@ Written against the code at v0.9.2: `internal/session` (sign-in, sessions),
 | 21 | Admin reset | R | An admin who sets a user's password can act as them | Audited as an admin acting on that user; one-time password only, change forced; the password is in no log, answer or audit row, and the command line takes it from stdin or a file only |
 | 22 | Logs | I/T | A failed username as typed is a password in the wrong box, or a log-injection payload | Log the client and a hash of the username, never the text; the audit log has not even the hash (ADR 0085) |
 | 23 | SSO | S | Issuer strings that differ by a trailing slash create duplicate users | Compare exactly as configured; an upgrade note says changing the issuer makes new users |
-| 24 | SSO | E | A leaver never signs in again, so their row keeps the old role and their personal tokens keep working | A sign-in with no matching role disables the row and revokes their tokens (Entra group overage, where the role is unknown, only refuses); personal tokens expire after N days without an owner sign-in; real deprovisioning needs SCIM (out of scope, stated) |
+| 24 | SSO | E | A leaver never signs in again, so their row keeps the old role and their personal tokens keep working | A sign-in with no matching role disables the row and revokes their tokens (Entra group overage, where the role is unknown, only refuses); personal tokens expire after N days without an owner sign-in; real deprovisioning is SCIM (ADR 0141, off by default): the identity provider deactivates the user, which ends their sessions at the next request and revokes their tokens within one poll; a provisioned user is refused but not disabled by such a sign-in |
 | 25 | Rollout | E | Tokens minted by an old replica have no owner and escape revoke-all | Finish the rollout before relying on revoke-all |
 | 26 | Sessions | T | Disable matched sessions by `subject`, and a local username equals an SSO subject | `sessions.user_id`; local principals are `local:<username>` |
 | 27 | User management | D | The last admin is disabled, deleted or demoted, or two admins remove each other at once | Refused in one transaction that locks every admin who can sign in (ADR 0071); a sign-in the identity provider gives no role is exempt |
@@ -216,9 +216,27 @@ secrets.
 | D | Expiry shuts out the last admin, or everybody at once | An expired password signs in to be changed; existing ones count from the migration |
 | E | A thief with an expired password changes it | Possible, as with one that has not expired. A second factor stops it: the code comes first |
 
+## SCIM provisioning (ADR 0141)
+
+Off by default. An identity provider's client creates, changes and deactivates
+users of its issuer and manages groups, with a token whose only scope is `scim`.
+
+| STRIDE | Threat | Mitigation |
+|---|---|---|
+| E | The provisioning token is used as an admin token, or an admin token as a provisioning one | The scope is not part of `admin` and opens nothing but `/scim/v2`; an admin, repository or personal token is answered 403 there; the configuration and the admin API refuse a token that mixes the scope with another |
+| E | A stolen provisioning token makes an admin | SCIM sets no role and no password and creates no local user; the global role comes from the provider's groups at sign-in; no role binding gives `admin` |
+| E | A client takes over somebody else's user or group | It sees only users of its own issuer that were provisioned, and groups it made; everything else is 404, and the name or external ID of a group made by hand is 409 |
+| S | A user is provisioned so that an attacker signs in as them | The row is keyed by the configured issuer and the subject; the attribute that is the subject cannot change after creation; who signs in is still decided by the identity provider |
+| D | A stolen or misconfigured client deactivates everybody, the last admin included | **Not** stopped: the provider is believed. Limit the token to the provider's addresses, keep a break-glass local admin or admin token, alert on `user_disable` by `scim:*` |
+| E | A deactivated person keeps working | Sessions are refused at the next request on every replica; personal tokens at once on the replica that handled the request and within `runtime_repositories.poll_interval` on the others |
+| E | An admin disables a provisioned user and the provider enables them again | **Not** stopped: the client's `active: true` wins. Remove the person at the provider; the user's page says so |
+| I | The endpoint tells a caller about users, tokens or passwords | Every route needs the token; answers hold what the client sent, an id and `active`; a `password` attribute is ignored, never stored, logged or returned |
+| D | Large or malformed requests | 1 MiB a body, 10 000 members a request, filters bounded in length and depth and fuzzed, the failure budget and request limits of every token endpoint |
+| R | Nobody can say who provisioned or removed a person | Every change is an audit event with principal `scim:<client>` |
+
 ## Out of scope here
 
-SCIM and group sync (user groups have an id and an external id for it, ADR 0139), WebAuthn for local users (a follow-up of ADR 0120),
+WebAuthn for local users (a follow-up of ADR 0120),
 passwordless local accounts.
 
 ## Residual risks the ADR must state

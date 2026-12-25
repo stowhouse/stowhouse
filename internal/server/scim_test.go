@@ -487,7 +487,7 @@ func TestSCIMUsers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		local, err := w.store.CreateLocalUser(ctx, meta.User{Kind: meta.UserLocal, Username: "root", Role: meta.UserRoleAdmin, PasswordHash: "$argon2id$x", CreatedAt: time.Now()})
+		local, err := w.store.CreateLocalUser(ctx, meta.User{Kind: meta.UserLocal, Username: "root", Role: meta.UserRoleAdmin, PasswordHash: "$argon2id$x", CreatedAt: time.Now()}) //nolint:gosec // No password: a marker that must stay.
 		if err != nil {
 			t.Fatal(err)
 		}
