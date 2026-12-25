@@ -361,9 +361,13 @@ func (k *Keyring) VerifySHA512(data, sig []byte) error {
 // SignSHA512 returns the PKCS#1 v1.5 signature of the SHA-512 of data.
 func (s *Signer) SignSHA512(data []byte) ([]byte, error) {
 	sum := sha512.Sum512(data)
-	sig, err := rsa.SignPKCS1v15(nil, s.key, crypto.SHA512, sum[:])
+	sig, err := s.key.Sign(nil, sum[:], crypto.SHA512)
 	if err != nil {
 		return nil, fmt.Errorf("apksign: signing: %w", err)
+	}
+	// As in Sign: the only check of a key held elsewhere.
+	if rsa.VerifyPKCS1v15(s.pub, crypto.SHA512, sum[:], sig) != nil {
+		return nil, fmt.Errorf("apksign: signing: %w: the signature made does not verify with the key", ErrSigningKey)
 	}
 	return sig, nil
 }
