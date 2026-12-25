@@ -87,6 +87,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return artifactCmd(args[1:], stdin, stdout, stderr)
 	case "release":
 		return releaseCmd(args[1:], stdin, stdout, stderr)
+	case "build":
+		return buildCmd(args[1:], stdin, stdout, stderr)
 	case "trash":
 		return trashCmd(args[1:], stdin, stdout, stderr)
 	case "sandbox":
@@ -186,11 +188,15 @@ Commands:
                 speak the Model Context Protocol on stdin and stdout, for an
                 agent that asks a running server whether versions are
                 allowed and which one is instead; it only reads
-  artifact put | get | ls | rm | search | promote -url URL ...
+  artifact put | get | ls | rm | search | query | props | promote -url URL ...
                 upload, download, list, delete, find and promote files on a
-                running server, by path or pattern, with a token from the
-                environment, a file or stdin; run "stowhouse artifact" for
-                the usage
+                running server, by path, pattern or query, with a token from
+                the environment, a file or stdin; run "stowhouse artifact"
+                for the usage
+  build publish | show | diff | promote | import -url URL ...
+                record what a CI run published, used and ran on, compare and
+                promote builds, and import a JFrog Build Info document; run
+                "stowhouse build" for the usage
   release create | ls | show | promote | manifest | verify -url URL ...
                 name versions that belong together on a running server,
                 promote all of them or none, and check a release's signed

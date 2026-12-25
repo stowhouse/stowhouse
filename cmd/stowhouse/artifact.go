@@ -79,6 +79,7 @@ type artifactOptions struct {
 	files                    bool
 	toPath                   string
 	queried                  queryOptions
+	build                    buildOptions
 	release                  releaseOptions
 	trash                    trashOptions
 	sandbox                  sandboxOptions
@@ -151,6 +152,7 @@ type artifactRun struct {
 	artifactOptions
 	c              *client.Client
 	token          string
+	stdin          io.Reader
 	stdout, stderr io.Writer
 }
 
@@ -187,7 +189,7 @@ func (cc clientCommands) main(args []string, stdin io.Reader, stdout, stderr io.
 		fmt.Fprintf(stderr, "stowhouse: unknown %s command %q\n%s", cc.name, args[0], cc.usage)
 		return 2
 	}
-	r := &artifactRun{stdout: stdout, stderr: stderr}
+	r := &artifactRun{stdin: stdin, stdout: stdout, stderr: stderr}
 	r.parallel = client.DefaultParallel
 	fs := flag.NewFlagSet("stowhouse "+cc.name+" "+args[0], flag.ContinueOnError)
 	fs.SetOutput(stderr)
