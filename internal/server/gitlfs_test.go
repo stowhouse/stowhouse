@@ -139,8 +139,9 @@ type gitlfsBatch struct {
 	}
 }
 
-// batch sends a batch request for the objects, given as oid, size pairs.
-func (w *gitlfsWorld) batch(status int, project, token, op string, objects ...any) gitlfsBatch {
+// batch sends a batch request for the objects, given as oid, size pairs,
+// which must be answered 200.
+func (w *gitlfsWorld) batch(project, token, op string, objects ...any) gitlfsBatch {
 	w.t.Helper()
 	var list []string
 	for i := 0; i+1 < len(objects); i += 2 {
@@ -148,11 +149,9 @@ func (w *gitlfsWorld) batch(status int, project, token, op string, objects ...an
 	}
 	body := fmt.Sprintf(`{"operation":%q,"transfers":["basic"],"objects":[%s],"hash_algo":"sha256"}`, op, strings.Join(list, ","))
 	var out gitlfsBatch
-	b := w.want(status, http.MethodPost, project+"/objects/batch", token, body)
-	if status == http.StatusOK {
-		if err := json.Unmarshal(b, &out); err != nil {
-			w.t.Fatalf("batch response %s: %v", b, err)
-		}
+	b := w.want(http.StatusOK, http.MethodPost, project+"/objects/batch", token, body)
+	if err := json.Unmarshal(b, &out); err != nil {
+		w.t.Fatalf("batch response %s: %v", b, err)
 	}
 	return out
 }
@@ -165,7 +164,7 @@ func TestGitLFSObjects(t *testing.T) {
 
 	// An upload batch: where to send the object, and where to verify it.
 	// The links are absolute, from server.base_url.
-	up := w.batch(200, "lfs/acme/app", "writer", "upload", oid, len(data))
+	up := w.batch("lfs/acme/app", "writer", "upload", oid, len(data))
 	const base = "https://stow.example/base/repository/lfs/acme/app/objects/"
 	if up.Transfer != "basic" || up.HashAlgo != "sha256" || len(up.Objects) != 1 || up.Objects[0].Error != nil ||
 		up.Objects[0].Actions["upload"].Href != base+oid || up.Objects[0].Actions["verify"].Href != base+oid+"/verify" ||
@@ -173,7 +172,7 @@ func TestGitLFSObjects(t *testing.T) {
 		t.Fatalf("upload batch = %+v", up)
 	}
 	// The endpoint git-lfs derives from a remote is the same project.
-	if got := w.batch(200, "lfs/acme/app.git/info/lfs", "writer", "upload", oid, len(data)); got.Objects[0].Actions["upload"].Href != base+oid {
+	if got := w.batch("lfs/acme/app.git/info/lfs", "writer", "upload", oid, len(data)); got.Objects[0].Actions["upload"].Href != base+oid {
 		t.Errorf("batch at .git/info/lfs = %+v", got)
 	}
 	// Content that is not the object's is stored nowhere.
@@ -186,12 +185,12 @@ func TestGitLFSObjects(t *testing.T) {
 	w.want(422, http.MethodPost, "lfs/acme/app/objects/"+oid+"/verify", "writer", fmt.Sprintf(`{"oid":%q,"size":%d}`, otherOID, len(other)))
 	// Again is fine, and sends nothing: the object is its content.
 	w.want(200, http.MethodPut, "lfs/acme/app/objects/"+oid, "writer", data)
-	if got := w.batch(200, "lfs/acme/app", "writer", "upload", oid, len(data)); len(got.Objects) != 1 || len(got.Objects[0].Actions) != 0 || got.Objects[0].Error != nil {
+	if got := w.batch("lfs/acme/app", "writer", "upload", oid, len(data)); len(got.Objects) != 1 || len(got.Objects[0].Actions) != 0 || got.Objects[0].Error != nil {
 		t.Errorf("upload batch of a stored object = %+v", got)
 	}
 
 	// A download batch, which a token that only reads may send.
-	down := w.batch(200, "lfs/acme/app", "reader", "download", oid, len(data), absent, 3, oid, 7, "nonsense", 1)
+	down := w.batch("lfs/acme/app", "reader", "download", oid, len(data), absent, 3, oid, 7, "nonsense", 1)
 	if len(down.Objects) != 4 || down.Objects[0].Actions["download"].Href != base+oid ||
 		down.Objects[1].Error == nil || down.Objects[1].Error.Code != 404 ||
 		down.Objects[2].Error == nil || down.Objects[2].Error.Code != 422 ||
@@ -211,7 +210,7 @@ func TestGitLFSObjects(t *testing.T) {
 	// store holds.
 	w.want(404, http.MethodGet, "lfs/acme/other/objects/"+oid, "reader", nil)
 	w.want(404, http.MethodGet, "lfs-open/acme/app/objects/"+oid, "", nil)
-	if got := w.batch(200, "lfs/acme/other", "reader", "download", oid, len(data)); got.Objects[0].Error == nil || got.Objects[0].Error.Code != 404 {
+	if got := w.batch("lfs/acme/other", "reader", "download", oid, len(data)); got.Objects[0].Error == nil || got.Objects[0].Error.Code != 404 {
 		t.Errorf("download batch in another project = %+v", got)
 	}
 	w.want(404, http.MethodPost, "lfs/acme/other/objects/"+oid+"/verify", "writer", fmt.Sprintf(`{"oid":%q,"size":%d}`, oid, len(data)))
@@ -228,7 +227,7 @@ func TestGitLFSObjects(t *testing.T) {
 	w.want(404, http.MethodGet, "lfs/acme/app/objects/"+otherOID, "reader", nil)
 	w.want(404, http.MethodGet, "lfs/acme/app/objects/"+otherOID, "reader", nil, "Range", "bytes=0-3")
 	w.want(404, http.MethodPost, "lfs/acme/app/objects/"+otherOID+"/verify", "writer", fmt.Sprintf(`{"oid":%q,"size":%d}`, otherOID, len(data)))
-	if got := w.batch(200, "lfs/acme/app", "reader", "download", otherOID, len(data)); got.Objects[0].Error == nil || got.Objects[0].Error.Code != 404 {
+	if got := w.batch("lfs/acme/app", "reader", "download", otherOID, len(data)); got.Objects[0].Error == nil || got.Objects[0].Error.Code != 404 {
 		t.Errorf("download batch of a planted file = %+v", got)
 	}
 
@@ -289,7 +288,7 @@ func TestGitLFSRefusals(t *testing.T) {
 	// Limits: the upload limit per object, the quota for the batch and
 	// for each upload.
 	big := []byte(strings.Repeat("y", 1001))
-	got := w.batch(200, "lfs/acme/app", "writer", "upload", gitlfsOID(big), len(big))
+	got := w.batch("lfs/acme/app", "writer", "upload", gitlfsOID(big), len(big))
 	if got.Objects[0].Error == nil || got.Objects[0].Error.Code != 413 || len(got.Objects[0].Actions) != 0 {
 		t.Errorf("batch of an object over the upload limit = %+v", got)
 	}

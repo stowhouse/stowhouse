@@ -67,7 +67,7 @@ func TestIsBatch(t *testing.T) {
 		{http.MethodPost, "/acme/app/objects/" + strings.Repeat("ab", 32) + "/verify", false},
 		{http.MethodPost, "/objects/batch", false},
 	} {
-		if got := IsBatch(httptest.NewRequest(c.method, "/", nil), c.rest); got != c.want {
+		if got := IsBatch(httptest.NewRequestWithContext(t.Context(), c.method, "/", nil), c.rest); got != c.want {
 			t.Errorf("IsBatch(%s %s) = %v", c.method, c.rest, got)
 		}
 	}

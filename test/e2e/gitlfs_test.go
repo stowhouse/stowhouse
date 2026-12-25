@@ -124,10 +124,10 @@ func TestExitGitLFS(t *testing.T) {
 	villain := []byte("villain pixels")
 	for name, data := range map[string][]byte{"art/hero.psd": hero, "art/villain.psd": villain, "README.md": []byte("# app\n")} {
 		p := filepath.Join(work, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, data, 0o644); err != nil {
+		if err := os.WriteFile(p, data, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -171,7 +171,7 @@ func TestExitGitLFS(t *testing.T) {
 		t.Errorf("git lfs fsck:\n%s", out)
 	}
 	// The reader pushes nothing and locks nothing.
-	if err := os.WriteFile(filepath.Join(clone, "art", "extra.psd"), []byte("extra"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(clone, "art", "extra.psd"), []byte("extra"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bob.git(clone, "add", ".")
