@@ -264,7 +264,8 @@ last download per version in the API and web UI (ADR 0081); audit events of
 sign-ins, refused sign-ins, lockouts and sign-outs (ADR 0085); sign-in with an LDAP
 or Active Directory account (ADR 0087) or by a header of a reverse proxy (ADR 0136) or with a SAML 2.0 identity provider (ADR 0138: no encrypted assertions, no single logout, not in the Helm chart yet); groups of
 users, custom roles made of single actions, and role bindings on a group, on patterns of
-repository names and on paths (ADR 0139; no projects); SCIM 2.0 provisioning of users and groups from an
+repository names and on paths (ADR 0139); projects with members, a quota and an administrator of their own who
+creates repositories within limits the file sets (ADR 0156: no project-level rules, no project webhooks); SCIM 2.0 provisioning of users and groups from an
 identity provider (ADR 0141: no bulk, no sort, no ETags); apt and
 rpm read gzip, bzip2, xz and zstd metadata and control archives.
 

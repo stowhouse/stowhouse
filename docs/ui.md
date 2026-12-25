@@ -1886,6 +1886,23 @@ admins only.
   without the forms to change them, and without *Delete* while its client is
   configured; *Give this group a role* works as on any group.
 
+## Projects
+
+With `projects.enabled` ([ADR 0156](adr/0156-projects-and-delegated-administration.md);
+[operations](operations.md#projects)) the navigation has *Projects* for admins,
+viewers and everyone who is in one. The list shows the projects the caller
+may see; an admin creates one there. A project's page shows its repositories
+with whom each is shared, and its usage against its quota. For the project's
+administrators and for admins it also has: a form for a new repository within
+the limits of `projects.repositories` (more settings through the API), the
+sharing of each repository, the members with their roles (user groups
+provisioned over SCIM or mapped from an identity provider's group are
+marked), role bindings on single repositories, the project's tokens (a new
+one is shown once), the settings and the project's own changes. Assigning an
+existing repository, the quota, the limit on repositories and deleting the
+project are for admins. Someone who administers no project and is no member
+gets 404 for it, as for a key that does not exist.
+
 ## Admin API
 
 JSON under `/api/v1/`, authenticated by the session cookie (browsers) or
@@ -1982,6 +1999,19 @@ on any replica sees a write at once.
 | `GET /api/v1/role-bindings/{id}` | admin | One binding; 404 if unknown |
 | `PUT /api/v1/role-bindings/{id}` | admin | Change its role in one step: `{"role": "publisher"}`. No `If-Match`. Audited as `role_binding_update`; the role it has already changes nothing. 200 with the binding; 409 `disabled` with the key off, `conflict` when its repository is gone; 404 if unknown |
 | `DELETE /api/v1/role-bindings/{id}` | admin | Delete it, also with the key off. Audited as `role_binding_delete`. 204; 404 if unknown |
+| `GET /api/v1/projects`, `GET /api/v1/projects/{key}` | signed in | Projects (ADR 0156), with `projects.enabled`; otherwise every route here answers 404. An admin and a viewer get all, everyone else those they are in. `key`, `name`, `description`, `quota_bytes`, `max_repositories`, `repositories`, `members`, `can_manage`. Someone outside a project gets 404 for it |
+| `POST /api/v1/projects`, `DELETE /api/v1/projects/{key}` | admin | Create one: `{"key", "name", "description", "quota_bytes", "max_repositories"}`; delete an empty one, which revokes its tokens (409 `in_use` with repositories). Audited as `project_create`, `project_delete` |
+| `PUT /api/v1/projects/{key}` | project admin | Change `name` and `description`; `quota_bytes` and `max_repositories` only count from an admin. Audited as `project_update` |
+| `PUT`, `DELETE /api/v1/projects/{key}/assignments/{name}` | admin | Put an existing repository into the project as it is named, or take it out. 409 if it is in a project, if the project is full, or while a group of another project uses a share of it |
+| `GET /api/v1/projects/{key}/repositories` | member | The project's repositories: `repository`, `source`, `format`, `type`, `shared_all`, `shared_with` |
+| `POST /api/v1/projects/{key}/repositories`, `GET`, `PUT`, `DELETE …/repositories/{name}` | project admin | A runtime repository of the project, with the body, `ETag` and `If-Match` of `/api/v1/repositories`. The name starts with `<key>-`. From a project's administrator, 400 for a format, type or upstream outside `projects.repositories`, for a policy that does not start with the required rules or drops a stored one, and for any setting that is an admin's |
+| `PUT /api/v1/projects/{key}/repositories/{name}/sharing` | project admin | `{"all": bool, "projects": [keys]}`: who else reads it. Audited as `project_repository_share` |
+| `GET`, `POST /api/v1/projects/{key}/members`, `PUT`, `DELETE …/members/{id}` | project admin | Members: `{"user_id" or "group_id", "role"}`, the role `admin`, a built-in or a custom one. Audited as `project_member_add`, `project_member_update`, `project_member_remove` |
+| `GET /api/v1/projects/{key}/groups` | project admin | The user groups a member or binding can name, with `managed_by` for one provisioned over SCIM and how many `mappings` it has |
+| `GET`, `POST /api/v1/projects/{key}/role-bindings`, `PUT`, `DELETE …/role-bindings/{id}` | project admin | Bindings on one repository of the project: `{"repository", "role", "user_id" or "group_id" or "claim_value"}`. 400 for patterns, paths and a repository that is not the project's; 404 for a binding that is not |
+| `GET`, `POST /api/v1/projects/{key}/tokens`, `DELETE …/tokens/{name}`, `POST …/tokens/{name}/rotate` | project admin | The project's tokens: `{"name": "<key>-…", "repositories": [names of the project], "scopes": [read, write, delete]}` |
+| `GET /api/v1/projects/{key}/usage` | member | `bytes`, `files`, `quota_bytes` and each repository's part |
+| `GET /api/v1/projects/{key}/audit?before=&limit=` | project admin | The project's own changes, newest first |
 | `GET /api/v1/roles`, `GET /api/v1/roles/{name}` | admin | The roles a binding can name (ADR 0139): `name`, `description`, `actions`, `built_in` |
 | `POST /api/v1/roles` | admin | Create a custom role: `{"name", "description", "actions"}`, actions among `read`, `write`, `annotate`, `promote`, `delete`, `audit`. Audited as `custom_role_create`. 201; 400 for a name that is taken by a built-in or global role, no `read`, or `write` without `annotate` and `promote`; 409 `exists`, `disabled` with the key off |
 | `PUT /api/v1/roles/{name}` | admin | Change its `description` and `actions`; every binding that names it follows at once. Audited as `custom_role_update`. 400 for a built-in role |
