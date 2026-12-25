@@ -730,6 +730,7 @@ type Store interface {
 	RoleBindings
 	CustomRoles
 	UserGroups
+	SCIM
 	Hosted
 	HostedProperties
 	HostedFolders

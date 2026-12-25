@@ -1398,6 +1398,8 @@ func Status(err error) Problem {
 		return Problem{Status: http.StatusConflict, Message: "a repository with that name already exists", Code: CodeExists}
 	case errors.Is(err, admin.ErrReplicated):
 		return Problem{Status: http.StatusConflict, Message: admin.ErrReplicated.Error(), Code: CodeReadOnly}
+	case errors.Is(err, admin.ErrUserGroupManaged):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrUserGroupManaged.Error(), Code: CodeReadOnly}
 	case errors.Is(err, admin.ErrReadOnly):
 		return Problem{Status: http.StatusConflict, Message: admin.ErrReadOnly.Error(), Code: CodeReadOnly}
 	case errors.Is(err, admin.ErrDisabled):

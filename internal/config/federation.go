@@ -197,6 +197,9 @@ func (v *validator) federation(c *Config) {
 		}
 		v.claims(p+".claims", r)
 		v.grants(p, Token{Repositories: r.Repositories, Scopes: r.Scopes, Paths: r.Paths, AllowedCIDRs: r.AllowedCIDRs}, c)
+		if j := slices.Index(r.Scopes, ScopeSCIM); j >= 0 {
+			v.add(fmt.Sprintf("%s.scopes[%d]", p, j), "%q is for a token a scim.clients entry names, not for a workload", ScopeSCIM)
+		}
 	}
 }
 

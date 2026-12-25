@@ -440,6 +440,13 @@ key scan.scanners[].name string
 key scan.scanners[].path string
 key scan.temp_dir string
 key scan.timeout duration
+key scim block
+key scim.clients list of struct
+key scim.clients[].issuer string
+key scim.clients[].name string
+key scim.clients[].subject_attribute string
+key scim.clients[].token string
+key scim.enabled bool
 key server block
 key server.access_log bool
 key server.access_log_probes bool

@@ -316,6 +316,9 @@ type Options struct {
 	// operations fail and a binding names neither.
 	CustomRoles meta.CustomRoles
 	UserGroups  meta.UserGroups
+	// SCIM stores what provisioning clients provision (ADR 0141). Nil:
+	// RoleBindings itself when it is such a store; else provisioning fails.
+	SCIM meta.SCIM
 }
 
 // PasswordHasher hashes a new password; *users.Hasher is one.
@@ -361,6 +364,7 @@ type Service struct {
 	// customRoles and groups are nil without roles.
 	customRoles meta.CustomRoles
 	groups      meta.UserGroups
+	scim        meta.SCIM
 }
 
 // New returns a Service for o.
@@ -386,6 +390,10 @@ func New(o Options) (*Service, error) {
 		}
 		if ug, ok := s.roles.(meta.UserGroups); ok && s.groups == nil {
 			s.groups = ug
+		}
+		s.scim = o.SCIM
+		if sc, ok := s.roles.(meta.SCIM); ok && s.scim == nil {
+			s.scim = sc
 		}
 	}
 	if s.now == nil {

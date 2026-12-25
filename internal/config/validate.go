@@ -84,6 +84,7 @@ func (c *Config) validate(v *validator) error {
 	v.metrics(&c.Metrics)
 	v.auth(c)
 	v.ui(c)
+	v.scim(c)
 	v.runtimeRepositories(&c.RuntimeRepositories, c)
 	v.upstreamCredentials(&c.UpstreamCredentials)
 	v.signingKeys(c)
@@ -1053,8 +1054,8 @@ func (v *validator) grants(p string, t Token, c *Config) {
 	for j, s := range t.Scopes {
 		sp := fmt.Sprintf("%s.scopes[%d]", p, j)
 		switch {
-		case s != ScopeRead && s != ScopeWrite && s != ScopeDelete && s != ScopeAdmin && s != ScopeViewer && s != ScopeReplicate:
-			v.add(sp, "must be %q, %q, %q, %q, %q or %q, got %q", ScopeRead, ScopeWrite, ScopeDelete, ScopeAdmin, ScopeViewer, ScopeReplicate, s)
+		case s != ScopeRead && s != ScopeWrite && s != ScopeDelete && s != ScopeAdmin && s != ScopeViewer && s != ScopeReplicate && s != ScopeSCIM:
+			v.add(sp, "must be %q, %q, %q, %q, %q, %q or %q, got %q", ScopeRead, ScopeWrite, ScopeDelete, ScopeAdmin, ScopeViewer, ScopeReplicate, ScopeSCIM, s)
 		case slices.Index(t.Scopes, s) < j:
 			v.add(sp, "%q is listed twice", s)
 		case s == ScopeAdmin && !t.AllRepositories():
@@ -1063,6 +1064,8 @@ func (v *validator) grants(p string, t Token, c *Config) {
 			v.add(sp, "%q reads every repository through the admin API, so repositories must be [\"*\"]", s)
 		case s == ScopeReplicate && len(t.Paths) > 0:
 			v.add(sp, "%q copies whole repositories, so the token may have no paths", s)
+		case s == ScopeSCIM && (len(t.Scopes) > 1 || !t.AllRepositories() || len(t.Paths) > 0):
+			v.add(sp, "%q is for an identity provider's provisioning client alone: it must be the token's only scope, with repositories [\"*\"] and no paths", s)
 		}
 	}
 	// The admin API ignores path patterns, so on an admin or viewer token

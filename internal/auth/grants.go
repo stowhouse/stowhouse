@@ -17,6 +17,7 @@ const (
 	scopeAdmin
 	scopeViewer
 	scopeReplicate
+	scopeSCIM
 )
 
 // newScopeSet returns the set of scopes (config.Scope*). A scope it does
@@ -37,6 +38,8 @@ func newScopeSet(scopes []string) scopeSet {
 			s |= scopeViewer
 		case config.ScopeReplicate:
 			s |= scopeReplicate
+		case config.ScopeSCIM:
+			s |= scopeSCIM
 		}
 	}
 	return s

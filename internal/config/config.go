@@ -269,6 +269,9 @@ type Config struct {
 	// MCP configures the Model Context Protocol endpoint (ADR 0133). Off by
 	// default.
 	MCP MCP `yaml:"mcp"`
+	// SCIM configures provisioning of users and groups by an identity
+	// provider (SCIM 2.0, ADR 0141). Off by default.
+	SCIM SCIM `yaml:"scim"`
 	// RuntimeRepositories lets the admin API add, change and remove
 	// repositories stored in the metadata store (ADR 0014). Off by default.
 	RuntimeRepositories RuntimeRepositories `yaml:"runtime_repositories"`
@@ -1290,6 +1293,11 @@ const (
 	// repository's read-time policy; read does not imply it. A token
 	// with it may have no path patterns.
 	ScopeReplicate = "replicate"
+	// ScopeSCIM grants the SCIM endpoint, /scim/v2 (ADR 0141), to the
+	// token a scim.clients entry names, and nothing else: it is a token's
+	// only scope, its repositories are ["*"] and it has no paths. No role
+	// gives it, so it is never a personal token's.
+	ScopeSCIM = "scim"
 )
 
 // WildcardRepositories is the Token.Repositories entry that grants every
@@ -1502,9 +1510,10 @@ type Token struct {
 	// grants nothing until a runtime repository of that name is created.
 	Repositories []string `yaml:"repositories"`
 	// Scopes are what the token may do: ScopeRead, ScopeWrite,
-	// ScopeDelete, ScopeAdmin, ScopeViewer and ScopeReplicate, each at
-	// most once. ScopeAdmin and ScopeViewer need Repositories ["*"];
-	// ScopeReplicate needs no Paths. Default [read].
+	// ScopeDelete, ScopeAdmin, ScopeViewer, ScopeReplicate and ScopeSCIM,
+	// each at most once. ScopeAdmin and ScopeViewer need Repositories
+	// ["*"]; ScopeReplicate needs no Paths; ScopeSCIM stands alone, with
+	// Repositories ["*"] and no Paths. Default [read].
 	Scopes []string `yaml:"scopes"`
 	// Paths, when not empty, limit the token to the packages and files
 	// whose repository-relative name matches one of these patterns (see

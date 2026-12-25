@@ -29,6 +29,8 @@ type users struct {
 	// 0139), which reads of a user's bindings join too.
 	roles  customRoles
 	groups userGroups
+	// scim are the attributes of the provisioned users (ADR 0141).
+	scim scimUsers
 }
 
 // get returns a pointer to the user of id, or nil. Call with mu held.
@@ -285,7 +287,8 @@ func (s *Store) DeleteUser(_ context.Context, id int64, at time.Time, g meta.Adm
 		u.PasswordHash = "!"
 	}
 	u.FailedAttempts, u.LockedUntil, u.ClaimValues, u.ClaimsAsOf = 0, time.Time{}, nil, time.Time{}
-	u.MFAEnrolledAt, u.PasswordChangedAt = time.Time{}, time.Time{}
+	u.MFAEnrolledAt, u.PasswordChangedAt, u.ProvisionedBy = time.Time{}, time.Time{}, ""
+	delete(s.users.scim, id)
 	s.mfa.remove(id)
 	x := &s.users.bindings
 	x.list = slices.DeleteFunc(x.list, func(b meta.RoleBinding) bool { return b.Subject.UserID == id })

@@ -210,6 +210,10 @@ type User struct {
 	// two differ; GetUserRoles applies that rule.
 	ClaimValues []string
 	ClaimsAsOf  time.Time
+	// ProvisionedBy is the provisioning client (scim.clients[].name) that
+	// provisioned an SSO user (ADR 0141); "" for one nobody provisioned,
+	// and for a deleted user.
+	ProvisionedBy string
 }
 
 // Disabled reports whether u is disabled.

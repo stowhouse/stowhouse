@@ -16,7 +16,7 @@ import (
 
 //nolint:gosec // Column names, not a credential.
 const userColumns = `id, kind, username, issuer, subject, password_hash, role, display_name, email,
-	must_change_password, failed_attempts, locked_until, created_at, last_sign_in_at, disabled_at, claim_values, claims_as_of, deleted_at, mfa_enrolled_at, password_changed_at`
+	must_change_password, failed_attempts, locked_until, created_at, last_sign_in_at, disabled_at, claim_values, claims_as_of, deleted_at, mfa_enrolled_at, password_changed_at, provisioned_by`
 
 func scanUser(row pgx.Row) (User, error) { return scanUserAnd(row) }
 
@@ -24,14 +24,15 @@ func scanUser(row pgx.Row) (User, error) { return scanUserAnd(row) }
 func scanUserAnd(row pgx.Row, more ...any) (User, error) {
 	var u User
 	var kind string
-	var username, issuer, subject, hash pgtype.Text
+	var username, issuer, subject, hash, provisioned pgtype.Text
 	var failed int32
 	var created time.Time
 	var locked, signIn, disabled, claims, deleted, mfa, password pgtype.Timestamptz
 	if err := row.Scan(append([]any{&u.ID, &kind, &username, &issuer, &subject, &hash, &u.Role, &u.DisplayName, &u.Email,
-		&u.MustChangePassword, &failed, &locked, &created, &signIn, &disabled, &u.ClaimValues, &claims, &deleted, &mfa, &password}, more...)...); err != nil {
+		&u.MustChangePassword, &failed, &locked, &created, &signIn, &disabled, &u.ClaimValues, &claims, &deleted, &mfa, &password, &provisioned}, more...)...); err != nil {
 		return User{}, err
 	}
+	u.ProvisionedBy = provisioned.String
 	u.Kind = UserKind(kind)
 	u.Username, u.Issuer, u.Subject, u.PasswordHash = username.String, issuer.String, subject.String, hash.String
 	u.FailedAttempts = int(failed)
@@ -352,9 +353,15 @@ func (s *Postgres) DeleteUser(ctx context.Context, id int64, at time.Time, g Adm
 		}
 		if out, err = scanUser(tx.QueryRow(ctx, `UPDATE users SET deleted_at = $2, disabled_at = COALESCE(disabled_at, $2),
 				role = 'none', password_hash = CASE WHEN kind = 'local' THEN $3 END, must_change_password = false,
-				failed_attempts = 0, locked_until = NULL, claim_values = NULL, claims_as_of = NULL, mfa_enrolled_at = NULL
+				failed_attempts = 0, locked_until = NULL, claim_values = NULL, claims_as_of = NULL, mfa_enrolled_at = NULL,
+				provisioned_by = NULL
 			WHERE id = $1 RETURNING `+userColumns, id, toDB(at), deletedPasswordHash)); err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
+		}
+		// No provisioning client sees the user any more (ADR 0141); one
+		// that provisions them again adopts the row.
+		if _, err := tx.Exec(ctx, `DELETE FROM scim_users WHERE user_id = $1`, id); err != nil {
+			return fmt.Errorf("meta: %s: provisioned attributes: %w", what, err)
 		}
 		if err := endSessions(ctx, tx, what, id); err != nil {
 			return err

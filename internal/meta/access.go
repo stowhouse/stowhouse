@@ -253,7 +253,12 @@ type UserGroup struct {
 	// ExternalID is the identifier a provisioning client knows the group
 	// by, or "". The store keeps it unique and does not interpret it.
 	ExternalID string
-	Mappings   []GroupMapping
+	// ManagedBy is the provisioning client (scim.clients[].name) that made
+	// the group and alone changes its name, external ID and members (ADR
+	// 0141); "" for a group an admin made. It is set at creation and never
+	// changes. A managed group has no mappings.
+	ManagedBy string
+	Mappings  []GroupMapping
 	// Members is how many users were added to the group. It does not
 	// count those a mapping covers. Set by the store.
 	Members   int
@@ -294,7 +299,8 @@ type UserGroups interface {
 	ListUserGroups(ctx context.Context, f UserGroupFilter) ([]UserGroup, error)
 	// UpdateUserGroup replaces the name, description, external ID and
 	// mappings of the group g.ID, sets UpdatedAt to at, and returns it.
-	// Members stay. Conflicts are as for CreateUserGroup.
+	// Members stay, and so does ManagedBy, whatever g's is. Conflicts are
+	// as for CreateUserGroup.
 	UpdateUserGroup(ctx context.Context, g UserGroup, at time.Time) (UserGroup, error)
 	// DeleteUserGroup removes a group with its members, its mappings and
 	// the role bindings on it, in one transaction, and returns it as it
@@ -343,6 +349,8 @@ func (g UserGroup) Validate() error {
 		return invalid("user group %q: creation time and creator are required", g.Name)
 	case len(g.Mappings) > MaxGroupMappings:
 		return invalid("user group %q: more than %d mappings", g.Name, MaxGroupMappings)
+	case g.ManagedBy != "" && len(g.Mappings) > 0:
+		return invalid("user group %q: a group a provisioning client manages has no mappings", g.Name)
 	}
 	for i, m := range g.Mappings {
 		if err := m.Validate(); err != nil {
@@ -352,7 +360,7 @@ func (g UserGroup) Validate() error {
 			return invalid("user group %q: mappings must be sorted and distinct", g.Name)
 		}
 	}
-	return checkStorable("user group", "description", g.Description, "external ID", g.ExternalID, "creator", g.CreatedBy)
+	return checkStorable("user group", "description", g.Description, "external ID", g.ExternalID, "creator", g.CreatedBy, "managing client", g.ManagedBy)
 }
 
 func compareMappings(a, b GroupMapping) int {

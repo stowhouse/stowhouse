@@ -921,7 +921,8 @@ func (m *Manager) demoteSSOUser(ctx context.Context, row meta.User) (meta.User, 
 // (Options.DisableUser). It does so for a disabled user too, whose tokens
 // may still work: v0.10.0 revoked none, and a revoke can have failed. It
 // goes on if the browser hangs up. It returns the user as they were, the
-// zero User if there is none.
+// zero User if there is none. A user that a provisioning client provisioned
+// and that is enabled is not disabled, only left without a global role.
 func (m *Manager) disableSSOUser(ctx context.Context, issuer, subject string) (meta.User, error) {
 	u, err := m.store.GetSSOUser(ctx, issuer, subject)
 	switch {
@@ -929,6 +930,17 @@ func (m *Manager) disableSSOUser(ctx context.Context, issuer, subject string) (m
 		return meta.User{}, nil
 	case err != nil:
 		return meta.User{}, err
+	}
+	if u.ProvisionedBy != "" && !u.Disabled() {
+		// A provisioning client says whether this person is active (ADR
+		// 0141), and it says they are: a sign-in before anybody gave them
+		// access must not end that. They lose the global role they had,
+		// as somebody whose bindings are not in effect does, and with no
+		// role and no binding their tokens do nothing.
+		m.log.LogAttrs(ctx, slog.LevelInfo, "sign-in: a provisioned user matches no admin or viewer group and no role binding; refused, not disabled",
+			slog.String("subject", subject), slog.Int64("user_id", u.ID), slog.String("provisioned_by", u.ProvisionedBy))
+		return m.store.UpsertSSOUser(context.WithoutCancel(ctx), meta.User{Issuer: issuer, Subject: subject, Role: meta.UserRoleNone,
+			DisplayName: u.DisplayName, Email: u.Email}, m.now())
 	}
 	if err := m.disable(context.WithoutCancel(ctx), u.ID); err != nil {
 		return meta.User{}, err

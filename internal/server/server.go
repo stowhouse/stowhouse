@@ -721,6 +721,7 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	s.mountAgentRuns(mux)
 	s.mountEvaluate(mux, evaluations)
 	s.mountMCP(mux)
+	s.mountSCIM(mux)
 	s.mountLatest(mux)
 	s.mountProfiles(mux)
 	s.mountProperties(mux)
