@@ -169,7 +169,7 @@ func (s *Postgres) ReplaceRecoveryCodes(ctx context.Context, userID int64, recov
 
 // deleteFactors deletes every second factor of the user id in tx.
 func deleteFactors(ctx context.Context, tx pgx.Tx, what string, id int64) error {
-	for _, table := range []string{"user_totp", "user_recovery_codes"} {
+	for _, table := range []string{"user_totp", "user_recovery_codes", "user_security_keys"} {
 		if _, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE user_id = $1`, id); err != nil {
 			return fmt.Errorf("meta: %s: %s: %w", what, table, err)
 		}

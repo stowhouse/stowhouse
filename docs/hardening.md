@@ -300,6 +300,33 @@ Prefer `ui.oidc`. If you use it:
 - Require multi-factor authentication at the proxy, and keep a local admin for
   when it is down.
 
+### Client certificates
+
+`server.tls.client_auth` ([operations.md](operations.md#client-certificates))
+lets a certificate stand in for a token, and with `ui.certificate_sign_in` for
+a person's sign-in.
+
+- **Give `ca_file` a private authority that issues client certificates only.**
+  Every certificate below an authority in the file verifies. With a public
+  authority there, or the one that issues your servers' certificates, anybody
+  who holds one of those is a client; only the extended key usage stands
+  between, and a certificate without that extension passes.
+- **Pin the authority in each rule** (`issuer_spki_sha256`) when the file has
+  more than one, so the authority for laptops cannot issue the build's name.
+- **Match the narrowest name.** A SPIFFE ID or a DNS name your authority issues
+  to one workload; `common_name` is free text in many authorities.
+- **Set `match` in `ui.certificate_sign_in`**, or every machine certificate is a
+  person's sign-in if its organization matches a group.
+- **Decide how a certificate ends** before one leaks: lifetimes of hours or
+  days, or `crl_file` with a job that replaces it well before the lists'
+  next update. A stale list refuses everybody.
+- **Do not end TLS in front of it and forward the certificate in a header.**
+  stowhouse reads no such header. Pass TLS through instead.
+- With `mode: require`, probes and the metrics scrape need certificates. It
+  shuts out clients without one before they can guess a token; it is not what
+  authorises anybody, the rules are.
+- A web session started with a certificate outlives it. Disable the user too.
+
 ### Local users and the bootstrap hash
 
 `ui.local_users.enabled` (default `false`) adds password sign-in. It is meant
@@ -328,7 +355,11 @@ If you need it:
 5. Turn on [two-step sign-in](ui.md#two-step-sign-in) and require it at least of
    admins (`ui.local_users.mfa`: `key_envs` and `required_for: admins`). Keep the key
    in a Secret, apart from the database's backups. Keep the break-glass admin's
-   recovery codes where the password is not.
+   recovery codes where the password is not. With
+   [security keys](ui.md#security-keys) on (`mfa.security_keys.enabled`), give the
+   admins a hardware key each: an answer of a key cannot be phished as a code can.
+   `user_verification: required` if a key left in a laptop should not be enough
+   beside the password.
 6. Leave `ui.local_users.password_max_age` off unless a rule you are bound by
    demands it: NIST SP 800-63B advises against periodic changes. An expired password
    still signs in, to be changed, so it does not shut out the break-glass admin.

@@ -36,6 +36,7 @@ var UserConformance = map[string]func(t *testing.T, s Store){
 	"MFARaces":               testMFARaces,
 	"MFASignIns":             testMFASignIns,
 	"MFAReseal":              testMFAReseal,
+	"SecurityKeys":           testSecurityKeys,
 	"RobotTokensByOwner":     testRobotTokensByOwner,
 	"RobotTokenMissingOwner": testRobotTokenMissingOwner,
 	"RobotTokenOwners":       testRobotTokenOwners,

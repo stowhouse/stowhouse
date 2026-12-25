@@ -414,6 +414,9 @@ type TLS struct {
 	// KeyFile is the absolute path of the certificate's PEM private key,
 	// not encrypted. Required; it may be the same file.
 	KeyFile string `yaml:"key_file"`
+	// ClientAuth asks clients for a certificate of their own (ADR 0142).
+	// Default: mode "off".
+	ClientAuth ClientAuth `yaml:"client_auth"`
 }
 
 // TrustedProxyPrefixes returns TrustedProxies parsed. It must only be called
@@ -1340,6 +1343,10 @@ type Auth struct {
 	// issue to workloads, presented wherever a token is accepted (ADR
 	// 0023). See FederationRule.
 	Federation []FederationRule `yaml:"federation,omitempty"`
+	// ClientCertificates grants clients that present a TLS client
+	// certificate what a token would hold (ADR 0142). It needs
+	// server.tls.client_auth. See CertificateRule.
+	ClientCertificates []CertificateRule `yaml:"client_certificates,omitempty"`
 	// TokenExchange lets a workload trade its platform token for a short
 	// stowhouse token (ADR 0023). Off unless its KeyFile is set.
 	TokenExchange TokenExchange `yaml:"token_exchange,omitempty"`
@@ -1582,6 +1589,10 @@ type UI struct {
 	// reverse proxy sets (ADR 0136). Off when the block is left out; when it
 	// is present it is validated and defaulted even if Enabled is false.
 	ProxySignIn *ProxySignIn `yaml:"proxy_sign_in,omitempty"`
+	// CertificateSignIn signs people in with the TLS client certificate
+	// their browser presents (ADR 0142). It needs server.tls.client_auth.
+	// Default nil.
+	CertificateSignIn *CertificateSignIn `yaml:"certificate_sign_in,omitempty"`
 }
 
 // BannerLevel is how urgent a Banner is.
@@ -1747,6 +1758,31 @@ type LocalMFA struct {
 	// "admins" (local users with the admin role) or "all" local users. Who
 	// has none yet can sign in only to enrol. Needs key_envs.
 	RequiredFor string `yaml:"required_for"`
+	// SecurityKeys lets a user who has an authenticator app add security
+	// keys and passkeys (WebAuthn), and sign in with one in place of the
+	// app's code (ADR 0142).
+	SecurityKeys SecurityKeys `yaml:"security_keys"`
+}
+
+// User verification settings of SecurityKeys.
+const (
+	UserVerificationPreferred   = "preferred"
+	UserVerificationRequired    = "required"
+	UserVerificationDiscouraged = "discouraged"
+)
+
+// SecurityKeys configures WebAuthn as a second factor of local users
+// (ADR 0142). The keys answer only for the host name of server.base_url, so
+// changing that name makes all of them useless.
+type SecurityKeys struct {
+	// Enabled offers them. Needs key_envs, as the authenticator app does,
+	// and a host name, not an IP address, in server.base_url.
+	Enabled bool `yaml:"enabled"`
+	// UserVerification is whether the key itself must check who uses it
+	// (PIN, fingerprint): "preferred" (the default) asks for it where the
+	// key can, "required" refuses a key that did not, "discouraged" does
+	// not ask. The password was checked before in every case.
+	UserVerification string `yaml:"user_verification"`
 }
 
 // Requires reports whether a local user with the global role must have a
@@ -1909,7 +1945,7 @@ func Default() *Config {
 		UI: UI{
 			SessionTTL:         Duration(defaultSessionTTL),
 			SessionIdleTimeout: Duration(defaultSessionIdleTimeout),
-			LocalUsers:         LocalUsers{MaxConcurrentHashes: defaultMaxConcurrentHashes, BootstrapAdminEnv: defaultBootstrapAdminEnv, MFA: LocalMFA{RequiredFor: MFARequiredNone}},
+			LocalUsers:         LocalUsers{MaxConcurrentHashes: defaultMaxConcurrentHashes, BootstrapAdminEnv: defaultBootstrapAdminEnv, MFA: LocalMFA{RequiredFor: MFARequiredNone, SecurityKeys: SecurityKeys{UserVerification: UserVerificationPreferred}}},
 		},
 		RuntimeRepositories: RuntimeRepositories{PollInterval: Duration(defaultRuntimePoll)},
 		UpstreamCredentials: CredentialsDir{CheckInterval: Duration(defaultCredentialsCheck)},
@@ -2035,6 +2071,7 @@ func (c *Config) applyDefaults() {
 	if p := c.UI.ProxySignIn; p != nil {
 		applyProxySignInDefaults(p)
 	}
+	applyClientCertificateDefaults(c)
 	if b := c.UI.Banner; b != nil && b.Level == "" {
 		b.Level = BannerInfo
 	}

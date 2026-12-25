@@ -42,6 +42,8 @@ type Metrics struct {
 	credentialFiles    *GaugeVec
 	tlsReloads         *CounterVec
 	tlsExpiry          *GaugeVec
+	clientCAReloads    *CounterVec
+	clientCerts        *CounterVec
 	cacheResults       *CounterVec
 	policyDecisions    *CounterVec
 	policyVerdicts     *CounterVec
@@ -115,6 +117,10 @@ func New(r *Registry) *Metrics {
 			"Readings of the files of server.tls: ok when they changed and are in use, error when they cannot be used (the certificate before them stays in use).", "outcome"),
 		tlsExpiry: r.NewGaugeVec("stowhouse_tls_certificate_expiry_timestamp_seconds",
 			"Unix time the certificate the listener presents expires; absent without server.tls."),
+		clientCAReloads: r.NewCounterVec("stowhouse_tls_client_ca_reloads_total",
+			"Readings of the files of server.tls.client_auth: ok when they changed and are in use, error when they cannot be used (the ones before them stay in use).", "outcome"),
+		clientCerts: r.NewCounterVec("stowhouse_auth_client_certificates_total",
+			"Requests that presented a TLS client certificate and no token, by result: accepted, unmatched (no rule), refused (not valid now) and address (outside the rule's allowed_cidrs).", "result"),
 		upstreamOffline: r.NewGaugeVec("stowhouse_upstream_offline",
 			"Whether the repository is offline (upstream.offline): 1 serves the cache alone, 0 contacts its upstream.", "repo"),
 		cacheResults: r.NewCounterVec("stowhouse_cache_results_total",
@@ -414,6 +420,21 @@ func (m *Metrics) SetTLSCertificateExpiry(expiry time.Time) {
 	m.tlsReloads.With("error").Add(0)
 	m.tlsExpiry.With().Set(float64(expiry.Unix()))
 }
+
+// ObserveClientCAReload implements clientcert.Observer. An empty outcome
+// only makes both outcomes count from 0, so that the first failure shows as
+// an increase.
+func (m *Metrics) ObserveClientCAReload(outcome string) {
+	m.clientCAReloads.With("ok").Add(0)
+	m.clientCAReloads.With("error").Add(0)
+	if outcome != "" {
+		m.clientCAReloads.With(outcome).Inc()
+	}
+}
+
+// ObserveClientCertificate implements auth.CertificateObserver. result is
+// one of the auth.Certificate* constants.
+func (m *Metrics) ObserveClientCertificate(result string) { m.clientCerts.With(result).Inc() }
 
 // SetPolicyDryRun records whether repo runs policy in dry-run mode, so
 // dashboards and alerts can show which repositories are not enforcing.

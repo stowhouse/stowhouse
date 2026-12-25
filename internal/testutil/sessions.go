@@ -92,7 +92,7 @@ func (s *Store) TakeLoginState(_ context.Context, stateHash string, now time.Tim
 // CreateSession implements meta.Sessions.
 func (s *Store) CreateSession(_ context.Context, x meta.Session) error {
 	if !hexHash(x.IDHash) || x.Subject == "" || x.Role == "" || x.CSRFToken == "" || x.CreatedAt.IsZero() || x.UserID < 0 ||
-		x.MFA != "" && x.MFA != meta.SessionMFATOTP && x.MFA != meta.SessionMFARecovery ||
+		x.MFA != "" && x.MFA != meta.SessionMFATOTP && x.MFA != meta.SessionMFARecovery && x.MFA != meta.SessionMFAKey ||
 		x.LastSeen.Before(x.CreatedAt) || !dbTime(x.ExpiresAt).After(dbTime(x.CreatedAt)) ||
 		!storableAll(x.Subject, x.Name, x.Email, x.Role, x.CSRFToken, x.ClientIP, x.Browser) {
 		return fmt.Errorf("session: %w", meta.ErrInvalid)

@@ -301,7 +301,10 @@ not built.
 
 Local users can have a second factor: codes of an authenticator app and recovery
 codes, which an operator can require of admins or of everybody (ADR 0120,
-[#403](https://github.com/stowhouse/stowhouse/issues/403)). WebAuthn is not built.
+[#403](https://github.com/stowhouse/stowhouse/issues/403)). Security keys and
+passkeys (WebAuthn) can be added beside the app and used in place of its code
+(`ui.local_users.mfa.security_keys`, ADR 0142). Not built: a key without the app,
+sign-in with a passkey alone, attestation.
 
 People see their sessions of the web UI and end them, admins those of every user.
 Local users' passwords can expire where a rule demands it (ADR 0122,
@@ -343,6 +346,13 @@ A token or a workload identity rule can be limited to the addresses it is used f
 (`allowed_cidrs`; ADR 0130, the first half of
 [#420](https://github.com/stowhouse/stowhouse/issues/420)).
 
+A TLS client certificate authenticates a registry client or the admin API, by
+rules like those of workload identity, and can sign a person in to the web UI
+(`server.tls.client_auth`, `auth.client_certificates`,
+`ui.certificate_sign_in`; ADR 0142, the second half of #420). Not built: a
+certificate passed on in a header by a proxy that ends TLS, OCSP, and tokens
+bound to a certificate.
+
 A build variant in FIPS 140-3 mode, with a frozen version of Go's cryptographic
 module: `make build-fips` ([fips.md](fips.md), ADR 0124,
 [#410](https://github.com/stowhouse/stowhouse/issues/410)). Releases do not have it
@@ -352,7 +362,7 @@ TLS without a proxy: `server.tls` gives the listener a certificate that is
 replaced while the server runs, and `examples/reverse-proxy` has tested nginx
 and Caddy configurations for a bare host (ADR 0093,
 [#374](https://github.com/stowhouse/stowhouse/issues/374)). Client certificates
-as a way to sign in are [#420](https://github.com/stowhouse/stowhouse/issues/420).
+as a way to sign in are ADR 0142.
 
 PyPI's JSON API (`/pypi/<name>/json`) on proxy, hosted and group repositories,
 consistent with what policy lets the simple API show, and an optional list of

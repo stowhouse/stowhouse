@@ -18,11 +18,14 @@ import (
 type localMFA struct {
 	totp     map[int64]meta.TOTP
 	recovery map[int64]map[[sha256.Size]byte]bool
+	// keys are the security keys of all users, oldest first.
+	keys []meta.SecurityKey
 }
 
 func (x *localMFA) remove(id int64) {
 	delete(x.totp, id)
 	delete(x.recovery, id)
+	x.keys = slices.DeleteFunc(x.keys, func(k meta.SecurityKey) bool { return k.UserID == id })
 }
 
 func (x *localMFA) setRecovery(id int64, codes [][sha256.Size]byte) {
