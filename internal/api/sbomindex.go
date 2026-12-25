@@ -16,7 +16,7 @@ import (
 // SBOMFormats and SBOMSources are the values the SBOM index filters by.
 var (
 	SBOMFormats = []string{meta.SBOMFormatCycloneDX, meta.SBOMFormatSPDX}
-	SBOMSources = []string{meta.SBOMSourceUpload, meta.SBOMSourceAttestation, meta.SBOMSourceReferrer, meta.SBOMSourceUpstream}
+	SBOMSources = []string{meta.SBOMSourceUpload, meta.SBOMSourceAttestation, meta.SBOMSourceReferrer, meta.SBOMSourceUpstream, meta.SBOMSourceGenerated}
 )
 
 // SBOMQuery selects stored SBOMs across repositories (ADR 0036, "The

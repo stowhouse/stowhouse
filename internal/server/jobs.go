@@ -88,6 +88,12 @@ func (s *Server) backgroundJobs() []jobs.Job {
 		scan.Run = func(ctx context.Context) error { _, err := s.rescanner.Round(ctx); return err }
 	}
 	out = append(out, scan)
+	inspect := jobs.Job{ID: jobs.ContentInspect, Description: "Reads stored archives and images that have not been inspected: writes an SBOM of what is inside and reports secrets.",
+		Setting: "inspect.poll_interval", Interval: c.Inspect.PollInterval.Std(), Disabled: unless(s.inspector != nil, "inspect.enabled is false"), Lock: meta.LockInspect}
+	if s.inspector != nil {
+		inspect.Run = func(ctx context.Context) error { _, err := s.inspector.Round(ctx); return err }
+	}
+	out = append(out, inspect)
 	out = append(out, s.replicationJobs()...)
 	out = append(out, s.auditJobs()...)
 	out = append(out, s.webhookJobs()...)

@@ -143,12 +143,17 @@ func SARIF(rows []meta.RepositoryFinding, waivers []*Waiver, stated []*FindingVE
 	for n, f := range rows {
 		fd, c := f.Finding, f.SBOM.Coordinates
 		sev := sarifSeverity[fd.Severity]
+		secret := fd.Kind == meta.FindingKindSecret
 		i, ok := index[fd.ID]
 		if !ok {
 			i = len(run.Tool.Driver.Rules)
 			index[fd.ID] = i
+			tag := "vulnerability"
+			if secret {
+				tag = "secret"
+			}
 			run.Tool.Driver.Rules = append(run.Tool.Driver.Rules, sarifRule{ID: fd.ID, ShortDescription: sarifText{Text: fd.ID},
-				Properties: map[string]any{"security-severity": sev.score, "tags": []string{"security", "vulnerability"}}})
+				Properties: map[string]any{"security-severity": sev.score, "tags": []string{"security", tag}}})
 		}
 		// Rows come most severe first, so a rule takes the highest
 		// severity any of its results has; aliases add up.
@@ -177,6 +182,22 @@ func SARIF(rows []meta.RepositoryFinding, waivers []*Waiver, stated []*FindingVE
 			Properties: map[string]any{"repository": f.Repo, "format": c.Ecosystem, "package": c.Name, "version": c.Version,
 				"artifact_digest": f.SBOM.ArtifactDigest.String(), "sbom_id": f.SBOM.ID, "scanner": f.Scanner, "severity": fd.Severity,
 				"fixed_versions": nonNilStrings(fd.FixedVersions), "detected_at": f.DetectedAt, "scanned_at": f.ScannedAt}}
+		kind := "package"
+		if secret {
+			// A secret (ADR 0140): the component is the file it is in,
+			// and the excerpt says what it is without holding it.
+			kind = "resource"
+			where := component
+			if fd.Line > 0 {
+				where += fmt.Sprintf(" line %d", fd.Line)
+			}
+			if fd.Layer != "" {
+				where += " of layer " + fd.Layer
+			}
+			res.Message.Text = fmt.Sprintf("%s: %s in %s, a file of %s %s in repository %s (reported by %s)",
+				fd.ID, fd.Excerpt, where, c.Name, c.Version, f.Repo, f.Scanner)
+			res.Properties["kind"], res.Properties["layer"], res.Properties["line"] = fd.Kind, fd.Layer, fd.Line
+		}
 		res.Suppressions = []sarifSuppression{}
 		if w := waivers[n]; w != nil {
 			res.Suppressions = append(res.Suppressions, sarifSuppression{Kind: "external", Status: "accepted", Justification: w.Reason,
@@ -187,7 +208,7 @@ func SARIF(rows []meta.RepositoryFinding, waivers []*Waiver, stated []*FindingVE
 				Justification: strings.TrimSpace(strings.TrimSpace(v.Status+" "+v.Justification) + " " + v.Detail),
 				Properties:    map[string]any{"vex_status": v.Status, "vex_document": v.DocumentDigest}})
 		}
-		loc := sarifLocation{LogicalLocations: []sarifLogicalLocation{{Name: component, FullyQualifiedName: fd.PURL, Kind: "package"}}}
+		loc := sarifLocation{LogicalLocations: []sarifLogicalLocation{{Name: component, FullyQualifiedName: fd.PURL, Kind: kind}}}
 		loc.PhysicalLocation.ArtifactLocation.URI = sarifURI(f)
 		res.Locations = []sarifLocation{loc}
 		run.Results = append(run.Results, res)

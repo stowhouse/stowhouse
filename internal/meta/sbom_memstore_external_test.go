@@ -15,6 +15,14 @@ func TestInMemorySBOMs(t *testing.T) {
 	}
 }
 
+// TestInMemoryInspections holds testutil.Store to the content inspection
+// conformance suite Postgres passes.
+func TestInMemoryInspections(t *testing.T) {
+	for name, fn := range meta.InspectionConformance {
+		t.Run(name, func(t *testing.T) { fn(t, meta.AutoPin(testutil.NewStore())) })
+	}
+}
+
 // TestInMemoryScans holds testutil.Store to the scan conformance suite
 // Postgres passes.
 func TestInMemoryScans(t *testing.T) {

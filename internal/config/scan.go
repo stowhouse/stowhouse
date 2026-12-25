@@ -13,7 +13,16 @@ import (
 const (
 	ScanDriverTrivy = "trivy"
 	ScanDriverGrype = "grype"
+	// ScanDriverOSV runs no program: it matches the components of an SBOM
+	// against the OSV vulnerability records stowhouse syncs
+	// (osv.vulnerabilities), in process (ADR 0140).
+	ScanDriverOSV = "osv"
 )
+
+// ScannerSecrets is the name under which the findings of content
+// inspection's secret detection are stored (ADR 0140). No configured
+// scanner may have it.
+const ScannerSecrets = "stowhouse-secrets"
 
 // Scanner sandbox modes (ADR 0051): how a scanner run is confined.
 const (
@@ -86,9 +95,11 @@ type Scanner struct {
 	// characters of lower-case letters, digits and '-', starting with a
 	// letter. Required. Renaming a scanner discards its results.
 	Name string `yaml:"name"`
-	// Driver is ScanDriverTrivy or ScanDriverGrype. Required.
+	// Driver is ScanDriverTrivy, ScanDriverGrype or ScanDriverOSV.
+	// Required.
 	Driver string `yaml:"driver"`
-	// Path is the scanner binary's absolute path. Required.
+	// Path is the scanner binary's absolute path. Required, except for
+	// ScanDriverOSV, which runs no program and takes no path, args or env.
 	Path string `yaml:"path"`
 	// Args are extra arguments passed to each scan after the driver's own
 	// (for example --server http://trivy:4954 or --skip-db-update). They
@@ -136,7 +147,7 @@ func defaultScan() Scan {
 var scanSandboxModes = []string{ScanSandboxAuto, ScanSandboxRequired, ScanSandboxOff}
 
 // scanDrivers are the scanner drivers.
-var scanDrivers = []string{ScanDriverTrivy, ScanDriverGrype}
+var scanDrivers = []string{ScanDriverTrivy, ScanDriverGrype, ScanDriverOSV}
 
 // scanFixedFlags are the long flags a scanner's args may not set, alone or
 // as --flag=value, in either driver: those that choose the output format,
@@ -245,8 +256,17 @@ func (v *validator) scan(s *Scan) {
 		case slices.IndexFunc(s.Scanners, func(o Scanner) bool { return o.Name == sc.Name }) < i:
 			v.add(path+".name", "%q is used by another scanner", sc.Name)
 		}
+		if sc.Name == ScannerSecrets {
+			v.add(path+".name", "%q is the name of content inspection's secret findings", sc.Name)
+		}
 		if !slices.Contains(scanDrivers, sc.Driver) {
-			v.add(path+".driver", "must be %s or %s, got %q", ScanDriverTrivy, ScanDriverGrype, sc.Driver)
+			v.add(path+".driver", "must be %s, %s or %s, got %q", ScanDriverTrivy, ScanDriverGrype, ScanDriverOSV, sc.Driver)
+		}
+		if sc.Driver == ScanDriverOSV {
+			if sc.Path != "" || len(sc.Args) > 0 || len(sc.Env) > 0 {
+				v.add(path, "the %s driver runs no program: path, args and env must be empty", ScanDriverOSV)
+			}
+			continue
 		}
 		if !filepath.IsAbs(sc.Path) || filepath.Clean(sc.Path) != sc.Path {
 			v.add(path+".path", "%q must be a clean absolute path to the scanner binary", sc.Path)

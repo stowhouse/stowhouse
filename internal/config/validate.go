@@ -99,6 +99,7 @@ func (c *Config) validate(v *validator) error {
 	v.trash(&c.Trash)
 	v.usage(&c.Usage)
 	v.scan(&c.Scan)
+	v.inspect(c)
 	return errors.Join(v.errs...)
 }
 

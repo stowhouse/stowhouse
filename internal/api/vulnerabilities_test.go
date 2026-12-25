@@ -84,7 +84,13 @@ var (
 // grype scanned too (the critical one).
 func vulnEnv(t *testing.T) (*env, meta.SBOM) {
 	t.Helper()
-	e := newEnvWith(t, true, scanConfig)
+	return vulnEnvWith(t, scanConfig)
+}
+
+// vulnEnvWith is vulnEnv on a server whose configuration file ends in more.
+func vulnEnvWith(t *testing.T, more string) (*env, meta.SBOM) {
+	t.Helper()
+	e := newEnvWith(t, true, more)
 	ctx := t.Context()
 	expect(t, "create rule", e.do(t, http.MethodPost, "/api/v1/rules", admin(), map[string]any{"name": "no-high", "type": "vulnerability",
 		"vulnerability": map[string]any{"max_severity": "medium", "ignore": []string{"CVE-2024-0002"}, "on_unscanned": "allow"}}), http.StatusCreated, "")

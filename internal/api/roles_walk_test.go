@@ -209,6 +209,7 @@ var operationAccess = map[string]access{
 	"POST /api/v1/jobs/{id}/run":                            registryWide,
 	"GET /api/v1/webhooks":                                  registryWide,
 	"POST /api/v1/webhooks/{name}/test":                     registryWide,
+	"GET /api/v1/inspections":                               registryWide,
 	"GET /api/v1/webhook-deliveries":                        registryWide,
 	"GET /api/v1/webhook-deliveries/{id}":                   registryWide,
 	"POST /api/v1/webhook-deliveries/{id}/redeliver":        registryWide,

@@ -97,7 +97,7 @@ func (s *Postgres) PutScanResult(ctx context.Context, r ScanResult) (ScanResult,
 		if same {
 			return nil
 		}
-		return s.emitFindings(ctx, tx, r.SBOMID, r.Scanner, at)
+		return s.emitFindings(ctx, tx, r, at)
 	})
 	if err != nil {
 		return ScanResult{}, err
