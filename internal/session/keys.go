@@ -262,7 +262,7 @@ func (m *Manager) serveKey(w http.ResponseWriter, r *http.Request) {
 	}
 	u, bound, err := m.store.GetUserRoles(ctx, p.UserID)
 	switch {
-	case errors.Is(err, meta.ErrNotFound) || err == nil && (u.Disabled() || !u.MFAEnrolled() || !mayEnter(u.Role, m.repositoryRoles(bound))):
+	case errors.Is(err, meta.ErrNotFound) || err == nil && (u.Disabled() || !u.MFAEnrolled() || !mayEnter(u.Role, m.access(bound))):
 		// Changed since the password.
 		m.signInGone(w)
 		return
