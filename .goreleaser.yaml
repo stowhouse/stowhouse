@@ -13,7 +13,9 @@ builds:
   - id: stowhouse
     main: ./cmd/stowhouse
     binary: stowhouse
-    goos: [linux, darwin]
+    # windows is a client: its binary refuses `serve` and the other commands
+    # that open the server's stores (ADR 0155, cmd/stowhouse/platform.go).
+    goos: [linux, darwin, windows]
     goarch: [amd64, arm64]
     flags: [-trimpath]
     ldflags:
@@ -29,6 +31,9 @@ archives:
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files: [LICENSE, README.md]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
 
 # deb and rpm packages of the linux binaries, with the systemd unit
 # (docs/packages.md). checksums.txt covers them, so its signature does too.

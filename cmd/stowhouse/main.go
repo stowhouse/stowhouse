@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -51,6 +52,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		usage(stderr)
 		return 2
+	}
+	if why := unsupportedCommand(runtime.GOOS, args); why != "" {
+		fmt.Fprintln(stderr, why)
+		return 1
 	}
 	switch args[0] {
 	case "version":
