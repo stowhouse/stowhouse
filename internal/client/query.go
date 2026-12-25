@@ -20,10 +20,11 @@ const (
 	// queryPage is how many rows are asked for at once, the most the
 	// server gives.
 	queryPage = 1000
-	// DefaultQueryActLimit and MaxQueryActLimit bound how many files a
-	// query may download or delete in one command.
+	// DefaultQueryActLimit is how many files a query may download or
+	// delete in one command, unless it says otherwise.
 	DefaultQueryActLimit = 1000
-	MaxQueryActLimit     = 100000
+	// MaxQueryActLimit is the most it may say.
+	MaxQueryActLimit = 100000
 )
 
 // QueryRequest is a query (ADR 0145): Where in the query language over
