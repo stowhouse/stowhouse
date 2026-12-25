@@ -520,6 +520,11 @@ func secretEnv(cfg *config.Config) []envRef {
 	if p := cfg.UI.ProxySignIn; cfg.UI.Enabled && p != nil {
 		refs = append(refs, envRef{"secret of the reverse proxy that signs people in", p.SecretEnv})
 	}
+	for _, sp := range cfg.UI.SAMLProviders {
+		if cfg.UI.Enabled && sp.RequestSigningKeyEnv != "" {
+			refs = append(refs, envRef{"saml request signing key of " + sp.Name, sp.RequestSigningKeyEnv})
+		}
+	}
 	if l := cfg.UI.LocalUsers; cfg.UI.Enabled && l.Enabled {
 		refs = append(refs, envRef{"local admin bootstrap value (optional)", l.BootstrapAdminEnv})
 		for _, name := range l.MFA.KeyEnvs {

@@ -132,13 +132,17 @@ func (h *Handler) rolesState() rolesState {
 	proxy := h.cfg.UI.ProxySignIn
 	for _, o := range providers {
 		c := claimSource{Issuer: o.Issuer, Label: "Identity provider (single sign-on)", Claim: o.GroupsClaim}
-		if len(providers) > 1 || proxy != nil {
+		if len(providers) > 1 || proxy != nil || len(h.cfg.UI.SAMLProviders) > 0 {
 			c.Label = o.Label()
 		}
 		if o.Name == config.DefaultOIDCProvider {
 			c.Issuer = "" // The one meant when none is named.
 		}
 		s.SSO = append(s.SSO, c)
+	}
+	for i := range h.cfg.UI.SAMLProviders {
+		p := &h.cfg.UI.SAMLProviders[i]
+		s.SSO = append(s.SSO, claimSource{Issuer: p.Issuer(), Label: p.Label(), Claim: p.GroupsAttribute})
 	}
 	if proxy != nil {
 		s.SSO = append(s.SSO, claimSource{Issuer: proxy.Issuer(), Label: proxy.Label(), Claim: proxy.GroupsHeader})

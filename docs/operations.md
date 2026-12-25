@@ -999,6 +999,14 @@ rollback. With several providers `/ui/auth/login` is a page to choose from. For
 every installation, a sign-in whose answer names another issuer (`iss`, RFC
 9207) is now refused.
 
+**Unreleased: SAML sign-in (no migration)**
+([ADR 0138](adr/0138-saml-single-sign-on.md)). Off until `ui.saml_providers` is
+set ([ui.md](ui.md#saml)). The previous release refuses a file with that key:
+finish the rollout first, and remove the key before a rollback. After one, the
+providers' people cannot sign in, and their tokens go on. Assertions that were
+used are remembered in `login_states`, which the previous release cleans up as
+it does abandoned sign-ins.
+
 **Unreleased: sign-in by a reverse proxy (no migration)**
 ([ADR 0136](adr/0136-sign-in-by-a-reverse-proxy.md)). Off until
 `ui.proxy_sign_in` is set ([ui.md](ui.md#sign-in-by-a-reverse-proxy)). The
@@ -2631,7 +2639,7 @@ needs `server.base_url` (https, except a loopback http URL for tests), a
 the node does not start without it. `ui.oidc_providers` adds more identity
 providers, each with a secret of its own. In place of `ui.oidc`, or beside it,
 `ui.ldap` signs people in with a directory account, `ui.local_users` with a
-password kept in stowhouse and `ui.proxy_sign_in` as whom a reverse proxy names. `runtime_repositories.enabled` lets
+password kept in stowhouse, `ui.saml_providers` with a SAML identity provider and `ui.proxy_sign_in` as whom a reverse proxy names. `runtime_repositories.enabled` lets
 admins add proxy, hosted and group repositories, policy rules and robot
 tokens at runtime, stored in
 Postgres and applied by every replica within
@@ -2669,6 +2677,13 @@ Operationally:
   sign in again after `failure_window`, or on a replica that was restarted. The
   service account's variable is read at start, `bind_password_file` and `ca_file`
   when they are used.
+- With `ui.saml_providers`, `"msg":"sign-in: SAML response rejected"` has the
+  reason in `error`: which check of [ui.md](ui.md#saml) failed. `it does not
+  verify with a certificate of the identity provider's metadata` after years of
+  working means the provider has a new signing certificate that the metadata
+  file lacks. `saml: metadata refresh failed` means `idp_metadata_url` did not
+  answer and the last good metadata is in use. The request signing key is read
+  at start.
 - With `ui.proxy_sign_in`, `"msg":"reverse proxy sign-in: refused"` has the
   `reason` and the `peer`, the address the connection came from. `the connection
   is not from one of allowed_peers` for the proxy itself means that its address is
@@ -8047,7 +8062,8 @@ controls the access. App role values are defined in the app registration;
 with another provider prefer a group's ID to its display name. A group of the
 directory in `ui.ldap` is bound by its DN, with `"issuer": "ldap:<name>"` where
 `ui.oidc` is configured too, and a group of an entry of `ui.oidc_providers` with
-its `issuer`; a group the proxy of `ui.proxy_sign_in` sends, with
+its `issuer`; a value of the `groups_attribute` of an entry of `ui.saml_providers`, with
+`"issuer": "saml:<name>"`; a group the proxy of `ui.proxy_sign_in` sends, with
 `"issuer": "proxy:<name>"`. Values are
 compared exactly, and with the issuer of the time the binding was
 made: after a change of issuer create the bindings again.
