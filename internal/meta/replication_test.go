@@ -38,6 +38,8 @@ var ReplicationConformance = map[string]func(t *testing.T, s Store){
 	"TombstonePrune":   asSource(testReplicationTombstonePrune),
 	"PruneResume":      asSource(testReplicationPruneResume),
 	"ExportAfterPrune": asSource(testReplicationExportAfterPrune),
+	"Heads":            testReplicationHeads,
+	"Lag":              testReplicationLag,
 }
 
 // asSource runs fn on s once it is a replication source.
@@ -1308,5 +1310,90 @@ func testReplicationPruneResume(t *testing.T, s Store) {
 	}
 	if _, err := s.PruneTombstonesAfter(ctx, future, -1, 1); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("PruneTombstonesAfter from a negative position = %v", err)
+	}
+}
+
+// testReplicationHeads checks the feed positions a source tells its
+// targets of (ADR 0143): nothing while the feed is off, each repository's
+// highest sequence number with its time once it is on, as the feed reports
+// its head, and never below a pruned repository's horizon.
+func testReplicationHeads(t *testing.T, s Store) {
+	ctx := context.Background()
+	replPublish(t, s, "npm", "early", "1.0.0", nil)
+	heads, err := s.ReplicationHeads(ctx, []string{"npm", "empty"})
+	if err != nil || len(heads) != 2 || heads["npm"] != (RepoHead{}) || heads["empty"] != (RepoHead{}) {
+		t.Fatalf("heads before enabling = %+v, %v", heads, err)
+	}
+	if ok, err := s.EnableReplicationSource(ctx); err != nil || !ok {
+		t.Fatalf("EnableReplicationSource = %t, %v", ok, err)
+	}
+	replPublish(t, s, "npm", "late", "1.0.0", nil)
+	replPublish(t, s, "other", "x", "1.0.0", nil)
+	heads, err = s.ReplicationHeads(ctx, []string{"npm", "other", "empty"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, repo := range []string{"npm", "other"} {
+		p := readFeed(t, s, repo, 0, 100)
+		if h := heads[repo]; h.Head != p.head.Head || h.Head == 0 || h.ChangedAt.IsZero() {
+			t.Errorf("head of %s = %+v, the feed's is %d", repo, h, p.head.Head)
+		}
+	}
+	if heads["npm"].Head == heads["other"].Head || heads["empty"] != (RepoHead{}) {
+		t.Errorf("heads = %+v", heads)
+	}
+	if none, err := s.ReplicationHeads(ctx, nil); err != nil || len(none) != 0 {
+		t.Errorf("heads of no repository = %+v, %v", none, err)
+	}
+	if _, err := s.ReplicationHeads(ctx, []string{""}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("heads of a nameless repository = %v", err)
+	}
+	if _, err := s.ReplicationHeads(ctx, make([]string, MaxReplicationHeads+1)); !errors.Is(err, ErrInvalid) {
+		t.Errorf("heads of too many repositories = %v", err)
+	}
+}
+
+// testReplicationLag checks the source head and the time a target last
+// caught up are kept with its state, by both writes, and what Lag makes
+// of them.
+func testReplicationLag(t *testing.T, s Store) {
+	ctx := context.Background()
+	st := ReplicationState{Repo: "mirror", SourceURL: "https://src.example", SourceRepo: "npm", SourceInstallID: "inst",
+		Cursor: 40, SourceHead: 50, UpdatedAt: t0}
+	if err := s.PutReplicationState(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetReplicationState(ctx, "mirror")
+	if err != nil || got.SourceHead != 50 || !got.CaughtUpAt.IsZero() {
+		t.Fatalf("state = %+v, %v", got, err)
+	}
+	if since, behind, known := got.Lag(t0.Add(time.Hour)); known || behind != 10 || since != 0 {
+		t.Errorf("lag of a target that never caught up = %s, %d, %t", since, behind, known)
+	}
+	st.Cursor, st.CaughtUpAt = 50, t0.Add(time.Minute)
+	if err := s.PutReplicationProgress(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.GetReplicationState(ctx, "mirror")
+	if err != nil || got.SourceHead != 50 || !got.CaughtUpAt.Equal(us(t0.Add(time.Minute))) {
+		t.Fatalf("progress = %+v, %v", got, err)
+	}
+	if since, behind, known := got.Lag(us(t0.Add(3 * time.Minute))); !known || behind != 0 || since != 2*time.Minute {
+		t.Errorf("lag = %s, %d, %t", since, behind, known)
+	}
+	// A clock that went back does not make the lag negative, nor a
+	// cursor past a stale head the distance.
+	got.Cursor = 60
+	if since, behind, _ := got.Lag(t0); since != 0 || behind != 0 {
+		t.Errorf("lag = %s, %d", since, behind)
+	}
+	for _, bad := range []ReplicationState{
+		{Repo: "m", SourceURL: "u", SourceRepo: "r", SourceInstallID: "i", SourceHead: -1, UpdatedAt: t0},
+		{Repo: "m", SourceURL: "u", SourceRepo: "r", SourceHead: 1, UpdatedAt: t0},
+		{Repo: "m", SourceURL: "u", SourceRepo: "r", CaughtUpAt: t0, UpdatedAt: t0},
+	} {
+		if err := s.PutReplicationState(ctx, bad); !errors.Is(err, ErrInvalid) {
+			t.Errorf("PutReplicationState(%+v) = %v, want ErrInvalid", bad, err)
+		}
 	}
 }

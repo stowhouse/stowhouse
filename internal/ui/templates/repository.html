@@ -128,6 +128,8 @@
     {{if .Found}}
     {{if .State.Started}}<dt>Cursor</dt><dd>{{.State.Cursor}} <span class="muted">the source's sequence number applied up to{{if .State.BootstrapHorizon}}; the initial sync started under horizon {{.State.BootstrapHorizon}}{{end}}</span></dd>
     <dt>Source installation</dt><dd><code>{{.State.SourceInstallID}}</code></dd>{{end}}
+    {{if .State.Started}}<dt>Lag</dt><dd>{{if .State.CaughtUpAt.IsZero}}<span class="muted">not known: no round has reached the end of the source's feed since this was recorded</span>{{else}}had everything the source's feed held <time datetime="{{iso .State.CaughtUpAt}}" title="{{when .State.CaughtUpAt}}">{{ago $now .State.CaughtUpAt}}</time>{{if .Behind}}; {{.Behind}} change{{if ne .Behind 1}}s{{end}} behind (source at {{.State.SourceHead}}) when it last asked{{end}}{{end}}</dd>
+    <dt>Pulls</dt><dd>every {{duration .Config.Interval}}{{if .Config.Notified}}, and at once when the source notifies of a change{{else}} <span class="muted">the source's notifications are not taken (no notify secret)</span>{{end}}</dd>{{end}}
     <dt>Last success</dt><dd>{{if .State.LastSuccess.IsZero}}<span class="muted">never</span>{{else}}<time datetime="{{iso .State.LastSuccess}}" title="{{when .State.LastSuccess}}">{{ago $now .State.LastSuccess}}</time>{{end}}</dd>
     {{if and .State.LastError $canWrite}}<dt>Last error</dt><dd><time datetime="{{iso .State.UpdatedAt}}" title="{{when .State.UpdatedAt}}">{{ago $now .State.UpdatedAt}}</time>: {{.State.LastError}}</dd>{{end}}
     <dt>Refused records</dt><dd>{{.Refusals}} <span class="muted">the source's records this repository's policy or quota refuses; retried every round</span></dd>
@@ -137,6 +139,7 @@
   {{with .Source}}
   <p class="muted">This installation is a replication source: targets with the replicate scope pull this repository's change feed.</p>
   <dl class="settings">
+    <dt>Notified targets</dt><dd>{{if .Notify}}{{range $i, $n := .Notify}}{{if $i}}, {{end}}<code>{{$n}}</code>{{end}} <span class="muted">told of each change so that they pull at once (replication.notify)</span>{{else}}<span class="muted">none: targets pull at their own interval (replication.notify)</span>{{end}}</dd>
     <dt>Tombstones</dt><dd>{{if .Retention}}pruned {{duration .Retention}} after the delete <span class="muted">(replication.tombstone_retention)</span>{{else}}kept forever <span class="muted">(replication.tombstone_retention is not set)</span>{{end}}</dd>
     <dt>Re-seed horizon</dt><dd>{{if .Horizon.Horizon}}{{.Horizon.Horizon}}, last pruned <time datetime="{{iso .Horizon.PrunedAt}}" title="{{when .Horizon.PrunedAt}}">{{ago $now .Horizon.PrunedAt}}</time> <span class="muted">a target whose cursor is below it is refused (reseed_required) and must be re-seeded</span>{{else}}<span class="muted">none: no delete of this repository has been pruned from the feed</span>{{end}}</dd>
   </dl>
