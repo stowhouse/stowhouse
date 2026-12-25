@@ -562,6 +562,8 @@ broken or unsafe release. It renders nothing.
 {{- $new = "repositories[].trash" -}}
 {{- else if hasKey $cfg "oci" -}}
 {{- $new = "oci" -}}
+{{- else if hasKey $cfg "query" -}}
+{{- $new = "query" -}}
 {{- else if dig "releases" "signing_key_envs" "" $cfg -}}
 {{- $new = "releases.signing_key_envs" -}}
 {{- else if dig "profiles" "" $cfg -}}

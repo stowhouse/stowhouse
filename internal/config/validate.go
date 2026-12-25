@@ -99,6 +99,7 @@ func (c *Config) validate(v *validator) error {
 	v.retention(c)
 	v.trash(&c.Trash)
 	v.ociRegistry(c)
+	v.query(&c.Query)
 	v.usage(&c.Usage)
 	v.scan(&c.Scan)
 	v.inspect(c)

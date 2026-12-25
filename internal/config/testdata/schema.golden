@@ -54,6 +54,7 @@ default osv.timeout = 10m0s
 default osv.url = https://osv-vulnerabilities.storage.googleapis.com
 default policy.decision_cache_ttl = 1h0m0s
 default policy.gc_interval = 15m0s
+default query.max_concurrent = 4
 default repositories[0].hosted.deployment = disable_redeploy
 default repositories[0].hosted.max_upload_bytes = 536870912
 default repositories[0].upstream.breaker.failure_threshold = 5
@@ -276,6 +277,9 @@ key profiles[].name string
 key profiles[].repositories map string to string
 key profiling block
 key profiling.listen string
+key query block
+key query.enabled bool
+key query.max_concurrent int
 key releases block
 key releases.signing_key_envs list of string
 key replication block

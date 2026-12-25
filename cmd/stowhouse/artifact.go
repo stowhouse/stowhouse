@@ -20,6 +20,12 @@ const artifactUsage = `usage: stowhouse artifact put     [flags] [-content-type 
        stowhouse artifact rm      [flags] [-recursive] SPEC ...
        stowhouse artifact search  [flags] [-sha256 HEX] [-sha1 HEX] [-group NAME] [-version VERSION]
                                   [-property KEY=VALUE ...] [-format FORMAT] [-repo REPO] [-limit N] [NAME]
+       stowhouse artifact query   [flags] [-find artifacts|builds] [-select FIELD,...] [-sort [-]FIELD] [-limit N] [CONDITION]
+       stowhouse artifact get     [flags] [-out DIR] [-overwrite] [-limit N] -query CONDITION
+       stowhouse artifact rm      [flags] [-limit N] [-apply] -query CONDITION
+       stowhouse artifact props get [flags] REPO PACKAGE VERSION | REPO PATH
+       stowhouse artifact props set [flags] [-limit N] [-apply] -query CONDITION KEY=VALUE ...
+       stowhouse artifact props rm  [flags] [-limit N] [-apply] -query CONDITION KEY ...
        stowhouse artifact promote [flags] [-move] [-dist-tags] -from REPO -to REPO PACKAGE@VERSION ...
        stowhouse artifact promote [flags] [-move] [-to-path PATH] -files -from REPO -to REPO PATH | FOLDER/ ...
 
@@ -32,6 +38,15 @@ or with a "/" at its end only what is in it.
 put and rm write to generic repositories; get and ls also read what other hosted ones hold.
 promote -files copies or moves files between generic repositories. They keep their path, or with
 -to-path one PATH goes there; a "/" at its end names the folder it goes into.
+
+A CONDITION is in the query language of a server with query.enabled, one argument, such as
+'repository = libs and size > 10mb and published older than 30d' or, with -find builds,
+'dependency(package = left-pad and version = 1.3.0)'. query prints what it finds. get -query
+downloads the files of hosted repositories it selects, each below the name of its repository.
+rm -query and props name what they would delete or change, and do it only with -apply: a file
+of a generic repository is deleted by its path, a version of any other whole, as the server
+deletes them one by one (its permissions, trash can and audit log apply). -limit bounds how
+many files or versions one command touches; a query that selects more does nothing.
 
 flags of every command:
   -url URL            the server, such as https://stowhouse.example.com (default $STOWHOUSE_URL)
@@ -63,6 +78,7 @@ type artifactOptions struct {
 	promotion                client.Promotion
 	files                    bool
 	toPath                   string
+	queried                  queryOptions
 	release                  releaseOptions
 	trash                    trashOptions
 	replication              replicationPushOptions
@@ -90,16 +106,19 @@ var artifactCommands = map[string]artifactCommand{
 		transferFlags(fs, o)
 		fs.StringVar(&o.contentType, "content-type", "", "")
 	}, artifactPut},
-	"get": {1, 0, func(fs *flag.FlagSet, o *artifactOptions) {
+	"get": {0, 0, func(fs *flag.FlagSet, o *artifactOptions) {
 		transferFlags(fs, o)
+		queryFlags(fs, o)
 		fs.StringVar(&o.out, "out", ".", "")
 		fs.BoolVar(&o.overwrite, "overwrite", false, "")
 	}, artifactGet},
 	"ls": {1, 0, func(fs *flag.FlagSet, o *artifactOptions) {
 		fs.BoolVar(&o.recursive, "recursive", false, "")
 	}, artifactList},
-	"rm": {1, 0, func(fs *flag.FlagSet, o *artifactOptions) {
+	"rm": {0, 0, func(fs *flag.FlagSet, o *artifactOptions) {
 		transferFlags(fs, o)
+		queryFlags(fs, o)
+		fs.BoolVar(&o.queried.apply, "apply", false, "")
 		fs.BoolVar(&o.recursive, "recursive", false, "")
 	}, artifactRemove},
 	"search": {0, 1, func(fs *flag.FlagSet, o *artifactOptions) {
@@ -153,6 +172,12 @@ func (cc clientCommands) main(args []string, stdin io.Reader, stdout, stderr io.
 	if len(args) == 0 {
 		fmt.Fprint(stderr, cc.usage)
 		return 2
+	}
+	if len(args) > 1 {
+		// A command of two words, such as "props set".
+		if _, ok := cc.commands[args[0]+" "+args[1]]; ok {
+			args = append([]string{args[0] + " " + args[1]}, args[2:]...)
+		}
 	}
 	cmd, ok := cc.commands[args[0]]
 	if !ok {
@@ -336,6 +361,11 @@ func parseSpecs(args []string) ([]client.Spec, error) {
 }
 
 func artifactGet(ctx context.Context, r *artifactRun, args []string) error {
+	if by, err := r.byQuery(args); err != nil {
+		return err
+	} else if by {
+		return queryGet(ctx, r)
+	}
 	specs, err := parseSpecs(args)
 	if err != nil {
 		return err
@@ -344,6 +374,11 @@ func artifactGet(ctx context.Context, r *artifactRun, args []string) error {
 }
 
 func artifactRemove(ctx context.Context, r *artifactRun, args []string) error {
+	if by, err := r.byQuery(args); err != nil {
+		return err
+	} else if by {
+		return queryRemove(ctx, r)
+	}
 	specs, err := parseSpecs(args)
 	if err != nil {
 		return err
