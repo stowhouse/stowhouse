@@ -547,6 +547,8 @@ func (h *Handler) deleteFileForm(w http.ResponseWriter, r *http.Request, id sess
 			c.Blocked = "A crate file is deleted with its version, so the index never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatComposer:
 			c.Blocked = "A package's zip is deleted with its version, so the metadata never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
+		case config.FormatSwift:
+			c.Blocked = "A release's source archive is deleted with the release, so the list of releases never names one that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatPub:
 			c.Blocked = "A package's archive is deleted with its version, so the list of versions never names a file that is gone. Delete version " + f.Version + " of " + f.Name + " instead."
 		case config.FormatConan:

@@ -548,6 +548,25 @@ repositories:
   #     members: [dart-internal, pub-dev]
   #     writable_member: dart-internal
   #     exclusive: ["corp_*"]
+  # A Swift package registry (ADR 0149). There is no public registry to
+  # proxy by default: upstream.url is required. OSV has no data for these.
+  # - name: swift-up
+  #   format: swift
+  #   type: proxy
+  #   upstream:
+  #     url: "https://registry.example.com"
+  #   policy: [min-age]
+  # Your own packages: swift package-registry publish.
+  # - name: swift-internal
+  #   format: swift
+  #   type: hosted
+  # - name: swift
+  #   format: swift
+  #   type: group
+  #   group:
+  #     members: [swift-internal, swift-up]
+  #     writable_member: swift-internal
+  #     exclusive: ["corp.*"]
   # Conan 2 recipes and binaries of ConanCenter (ADR 0110). Clients also have
   # to disable the remote conancenter: see docs/operations.md. The osv rules
   # have no data for this format.
@@ -648,7 +667,7 @@ repositories:
 
   # A hosted npm repository: it stores what `npm publish` sends (ADR 0018).
   # Hosted formats are npm, pypi, maven, go, cargo, generic, oci, helm,
-  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, apt and rpm; no
+  # nuget, conda, rubygems, terraform, composer, conan, apk, pub, swift, apt and rpm; no
   # upstream block.
   - name: npm-internal
     format: npm

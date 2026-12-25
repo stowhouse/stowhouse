@@ -54,7 +54,7 @@ type PackageListEntry struct {
 // (digests), apt and rpm, and generic files, which have none.
 func VersionScheme(format string) version.Scheme {
 	switch format {
-	case FormatNPM, FormatGo, FormatCargo, FormatHelm, FormatTerraform, FormatPub:
+	case FormatNPM, FormatGo, FormatCargo, FormatHelm, FormatTerraform, FormatPub, FormatSwift:
 		return version.SchemeSemVer
 	case FormatPyPI:
 		return version.SchemePEP440
@@ -77,7 +77,7 @@ func VersionScheme(format string) version.Scheme {
 }
 
 // packageListFormats are the values of PackageListEntry.Ecosystem.
-var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatPub}
+var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatPub, FormatSwift}
 
 func init() {
 	RegisterRuleType(RuleType{
@@ -247,7 +247,7 @@ func unmatchablePattern(ecosystem, pat string) string {
 			return never("the pattern is of the package name alone, without an architecture or epoch")
 		}
 	}
-	if slash && (ecosystem == FormatPyPI || ecosystem == FormatCargo || ecosystem == FormatMaven || ecosystem == FormatApt || ecosystem == FormatRPM || ecosystem == FormatHelm || ecosystem == FormatNuGet || ecosystem == FormatConda || ecosystem == FormatRubyGems || ecosystem == FormatAPK || ecosystem == FormatPub) {
+	if slash && (ecosystem == FormatPyPI || ecosystem == FormatCargo || ecosystem == FormatMaven || ecosystem == FormatApt || ecosystem == FormatRPM || ecosystem == FormatHelm || ecosystem == FormatNuGet || ecosystem == FormatConda || ecosystem == FormatRubyGems || ecosystem == FormatAPK || ecosystem == FormatPub || ecosystem == FormatSwift) {
 		return never("names have no '/'")
 	}
 	return ""

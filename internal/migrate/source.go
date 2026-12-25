@@ -184,6 +184,7 @@ var artifactoryFormats = map[string]FormatMapping{
 	"ivy":           unsupported("an Ivy layout is not a Maven repository's"),
 	"sbt":           unsupported("an sbt repository has an Ivy layout, which is not a Maven repository's"),
 	"pub":           unsupported(pubReason),
+	"swift":         unsupported(swiftReason),
 }
 
 const (
@@ -194,9 +195,12 @@ const (
 	gitLFSReason      = "this tool does not migrate Git LFS repositories yet: define a gitlfs repository by hand and run git lfs push --all against it from a clone that has every object"
 )
 
-// stowhouse has the format; this tool has no layout for how Artifactory
-// stores it. Nexus Repository does not have it.
-const pubReason = "this tool does not migrate pub repositories yet"
+// stowhouse has the two formats; this tool has no layout for how
+// Artifactory stores them. Nexus Repository has neither.
+const (
+	pubReason   = "this tool does not migrate pub repositories yet"
+	swiftReason = "this tool does not migrate Swift repositories yet"
+)
 
 // baseSource is what both products share.
 type baseSource struct{ c *Client }

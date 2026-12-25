@@ -186,9 +186,10 @@ Every other format is reported as `skip`, never left out silently.
   again. Clients must trust the new key.
 - **Alpine (apk) repositories** are not mapped: define them by hand
   ([Alpine](operations.md#alpine-apk-repositories)).
-- **Pub repositories** of Artifactory are reported as not migrated: define
-  them by hand ([Pub](operations.md#pub-repositories-dart-and-flutter)) and
-  publish the packages again. Nexus does not have the format.
+- **Pub and Swift repositories** of Artifactory are reported as not migrated:
+  define them by hand ([Pub](operations.md#pub-repositories-dart-and-flutter),
+  [Swift](operations.md#swift-package-registries)) and publish the packages
+  again. Nexus has neither format.
 - **Settings without a counterpart** (routing rules, include and exclude
   patterns, cleanup policies, version policies) are noted for each
   repository. See [Limiting what a proxy

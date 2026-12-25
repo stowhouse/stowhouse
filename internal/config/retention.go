@@ -638,7 +638,7 @@ var retentionCriteria = map[string]string{
 // retentionReleaseTypeFormats are the formats whose version scheme says
 // what a pre-release is, and that internal/version parses.
 var retentionReleaseTypeFormats = map[string]bool{
-	FormatNPM: true, FormatPyPI: true, FormatGo: true, FormatCargo: true, FormatHelm: true, FormatMaven: true, FormatPub: true,
+	FormatNPM: true, FormatPyPI: true, FormatGo: true, FormatCargo: true, FormatHelm: true, FormatMaven: true, FormatPub: true, FormatSwift: true,
 }
 
 func retentionKind(r *Repository) string {

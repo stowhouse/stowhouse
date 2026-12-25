@@ -103,6 +103,7 @@ func evaluateCases(t *testing.T) []evaluateCase {
 	tf := fakeupstream.NewTerraform(t)
 	php := fakeupstream.NewComposer(t)
 	dart := fakeupstream.NewPub(t)
+	spm := fakeupstream.NewSwift(t)
 	cpp := fakeupstream.NewConan(t)
 	alpine := fakeupstream.NewAPK(t)
 	apt := fakeupstream.NewApt(t, fakeupstream.AptOptions{})
@@ -126,6 +127,7 @@ func evaluateCases(t *testing.T) []evaluateCase {
 		tf.Add(t, "acme/"+n+"-lib", "1.0.0", "linux_amd64")
 		php.Add(t, "acme/"+n+"-lib", "1.0.0", nil)
 		dart.Add(t, n+"_lib", "1.0.0", nil)
+		spm.Add(t, "acme", n+"-lib", "1.0.0", nil)
 		cppRevs[n+"-lib"] = cpp.Release(t, n+"-lib/1.0", "")
 		apt.Add(t, "bookworm", "main", n+"-lib", "1.0-1", "amd64", nil)
 		rpm.Add(fakeupstream.RPMPackage{Name: n + "-lib", Version: "1.0", Release: "1.fc40", Arch: "noarch"})
@@ -140,6 +142,7 @@ func evaluateCases(t *testing.T) []evaluateCase {
 	php.Add(t, "acme/fresh-lib", "1.0.0", map[string]any{"published-time": now.Format(time.RFC3339)})
 	php.Add(t, "acme/good-lib", "dev-main", nil)
 	dart.Add(t, "fresh_lib", "1.0.0", map[string]any{"published": now.Format(time.RFC3339)})
+	spm.Add(t, "acme", "fresh-lib", "1.0.0", map[string]any{"publishedAt": now.Format(time.RFC3339)})
 	cppRevs["fresh-lib"] = cpp.Release(t, "fresh-lib/1.0", now.UTC().Format("2006-01-02T15:04:05.000000+00:00"))
 	maven.Add(t, fakeupstream.MavenArtifact{Group: "com.fresh", Artifact: "lib", Version: "1.0", Published: now})
 
@@ -168,6 +171,7 @@ func evaluateCases(t *testing.T) []evaluateCase {
 	tfPath := func(n string) string {
 		return "/v1/providers/" + n + "/1.0.0/" + fakeupstream.TerraformFile(n, "1.0.0", "linux_amd64")
 	}
+	spmPath := func(n string) string { return "/" + strings.Replace(n, ".", "/", 1) + "/1.0.0.zip" }
 	dartPath := func(n string) string { return "/packages/" + n + "/versions/1.0.0.tar.gz" }
 	phpPath := func(n string) string { return "/dists/" + n + "/1.0.0.zip" }
 	phpMain := fakeupstream.ComposerCommit("acme/good-lib", "dev-main")
@@ -232,6 +236,11 @@ func evaluateCases(t *testing.T) []evaluateCase {
 				fresh("pub:fresh_lib@1.0.0", dartPath("fresh_lib")),
 				missing("pub:good_lib@9.0.0", "/packages/good_lib/versions/9.0.0.tar.gz"),
 				missing("pub:absent@1.0.0", dartPath("absent")))},
+		{format: "swift", approved: "1.0.0", repo: repo("swift", spm.URL), requests: spm.Requests, group: true,
+			versions: append(four("swift", func(n string) string { return "acme." + n + "-lib" }, "1.0.0", spmPath),
+				fresh("swift:acme.fresh-lib@1.0.0", spmPath("acme.fresh-lib")),
+				missing("swift:acme.good-lib@9.0.0", "/acme/good-lib/9.0.0.zip"),
+				missing("swift:acme.absent@1.0.0", spmPath("acme.absent")))},
 		{format: "conan", approved: "1.0#" + cppRevs["approved-lib"], repo: repo("conan", cpp.URL), requests: cpp.Requests, group: true, versions: cppVersions},
 		{format: "nuget", approved: "1.0.0", repo: repo("nuget", nuget.URL), requests: nuget.Requests, group: true,
 			versions: append(four("nuget", plain, "1.0.0", nugetPath), fresh("nuget:fresh-lib@1.0.0", nugetPath("fresh-lib")),
@@ -268,6 +277,8 @@ func evaluateServer(t *testing.T, cases []evaluateCase) (*running, *fakeStore) {
 				return n + "/lib"
 			case "terraform", "composer":
 				return "acme/" + n + "-lib"
+			case "swift":
+				return "acme." + n + "-lib"
 			case "pub":
 				return n + "_lib"
 			}

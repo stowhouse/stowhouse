@@ -398,6 +398,8 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		return repoURL, conanSnippets(name, repoURL, hosted, pub)
 	case config.FormatPub:
 		return repoURL, pubSnippets(repoURL, hosted, pub)
+	case config.FormatSwift:
+		return repoURL, swiftSnippets(repoURL, scheme, hosted, pub)
 	case config.FormatNuGet:
 		index, insecure := repoURL+"/index.json", ""
 		if scheme != "https" {
@@ -423,6 +425,33 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 
 // composerSnippets are the settings of Composer. The zips are on the
 // repository's host, so one entry of auth.json is for them and the metadata.
+// swiftSnippets are the blocks of a Swift package registry, for SwiftPM
+// 5.9 and later.
+func swiftSnippets(repoURL, scheme string, hosted, pub bool) []Snippet {
+	insecure := ""
+	if scheme != "https" {
+		insecure = " --allow-insecure-http"
+	}
+	note := "In the package's directory: it writes .swiftpm/configuration/registries.json there, to be committed. With --global it is for every package of the user. A dependency is then named by its identifier, .package(id: \"<scope>.<name>\", from: \"1.0.0\"), or, when it is named by the URL of its source repository, taken from here with swift build --replace-scm-with-registry."
+	if hosted {
+		note += " A hosted registry serves only what was published to it. To take one scope from here, add --scope <scope>."
+	}
+	if scheme != "https" {
+		note += " SwiftPM refuses a registry at an http URL without --allow-insecure-http, which SwiftPM 5.10 and later have, and sends no credentials to one."
+	}
+	out := []Snippet{
+		{ID: "swift-registry", Title: "SwiftPM", Where: "shell", Text: "swift package-registry set" + insecure + " " + shq(repoURL) + "\n", Note: note},
+		{ID: "swift-login", Title: "Credentials", Where: "shell", Text: "swift package-registry login " + shq(repoURL) + " --token \"$" + TokenEnv + "\" --no-confirm\n",
+			Note: "SwiftPM checks the token with the registry and stores it in the keychain on macOS, and in ~/.netrc elsewhere. It wants an https URL."},
+	}
+	if pub {
+		out = append(out, Snippet{ID: "swift-publish", Title: "Publish", Where: "shell",
+			Text: "swift package-registry publish '<scope>.<name>' '<version>' --url " + shq(repoURL) + "\n",
+			Note: "In the package's directory, with a token that has the read and write scopes stored as above. SwiftPM makes the source archive and sends it with the metadata of a package-metadata.json beside Package.swift, if there is one. A release is published once."})
+	}
+	return out
+}
+
 // pubSnippets are the blocks of a pub repository, for dart and flutter.
 func pubSnippets(repoURL string, hosted, pub bool) []Snippet {
 	note := "dart and flutter then ask this repository for every package that names no other, in place of pub.dev. A pubspec.lock written before names pub.dev for each package, and pub get keeps to it: delete the lock file once, or run dart pub upgrade."

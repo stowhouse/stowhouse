@@ -88,6 +88,7 @@ among others, make a missing client a failure:
 | `STOWHOUSE_REQUIRE_RUBY=1` | gem and Bundler | No |
 | `STOWHOUSE_REQUIRE_COMPOSER=1` | Composer | No |
 | `STOWHOUSE_REQUIRE_DART=1` | dart | Yes |
+| `STOWHOUSE_REQUIRE_SWIFT=1` | swift | No |
 
 The backup and restore tests need `pg_dump` and `pg_restore` of the test server's
 major version. They count another version as missing.

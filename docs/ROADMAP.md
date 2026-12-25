@@ -260,7 +260,8 @@ Conan 2 (ADR 0110: proxy, hosted and group, no Conan 1 client);
 Alpine apk (ADR 0118: proxy, hosted and group, `APKINDEX.tar.gz` and no ADB);
 Hugging Face models and datasets (ADR 0147: proxy by commit, hosted by PUT and group; no commit API, no Xet, no malicious-model rule);
 Git LFS (ADR 0148: hosted only, the batch API with the basic adapter and file locking; no proxy);
-pub for Dart and Flutter (ADR 0150: proxy, hosted and group; licence unknown, no retraction on hosted); download counts and the
+pub for Dart and Flutter (ADR 0150: proxy, hosted and group; licence unknown, no retraction on hosted);
+Swift package registries (ADR 0149: proxy, hosted and group; signatures stored and not verified, not yet run with SwiftPM itself); download counts and the
 last download per version in the API and web UI (ADR 0081); audit events of
 sign-ins, refused sign-ins, lockouts and sign-outs (ADR 0085); sign-in with an LDAP
 or Active Directory account (ADR 0087) or by a header of a reverse proxy (ADR 0136) or with a SAML 2.0 identity provider (ADR 0138: no encrypted assertions, no single logout, not in the Helm chart yet); groups of

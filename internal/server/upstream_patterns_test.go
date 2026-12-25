@@ -95,6 +95,9 @@ func proxyCases(t *testing.T) []proxyCase {
 	tf := fakeupstream.NewTerraform(t)
 	php := fakeupstream.NewComposer(t)
 	dart := fakeupstream.NewPub(t)
+	spm := fakeupstream.NewSwift(t)
+	spm.Add(t, "acme", "tool", "1.0.0", nil)
+	spm.Add(t, "app", "lib", "1.0.0", nil)
 	dart.Add(t, "acme_tool", "1.0.0", nil)
 	dart.Add(t, "app_lib", "1.0.0", nil)
 	cpp := fakeupstream.NewConan(t)
@@ -227,6 +230,14 @@ func proxyCases(t *testing.T) []proxyCase {
 				"/p2/Acme/Tool.json", "/p2/%61cme/tool.json", "/p2/acme/tool~dev.json",
 			}, cached: 2,
 			allowed: []string{"/p2/app/lib.json", "/dists/app/lib/1.0.0.zip"}, meta: []string{"/packages.json"},
+		},
+		{
+			name: "swift", repo: repo(config.FormatSwift, spm.URL), requests: spm.Requests, group: true,
+			exclude: "acme.*", include: "app.*", coords: "swift:acme.tool",
+			refused: []string{
+				"/acme/tool", "/acme/tool/1.0.0", "/acme/tool/1.0.0.zip", "/acme/tool/1.0.0/Package.swift", "/Acme/Tool", "/%61cme/tool.json",
+			}, cached: 2,
+			allowed: []string{"/app/lib", "/app/lib/1.0.0.zip"},
 		},
 		{
 			name: "pub", repo: repo(config.FormatPub, dart.URL), requests: dart.Requests, group: true,

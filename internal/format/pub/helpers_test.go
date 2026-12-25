@@ -291,10 +291,10 @@ func (e *env) publish(repo, token string, archive []byte) *httptest.ResponseReco
 	return e.do(http.MethodGet, repo, p, token, nil)
 }
 
-// push publishes a package of this name and version, and returns its
-// archive.
-func (e *env) push(repo, name, vers string) []byte {
+// push publishes a version of corp_web to free, and returns its archive.
+func (e *env) push(vers string) []byte {
 	e.t.Helper()
+	const repo, name = "free", "corp_web"
 	b, _ := fakeupstream.PubPackage(e.t, name, vers, nil)
 	if rec := e.publish(repo, tokWriter, b); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"success"`) {
 		e.t.Fatalf("publish %s %s to %s = %d %s", name, vers, repo, rec.Code, rec.Body)

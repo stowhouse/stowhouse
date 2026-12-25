@@ -147,7 +147,7 @@ optional one-sentence lede and the page's actions. A format badge
   `GOSUMDB` and `GOPRIVATE` when the repository has its own checksum
   database or `private_patterns`); Cargo `config.toml`; Maven
   `settings.xml` with the snapshot profile, and Gradle; `docker login`
-  and pull; apt sources and `auth.conf`; a dnf `.repo` file; `helm repo add`; a `nuget.config`; `.condarc`, pixi and `.netrc`; Bundler's mirror and `gem sources`; `.terraformrc`; `composer.json` and `auth.json`; `conan remote add`; `PUB_HOSTED_URL` and `dart pub token add`; `/etc/apk/repositories`, `.netrc` and the signing key; curl for a
+  and pull; apt sources and `auth.conf`; a dnf `.repo` file; `helm repo add`; a `nuget.config`; `.condarc`, pixi and `.netrc`; Bundler's mirror and `gem sources`; `.terraformrc`; `composer.json` and `auth.json`; `conan remote add`; `PUB_HOSTED_URL` and `dart pub token add`; `swift package-registry set` and `login`; `/etc/apk/repositories`, `.netrc` and the signing key; curl for a
   generic repository. Publishing commands appear for a hosted repository
   that is not read-only and for a group whose writable member is one. A
   hosted npm, PyPI or Maven repository's page says that it serves only
@@ -1264,6 +1264,7 @@ JavaScript.
 | terraform | a provider's `.zip` files, or a module's `.zip` or `.tar.gz` | name and version |
 | composer | `.zip` from `composer archive` | the version, unless composer.json has it |
 | pub | `<name>-<version>.tar.gz` with a `pubspec.yaml` that says the same | nothing |
+| swift | `.zip` from `swift package archive-source` | name (`scope.name`) and version; no metadata and no signature |
 
 npm, Cargo, Go, Conan and OCI repositories have no form: their clients send
 more than the file.
@@ -1460,7 +1461,7 @@ keeps both.
   repository's own); create a new remote instead.
 - **Hosted and group repositories** have their own create forms. The
   hosted form (`/ui/new/hosted`) has the format (npm, pypi, maven,
-  generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, pub, and apt,
+  generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift, and apt,
   rpm and apk, which sign with a key chosen from the configuration file's
   [`signing_keys`](operations.md#signing-keys-for-runtime-repositories)),
   name, deployment policy (`disable_redeploy`

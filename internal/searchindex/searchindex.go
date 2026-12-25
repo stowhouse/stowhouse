@@ -31,6 +31,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/meta"
 )
@@ -61,6 +62,7 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatRubyGems:    rubygems.Format{},
 	config.FormatTerraform:   terraform.Format{},
 	config.FormatPub:         pub.Format{},
+	config.FormatSwift:       swift.Format{},
 }
 
 // Indexes reports whether packages of hosted repositories of format are
