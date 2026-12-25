@@ -62,8 +62,8 @@ it). An index file is the members' entries merged line by line, hosted
 first, the first member's line winning for a version, refused versions
 dropped as above. A download goes to the first member whose index lists the
 version. `cargo publish` and `cargo yank` go to the writable member;
-`cargo search` is answered by the hosted members' search only, as a proxy
-has none.
+`cargo search` is answered by the first member that has a search API,
+hosted members first; a sparse proxy has none.
 
 A hosted member closes the proxies for a crate name it holds. The signal is
 exact for names as published: a hosted registry stores a crate under its
@@ -96,8 +96,8 @@ takes the `.snupkg` there:
 
 - only for a version that is stored (404 otherwise: the package goes
   first), with `write` on the id, under the repository's deployment policy
-  and quota, checked as a package is (a zip whose nuspec names that id and
-  version);
+  and quota, read as a package is (a zip whose nuspec names the id and
+  version and says `packageType` `SymbolsPackage`);
 - stored as a file of the version, so it is deleted, promoted, replicated
   and trashed with it, and can be deleted alone (`DELETE` of its path, the
   UI, the admin API);
@@ -155,8 +155,8 @@ with the real client; it gained `dist-tag rm`, which it did not cover.
 
 ### 7. Maven: verified
 
-- Unique snapshot cleanup: `retention.keep_snapshot_builds` (ADR 0078)
-  keeps the newest N complete timestamped builds of each SNAPSHOT version
+- Unique snapshot cleanup: `keep_snapshot_builds` in a retention block
+  (ADR 0040, as amended by ADR 0049) keeps the newest N complete timestamped builds of each SNAPSHOT version
   (`TestSnapshotBuilds*` in `internal/retention`).
 - `maven-metadata.xml` is generated from what is stored at each read (ADR
   0049), so there is nothing to regenerate after a delete;
