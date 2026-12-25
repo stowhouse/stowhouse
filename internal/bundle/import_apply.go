@@ -27,6 +27,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/helm"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
@@ -175,7 +176,7 @@ func misplacedError(format string, r *record.HostedVersion, path string) error {
 
 // placedFormats are the formats whose hosted versions misplacedFile
 // checks: every format a hosted_version record may go into (needVersion).
-var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK}
+var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub}
 
 // misplacedFile reports whether path is not where a hosted repository of
 // format keeps a file of version of name. Every handler derives the
@@ -208,7 +209,8 @@ var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.Format
 //     the files of the recipe and of its binaries (conan.HostedFilePath);
 //   - apk: "<arch>/<name>-<version>.apk" (apk.HostedFilePath);
 //   - NuGet: "v3/flatcontainer/<id>/<version>/<id>.<version>.nupkg", id and
-//     version in the form they are compared in (nuget.HostedFilePath).
+//     version in the form they are compared in (nuget.HostedFilePath);
+//   - pub: "packages/<name>/versions/<version>.tar.gz" (pub.HostedFilePath).
 func misplacedFile(format, name, version, path string) bool {
 	switch format {
 	case config.FormatMaven:
@@ -237,6 +239,8 @@ func misplacedFile(format, name, version, path string) bool {
 		return !apk.HostedFilePath(name, version, path)
 	case config.FormatNuGet:
 		return !nuget.HostedFilePath(name, version, path)
+	case config.FormatPub:
+		return !pub.HostedFilePath(name, version, path)
 	}
 	return false
 }

@@ -150,6 +150,9 @@ func indexCases() []indexCase {
 		{format: "composer", name: "acme/web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			return put("dists/acme/web/"+v+".zip", fakeupstream.ComposerZip(t, "", map[string]any{"name": "acme/web", "description": "Web " + words(v), "keywords": []string{"kw", "k" + v}}))
 		}},
+		{format: "pub", name: "web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
+			return put("packages/web/versions/"+v+".tar.gz", fakeupstream.PubArchive(t, "name: web\nversion: "+v+"\ndescription: Web "+words(v)+"\ntopics: [kw]\n", nil))
+		}},
 		{format: "conan", name: "web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			f := fakeupstream.ConanRecipe(t, "from conan import ConanFile\n\nclass Pkg(ConanFile):\n    license = \"MIT\"\n    description = \"Web "+words(v)+"\"\n    topics = (\"kw\", \"cpp\")\n", nil, nil)
 			dir := fakeupstream.ConanDir("web/"+v) + "/revisions/" + f.Revision + "/files/"

@@ -375,6 +375,8 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 		return repoURL, composerSnippets(repoURL, scheme, host, hosted, pub)
 	case config.FormatConan:
 		return repoURL, conanSnippets(name, repoURL, hosted, pub)
+	case config.FormatPub:
+		return repoURL, pubSnippets(repoURL, hosted, pub)
 	case config.FormatNuGet:
 		index, insecure := repoURL+"/index.json", ""
 		if scheme != "https" {
@@ -400,6 +402,24 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 
 // composerSnippets are the settings of Composer. The zips are on the
 // repository's host, so one entry of auth.json is for them and the metadata.
+// pubSnippets are the blocks of a pub repository, for dart and flutter.
+func pubSnippets(repoURL string, hosted, pub bool) []Snippet {
+	note := "dart and flutter then ask this repository for every package that names no other, in place of pub.dev. A pubspec.lock written before names pub.dev for each package, and pub get keeps to it: delete the lock file once, or run dart pub upgrade."
+	if hosted {
+		note = "A hosted repository serves only what was published to it: to also resolve public packages, use a group with a proxy. To take single packages from here and the rest from pub.dev, leave the variable unset and name the repository in the pubspec: hosted: " + repoURL + " below the dependency."
+	}
+	out := []Snippet{
+		{ID: "pub-hosted-url", Title: "dart and flutter", Where: "shell", Text: "export PUB_HOSTED_URL=" + shq(repoURL) + "\ndart pub get\n", Note: note},
+		{ID: "pub-token", Title: "Credentials", Where: "shell", Text: "dart pub token add " + shq(repoURL) + " --env-var " + TokenEnv + "\n",
+			Note: "pub then sends the value of " + TokenEnv + " with every request to this repository, and stores the variable's name, not the token. Without --env-var it asks for the token and stores it in pub-tokens.json in dart's configuration directory. pub sends a token only over https, or to localhost."},
+	}
+	if pub {
+		out = append(out, Snippet{ID: "pub-publish", Title: "Publish", Where: "pubspec.yaml", Text: "publish_to: " + repoURL + "\n",
+			Note: "Then run dart pub publish in the package's directory, with a token that has the read and write scopes added as above. A version is published once."})
+	}
+	return out
+}
+
 func composerSnippets(repoURL, scheme, host string, hosted, pub bool) []Snippet {
 	note := "In the project's composer.json, or in the config.json of Composer's home for every project. The second entry turns packagist.org off: without it Composer asks there for packages this repository does not have. A composer.lock written before has GitHub's URLs, and an install takes those: run composer update --lock once, which keeps the versions."
 	if hosted {

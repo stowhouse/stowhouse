@@ -177,10 +177,19 @@ var artifactoryFormats = map[string]FormatMapping{
 	"generic": supported(config.FormatGeneric),
 	"nuget":   unsupported(nugetReason),
 	"ivy":     unsupported("an Ivy layout is not a Maven repository's"),
+	"pub":     unsupported(pubReason),
+	"swift":   unsupported(swiftReason),
 	"sbt":     unsupported("an sbt repository has an Ivy layout, which is not a Maven repository's"),
 }
 
 const nugetReason = "this tool does not migrate NuGet repositories yet"
+
+// stowhouse has the two formats; this tool has no layout for how
+// Artifactory stores them. Nexus Repository has neither.
+const (
+	pubReason   = "this tool does not migrate pub repositories yet"
+	swiftReason = "this tool does not migrate Swift repositories yet"
+)
 
 // baseSource is what both products share.
 type baseSource struct{ c *Client }

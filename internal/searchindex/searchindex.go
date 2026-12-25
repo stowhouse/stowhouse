@@ -25,6 +25,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
@@ -51,6 +52,7 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatMaven:     maven.Format{},
 	config.FormatNPM:       npm.Format{},
 	config.FormatNuGet:     nuget.Format{},
+	config.FormatPub:       pub.Format{},
 	config.FormatPyPI:      pypi.Format{},
 	config.FormatRPM:       rpm.Format{},
 	config.FormatRubyGems:  rubygems.Format{},

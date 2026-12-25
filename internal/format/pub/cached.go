@@ -150,3 +150,10 @@ func CheckNames(name, vers string) map[string]string {
 	}
 	return out
 }
+
+// ArchiveFile reads the package and the version out of the name pub.dev
+// gives an archive, "<name>-<version>.tar.gz".
+func ArchiveFile(file string) (name, vers string, ok bool) {
+	f := parsePath("api/archives/" + file)
+	return f.name, f.version, f.kind == kindArchive
+}

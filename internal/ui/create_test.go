@@ -48,7 +48,7 @@ func TestCreateHostedForm(t *testing.T) {
 	admin, csrf := e.signIn(t, "alice", "admins")
 
 	expect(t, "hosted form", e.get(t, "/ui/new/hosted?format=pypi", admin), http.StatusOK, "<h1>New hosted repository</h1>",
-		`<option value="pypi" selected>`, `<option value="generic">`, `<option value="helm">`, `<option value="nuget">`, `<option value="conda">`, `<option value="rubygems">`, `<option value="terraform">`, `<option value="composer">`, `<option value="conan">`, `value="disable_redeploy" checked`, `id="rule-cooldown"`,
+		`<option value="pypi" selected>`, `<option value="generic">`, `<option value="helm">`, `<option value="nuget">`, `<option value="conda">`, `<option value="rubygems">`, `<option value="terraform">`, `<option value="composer">`, `<option value="conan">`, `<option value="pub">`, `value="disable_redeploy" checked`, `id="rule-cooldown"`,
 		`href="/ui/remotes/new/json?format=pypi&amp;type=hosted"`)
 	// This server has no signing_keys, which an apt or rpm one needs.
 	expect(t, "hosted form without signing keys", e.get(t, "/ui/new/hosted", admin), http.StatusOK, `<option value="apt">`, `<option value="rpm">`,
