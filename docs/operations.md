@@ -431,6 +431,13 @@ first one when every replica runs this release, upgrade a replication or
 bundle target before its source, and remove them before a rollback. See
 [Ansible Galaxy collections](#ansible-galaxy-collections).
 
+**Unreleased: the `hex` format**
+([ADR 0152](adr/0152-hex-repositories.md), no migration). The same holds: the
+previous release refuses a file with `format: hex` or a `hex` block, so add
+the first one when every replica runs this release, upgrade a replication or
+bundle target before its source, and remove them before a rollback. See
+[Hex repositories](#hex-repositories).
+
 **Unreleased: the `cran` format**
 ([ADR 0151](adr/0151-cran-repositories.md), no migration). The same holds: the
 previous release refuses a file with `format: cran`, so add the first one when
@@ -2574,6 +2581,7 @@ of segments. They match the package name, not the request path:
 | pub | package name | `acme_*` |
 | swift | `<scope>.<name>`, lowercase | `acme.*` |
 | ansible | `<namespace>.<name>`, lowercase | `acme.*` |
+| hex | package name, lowercase | `corp_*` |
 | cran | package name, case as R spells it | `corp*` |
 | helm | chart name | `acme-*` |
 | conda | package name, lowercase, without channel or build | `acme-*` |
@@ -5692,6 +5700,128 @@ quotas, the trash, search and the licence report cover these repositories.
 `make e2e` reads a node's repositories with the requests of
 `install.packages`, and runs R itself (`Rscript`) where it is installed; it
 fails without it under `STOWHOUSE_REQUIRE_R=1`, which CI does not set.
+
+## Hex repositories
+
+`format: hex` serves Hex packages to `mix`, `rebar3` and `gleam`
+([ADR 0152](adr/0152-hex-repositories.md)). It is tested with requests as
+those clients send them against a stand-in that signs as hex.pm does: neither
+mix nor repo.hex.pm could be reached where it was built, so run `mix deps.get`
+against a new repository before relying on it.
+
+```yaml
+repositories:
+  - name: hexpm-proxy
+    format: hex
+    type: proxy              # upstream.url defaults to https://repo.hex.pm
+    policy: [min-age]
+    hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  - name: hex-internal
+    format: hex
+    type: hosted
+    hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+  - name: hex
+    format: hex
+    type: group
+    group:
+      members: [hex-internal, hexpm-proxy]
+      writable_member: hex-internal
+      exclusive: ["corp_*"]
+    hex: {signing_key_env: STOWHOUSE_HEX_KEY}
+```
+
+**Signing.** A Hex client verifies a signature on everything it reads of a
+registry, and that it was signed for the repository it asked. A repository
+that leaves releases out cannot pass on hex.pm's signature, so every hex
+repository, a proxy and a group too, signs what it serves with its own key
+and under its own name. Make a key and give it to the server in the
+environment:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out hex.pem
+export STOWHOUSE_HEX_KEY="$(cat hex.pem)"
+```
+
+`hex.signing_key_env` names the variable; `hex.signing_key` names a key of
+[`signing_keys`](#signing-keys-for-runtime-repositories) instead (of kind
+`rsa`), which is the only form a repository created at runtime can use.
+Repositories may share a key. A repository has one key: to change it, give
+every client the new public key, then change the variable and restart.
+
+**Clients** add the repository under its stowhouse name, with its public key:
+
+```sh
+curl -fsS -u "stowhouse:$STOWHOUSE_TOKEN" -o stowhouse.pem https://stowhouse.example.com/repository/hex/public_key
+mix hex.repo add hex https://stowhouse.example.com/repository/hex --public-key stowhouse.pem --auth-key "$STOWHOUSE_TOKEN"
+```
+
+```elixir
+# mix.exs
+{:plug, "~> 1.15", repo: "hex"}
+```
+
+A dependency of a package is looked for in the repository the package came
+from, so through a group everything resolves through the group. To replace
+the built-in repository for every dependency without `repo:`, use
+`mix hex.repo set hexpm --url ... --public-key stowhouse.pem --auth-key ...`
+and either name the stowhouse repository `hexpm` or set
+`HEX_NO_VERIFY_REPO_ORIGIN=1` in the build. The repository page's setup
+section has these commands with the server's own URL.
+
+**What a proxy verifies.** Each of `/names`, `/versions` and
+`/packages/<name>` must carry the upstream's RSA signature. hex.pm's public
+key is built in for the default upstream; for any other set `hex.keys` (PEM,
+inline) or `hex.key_files` (absolute paths; not in a runtime repository),
+taken from `GET <upstream>/public_key` and compared with a copy from another
+channel. A resource that is not signed by one of those keys, or that is
+signed for another package than the one asked, is answered `502`, audited as
+a denial by rule `hex:integrity`, and not cached; there is no setting to
+accept it. A tarball is served only for a release in the verified registry,
+with the outer checksum stated there and files of the stated inner checksum
+(`hex:integrity` otherwise). Only the RSA `signature` field is checked: the
+newer root-key signatures, key lists and freshness header of hex.pm are not,
+so an old but validly signed resource of the same package is not detected.
+
+**Policy.** Releases a rule refuses are left out of `/packages/<name>` and
+their tarballs answer `403`. `min-age` counts from the release's
+`published_at` in the registry, or from the first time the proxy saw a
+release that states none. A licence rule reads `licenses` of the tarball's
+`metadata.config`, fetching the tarball to do so. `/names` and `/versions`
+list what the upstream has less `upstream.exclude`; they are not judged by
+version. A retirement is passed on and shown by the client as a warning; it
+refuses nothing. OSV advisories of ecosystem `Hex` apply.
+
+**Publishing** to a hosted repository, or to a group with a
+`writable_member`:
+
+```sh
+HEX_API_URL=https://stowhouse.example.com/repository/hex-internal/api \
+HEX_API_KEY="$STOWHOUSE_TOKEN" mix hex.publish package
+
+# without mix
+mix hex.build
+curl -fsS -u "stowhouse:$STOWHOUSE_TOKEN" --upload-file corp_lib-1.0.0.tar \
+  https://stowhouse.example.com/repository/hex-internal/tarballs/corp_lib-1.0.0.tar
+```
+
+The key is a stowhouse token with the `write` scope; mix sends it as the
+whole `Authorization` header. The tarball must be of version 3 with a
+`CHECKSUM` that matches its files and a `metadata.config` that names the
+release. A release is published once unless `hosted.deployment:
+allow_redeploy`; mix's `--replace` does not override that. Documentation is
+not stored, so publish the `package` alone. `mix hex.retire` and
+`mix hex.retire --unretire` work with the same variables; `mix hex.publish
+--revert` deletes a release and needs the `delete` scope. Package owners,
+API key management and `mix hex.user` are not served.
+
+| Path | |
+|---|---|
+| `names`, `versions`, `packages/<name>` | the signed registry |
+| `tarballs/<name>-<version>.tar` | a release (`GET`; `PUT` on a hosted repository) |
+| `public_key` | the repository's public key |
+| `api/packages/<name>/releases` | `POST`: publish (hosted) |
+| `api/packages/<name>`, `api/packages/<name>/releases/<version>` | `GET`: describe; `DELETE` a release |
+| `api/packages/<name>/releases/<version>/retire` | `POST`, `DELETE` |
 
 ## Swift package registries
 

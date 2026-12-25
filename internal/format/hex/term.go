@@ -38,10 +38,10 @@ func (p *termParser) fail(what string) error {
 // skip passes white space and % comments.
 func (p *termParser) skip() {
 	for p.i < len(p.s) {
-		switch c := p.s[p.i]; {
-		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+		switch p.s[p.i] {
+		case ' ', '\t', '\n', '\r':
 			p.i++
-		case c == '%':
+		case '%':
 			for p.i < len(p.s) && p.s[p.i] != '\n' {
 				p.i++
 			}
@@ -254,7 +254,7 @@ func (p *termParser) quoted(q byte) ([]rune, error) {
 }
 
 func (p *termParser) hexEscape() (rune, bool) {
-	digits := ""
+	var digits string
 	if p.i < len(p.s) && p.s[p.i] == '{' {
 		end := strings.IndexByte(p.s[p.i:], '}')
 		if end < 0 || end > 9 {
@@ -298,20 +298,20 @@ func (p *termParser) binary() (any, error) {
 			for _, r := range runes {
 				// Without /utf8 a character is one byte; hex writes
 				// /utf8 for any that is not.
-				if utf || r > 255 {
+				if utf || r < 0 || r > 255 {
 					out = utf8.AppendRune(out, r)
 				} else {
-					out = append(out, byte(r))
+					out = append(out, byte(r&0xff))
 				}
 			}
 		case c >= '0' && c <= '9':
 			n, err := p.number()
 			v, ok := n.(int64)
-			if err != nil || !ok || v > 255 {
+			if err != nil || !ok || v < 0 || v > 255 {
 				return nil, p.fail("a byte of a binary that is none")
 			}
 			p.typeSpec()
-			out = append(out, byte(v))
+			out = append(out, byte(v&0xff))
 		default:
 			return nil, p.fail("a binary with something other than strings and bytes")
 		}

@@ -47,7 +47,7 @@ func TestHosted(t *testing.T) {
 	_ = fields(r.raw, func(f protowire.Number, _ protowire.Type, val []byte, _ uint64) error {
 		if f == 3 {
 			d := ""
-			_ = fields(val, func(f protowire.Number, _ protowire.Type, val []byte, n uint64) error {
+			_ = fields(val, func(f protowire.Number, _ protowire.Type, val []byte, _ uint64) error {
 				switch f {
 				case 1, 2, 4, 5:
 					d += string(val) + "|"

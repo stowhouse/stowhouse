@@ -37,8 +37,10 @@ const (
 	maxETFNodes = 1000
 )
 
+// etfAtomBytes writes one of the short atoms this encoder has: nil, true
+// and false.
 func etfAtomBytes(b []byte, name string) []byte {
-	return append(append(b, etfSAtomUTF8, byte(len(name))), name...)
+	return append(append(b, etfSAtomUTF8, byte(len(name)&0xff)), name...)
 }
 
 func etfAppend(b []byte, v any) []byte {

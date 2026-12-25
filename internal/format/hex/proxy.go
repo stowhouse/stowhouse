@@ -111,34 +111,46 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 var errSignature = fmt.Errorf("%w: the registry resource is not signed by a key of the upstream", upstream.ErrIntegrity)
 
 // verified fetches a registry resource and returns its payload, which one
-// of the upstream's keys signed, with the digest of what was fetched.
-func (h *Handler) verified(ctx context.Context, path string, limit int64) ([]byte, blob.Digest, error) {
+// of the upstream's keys signed, with the digest of what was fetched. use
+// reads the payload; a resource that is not signed, or that use refuses,
+// is dropped from the cache, so that the next request asks the upstream
+// again and not until the copy expires.
+func (h *Handler) verified(ctx context.Context, path string, limit int64, use func(payload []byte) error) (blob.Digest, error) {
 	doc, err := h.deps.Upstream.Document(ctx, upstream.DocumentRequest{Key: path, URL: path, MaxBytes: limit})
 	if err != nil {
-		return nil, blob.Digest{}, err
+		return blob.Digest{}, err
 	}
 	defer doc.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(doc.Body, limit+1))
-	switch {
-	case err != nil:
-		return nil, blob.Digest{}, fmt.Errorf("hex: reading %s: %w", path, err)
-	case int64(len(b)) > limit:
-		return nil, blob.Digest{}, malformed("%s is larger than %d bytes", path, limit)
-	}
-	plain, err := gunzip(b, limit)
 	if err != nil {
-		return nil, blob.Digest{}, err
+		return blob.Digest{}, fmt.Errorf("hex: reading %s: %w", path, err)
 	}
-	s, err := decodeSigned(plain)
+	err = func() error {
+		if int64(len(b)) > limit {
+			return malformed("%s is larger than %d bytes", path, limit)
+		}
+		plain, err := gunzip(b, limit)
+		if err != nil {
+			return err
+		}
+		s, err := decodeSigned(plain)
+		if err != nil {
+			return err
+		}
+		// The signature is of the payload's bytes as they are: nothing
+		// of the payload is read before it holds.
+		if err := h.keys.VerifySHA512(s.payload, s.signature); err != nil {
+			return fmt.Errorf("%w: %s: %w", errSignature, path, err)
+		}
+		return use(s.payload)
+	}()
 	if err != nil {
-		return nil, blob.Digest{}, err
+		if _, ferr := h.deps.Upstream.ForgetCopy(ctx, path, doc); ferr != nil {
+			h.log.ErrorContext(ctx, "hex: forgetting an unusable resource", "repo", h.repo, "path", path, "err", ferr)
+		}
+		return blob.Digest{}, err
 	}
-	// The signature is of the payload's bytes as they are: nothing of the
-	// payload is read before it holds.
-	if err := h.keys.VerifySHA512(s.payload, s.signature); err != nil {
-		return nil, blob.Digest{}, fmt.Errorf("%w: %s: %w", errSignature, path, err)
-	}
-	return s.payload, doc.Digest, nil
+	return doc.Digest, nil
 }
 
 func (h *Handler) cached(key string, digest blob.Digest, rules string, period int64) *view {
@@ -165,18 +177,17 @@ func (h *Handler) keep(key string, v *view) {
 // downloads: /packages/<name> and the tarballs.
 func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, path string) {
 	ctx := r.Context()
-	payload, digest, err := h.verified(ctx, path, maxIndexBytes)
+	var x *index
+	digest, err := h.verified(ctx, path, maxIndexBytes, func(payload []byte) (err error) {
+		x, err = decodeIndex(payload)
+		return err
+	})
 	if err != nil {
 		h.failed(ctx, w, format.AuditRequest(r, h.repo, h.deps.TrustedProxies), coord.Coordinates{}, path, err)
 		return
 	}
 	v := h.cached(path, digest, "", 0)
 	if v == nil {
-		x, err := decodeIndex(payload)
-		if err != nil {
-			h.failed(ctx, w, audit.Request{}, coord.Coordinates{}, path, err)
-			return
-		}
 		kept := x.entries[:0:0]
 		for _, e := range x.entries {
 			if _, out := h.patterns.Refusal(e.name); !out {
@@ -199,20 +210,19 @@ func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, path string
 
 // loadPackage returns the upstream's verified /packages/<name>.
 func (h *Handler) loadPackage(ctx context.Context, name string) (*packageDoc, blob.Digest, error) {
-	payload, digest, err := h.verified(ctx, packagesDir+name, maxPackageBytes)
-	if err != nil {
-		return nil, digest, err
-	}
-	p, err := decodePackage(payload)
-	if err != nil {
-		return nil, digest, err
-	}
-	// A resource signed for another package is not this one's, whoever
-	// sent it in its place.
-	if p.name != name {
-		return nil, digest, fmt.Errorf("%w: %s%s is signed as the package %.80q", errSignature, packagesDir, name, p.name)
-	}
-	return p, digest, nil
+	var p *packageDoc
+	digest, err := h.verified(ctx, packagesDir+name, maxPackageBytes, func(payload []byte) (err error) {
+		if p, err = decodePackage(payload); err != nil {
+			return err
+		}
+		// A resource signed for another package is not this one's,
+		// whoever sent it in its place.
+		if p.name != name {
+			return fmt.Errorf("%w: %s%s is signed as the package %.80q", errSignature, packagesDir, name, p.name)
+		}
+		return nil
+	})
+	return p, digest, err
 }
 
 // usable reports whether a release can be served: a version this server

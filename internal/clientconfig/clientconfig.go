@@ -420,6 +420,22 @@ func SnippetsOn(baseURL, ociHost string, repo config.Repository, pub bool) (stri
 				Note: "R has no command that publishes. A binary package goes to bin/windows/contrib/<R x.y>/<package>_<version>.zip or bin/macosx/<platform>/contrib/<R x.y>/<package>_<version>.tgz. The index PACKAGES is written by the server."})
 		}
 		return repoURL, out
+	case config.FormatHex:
+		// The repository under its own name, with its own public key
+		// (ADR 0152): mix checks that the registry it reads is signed for
+		// the repository it asked.
+		note := "mix keeps the repository in ~/.hex/hex.config; its name must be " + name + ", which every registry resource states. A dependency names it with repo: \"" + name + "\", or the built-in repository is replaced: mix hex.repo set hexpm --url " + repoURL + " --public-key stowhouse.pem --auth-key \"$STOWHOUSE_TOKEN\", with HEX_NO_VERIFY_REPO_ORIGIN=1 unless this repository is itself named hexpm. The registry is signed by this server with the key downloaded here, not by hex.pm."
+		if hosted {
+			note += hostedOnlyNote
+		}
+		out := []Snippet{{ID: "hex-repo", Title: "mix", Where: "shell", Note: note,
+			Text: "curl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" -o stowhouse.pem " + shq(repoURL+"/public_key") + "\nmix hex.repo add " + name + " " + shq(repoURL) + " --public-key stowhouse.pem --auth-key \"$STOWHOUSE_TOKEN\"\n\n# mix.exs\n{:<package>, \"~> 1.0\", repo: \"" + name + "\"}\n"}}
+		if pub {
+			out = append(out, Snippet{ID: "hex-publish", Title: "Publish", Where: "shell",
+				Text: "HEX_API_URL=" + shq(repoURL+"/api") + " HEX_API_KEY=\"$STOWHOUSE_TOKEN\" mix hex.publish package\n\n# or, without mix\nmix hex.build\ncurl -fsS -u \"stowhouse:$STOWHOUSE_TOKEN\" --upload-file '<name>-<version>.tar' \\\n  '" + repoURL + "/tarballs/<name>-<version>.tar'\n",
+				Note: "The token must be one that may write. Documentation is not stored: publish the package alone. mix hex.retire and mix hex.publish --revert take the same two variables; a revert needs a token that may delete."})
+		}
+		return repoURL, out
 	case config.FormatAnsible:
 		// One Galaxy server, the repository's root (ADR 0153). The token
 		// is read from the environment, so ansible.cfg can be committed.

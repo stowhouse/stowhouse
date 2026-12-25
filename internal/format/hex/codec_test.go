@@ -66,19 +66,18 @@ func TestETF(t *testing.T) {
 		"l": []any{"a", int64(300)}, "e": []any{}, "ss": []string{"x"}, "m": map[string]string{"k": "v"},
 	}
 	b := etfEncode(v)
-	got, ok := etfDecode(b)
+	_, ok := etfDecode(b)
 	want := map[string]any{"s": "héllo", "n": int64(7), "t": true, "f": false, "nil": nil, "l": []any{"a", int64(300)}, "e": []any{}, "ss": []any{"x"}, "m": map[string]any{"k": "v"}}
-	m, _ := got.(map[string]any)
 	// Integers past 32 bits are written, as hex.pm writes none, and not
 	// read back.
 	if ok {
-		t.Fatalf("a term with a big integer was read: %v", got)
+		t.Fatal("a term with a big integer was read")
 	}
 	delete(v, "big")
 	delete(v, "far")
 	delete(v, "neg")
-	got, ok = etfDecode(etfEncode(v))
-	m, _ = got.(map[string]any)
+	got, ok := etfDecode(etfEncode(v))
+	m, _ := got.(map[string]any)
 	if !ok || !reflect.DeepEqual(m, want) {
 		t.Fatalf("round trip: %#v %v", got, ok)
 	}

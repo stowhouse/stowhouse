@@ -181,6 +181,7 @@ var artifactoryFormats = map[string]FormatMapping{
 	"generic":       supported(config.FormatGeneric),
 	"ansible":       supported(config.FormatAnsible),
 	"cran":          supported(config.FormatCRAN),
+	"hex":           supported(config.FormatHex),
 	"nuget":         unsupported(nugetReason),
 	"huggingfaceml": unsupported(huggingFaceReason),
 	"gitlfs":        unsupported(gitLFSReason),
