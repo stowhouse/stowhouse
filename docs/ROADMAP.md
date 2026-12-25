@@ -164,7 +164,11 @@ by pattern; GC then frees the blobs); a trash can (ADR 0137: off by default,
 versions and files deleted from hosted repositories by a client, an administrator
 or retention are kept restorable for a set time, outside every quota, with
 `/api/v1/trash`, `/ui/trash` and `stowhouse trash`; oci repositories, proxy
-caches, replication targets and what an overwrite replaces are not covered); quotas (ADR 0044: an
+caches, replication targets and what an overwrite replaces are not covered); the registry
+token flow and hostnames for OCI repositories (ADR 0144: off by default, `GET /v2/token`
+issues short tokens that are checked against the credential they were issued for at
+every use, with `basic`, `bearer` or both challenges; `oci.hosts` maps a hostname or one
+wildcard to a repository; no port per repository, and no trash for images); quotas (ADR 0044: an
 opt-in hard `quota.max_bytes` per hosted repository, and `quota.namespaces` per npm scope, OCI or generic first path segment or Maven groupId, kept exact across replicas and judged on a publish's net change at its commit, served by `/api/v1/usage`, the UI and metrics
 by Postgres triggers, and a `cache.max_bytes` budget per proxy that retention
 evicts down to, least recently used first); the audit log's opt-in retention,

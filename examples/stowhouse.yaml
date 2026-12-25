@@ -1703,6 +1703,32 @@ auth:
 #   retention: 14d              # how long an entry is kept, fixed when it is made; 1h to 3650d
 #   purge_interval: 1h          # time between runs of the job that purges expired entries; at least 1m
 #
+# OCI clients (ADR 0144). Both parts are off by default and read at startup.
+#
+# token_auth: the registry token flow. With key_file (at least 32 random
+# bytes, the same on every replica, another key than auth.token_exchange's)
+# GET /v2/token issues short tokens for the scopes a client asks for, cut
+# to what the credential it presents may do, and good only while that
+# credential is. challenge is what a 401 under /v2/ carries; set the key on
+# every replica before changing it. Basic credentials work in every mode.
+#
+# hosts: hostnames that name one oci repository, so that an image is
+# <host>/<image>. One entry may be a wildcard, whose first label is the
+# repository's name. DNS, the certificate and the reverse proxy are yours.
+# See docs/operations.md, "Registry tokens" and "Hostnames for a
+# repository".
+# oci:
+#   token_auth:
+#     key_file: /etc/stowhouse/registry/key
+#     previous_key_file: ""     # accepted, never signs: for rotating key_file
+#     token_lifetime: 5m        # 1m to 1h
+#     challenge: basic          # basic, bearer or both
+#     service: ""               # the challenge's service; the request's host when empty
+#   hosts: []
+#   # hosts:
+#   #   - {host: images.example.com, repository: images}
+#   #   - {host: "*.registry.example.com"}
+#
 # Storage usage (ADR 0044): one replica recomputes each repository's
 # usage on this interval and corrects drift. Quotas and cache budgets are
 # set per repository.

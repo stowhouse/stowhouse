@@ -696,8 +696,13 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	mux := http.NewServeMux()
 	mux.Handle("/repository/", s.router)
 	mux.Handle(config.OCIPrefix, ociRouter{s})
-	s.endpoint(mux, "GET "+config.OCIPrefix+"{$}", http.HandlerFunc(ociRouter{s}.base))
-	s.endpoint(mux, "GET "+oci.CatalogPath, ociRouter{s}.catalog())
+	s.endpoint(mux, "GET "+config.OCIPrefix+"{$}", ociRouter{s}.endpoint(ociBase))
+	s.endpoint(mux, "GET "+oci.CatalogPath, ociRouter{s}.endpoint(ociCatalog))
+	if s.authn.RegistryTokensEnabled() {
+		// The registry token flow (ADR 0144), only with
+		// oci.token_auth.key_file.
+		s.endpoint(mux, "GET "+ociTokenPath, ociRouter{s}.endpoint(ociToken))
+	}
 	s.mountSBOM(mux)
 	s.mountVEX(mux)
 	if cfg.Server.TerraformRepository != "" {

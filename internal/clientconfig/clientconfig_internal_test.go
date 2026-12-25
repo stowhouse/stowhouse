@@ -576,3 +576,43 @@ func TestTerraformVariable(t *testing.T) {
 		}
 	}
 }
+
+// TestSnippetsOnOCIHost: an oci repository that a hostname names is shown
+// by that hostname, with the port of the base URL and without the
+// repository's name, and says that the long form works too.
+func TestSnippetsOnOCIHost(t *testing.T) {
+	hosted := config.DefaultHosted()
+	repo := config.Repository{Name: "images", Format: config.FormatOCI, Type: config.TypeHosted, Hosted: &hosted}
+	for base, want := range map[string]string{
+		"https://stow.example.com:8443": "images.example.com:8443",
+		"https://stow.example.com":      "images.example.com",
+		"http://stowhouse":              "images.example.com",
+	} {
+		endpoint, s := SnippetsOn(base, "images.example.com", repo, true)
+		var all strings.Builder
+		for _, sn := range s {
+			all.WriteString(sn.Text + sn.Note)
+			for _, f := range sn.Files {
+				all.WriteString(f.Text)
+			}
+		}
+		text := all.String()
+		for _, part := range []string{"docker login " + want + " ", "docker pull '" + want + "/<image>:<tag>'", "docker push '" + want + "/<image>:<tag>'", `"` + want + `": {"auth"`, "/images/<image> names the same images"} {
+			if !strings.Contains(text, part) {
+				t.Errorf("%s: no %q in\n%s", base, part, text)
+			}
+		}
+		if endpoint != want+"/" || strings.Contains(text, want+"/images/") {
+			t.Errorf("%s: endpoint %q\n%s", base, endpoint, text)
+		}
+	}
+	// No hostname, and another format, are as Snippets.
+	plain, _ := Snippets("https://stow.example.com", repo, true)
+	if on, _ := SnippetsOn("https://stow.example.com", "", repo, true); on != plain || plain != "stow.example.com/images/" {
+		t.Errorf("without a hostname: %q, %q", on, plain)
+	}
+	npm := config.Repository{Name: "npm", Format: config.FormatNPM, Type: config.TypeHosted, Hosted: &hosted}
+	if on, _ := SnippetsOn("https://stow.example.com", "images.example.com", npm, true); on != "https://stow.example.com/repository/npm/" {
+		t.Errorf("npm: %q", on)
+	}
+}
