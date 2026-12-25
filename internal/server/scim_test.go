@@ -282,6 +282,41 @@ func TestSCIMAuth(t *testing.T) {
 			t.Errorf("create token %s = %d\n%s", body, code, out)
 		}
 	}
+	// A service token with the scope alone can be made, and is a client's
+	// only once scim.clients names it.
+	code, out := w.adminAPI(t, http.MethodPost, "/api/v1/tokens", `{"name":"svc-scim","repositories":["*"],"scopes":["scim"]}`)
+	var minted struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal([]byte(out), &minted); err != nil || code != http.StatusCreated || minted.Token == "" {
+		t.Fatalf("create a provisioning service token = %d %v", code, err)
+	}
+	scimDo(t, w.a, minted.Token, "GET", "/Users", "").want(t, "a provisioning token no client names", http.StatusForbidden, "")
+	// An admin who is signed in cannot make themselves one: a person's
+	// token never has the scope.
+	w.idp.SetPerson("alice", map[string]any{"name": "Alice", "groups": []string{"admins"}})
+	signedIn, cookie := w.signIn(t, w.a)
+	if signedIn != http.StatusSeeOther || cookie == nil {
+		t.Fatalf("an admin's sign-in = %d", signedIn)
+	}
+	var me struct {
+		Role      string `json:"role"`
+		CSRFToken string `json:"csrf_token"`
+	}
+	_, body := withCookie(t, w.a, cookie, http.MethodGet, "/api/v1/me", "")
+	if err := json.Unmarshal([]byte(body), &me); err != nil || me.Role != "admin" {
+		t.Fatalf("me = %s", body)
+	}
+	for _, req := range []string{`{"name":"alice-scim","repositories":["*"],"scopes":["scim"]}`, `{"name":"alice-scim","repositories":["*"],"scopes":["admin","scim"]}`} {
+		code, out := withCookie(t, w.a, cookie, http.MethodPost, "/api/v1/tokens", req, "Content-Type", "application/json", session.CSRFHeader, me.CSRFToken, "Origin", w.cfg.Server.BaseURL)
+		if code != http.StatusBadRequest && code != http.StatusForbidden || strings.Contains(out, `"token":"stw_`) {
+			t.Errorf("a signed-in admin makes a token %s = %d\n%s", req, code, out)
+		}
+	}
+	if code, out := withCookie(t, w.a, cookie, http.MethodPost, "/api/v1/tokens", `{"name":"alice-read","repositories":["*"],"scopes":["read"]}`,
+		"Content-Type", "application/json", session.CSRFHeader, me.CSRFToken, "Origin", w.cfg.Server.BaseURL); code != http.StatusCreated {
+		t.Errorf("a signed-in admin makes an ordinary token = %d\n%s", code, out)
+	}
 	if !strings.Contains(w.a.logs.String(), "scim: refused") {
 		t.Errorf("no log line for the refusals")
 	}
