@@ -146,6 +146,11 @@ func TestBuildPublish(t *testing.T) {
 	if len(sent()) != 1 {
 		t.Errorf("a refused command recorded a build: %v", sent())
 	}
+	// The output of put on stdin, as a pipeline hands it over.
+	if code, _, stderr := runBuild(t, `{"files":[{"status":"unchanged","repository":"files","path":"dist/b.zip","sha256":"`+digest+`"}]}`, "publish", "-from-put", "-", "web", "8"); code != 0 ||
+		len(sent()) != 2 || !strings.Contains(sent()[1], `"artifacts":[{"repository":"files","path":"dist/b.zip","sha256":"`+digest+`"}]`) {
+		t.Errorf("from stdin: %d %s %v", code, stderr, sent())
+	}
 }
 
 func TestBuildShowDiffPromote(t *testing.T) {

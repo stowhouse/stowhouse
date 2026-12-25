@@ -108,7 +108,7 @@ func buildCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 const maxBuildInput = 64 << 20
 
 func readInput(name string, stdin io.Reader) ([]byte, error) {
-	var in io.Reader = stdin
+	in := stdin
 	if name != "-" {
 		f, err := os.Open(name) //nolint:gosec // The file the user named.
 		if err != nil {

@@ -315,7 +315,7 @@ func (b Build) Normalize() (Build, error) {
 		b.StartedAt = toDB(b.StartedAt)
 	}
 	var err error
-	if b.BuildDetails, err = b.BuildDetails.normalize(b.StartedAt); err != nil {
+	if b.BuildDetails, err = b.normalize(b.StartedAt); err != nil {
 		return b, err
 	}
 	return b, nil

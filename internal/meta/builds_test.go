@@ -585,7 +585,7 @@ func testBuildDetails(t *testing.T, s Store) {
 	check("read", got)
 	// A build that says nothing reads as one.
 	plain := putBuild(t, s, newBuild("web", "2", npmArtifact("npm", "web", "1.0.0")))
-	if got, err := s.GetBuild(ctx, "web", "2"); err != nil || !got.BuildDetails.IsZero() || !plain.BuildDetails.IsZero() || got.Artifacts[0].Module != "" {
+	if got, err := s.GetBuild(ctx, "web", "2"); err != nil || !got.IsZero() || !plain.IsZero() || got.Artifacts[0].Module != "" {
 		t.Errorf("a plain build = %+v, %v", got.BuildDetails, err)
 	}
 	for name, change := range map[string]func(*BuildDetails){
