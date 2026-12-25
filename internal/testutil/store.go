@@ -37,6 +37,7 @@ type Store struct {
 	sboms      sboms
 	scans      scans
 	vex        vexDocuments
+	inspect    inspections
 	search     searchIndex
 	promo      promotionLog // Guarded by hosted.mu.
 	federation federationRules

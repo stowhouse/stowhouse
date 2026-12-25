@@ -1115,6 +1115,9 @@ policy:
 # line, a minimal environment, a timeout and an output bound, and never
 # downloads advisory data itself. One replica at a time scans (an advisory
 # lock). Off by default.
+# The osv driver runs no program: it matches each SBOM's components against
+# the OSV records the sync below keeps (osv.vulnerabilities: true), in the
+# version order of each ecosystem (ADR 0140).
 # scan:
 #   enabled: false
 #   interval: 24h             # rescan every SBOM at least this often (>= 10m)
@@ -1133,7 +1136,7 @@ policy:
 #   sandbox_allow_connect_ports: [443]
 #   scanners:
 #     - name: trivy           # shown in results, metrics and the UI
-#       driver: trivy         # trivy or grype
+#       driver: trivy         # trivy, grype or osv
 #       path: /opt/scanners/trivy
 #       # Extra arguments; the output, config file, exit code and ignore
 #       # list are fixed (-f/-o/-t/-c, --format, --config, --exit-code,
@@ -1147,12 +1150,35 @@ policy:
 #       # GRYPE_DB_CACHE_DIR for a persistent database), and never
 #       # TRIVY_FORMAT, TRIVY_CONFIG, GRYPE_OUTPUT, GRYPE_CONFIG and kin.
 #       env: []
+#     - name: osv             # no path, args or env: nothing is run
+#       driver: osv
+
+# Content inspection (ADR 0140): stowhouse reads what it stores (the layers
+# of images, hosted archives) and writes an SBOM of each itself, marked
+# "generated", so that nothing depends on CI uploading one; the scanners
+# above then scan it like any other. It also looks for secrets left in the
+# files, and reports where one is, never its value. One replica at a time
+# inspects. Off by default.
+# inspect:
+#   enabled: false
+#   # Hosted repositories and oci proxies to inspect; empty is all of them.
+#   repositories: []
+#   secrets: true             # also look for private keys and tokens
+#   poll_interval: 1m         # look for content not yet inspected
+#   concurrency: 1            # artifacts at once (1-16)
+#   timeout: 15m              # per artifact
+#   max_artifact_bytes: 4294967296   # a larger file or image is skipped
+#   max_unpacked_bytes: 8589934592   # and so is one that unpacks to more
+#   temp_dir: ""              # where nested archives are spooled
 
 osv:
   # enabled: true
   # url: "https://osv-vulnerabilities.storage.googleapis.com"
   # ecosystems default to those of the configured repositories.
   ecosystems: [npm, PyPI, Go, crates.io, Maven]
+  # For the osv scan driver to match the operating system packages of
+  # images, add the distributions in use, by OSV's names:
+  # ecosystems: [npm, PyPI, Go, crates.io, Maven, "Debian:12", "Ubuntu:24.04:LTS", "Alpine:v3.21"]
   # Also keep each export's vulnerability records, for osv-vulnerability
   # rules (ADR 0072). Off by default: the sync then keeps only the
   # malicious-package records.

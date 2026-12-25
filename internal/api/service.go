@@ -288,6 +288,8 @@ type Store interface {
 	SummarizeFindings(ctx context.Context, repos []meta.SBOMRepo, scanners []string) (meta.FindingSummary, error)
 	CountPromoteRefusals(ctx context.Context, repos, rules []string, since time.Time) (int64, error)
 	ListScanResults(ctx context.Context, ids []int64) ([]meta.ScanResult, error)
+	ListInspections(ctx context.Context, f meta.InspectionFilter) ([]meta.Inspection, error)
+	CountInspections(ctx context.Context) (map[string]int64, error)
 	sbom.Content
 	SearchPackages(ctx context.Context, q meta.SearchQuery) ([]meta.SearchEntry, error)
 	meta.Assets

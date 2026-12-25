@@ -67,8 +67,36 @@ const (
 	waitDelay = 5 * time.Second
 )
 
-// NewDrivers returns the exec drivers of cfg's scanners, which must have
-// passed config.Validate. It probes the scanner sandbox once (ADR 0051):
+// newDrivers returns the drivers of o.Config's scanners, in their order:
+// the exec drivers of NewDrivers and an osv driver for each scanner of
+// config.ScanDriverOSV. Without a scanner that runs a program the sandbox is
+// not probed.
+func newDrivers(o Options, log *slog.Logger) ([]Driver, error) {
+	cfg := o.Config
+	var execs []Driver
+	if slices.ContainsFunc(cfg.Scanners, func(sc config.Scanner) bool { return sc.Driver != config.ScanDriverOSV }) {
+		var err error
+		if execs, err = NewDrivers(cfg, log); err != nil {
+			return nil, err
+		}
+	}
+	out := make([]Driver, 0, len(cfg.Scanners))
+	for _, sc := range cfg.Scanners {
+		if sc.Driver != config.ScanDriverOSV {
+			out, execs = append(out, execs[0]), execs[1:]
+			continue
+		}
+		if o.OSV == nil {
+			return nil, fmt.Errorf("scan: scanner %q: the %s driver needs the OSV vulnerability records (osv.vulnerabilities)", sc.Name, sc.Driver)
+		}
+		out = append(out, NewOSVDriver(sc.Name, o.OSV, o.OSVEcosystems))
+	}
+	return out, nil
+}
+
+// NewDrivers returns the exec drivers of cfg's scanners that run a program
+// (every driver but config.ScanDriverOSV), which must have passed
+// config.Validate. It probes the scanner sandbox once (ADR 0051):
 // under scan.sandbox: required a host without Landlock is an error, and
 // under auto it is one warning to log, which nil discards.
 func NewDrivers(cfg config.Scan, log *slog.Logger) ([]Driver, error) {
@@ -81,6 +109,9 @@ func NewDrivers(cfg config.Scan, log *slog.Logger) ([]Driver, error) {
 	}
 	out := make([]Driver, 0, len(cfg.Scanners))
 	for _, sc := range cfg.Scanners {
+		if sc.Driver == config.ScanDriverOSV {
+			continue
+		}
 		d, err := newExecDriver(sc, cfg, sb)
 		if err != nil {
 			return nil, err

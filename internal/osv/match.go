@@ -107,14 +107,68 @@ var (
 	// A branch without a number ("dev-main") is in no range, and so an error.
 	composerOrder = orderOf(version.ParseComposer)
 	nugetOrder    = orderOf(version.ParseNuGet)
+	// The distributions' own orders, for the packages found inside an
+	// image (ADR 0140).
+	dpkgOrder = orderOf(parseDpkg)
+	apkOrder  = orderOf(parseAPK)
 )
+
+// Prefixes of the OSV ecosystems of distribution packages, whose names carry
+// the release after a colon ("Debian:12", "Ubuntu:22.04:LTS",
+// "Alpine:v3.19").
+const (
+	PrefixDebian = "Debian"
+	PrefixUbuntu = "Ubuntu"
+	PrefixAlpine = "Alpine"
+)
+
+// distribution returns the distribution an OSV ecosystem name is a release
+// of: what stands before its first colon, or all of it.
+func distribution(ecosystem string) string {
+	d, _, _ := strings.Cut(ecosystem, ":")
+	return d
+}
+
+// dpkgVersion is a Debian package version, ordered as dpkg orders them.
+type dpkgVersion string
+
+func parseDpkg(s string) (dpkgVersion, error) {
+	if _, err := version.CompareDebian(s, s); err != nil {
+		return "", err
+	}
+	return dpkgVersion(s), nil
+}
+
+// Compare implements the order. Both versions have been parsed, so the
+// comparison cannot fail.
+func (v dpkgVersion) Compare(w dpkgVersion) int {
+	c, _ := version.CompareDebian(string(v), string(w))
+	return c
+}
+
+// apkVersion is an Alpine package version, ordered as apk orders them.
+type apkVersion string
+
+func parseAPK(s string) (apkVersion, error) {
+	if _, err := version.CompareAPK(s, s); err != nil {
+		return "", err
+	}
+	return apkVersion(s), nil
+}
+
+// Compare implements the order, as dpkgVersion's does.
+func (v apkVersion) Compare(w apkVersion) int {
+	c, _ := version.CompareAPK(string(v), string(w))
+	return c
+}
 
 // orderFor returns the version order OSV specifies for a range type in an
 // ecosystem: SEMVER ranges use SemVer 2.0.0; ECOSYSTEM ranges use the
 // ecosystem's own order, which is SemVer for npm, Go and crates.io, PEP 440
 // for PyPI, the POM reference's version order for Maven,
 // Gem::Version's for RubyGems and Composer's for Packagist and NuGet's for
-// NuGet. NuGet's order is SemVer's with more spellings ("1.0", "1.0.0.4"),
+// NuGet, dpkg's for every release of Debian and Ubuntu ("Debian:12") and
+// apk's for every release of Alpine ("Alpine:v3.19"). NuGet's order is SemVer's with more spellings ("1.0", "1.0.0.4"),
 // so a SEMVER range over NuGet versions uses it too: SemVer would refuse to
 // compare a four-part version.
 //
@@ -139,6 +193,10 @@ func orderFor(ecosystem, rangeType string) (*order, error) {
 		return gemOrder, nil
 	case rangeType == RangeEcosystem && ecosystem == EcosystemPackagist:
 		return composerOrder, nil
+	case rangeType == RangeEcosystem && (distribution(ecosystem) == PrefixDebian || distribution(ecosystem) == PrefixUbuntu):
+		return dpkgOrder, nil
+	case rangeType == RangeEcosystem && distribution(ecosystem) == PrefixAlpine:
+		return apkOrder, nil
 	}
 	return nil, fmt.Errorf("%w: range type %q in ecosystem %q", ErrUnsupported, rangeType, ecosystem)
 }

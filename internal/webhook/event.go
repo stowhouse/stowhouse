@@ -132,6 +132,14 @@ type FindingItemData struct {
 	Version       string   `json:"version"`
 	PURL          string   `json:"purl"`
 	FixedVersions []string `json:"fixed_versions"`
+	// Kind is "secret" for a secret content inspection found (ADR 0140),
+	// and absent for a vulnerability. A secret's ID is "secret:" and the
+	// rule, its Package the file; Layer, Line and Excerpt say where it is
+	// and what it looks like. The secret itself is in none of them.
+	Kind    string `json:"kind,omitempty"`
+	Layer   string `json:"layer,omitempty"`
+	Line    int    `json:"line,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
 }
 
 // TestData is the data of webhook.test.
@@ -209,7 +217,8 @@ func findingData(e meta.StoreEvent, minSeverity int) FindingData {
 			continue
 		}
 		d.Findings = append(d.Findings, FindingItemData{ID: f.ID, Aliases: first(f.Aliases, maxVersions), Severity: f.Severity,
-			Package: f.Package, Version: f.Version, PURL: f.PURL, FixedVersions: first(f.FixedVersions, maxVersions)})
+			Package: f.Package, Version: f.Version, PURL: f.PURL, FixedVersions: first(f.FixedVersions, maxVersions),
+			Kind: f.Kind, Layer: f.Layer, Line: f.Line, Excerpt: f.Excerpt})
 	}
 	return d
 }

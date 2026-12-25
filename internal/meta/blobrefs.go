@@ -76,6 +76,7 @@ var NotBlobRefColumns = []NotBlobRefColumn{
 	{Table: "oci_manifest_refs", Column: "child", Reason: "children are linked or held under the same name, which manifest PUT enforces"},
 	{Table: "attestations", Column: "artifact_digest", Reason: "the signed artifact's digest in its ecosystem's algorithm; its blob is kept by its own row"},
 	{Table: "sboms", Column: "artifact_digest", Reason: "the artifact the SBOM describes, kept by its own row"},
+	{Table: "inspections", Column: "artifact_digest", Reason: "the artifact that was inspected, kept by its own row"},
 	{Table: "vex_documents", Column: "artifact_digest", Reason: "the artifact the VEX document is about, kept by its own row"},
 	{Table: "vex_documents", Column: "document_digest", Reason: "names the document received, which is not kept (ADR 0101)"},
 	{Table: "path_dates", Column: "digest", Reason: "names the content a date was sent with; its blob is kept by its artifacts row, and the date outlives it"},

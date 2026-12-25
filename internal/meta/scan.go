@@ -71,6 +71,17 @@ type ScanFinding struct {
 	FixedVersions []string `json:"fixed_versions,omitempty"`
 	// CVSS is the CVSS score the scanner reports; nil when it reports none.
 	CVSS *CVSS `json:"cvss,omitempty"`
+	// Kind is "" for a vulnerability, or FindingKindSecret for a secret
+	// content inspection found in the artifact (ADR 0140). A secret's ID
+	// is "secret:" and the rule that matched, its Package the path of the
+	// file, Layer the digest of the image layer the file is in, Line the
+	// line the match starts on, and Excerpt what was matched without the
+	// secret itself: its kind and the public prefix of its format. The
+	// secret is never stored. A vulnerability has none of the three.
+	Kind    string `json:"kind,omitempty"`
+	Layer   string `json:"layer,omitempty"`
+	Line    int    `json:"line,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
 	// KnownSince is when stowhouse first knew of the advisory (ADR 0099),
 	// or zero when whoever made the finding did not look it up. It is not
 	// part of a stored result.
@@ -299,8 +310,21 @@ func (f ScanFinding) validate() error {
 	case len(f.Aliases) > MaxScanFindingList || len(f.FixedVersions) > MaxScanFindingList:
 		return errString("more than 32 aliases or fixed versions")
 	}
+	switch {
+	case f.Kind != "" && f.Kind != FindingKindSecret:
+		return errString("kind " + quote(f.Kind) + " is not \"\" or \"secret\"")
+	case f.Kind == "" && (f.Layer != "" || f.Line != 0 || f.Excerpt != ""):
+		return errString("a layer, line or excerpt on a finding that is no secret")
+	case f.Line < 0:
+		return errString("negative line")
+	}
 	if err := f.CVSS.validate(); err != nil {
 		return err
+	}
+	for _, s := range []string{f.Layer, f.Excerpt} {
+		if len(s) > MaxScanIDBytes || !storable(s) {
+			return errString("string " + quote(s) + " is too long, not valid UTF-8 or contains NUL")
+		}
 	}
 	for _, s := range f.Identifiers() {
 		if s == "" || len(s) > MaxScanIDBytes || !storable(s) {

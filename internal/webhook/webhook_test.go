@@ -230,6 +230,26 @@ func TestPlanFinding(t *testing.T) {
 	}
 }
 
+// TestPlanSecretFinding: a secret's finding carries its kind and where it
+// is; a vulnerability's body has none of those members.
+func TestPlanSecretFinding(t *testing.T) {
+	s := newService(t, Options{}, endpoint("all", "https://a.example", meta.EventFinding))
+	e := meta.StoreEvent{Type: meta.EventFinding, Repos: []string{"prod"}, Scanner: "stowhouse-secrets", SeverityNew: map[string]int{"high": 1},
+		Findings: []meta.ScanFinding{{ID: "secret:private-key", Package: "root/.ssh/id_rsa", Severity: "high", Kind: meta.FindingKindSecret,
+			Layer: "sha256:abc", Line: 2, Excerpt: "RSA private key (PEM)"}}}
+	ds := s.PlanEvent(context.Background(), e)
+	if len(ds) != 1 {
+		t.Fatalf("deliveries = %+v", ds)
+	}
+	if want := `"package":"root/.ssh/id_rsa","version":"","purl":"","fixed_versions":[],"kind":"secret","layer":"sha256:abc","line":2,"excerpt":"RSA private key (PEM)"}]}}`; !strings.HasSuffix(string(ds[0].Body), want) {
+		t.Errorf("body %s does not end in %s", ds[0].Body, want)
+	}
+	e.Findings = []meta.ScanFinding{{ID: "CVE-1", Severity: "high"}}
+	if ds = s.PlanEvent(context.Background(), e); len(ds) != 1 || strings.Contains(string(ds[0].Body), `"kind"`) || strings.Contains(string(ds[0].Body), `"excerpt"`) {
+		t.Errorf("a vulnerability's body = %+v", ds)
+	}
+}
+
 // TestPlanRelease: a webhook limited to a repository learns of a release that
 // touches it, and not which other repositories it does.
 func TestPlanRelease(t *testing.T) {

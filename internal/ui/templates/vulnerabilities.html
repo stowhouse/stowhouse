@@ -1,9 +1,9 @@
 {{define "content"}}{{$now := .Now}}{{$csrfField := .CSRFField}}{{$csrf := .ID.CSRFToken}}{{with .Page}}
 <div class="heading">
   <div class="title"><h1>Vulnerabilities</h1>
-    <p class="lede">What the scanners last found in the SBOMs of what the repositories you can read hold. <a href="/ui/vulnerabilities/proxied">Known vulnerabilities of proxied versions</a> need no SBOM.</p></div>
+    <p class="lede">What the scanners last found in the SBOMs of what the repositories you can read hold{{if .SecretsEnabled}}, and the secrets content inspection found in the artifacts themselves{{end}}. <a href="/ui/vulnerabilities/proxied">Known vulnerabilities of proxied versions</a> need no SBOM.</p></div>
   <div class="actions">
-    {{if .ScanEnabled}}<a class="button secondary" href="{{.SARIFURL}}" download>Export SARIF</a>
+    {{if or .ScanEnabled .SecretsEnabled}}<a class="button secondary" href="{{.SARIFURL}}" download>Export SARIF</a>
     {{if .VEXURL}}<a class="button secondary" href="{{.VEXURL}}" download>Export VEX</a>
     {{end}}<a class="button secondary" href="{{.CSVURL}}" download>Export CSV</a>{{end}}
     {{if .CanRescan}}<form method="post" action="/ui/vulnerabilities/rescan">
@@ -13,9 +13,10 @@
   </div>
 </div>
 {{with .Alert}}<div class="alert" role="alert"><strong>Full scan not requested.</strong> {{.}}</div>{{end}}
-{{if not .ScanEnabled}}
-<div class="empty"><p>Vulnerability scanning is not enabled on this server. Set <code>scan.enabled</code> and at least one scanner under <code>scan.scanners</code> in the configuration file; stowhouse then scans every stored SBOM with Trivy or Grype and lists the findings here.</p></div>
+{{if not (or .ScanEnabled .SecretsEnabled)}}
+<div class="empty"><p>Vulnerability scanning is not enabled on this server. Set <code>scan.enabled</code> and at least one scanner under <code>scan.scanners</code> in the configuration file; stowhouse then scans every stored SBOM with Trivy, Grype or its own OSV matching and lists the findings here.</p></div>
 {{else}}
+{{if not .ScanEnabled}}<p class="muted">Vulnerability scanning is not enabled on this server (<code>scan.enabled</code>): only the secrets content inspection finds are listed.</p>{{end}}
 <dl class="ledger">
   <div><dt>Critical</dt>
     <dd><span class="num">{{.Critical.Findings}}</span> {{if eq .Critical.Findings 1}}finding{{else}}findings{{end}}</dd>
@@ -29,10 +30,13 @@
   <div><dt>Blocked promotions</dt>
     <dd><span class="num">{{.Summary.BlockedPromotions}}</span> in the last 30 days</dd>
     <dd class="note">refused by a vulnerability rule</dd></div>
+  {{if .SecretsEnabled}}<div><dt>Secrets</dt>
+    <dd><span class="num">{{.Summary.Secrets}}</span> {{if eq .Summary.Secrets 1}}secret{{else}}secrets{{end}} in stored artifacts</dd>
+    <dd class="note">found by content inspection · <a href="{{.SecretsURL}}">list them</a></dd></div>{{end}}
 </dl>
-<p class="muted scan-state">Scanned by {{range $i, $s := .Scanners}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}.
+{{if .ScanEnabled}}<p class="muted scan-state">Scanned by {{range $i, $s := .Scanners}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}.
   {{with .Summary.Rescan}}{{if .Pending}}<span class="badge accent">full scan pending</span> asked for{{with .RequestedBy}} by {{.}}{{end}} <time datetime="{{iso .RequestedAt}}" title="{{when .RequestedAt}}">{{ago $now .RequestedAt}}</time>.
-  {{else if not .FinishedAt.IsZero}}Last full scan finished <time datetime="{{iso .FinishedAt}}" title="{{when .FinishedAt}}">{{ago $now .FinishedAt}}</time>{{with .RequestedBy}}, asked for by {{.}}{{end}}.{{end}}{{end}}</p>
+  {{else if not .FinishedAt.IsZero}}Last full scan finished <time datetime="{{iso .FinishedAt}}" title="{{when .FinishedAt}}">{{ago $now .FinishedAt}}</time>{{with .RequestedBy}}, asked for by {{.}}{{end}}.{{end}}{{end}}</p>{{end}}
 
 <section class="panel" aria-labelledby="dist-h">
   <h2 id="dist-h">Findings by severity</h2>
@@ -67,6 +71,14 @@
       <label for="package">Artifact package</label>
       <input id="package" name="package" value="{{.Query.Package}}" placeholder="exact name" autocomplete="off" spellcheck="false">
     </div>
+    {{if .SecretsEnabled}}<div class="field">
+      <label for="kind">Kind</label>
+      <select id="kind" name="kind">
+        <option value="">any</option>
+        <option value="vulnerability"{{if eq .Query.Kind "vulnerability"}} selected{{end}}>vulnerabilities</option>
+        <option value="secret"{{if eq .Query.Kind "secret"}} selected{{end}}>secrets</option>
+      </select>
+    </div>{{end}}
     <div class="field check">
       <input type="checkbox" id="fixable" name="fixable" value="true"{{if .Query.Fixable}} checked{{end}}>
       <label for="fixable">Fix available</label>
@@ -80,7 +92,17 @@
   <div class="table-wrap"><table>
     <thead><tr><th scope="col">Advisory</th><th scope="col">Severity</th><th scope="col">Package</th><th scope="col">Fixed in</th><th scope="col">Artifact</th><th scope="col">Gate status</th><th scope="col">Detected</th></tr></thead>
     <tbody>
-    {{range .Findings}}<tr>
+    {{range .Findings}}{{if eq .F.Kind "secret"}}<tr>
+      <th scope="row"><span class="badge bad" title="A secret found by content inspection. Its value is not stored.">Secret</span> <a class="advisory" href="/ui/vulnerabilities?advisory={{.F.ID}}">{{.F.ID}}</a></th>
+      <td><span class="sevmark"><span class="swatch sev-{{.F.Severity}}" aria-hidden="true"></span>{{title .F.Severity}}</span></td>
+      <td class="pkg"><span class="filename">{{.F.Package}}</span>{{if .F.Line}} <span class="muted">line {{.F.Line}}</span>{{end}}{{with .F.Excerpt}} <span class="reason">{{.}}</span>{{end}}{{with .F.Layer}} <span class="reason">layer <code title="{{.}}">{{printf "%.19s" .}}</code></span>{{end}}</td>
+      <td><span class="muted" title="Removing the file does not undo the leak: whoever pulled the artifact has the secret.">revoke the secret</span></td>
+      <td class="pkg">{{template "plate" .SBOM.Coordinates.Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a> <a href="{{.PackageURL}}">{{.SBOM.Coordinates.Name}}</a>
+        {{if .Path}}{{.SBOM.Coordinates.Version}}{{else}}<code title="{{.SBOM.ArtifactDigest}}">{{digest .SBOM.ArtifactDigest}}</code>{{end}}
+        <span class="reason">by {{.Scanner}}</span></td>
+      <td><span class="badge muted" title="No policy rule judges secrets: they are reported, and never refuse a version.">Not judged by a rule</span></td>
+      <td><time datetime="{{iso .DetectedAt}}" title="{{when .DetectedAt}}">{{ago $now .DetectedAt}}</time></td>
+    </tr>{{else}}<tr>
       <th scope="row"><a class="advisory" href="/ui/vulnerabilities?advisory={{.F.ID}}">{{.F.ID}}</a>{{range .F.Aliases}} <span class="reason advisory">{{.}}</span>{{end}}</th>
       <td><span class="sevmark"><span class="swatch sev-{{.F.Severity}}" aria-hidden="true"></span>{{title .F.Severity}}</span>{{if .Exploit.Known}} <span class="badge bad" title="CISA's Known Exploited Vulnerabilities catalog lists it{{if not .Exploit.KnownSince.IsZero}}, since {{.Exploit.KnownSince.Format "2006-01-02"}}{{end}}.">Known exploited</span>{{end}}{{with risk .F .Exploit}} <span class="reason">{{.}}</span>{{end}}</td>
       <td class="pkg">{{.F.Package}}{{if .F.Version}} <span class="filename">{{.F.Version}}</span>{{end}}</td>
@@ -94,7 +116,7 @@
         {{if .Waiver}}<span class="badge accent" title="Accepted until {{when .Waiver.Expires}}{{with .Waiver.Reason}}: {{.}}{{end}}">Waived</span> <span class="reason">by {{.Waiver.ID}}</span>
         {{else if $.CanWrite}}<a href="/ui/approvals/new?repository={{.Repo}}&amp;ecosystem={{.SBOM.Coordinates.Ecosystem}}&amp;package={{.SBOM.Coordinates.Name}}&amp;version={{.SBOM.Coordinates.Version}}&amp;advisory={{.F.ID}}" aria-label="Waive {{.F.ID}} for {{.SBOM.Coordinates.Name}} {{.SBOM.Coordinates.Version}}">Waive</a>{{end}}</td>
       <td><time datetime="{{iso .DetectedAt}}" title="{{when .DetectedAt}}">{{ago $now .DetectedAt}}</time></td>
-    </tr>{{end}}
+    </tr>{{end}}{{end}}
     </tbody>
   </table></div>
   {{else if .Filtered}}<div class="empty"><p>No finding matches. <a href="/ui/vulnerabilities">Clear the filters</a>.</p></div>

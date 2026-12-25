@@ -56,10 +56,22 @@ type FindingQuery struct {
 	Advisory string
 	// Fixable lists only findings with a fixed version.
 	Fixable bool
+	// Kind, when set, is one of FindingKinds: only vulnerabilities, or
+	// only the secrets content inspection found (ADR 0140).
+	Kind string
 	// Offset skips that many findings; Limit is the page size, 0 meaning
 	// DefaultPageLimit.
 	Offset, Limit int
 }
+
+// The kinds a findings listing can be narrowed to.
+const (
+	FindingKindVulnerability = "vulnerability"
+	FindingKindSecret        = meta.FindingKindSecret
+)
+
+// FindingKinds are the values of FindingQuery.Kind.
+var FindingKinds = []string{FindingKindVulnerability, FindingKindSecret}
 
 // Gate is what the repository's vulnerability rules make of a finding.
 type Gate struct {
@@ -88,7 +100,11 @@ type FindingPage struct {
 	// findings to list. Scanners are the configured scanners' names.
 	ScanEnabled bool
 	Scanners    []string
-	Findings    []Finding
+	// SecretsEnabled is whether this server looks for secrets in what it
+	// stores (inspect.enabled and inspect.secrets); their findings are
+	// listed with the scanners', by the scanner config.ScannerSecrets.
+	SecretsEnabled bool
+	Findings       []Finding
 	// Next is the Offset of the next page, or 0 on the last page.
 	Next int
 }
@@ -99,6 +115,11 @@ type VulnerabilitySummary struct {
 	ScanEnabled bool
 	Scanners    []string
 	meta.FindingSummary
+	// SecretsEnabled is FindingPage's, and Secrets how many secrets
+	// content inspection has found in what the repositories hold. They
+	// are not among the counts by severity.
+	SecretsEnabled bool
+	Secrets        int64
 	// BlockedPromotions is how many promotions a vulnerability or
 	// osv-vulnerability rule refused into those repositories since BlockedSince.
 	BlockedPromotions int64
@@ -119,6 +140,26 @@ func (s *Service) scanners() []string {
 	return names
 }
 
+// secretsEnabled reports whether content inspection looks for secrets.
+func (s *Service) secretsEnabled() bool { return s.cfg.Inspect.Enabled && s.cfg.Inspect.Secrets }
+
+// findingScanners returns the scanners whose findings a listing of kind
+// (one of FindingKinds, or "" for both) reads: the configured scanners
+// for vulnerabilities, and content inspection's for secrets.
+func (s *Service) findingScanners(kind string) []string {
+	var names []string
+	if kind != FindingKindSecret {
+		names = s.scanners()
+	}
+	if kind != FindingKindVulnerability && s.secretsEnabled() {
+		names = append(names, config.ScannerSecrets)
+	}
+	if names == nil {
+		names = []string{}
+	}
+	return names
+}
+
 // Vulnerabilities returns a page of the findings of the latest successful
 // scans by the configured scanners, of the SBOMs that describe bytes the
 // repositories id may read hold, most severe first, each with its gate
@@ -133,7 +174,7 @@ func (s *Service) Vulnerabilities(ctx context.Context, id session.Identity, q Fi
 	if err != nil {
 		return FindingPage{}, err
 	}
-	page := FindingPage{ScanEnabled: s.cfg.Scan.Enabled, Scanners: s.scanners(), Next: next}
+	page := FindingPage{ScanEnabled: s.cfg.Scan.Enabled, Scanners: s.scanners(), SecretsEnabled: s.secretsEnabled(), Next: next}
 	if page.Findings, err = s.judged(ctx, id, rows); err != nil {
 		return FindingPage{}, err
 	}
@@ -146,7 +187,7 @@ func (s *Service) Vulnerabilities(ctx context.Context, id session.Identity, q Fi
 // that is replaced meanwhile may be missing from the rest, or be there
 // twice when they changed severity.
 func (s *Service) ExportVulnerabilities(ctx context.Context, id session.Identity, q FindingQuery, page func([]Finding) error) error {
-	if !s.cfg.Scan.Enabled {
+	if !s.cfg.Scan.Enabled && !s.secretsEnabled() {
 		// A file has nowhere to say so, and would read as "nothing found".
 		return &InvalidError{Field: "format", Msg: "there are no findings to export: scanning is off (scan.enabled)"}
 	}
@@ -176,11 +217,14 @@ func (s *Service) findings(ctx context.Context, id session.Identity, q FindingQu
 	if err := checkFindingQuery(q, meta.MaxFindingOffset); err != nil {
 		return nil, 0, err
 	}
+	if err := oneOf("kind", q.Kind, FindingKinds); err != nil {
+		return nil, 0, err
+	}
 	repos, _, err := s.sbomRepositories(ctx, id, q.Repo)
 	if err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.store.ListRepositoryFindings(ctx, meta.RepositoryFindingFilter{Repos: repos, Scanners: s.scanners(), Severity: q.Severity,
+	rows, err := s.store.ListRepositoryFindings(ctx, meta.RepositoryFindingFilter{Repos: repos, Scanners: s.findingScanners(q.Kind), Severity: q.Severity,
 		Package: q.Package, Version: q.Version, Advisory: q.Advisory, Fixable: q.Fixable, After: after, Offset: q.Offset, Limit: limit + 1})
 	if err != nil {
 		return nil, 0, fmt.Errorf("api: vulnerabilities: %w", err)
@@ -370,7 +414,9 @@ func (s *Service) judged(ctx context.Context, id session.Identity, rows []meta.R
 		}
 		out[i] = Finding{RepositoryFinding: r, Exploit: exploitOf(x, r.Finding),
 			Gate: gateOf(latest[v], gates, r.Finding, x, ws), Waiver: waiverOf(id, ws, r.Finding, x), VEX: findingVEX(id, docs, r)}
-		if g := &out[i].Gate; g.Status == GateBlocked && trust.clearedFor(g.Rule, docs, r) {
+		if g := &out[i].Gate; g.Status == GateBlocked && (r.Finding.Kind == meta.FindingKindSecret || trust.clearedFor(g.Rule, docs, r)) {
+			// No rule judges a secret (ADR 0140): the vulnerability rule
+			// reads the configured scanners' results only.
 			*g = Gate{Status: GateOpen}
 		}
 	}
@@ -393,6 +439,13 @@ func (s *Service) VulnerabilitySummary(ctx context.Context, id session.Identity,
 	out := VulnerabilitySummary{ScanEnabled: s.cfg.Scan.Enabled, Scanners: s.scanners(), BlockedSince: time.Now().UTC().Add(-BlockedPromotionsWindow)}
 	if out.FindingSummary, err = s.store.SummarizeFindings(ctx, repos, out.Scanners); err != nil {
 		return VulnerabilitySummary{}, fmt.Errorf("api: vulnerability summary: %w", err)
+	}
+	if out.SecretsEnabled = s.secretsEnabled(); out.SecretsEnabled {
+		secrets, err := s.store.SummarizeFindings(ctx, repos, []string{config.ScannerSecrets})
+		if err != nil {
+			return VulnerabilitySummary{}, fmt.Errorf("api: vulnerability summary: %w", err)
+		}
+		out.Secrets = secrets.Findings()
 	}
 	var rules []string
 	for _, t := range []string{config.RuleVulnerability, config.RuleOSVVulnerability} {
@@ -470,6 +523,14 @@ type findingJSON struct {
 	Component      findingComponentJSON `json:"component"`
 	FixedVersions  []string             `json:"fixed_versions"`
 	DetectedAt     time.Time            `json:"detected_at"`
+	// Kind is "secret" for a secret content inspection found, and absent
+	// for a vulnerability. A secret's id is "secret:" and the rule, its
+	// component the file; layer, line and excerpt say where it is. The
+	// excerpt never holds the secret.
+	Kind    string `json:"kind,omitempty"`
+	Layer   string `json:"layer,omitempty"`
+	Line    int    `json:"line,omitempty"`
+	Excerpt string `json:"excerpt,omitempty"`
 	riskJSON
 	Gate   gateJSON    `json:"gate"`
 	Waiver *waiverJSON `json:"waiver,omitempty"`
@@ -532,16 +593,20 @@ func toFindingJSON(f Finding) findingJSON {
 		ArtifactDigest: f.SBOM.ArtifactDigest.String(), SBOMID: f.SBOM.ID, Scanner: f.Scanner, ScannerVersion: f.ScannerVersion,
 		DBVersion: f.DBVersion, ScannedAt: f.ScannedAt, ID: fd.ID, Aliases: emptyIfNil(fd.Aliases), Severity: fd.Severity,
 		Component:     findingComponentJSON{Name: fd.Package, Version: fd.Version, PURL: fd.PURL},
-		FixedVersions: emptyIfNil(fd.FixedVersions), DetectedAt: f.DetectedAt, riskJSON: toRiskJSON(fd, f.Exploit), Gate: toGateJSON(f.Gate), Waiver: toWaiverJSON(f.Waiver),
+		FixedVersions: emptyIfNil(fd.FixedVersions), DetectedAt: f.DetectedAt,
+		Kind: fd.Kind, Layer: fd.Layer, Line: fd.Line, Excerpt: fd.Excerpt, riskJSON: toRiskJSON(fd, f.Exploit), Gate: toGateJSON(f.Gate), Waiver: toWaiverJSON(f.Waiver),
 		VEX: toVEXJSON(f.VEX)}
 }
 
 // findingsPageJSON is one page of the findings listing.
 type findingsPageJSON struct {
-	ScanEnabled bool          `json:"scan_enabled"`
-	Scanners    []string      `json:"scanners"`
-	Findings    []findingJSON `json:"findings"`
-	NextOffset  int           `json:"next_offset,omitempty"`
+	ScanEnabled bool     `json:"scan_enabled"`
+	Scanners    []string `json:"scanners"`
+	// SecretsEnabled is whether content inspection looks for secrets,
+	// whose findings are then listed too (ADR 0140).
+	SecretsEnabled bool          `json:"secrets_enabled"`
+	Findings       []findingJSON `json:"findings"`
+	NextOffset     int           `json:"next_offset,omitempty"`
 }
 
 // severityCountJSON is how many findings have one severity.
@@ -562,6 +627,8 @@ type blockedPromotionsJSON struct {
 type vulnerabilitySummaryJSON struct {
 	ScanEnabled       bool                  `json:"scan_enabled"`
 	Scanners          []string              `json:"scanners"`
+	SecretsEnabled    bool                  `json:"secrets_enabled"`
+	Secrets           int64                 `json:"secrets"`
 	Findings          int64                 `json:"findings"`
 	Severities        []severityCountJSON   `json:"severities"`
 	Repositories      int                   `json:"affected_repositories"`
@@ -606,7 +673,7 @@ func findingQuery(q url.Values, maxLimit int) (FindingQuery, error) {
 	if err != nil {
 		return FindingQuery{}, err
 	}
-	fq := FindingQuery{Repo: q.Get("repo"), Severity: q.Get("severity"), Package: q.Get("package"), Version: q.Get("version"), Advisory: q.Get("advisory"),
+	fq := FindingQuery{Repo: q.Get("repo"), Severity: q.Get("severity"), Package: q.Get("package"), Version: q.Get("version"), Advisory: q.Get("advisory"), Kind: q.Get("kind"),
 		Offset: int(min(offset, int64(maxSearchOffset))), Limit: int(limit)}
 	switch v := q.Get("fixable"); v {
 	case "", "false":
@@ -637,7 +704,7 @@ func (h *Handler) listVulnerabilities(w http.ResponseWriter, r *http.Request, id
 		h.fail(w, r, err)
 		return
 	}
-	out := findingsPageJSON{ScanEnabled: page.ScanEnabled, Scanners: page.Scanners, Findings: make([]findingJSON, len(page.Findings)), NextOffset: page.Next}
+	out := findingsPageJSON{ScanEnabled: page.ScanEnabled, Scanners: page.Scanners, SecretsEnabled: page.SecretsEnabled, Findings: make([]findingJSON, len(page.Findings)), NextOffset: page.Next}
 	for i, f := range page.Findings {
 		out.Findings[i] = toFindingJSON(f)
 	}
@@ -648,14 +715,25 @@ func (h *Handler) listVulnerabilities(w http.ResponseWriter, r *http.Request, id
 // fields of the JSON ones.
 var findingCSVHeader = slices.Concat([]string{"repository", "format", "package", "version", "file", "artifact_digest", "sbom_id", "scanner", "scanner_version",
 	"db_version", "scanned_at", "id", "aliases", "severity", "component", "component_version", "component_purl", "fixed_versions", "detected_at",
-	"gate", "gate_rule", "gate_decided_at"}, riskCSVHeader, waiverCSVHeader, vexCSVHeader)
+	"gate", "gate_rule", "gate_decided_at"}, riskCSVHeader, waiverCSVHeader, vexCSVHeader, secretCSVHeader)
+
+// secretCSVHeader are the columns only a secret has (ADR 0140), after all
+// others; kind is "vulnerability" or "secret".
+var secretCSVHeader = []string{"kind", "layer", "line", "excerpt"}
+
+func secretCSVRow(f meta.ScanFinding) []string {
+	if f.Kind != meta.FindingKindSecret {
+		return []string{FindingKindVulnerability, "", "", ""}
+	}
+	return []string{f.Kind, csvText(f.Layer), strconv.Itoa(f.Line), csvText(f.Excerpt)}
+}
 
 func findingCSVRow(f Finding) []string {
 	c, fd := f.SBOM.Coordinates, f.Finding
 	return slices.Concat([]string{csvText(f.Repo), csvText(c.Ecosystem), csvText(c.Name), csvText(c.Version), csvText(f.Path), f.SBOM.ArtifactDigest.String(),
 		strconv.FormatInt(f.SBOM.ID, 10), csvText(f.Scanner), csvText(f.ScannerVersion), csvText(f.DBVersion), csvTime(f.ScannedAt), csvText(fd.ID),
 		csvList(fd.Aliases), csvText(fd.Severity), csvText(fd.Package), csvText(fd.Version), csvText(fd.PURL), csvList(fd.FixedVersions),
-		csvTime(f.DetectedAt), f.Gate.Status, csvText(f.Gate.Rule), csvTime(f.Gate.DecidedAt)}, riskCSVRow(fd, f.Exploit), waiverCSVRow(f.Waiver), vexCSVRow(f.VEX))
+		csvTime(f.DetectedAt), f.Gate.Status, csvText(f.Gate.Rule), csvTime(f.Gate.DecidedAt)}, riskCSVRow(fd, f.Exploit), waiverCSVRow(f.Waiver), vexCSVRow(f.VEX), secretCSVRow(fd))
 }
 
 // exportFindings answers GET /api/v1/vulnerabilities?format=csv.
@@ -678,7 +756,7 @@ func (h *Handler) vulnerabilitySummary(w http.ResponseWriter, r *http.Request, i
 		h.fail(w, r, err)
 		return
 	}
-	out := vulnerabilitySummaryJSON{ScanEnabled: sum.ScanEnabled, Scanners: sum.Scanners, Findings: sum.Findings(),
+	out := vulnerabilitySummaryJSON{ScanEnabled: sum.ScanEnabled, Scanners: sum.Scanners, SecretsEnabled: sum.SecretsEnabled, Secrets: sum.Secrets, Findings: sum.Findings(),
 		Severities: make([]severityCountJSON, len(sum.Severities)), Repositories: sum.Repositories, SBOMs: sum.SBOMs, Scanned: sum.Scanned,
 		BlockedPromotions: blockedPromotionsJSON{Count: sum.BlockedPromotions, Since: sum.BlockedSince}, Rescan: toRescanJSON(sum.Rescan)}
 	for i, c := range sum.Severities {
@@ -729,5 +807,5 @@ func (h *Handler) exportSARIF(w http.ResponseWriter, r *http.Request, id session
 	if next != 0 {
 		w.Header().Set(HeaderNextOffset, strconv.Itoa(next))
 	}
-	writeJSONAs(w, http.StatusOK, SARIFMediaType, SARIF(rows, waivers, stated, h.svc.scanners(), fq.Offset, limit, next))
+	writeJSONAs(w, http.StatusOK, SARIFMediaType, SARIF(rows, waivers, stated, h.svc.findingScanners(fq.Kind), fq.Offset, limit, next))
 }
