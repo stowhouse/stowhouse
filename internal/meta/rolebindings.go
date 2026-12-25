@@ -56,11 +56,17 @@ const (
 	// RepositoryAtRuntime is a runtime repository (ADR 0014). Deleting it
 	// deletes its bindings.
 	RepositoryAtRuntime RepositorySource = "runtime"
+	// RepositoryPatterns is no one repository: the binding has a RoleScope
+	// and is on every repository whose name matches it (ADR 0139). A
+	// release that does not know the source reads such a binding as
+	// granting nothing.
+	RepositoryPatterns RepositorySource = "pattern"
 )
 
-// RoleSubject is whom a binding is for: a user, or everyone whose last
-// sign-in carried a claim value. Exactly one form is set. Build one with
-// UserSubject or ClaimSubject.
+// RoleSubject is whom a binding is for: a user, everyone whose last
+// sign-in carried a claim value, or the members of a group of users (ADR
+// 0139). Exactly one form is set. Build one with UserSubject, ClaimSubject
+// or GroupSubject.
 type RoleSubject struct {
 	// UserID is the user (local or SSO); 0 for a claim value.
 	UserID int64
@@ -69,7 +75,12 @@ type RoleSubject struct {
 	// ui.oidc.groups_claim.
 	Issuer     string
 	ClaimValue string
+	// GroupID is the group of users (UserGroup); 0 for the other forms.
+	GroupID int64
 }
+
+// GroupSubject is the subject of a binding on the members of a group.
+func GroupSubject(id int64) RoleSubject { return RoleSubject{GroupID: id} }
 
 // UserSubject is the subject of a binding on one user.
 func UserSubject(id int64) RoleSubject { return RoleSubject{UserID: id} }
@@ -79,11 +90,14 @@ func ClaimSubject(issuer, value string) RoleSubject {
 	return RoleSubject{Issuer: issuer, ClaimValue: value}
 }
 
-// RoleBinding gives Subject one role on one repository (ADR 0063).
+// RoleBinding gives Subject one role on one repository (ADR 0063) or, with
+// Source RepositoryPatterns, on what its Scope covers (ADR 0139).
 //
-// Invariants: Subject has exactly one form; Repository and CreatedBy are
-// non-empty; Source and Role are known; CreatedAt is non-zero; every string
-// is storable and within the MaxBinding lengths.
+// Invariants: Subject has exactly one form; CreatedBy is non-empty; Source
+// is known; Role is a built-in role or names a custom one; CreatedAt is
+// non-zero; every string is storable and within the MaxBinding lengths.
+// With RepositoryPatterns, Scope is set and valid and Repository is empty;
+// with the other sources Scope is nil and Repository is non-empty.
 //
 // The store does not know a repository's type: that a group takes only
 // RepositoryReader is for whoever creates bindings to check.
@@ -93,9 +107,25 @@ type RoleBinding struct {
 	Subject    RoleSubject
 	Repository string
 	Source     RepositorySource
-	Role       RepositoryRole
-	CreatedAt  time.Time
-	CreatedBy  string
+	// Role is a built-in role or the name of a CustomRole.
+	Role      RepositoryRole
+	CreatedAt time.Time
+	CreatedBy string
+	// Actions are what a custom Role allows, as the store read them with
+	// the binding; zero for a built-in role, whose actions are
+	// RepositoryRole.Actions. Ignored on writes.
+	Actions RoleActions
+	// Scope is what a binding of source RepositoryPatterns is on; nil for
+	// a binding on one repository. Do not change what it points to.
+	Scope *RoleScope
+}
+
+// Allows returns the actions b's role stands for.
+func (b RoleBinding) Allows() RoleActions {
+	if b.Role.Valid() {
+		return b.Role.Actions()
+	}
+	return b.Actions
 }
 
 // Bounds of a binding's strings, in bytes: together they fit an index
@@ -122,6 +152,9 @@ func (b RoleBinding) Grants(inFile func(repo string) bool) bool {
 		return inFile(b.Repository)
 	case RepositoryAtRuntime:
 		return !inFile(b.Repository)
+	case RepositoryPatterns:
+		// On names, wherever they are declared.
+		return b.Scope != nil
 	}
 	return false
 }
@@ -132,8 +165,19 @@ func (b RoleBinding) Grants(inFile func(repo string) bool) bool {
 // only way to a role is Resolve, which asks for the file: no caller can
 // forget the check. The zero value is no bindings.
 type BoundRoles struct {
-	// Highest role per repository name.
+	// Highest role per repository name, of the bindings of a built-in
+	// role on one repository.
 	file, runtime map[string]RepositoryRole
+	// grants are the other bindings, in the order given: those of a custom
+	// role and those with a scope (ADR 0139).
+	grants []boundGrant
+}
+
+// boundGrant is a Grant with where its one repository is declared, or
+// RepositoryPatterns.
+type boundGrant struct {
+	source RepositorySource
+	Grant
 }
 
 // NewBoundRoles merges bindings: of several on one repository the highest
@@ -150,14 +194,40 @@ func NewBoundRoles(bindings []RoleBinding) BoundRoles {
 		(*m)[x.Repository] = x.Role
 	}
 	for _, x := range bindings {
-		switch x.Source {
-		case RepositoryInFile:
+		switch {
+		case x.Source == RepositoryPatterns:
+			if x.Scope != nil && x.Allows() != 0 {
+				b.grants = append(b.grants, boundGrant{x.Source, Grant{Repositories: slices.Clone(x.Scope.Repositories), Actions: x.Allows(),
+					Paths: slices.Clone(x.Scope.Paths), ExcludePaths: slices.Clone(x.Scope.ExcludePaths)}})
+			}
+		case x.Source != RepositoryInFile && x.Source != RepositoryAtRuntime || x.Scope != nil:
+			// A source this build does not know, or a scope where none
+			// belongs: nothing.
+		case !x.Role.Valid():
+			if x.Actions != 0 {
+				b.grants = append(b.grants, boundGrant{x.Source, Grant{Repositories: []string{x.Repository}, Actions: x.Actions}})
+			}
+		case x.Source == RepositoryInFile:
 			add(&b.file, x)
-		case RepositoryAtRuntime:
+		default:
 			add(&b.runtime, x)
 		}
 	}
 	return b
+}
+
+// Access returns what the bindings grant now: Resolve's roles, and the
+// grants of the bindings a role per name cannot say. A grant on one
+// repository counts as a role on it does, by where it is declared; a scope
+// is on names and always counts. inFile is as for RoleBinding.Grants.
+func (b BoundRoles) Access(inFile func(repo string) bool) Access {
+	a := Access{Roles: b.Resolve(inFile)}
+	for _, g := range b.grants {
+		if g.source == RepositoryPatterns || (RoleBinding{Repository: g.Repositories[0], Source: g.source}).Grants(inFile) {
+			a.Grants = append(a.Grants, g.Grant)
+		}
+	}
+	return a
 }
 
 // Resolve returns the role per repository name that the bindings grant
@@ -178,19 +248,23 @@ func (b BoundRoles) Resolve(inFile func(repo string) bool) map[string]Repository
 
 // Empty reports whether there is no binding at all, not even one that
 // grants nothing now.
-func (b BoundRoles) Empty() bool { return len(b.file) == 0 && len(b.runtime) == 0 }
+func (b BoundRoles) Empty() bool {
+	return len(b.file) == 0 && len(b.runtime) == 0 && len(b.grants) == 0
+}
 
 // Equal reports whether b and o give the same roles whatever the file
 // declares, for noticing a change.
 func (b BoundRoles) Equal(o BoundRoles) bool {
-	return maps.Equal(b.file, o.file) && maps.Equal(b.runtime, o.runtime)
+	return maps.Equal(b.file, o.file) && maps.Equal(b.runtime, o.runtime) &&
+		slices.EqualFunc(b.grants, o.grants, func(x, y boundGrant) bool { return x.source == y.source && x.equal(y.Grant) })
 }
 
 // SignInRoles is what the bindings say of a person signing in.
 type SignInRoles struct {
 	// ClaimValues are the values asked about that some binding of the
 	// issuer names, sorted, without duplicates; nil if none. They are what
-	// UpsertSSOUser stores.
+	// UpsertSSOUser stores. So are those a group's mapping names (ADR
+	// 0139), whether or not the group has a binding yet.
 	ClaimValues []string
 	// Bound are the roles from those values and from the bindings on the
 	// person's user, if they have one.
@@ -199,10 +273,15 @@ type SignInRoles struct {
 
 // NewSignInRoles builds a SignInRoles from the bindings that apply to the
 // person: those on their claim values and those on their user. For stores.
-func NewSignInRoles(bindings []RoleBinding) SignInRoles {
-	var values []string
+func NewSignInRoles(bindings []RoleBinding) SignInRoles { return NewMappedSignInRoles(bindings, nil) }
+
+// NewMappedSignInRoles is NewSignInRoles for a person whose claim values
+// mapped are named by mappings of groups; bindings include those on the
+// groups the person is in.
+func NewMappedSignInRoles(bindings []RoleBinding, mapped []string) SignInRoles {
+	values := slices.Clone(mapped)
 	for _, b := range bindings {
-		if b.Subject.UserID == 0 {
+		if b.Subject.ClaimValue != "" {
 			values = append(values, b.Subject.ClaimValue)
 		}
 	}
@@ -231,6 +310,8 @@ type RoleBindingFilter struct {
 	// ClaimValue selects bindings on that claim value of any issuer. Not
 	// with Subject.
 	ClaimValue string
+	// Role selects bindings of that role, built in or custom.
+	Role RepositoryRole
 	// After is the last ID of the previous page.
 	After int64
 	// Limit is 1 to MaxRoleBindingList.
@@ -243,9 +324,11 @@ type RoleBindings interface {
 	// CreateRoleBinding stores a new binding and returns it with its ID.
 	// A binding of that subject and repository name, from either source,
 	// fails with ErrConflict (one left over from the other source has to
-	// be deleted first). A user, or for RepositoryAtRuntime a runtime
-	// repository, that does not exist fails with ErrNotFound, and so does a
-	// deleted user; a name in the file is the caller's to check.
+	// be deleted first); a subject may have any number of bindings with a
+	// scope. A user, a group or, for RepositoryAtRuntime, a runtime
+	// repository that does not exist fails with ErrNotFound, and so does a
+	// deleted user; a name in the file is the caller's to check. A role
+	// that is neither built in nor a custom role fails with ErrInvalid.
 	CreateRoleBinding(ctx context.Context, b RoleBinding) (RoleBinding, error)
 	// GetRoleBinding returns the binding of that ID.
 	GetRoleBinding(ctx context.Context, id int64) (RoleBinding, error)
@@ -253,12 +336,15 @@ type RoleBindings interface {
 	// grant nothing now included.
 	ListRoleBindings(ctx context.Context, f RoleBindingFilter) ([]RoleBinding, error)
 	// ListUserRoleBindings returns, by ID, the bindings GetUserRoles counts
-	// for the user, those that grant nothing now included; none for a user
+	// for the user, those that grant nothing now included, and those on the
+	// groups they are in (UserGroups.ListGroupsOfUser); none for a user
 	// that does not exist.
 	ListUserRoleBindings(ctx context.Context, userID int64) ([]RoleBinding, error)
 	// SetRoleBindingRole gives a binding another role in one step, so its
 	// subject is never without one, and returns it with the role it had
-	// just before (role itself when nothing changed).
+	// just before (role itself when nothing changed). The role is a
+	// built-in one or a custom role's name; one that is neither fails with
+	// ErrInvalid.
 	SetRoleBindingRole(ctx context.Context, id int64, role RepositoryRole) (RoleBinding, RepositoryRole, error)
 	// DeleteRoleBinding removes a binding and returns it as it was.
 	DeleteRoleBinding(ctx context.Context, id int64) (RoleBinding, error)
@@ -267,15 +353,19 @@ type RoleBindings interface {
 	// removes.
 	CountRoleBindings(ctx context.Context, source RepositorySource, repository string) (int64, error)
 	// GetUserRoles is GetUser that also returns what the user's bindings
-	// give, read in the same statement: those on the user, and those of
-	// the user's issuer on the claim values stored at the last sign-in.
-	// The latter count only while ClaimsAsOf equals LastSignInAt: a
+	// give, read in the same statement: those on the user, those of
+	// the user's issuer on the claim values stored at the last sign-in,
+	// and those on the groups of users the user was added to or that map
+	// one of those claim values (ADR 0139).
+	// Claim values count only while ClaimsAsOf equals LastSignInAt: a
 	// sign-in on a previous-release replica does not store claim values,
 	// and what an older sign-in stored may no longer be true.
 	GetUserRoles(ctx context.Context, userID int64) (User, BoundRoles, error)
 	// SignInRoles says what the bindings give someone signing in as
 	// (issuer, subject) with those claim values, before anything is
-	// stored. Values that cannot be stored match nothing.
+	// stored: the bindings on the values, on the person's user if they
+	// have one, and on the groups of users that user was added to or that
+	// map one of the values. Values that cannot be stored match nothing.
 	SignInRoles(ctx context.Context, issuer, subject string, values []string) (SignInRoles, error)
 }
 
@@ -283,21 +373,27 @@ type RoleBindings interface {
 // ErrInvalid.
 func (s RoleSubject) Validate() error {
 	switch claim := s.Issuer != "" || s.ClaimValue != ""; {
-	case s.UserID < 0:
-		return invalid("role subject: user ID is negative")
+	case s.UserID < 0 || s.GroupID < 0:
+		return invalid("role subject: user or group ID is negative")
+	case s.GroupID != 0 && (s.UserID != 0 || claim):
+		return invalid("role subject: a group and a user or a claim value")
+	case s.GroupID != 0:
+		return nil
 	case s.UserID != 0 && claim:
 		return invalid("role subject: both a user and a claim value")
 	case s.UserID != 0:
 		return nil
 	case s.Issuer == "" || s.ClaimValue == "":
-		return invalid("role subject: a user, or an issuer and a claim value, is required")
+		return invalid("role subject: a user, a group, or an issuer and a claim value, is required")
 	case len(s.Issuer) > MaxBindingIssuer || len(s.ClaimValue) > MaxBindingClaimValue:
 		return invalid("role subject: issuer or claim value is longer than %d or %d bytes", MaxBindingIssuer, MaxBindingClaimValue)
 	}
 	return checkStorable("role subject", "issuer", s.Issuer, "claim value", s.ClaimValue)
 }
 
-func (s RepositorySource) valid() bool { return s == RepositoryInFile || s == RepositoryAtRuntime }
+func (s RepositorySource) valid() bool {
+	return s == RepositoryInFile || s == RepositoryAtRuntime || s == RepositoryPatterns
+}
 
 // Validate checks b's invariants for CreateRoleBinding (ID is ignored) and
 // returns an error wrapping ErrInvalid. Stores call it; callers need not.
@@ -306,12 +402,22 @@ func (b RoleBinding) Validate() error {
 		return err
 	}
 	switch {
+	case !b.Source.valid():
+		return invalid("role binding on %q: source %q is not file, runtime or pattern", b.Repository, b.Source)
+	case b.Source == RepositoryPatterns && (b.Scope == nil || b.Repository != ""):
+		return invalid("role binding: one with patterns has a scope and no repository")
+	case b.Source == RepositoryPatterns:
+		if err := b.Scope.Validate(); err != nil {
+			return err
+		}
+	case b.Scope != nil:
+		return invalid("role binding on %q: a scope needs the source pattern", b.Repository)
 	case b.Repository == "" || len(b.Repository) > MaxBindingRepository:
 		return invalid("role binding: a repository name of at most %d bytes is required", MaxBindingRepository)
-	case !b.Source.valid():
-		return invalid("role binding on %q: source %q is not file or runtime", b.Repository, b.Source)
-	case !b.Role.Valid():
-		return invalid("role binding on %q: role %q is not reader, publisher or maintainer", b.Repository, b.Role)
+	}
+	switch {
+	case !b.Role.Valid() && !ValidRoleName(string(b.Role)):
+		return invalid("role binding on %q: role %q is not reader, publisher, maintainer or a custom role", b.Repository, b.Role)
 	case b.CreatedAt.IsZero() || b.CreatedBy == "":
 		return invalid("role binding on %q: creation time and creator are required", b.Repository)
 	}
@@ -325,7 +431,7 @@ func (f RoleBindingFilter) Validate() error {
 	case f.After < 0 || f.Limit < 1 || f.Limit > MaxRoleBindingList:
 		return invalid("list role bindings: after must be 0 or more and limit 1 to %d", MaxRoleBindingList)
 	case f.Source != "" && !f.Source.valid():
-		return invalid("list role bindings: source %q is not file or runtime", f.Source)
+		return invalid("list role bindings: source %q is not file, runtime or pattern", f.Source)
 	case f.Subject != RoleSubject{} && f.ClaimValue != "":
 		return invalid("list role bindings: both a subject and a claim value")
 	case f.Subject != RoleSubject{}:
@@ -333,7 +439,7 @@ func (f RoleBindingFilter) Validate() error {
 			return err
 		}
 	}
-	return checkStorable("list role bindings", "repository", f.Repository, "claim value", f.ClaimValue)
+	return checkStorable("list role bindings", "repository", f.Repository, "claim value", f.ClaimValue, "role", string(f.Role))
 }
 
 // claimValueSet returns values as stored and compared: sorted, without

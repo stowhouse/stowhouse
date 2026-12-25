@@ -160,6 +160,25 @@ user or on a claim value. The ADR has the full table; in short:
 Residual: losing a group counts only at the next sign-in, so a leaver keeps
 access until the session ends and their tokens reach the inactive-owner limit.
 
+## User groups, custom roles and scopes (ADR 0139)
+
+| STRIDE | Threat | Mitigation |
+|---|---|---|
+| E | A custom role says more than the code checks, or less | The six actions are the checks that exist. `read` is required; `write` requires `annotate` and `promote`, which a token's write scope does. Tests compare each built-in role, action by action, with what it did before |
+| E | A personal token, or an agent run made from it, does more than its owner | The owner's rights come from the same result as their session's, read again at each poll; the token is cut to them, paths included. Tests take each right away (membership, binding, group, an action of the role) and see the token lose it |
+| E | A grant limited to paths shows the rest of the repository in the API or UI | Such a grant counts for nothing there. It counts where a path is asked about |
+| E | A pattern gives a repository that did not exist when it was written | Intended, and said in the form and the docs. `?scoped=true` lists such bindings; each write is audited with its patterns |
+| E | A replica of the previous release reads a new kind of binding as more than it is | It has no user or claim value, a role, or a source that release knows, and grants nothing there |
+| E | Someone joins the identity provider's group a mapping names | Only admins write mappings; the value counts with its issuer, and only while the person's last sign-in had it. The form says who then controls the access |
+| E | A member removed from a group, or a group deleted, keeps what it gave | Sessions read memberships at every request; tokens within one poll. Deleting a group deletes its bindings |
+| E | A group or role is recreated under an old name and inherits bindings | Bindings hold a group's id, which is never reused, and a role's row, which cannot be deleted while a binding names it |
+| I | Groups and roles show who may do what | Reading them is for admins only; tests walk every API and UI route as a viewer and as a maintainer of one repository |
+| R | Somebody denies a change of membership or of a role | Eight audit events, with the admin as principal |
+
+Residual: a role limited to paths does not limit reads through a proxy or group
+repository, as a token's paths do not. A binding of `maintainer` on `*` is
+nearly an admin of content, by design of whoever wrote it.
+
 ## The second factor of local users (ADR 0120)
 
 New boundaries: `/ui/auth/code` between the password and the session,
@@ -199,7 +218,7 @@ secrets.
 
 ## Out of scope here
 
-SCIM and group sync, WebAuthn for local users (a follow-up of ADR 0120),
+SCIM and group sync (user groups have an id and an external id for it, ADR 0139), WebAuthn for local users (a follow-up of ADR 0120),
 passwordless local accounts.
 
 ## Residual risks the ADR must state

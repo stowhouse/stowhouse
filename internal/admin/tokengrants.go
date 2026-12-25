@@ -104,7 +104,7 @@ func (s *Service) tokenOwner(ctx context.Context, spec TokenSpec) (_ auth.OwnerR
 	if spec.OwnerRole != "" {
 		role = meta.LesserUserRole(role, spec.OwnerRole)
 	}
-	return auth.NewOwnerRights(role, bound.Resolve(s.cfg.DeclaresRepository)), role == meta.UserRoleAdmin, nil
+	return auth.NewOwnerAccess(role, bound.Access(s.cfg.DeclaresRepository)), role == meta.UserRoleAdmin, nil
 }
 
 // validateGrants validates the token ct with each of grants in turn, as a

@@ -6,7 +6,7 @@
 </div>
 {{template "rolesoff" .}}
 {{if .Anonymous}}<div class="notice" role="note"><strong>Anonymous reads are on</strong> for at least one repository (<code>anonymous_read</code>): everyone can read it by its URL. The role <code>reader</code> there limits only what the API and this UI show.</div>{{end}}
-<p>A binding gives a user, or everyone in an identity provider group, a role on one repository. Bindings only add: a viewer reads every repository with or without one. Deleting a runtime repository deletes its bindings.</p>
+<p>A binding gives a user, a <a href="/ui/user-groups">user group</a> or everyone in an identity provider group a <a href="/ui/roles">role</a> on one repository, or on every repository whose name matches a pattern. Bindings only add: a viewer reads every repository with or without one. Deleting a runtime repository deletes its bindings.</p>
 <div class="panel">
 <form method="get" action="/ui/role-bindings" class="filters" role="search" aria-label="Filter the role bindings">
   <div class="field">
@@ -21,6 +21,8 @@
   <div class="field submit"><button type="submit">Filter</button>{{if .Filtered}} <a href="/ui/role-bindings">Clear</a>{{end}}</div>
 </form>
 </div>
+{{if .Role}}<p>Only bindings of the role <strong>{{.Role}}</strong>.</p>{{end}}
+{{if .GroupID}}<p>Only bindings on the <a href="/ui/user-groups/{{.GroupID}}">user group {{.GroupID}}</a>.</p>{{end}}
 {{with .User}}<p>Only bindings on the user <a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> themselves. Their page also shows roles from their groups.</p>{{end}}
 {{if .Bindings}}
 <div class="table-wrap"><table>

@@ -728,6 +728,8 @@ type Store interface {
 	Users
 	LocalMFA
 	RoleBindings
+	CustomRoles
+	UserGroups
 	Hosted
 	HostedProperties
 	HostedFolders

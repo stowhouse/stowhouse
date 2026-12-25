@@ -61,9 +61,10 @@ func newPropertyPanel(repo, name, version string, p meta.Properties, writable bo
 }
 
 // canSetProperties reports whether id may change the properties of what
-// repo holds: who may publish there, as with a client.
+// repo holds: who may publish there, as with a client, and who has a role
+// with the action annotate (ADR 0139).
 func (h *Handler) canSetProperties(id session.Identity, repo config.Repository) bool {
-	return (repo.Hosted == nil || repo.Hosted.Deployment != config.DeployReadOnly) && h.svc.Can(id, api.ActionPublish, repo.Name)
+	return (repo.Hosted == nil || repo.Hosted.Deployment != config.DeployReadOnly) && h.svc.Can(id, api.ActionAnnotate, repo.Name)
 }
 
 // changeProperties sets the property of the form's key and value, or

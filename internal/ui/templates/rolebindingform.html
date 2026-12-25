@@ -3,7 +3,7 @@
   <div class="title"><p class="crumbs"><a href="/ui/role-bindings">Role bindings</a> / new</p>
   <h1>New role binding</h1></div>
 </div>
-<p>Give a group from {{if not .Directory}}the identity provider{{else if .SSO}}the identity provider or the directory{{else}}the directory{{end}}, or one user, a role on one repository. For several repositories, create several bindings.</p>
+<p>Give a <a href="/ui/user-groups">user group</a>, a group from {{if not .Directory}}the identity provider{{else if .SSO}}the identity provider or the directory{{else}}the directory{{end}}, or one user, a <a href="/ui/roles">role</a> on one repository, or on the repositories whose names match patterns.</p>
 
 {{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
   {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
@@ -19,9 +19,38 @@
     {{with index $errs "repository"}}<p class="field-error" id="repository-error">{{.}}</p>{{end}}
     <p class="hint" id="repository-hint">A group repository takes only reader. Its readers read every member through it, also members added later.</p>
   </div>
+  <details{{if or $f.Repositories $f.Paths $f.ExcludePaths (index $errs "repositories") (index $errs "paths") (index $errs "exclude_paths")}} open{{end}}>
+    <summary>Or several repositories by name, or only some paths</summary>
+    <div class="field{{if index $errs "repositories"}} invalid{{end}}">
+      <label for="repositories">Repositories by name</label>
+      <input id="repositories" name="repositories" value="{{$f.Repositories}}" autocomplete="off" spellcheck="false" aria-describedby="repositories-hint{{if index $errs "repositories"}} repositories-error{{end}}"{{if index $errs "repositories"}} aria-invalid="true"{{end}}>
+      {{with index $errs "repositories"}}<p class="field-error" id="repositories-error">{{.}}</p>{{end}}
+      <p class="hint" id="repositories-hint">In place of the repository above: names or patterns such as <code>npm-*</code>, separated by spaces; <code>*</code> is every repository. The binding is on the names: it covers a repository created later under a matching name, and is not deleted with one.</p>
+    </div>
+    <div class="field{{if index $errs "paths"}} invalid{{end}}">
+      <label for="paths">Only these packages or paths</label>
+      <input id="paths" name="paths" value="{{$f.Paths}}" autocomplete="off" spellcheck="false" aria-describedby="paths-hint{{if index $errs "paths"}} paths-error{{end}}"{{if index $errs "paths"}} aria-invalid="true"{{end}}>
+      {{with index $errs "paths"}}<p class="field-error" id="paths-error">{{.}}</p>{{end}}
+      <p class="hint" id="paths-hint">Patterns as on a token, separated by spaces: <code>@acme/*</code>, <code>releases/**</code>. Needs the names above, which may be one name.</p>
+    </div>
+    <div class="field{{if index $errs "exclude_paths"}} invalid{{end}}">
+      <label for="exclude_paths">But not these</label>
+      <input id="exclude_paths" name="exclude_paths" value="{{$f.ExcludePaths}}" autocomplete="off" spellcheck="false" aria-describedby="exclude_paths-hint{{if index $errs "exclude_paths"}} exclude_paths-error{{end}}"{{if index $errs "exclude_paths"}} aria-invalid="true"{{end}}>
+      {{with index $errs "exclude_paths"}}<p class="field-error" id="exclude_paths-error">{{.}}</p>{{end}}
+      <p class="hint" id="exclude_paths-hint"><strong>A binding limited to paths counts for package clients and tokens only.</strong> This UI and the API show a repository as a whole, so they show its holder nothing of it; and reads through a proxy repository are not limited by path.</p>
+    </div>
+  </details>
 
   <fieldset>
     <legend>Who (fill in one)</legend>
+    <div class="field{{if index $errs "group_id"}} invalid{{end}}">
+      <label for="group_id">User group</label>
+      <select id="group_id" name="group_id"{{if index $errs "group_id"}} aria-invalid="true" aria-describedby="group_id-error"{{end}}>
+        <option value="">No user group</option>
+        {{range .Groups}}<option value="{{.ID}}"{{if eq (print .ID) $f.GroupID}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+      {{with index $errs "group_id"}}<p class="field-error" id="group_id-error">{{.}}</p>{{end}}
+    </div>
     <div class="field{{if index $errs "claim_value"}} invalid{{end}}">
       <label for="claim_value">Group or app role</label>
       <input id="claim_value" name="claim_value" value="{{$f.ClaimValue}}" autocomplete="off" spellcheck="false" aria-describedby="claim_value-hint{{if index $errs "claim_value"}} claim_value-error{{end}}"{{if index $errs "claim_value"}} aria-invalid="true"{{end}}{{if not (or .SSO .Directory)}} disabled{{end}}>

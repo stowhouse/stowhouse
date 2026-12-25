@@ -80,9 +80,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/netip"
 	"os"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -455,6 +457,15 @@ func (a *Authenticator) openRepositories() map[string]bool {
 		return *m
 	}
 	return nil
+}
+
+// Repositories returns the names of the repositories served now, sorted:
+// those SetAnonymousRead was last told of.
+func (a *Authenticator) Repositories() []string {
+	if a == nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(a.openRepositories()))
 }
 
 // Required reports whether reading repo needs credentials, that is whether

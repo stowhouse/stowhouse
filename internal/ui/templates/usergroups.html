@@ -1,0 +1,26 @@
+{{define "content"}}{{$now := .Now}}{{with .Page}}
+<div class="heading">
+  <div class="title"><h1>User groups</h1>
+    <p class="lede">Groups of users that a role binding can name, with members added here or arriving from an identity provider's group at sign-in.</p></div>
+  {{if .Enabled}}<div class="actions"><a class="button" href="/ui/user-groups/new">New user group</a></div>{{end}}
+</div>
+{{template "rolesoff" .}}
+{{if .Groups}}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Group</th><th scope="col">Members added</th><th scope="col">Mapped from</th><th scope="col">Created</th></tr></thead>
+  <tbody>
+  {{range .Groups}}<tr>
+    <th scope="row"><a href="/ui/user-groups/{{.ID}}"><bdi>{{.Name}}</bdi></a>{{with .Description}}<br><span class="muted">{{.}}</span>{{end}}</th>
+    <td>{{.Members}}</td>
+    <td>{{range $i, $m := .Mappings}}{{if $i}}<br>{{end}}<code>{{$m.ClaimValue}}</code>{{else}}<span class="muted">nothing</span>{{end}}</td>
+    <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time> <span class="muted">by {{.CreatedBy}}</span></td>
+  </tr>{{end}}
+  </tbody>
+</table></div>
+{{else if .Paged}}<p class="muted">No user groups on this page.</p>
+{{else}}<div class="empty"><p>No user groups yet. Role bindings can still name single users and an identity provider's groups.</p></div>{{end}}
+{{if or .Paged .NextURL}}<nav class="pager" aria-label="User group pages">
+  {{if .Paged}}<a href="/ui/user-groups">First page</a>{{end}}
+  {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More user groups</a>{{end}}
+</nav>{{end}}
+{{end}}{{end}}
