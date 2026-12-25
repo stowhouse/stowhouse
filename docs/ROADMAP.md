@@ -261,6 +261,7 @@ Alpine apk (ADR 0118: proxy, hosted and group, `APKINDEX.tar.gz` and no ADB);
 Hugging Face models and datasets (ADR 0147: proxy by commit, hosted by PUT and group; no commit API, no Xet, no malicious-model rule);
 Git LFS (ADR 0148: hosted only, the batch API with the basic adapter and file locking; no proxy);
 pub for Dart and Flutter (ADR 0150: proxy, hosted and group; licence unknown, no retraction on hosted);
+Ansible Galaxy collections (ADR 0153: proxy, hosted and group for `ansible-galaxy collection`; no roles, signatures passed on and not verified);
 Swift package registries (ADR 0149: proxy, hosted and group; signatures stored and not verified, not yet run with SwiftPM itself); download counts and the
 last download per version in the API and web UI (ADR 0081); audit events of
 sign-ins, refused sign-ins, lockouts and sign-outs (ADR 0085); sign-in with an LDAP

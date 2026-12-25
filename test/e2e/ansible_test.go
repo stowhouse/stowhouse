@@ -270,7 +270,8 @@ func TestExitAnsibleHostedAndGroup(t *testing.T) {
 	if !bytes.Contains(yml, []byte("acme.base")) {
 		t.Fatalf("galaxy.yml of the skeleton has no dependencies line:\n%s", yml)
 	}
-	if err := os.WriteFile(filepath.Join(src, "galaxy.yml"), yml, 0o600); err != nil {
+	err = os.WriteFile(filepath.Join(src, "galaxy.yml"), yml, 0o600) //nolint:gosec // A path in the test's own directory.
+	if err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(src, "meta", "runtime.yml"), []byte("---\nrequires_ansible: '>=2.15.0'\n"), 0o600); err != nil {

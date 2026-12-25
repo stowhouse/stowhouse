@@ -178,6 +178,7 @@ func TestUploadFormats(t *testing.T) {
 	createHosted(t, e, "tfmod", config.FormatTerraform, nil)
 	createHosted(t, e, "php", config.FormatComposer, nil)
 	createHosted(t, e, "dart", config.FormatPub, nil)
+	createHosted(t, e, "cols", config.FormatAnsible, nil)
 	createHosted(t, e, "spm", config.FormatSwift, nil)
 	rpm := fakeupstream.BuildRPM(t, fakeupstream.RPMSpec{Name: "hello", Version: "1.0", Release: "1", Arch: "noarch", Epoch: -1})
 	for _, tt := range []struct {
@@ -212,6 +213,8 @@ func TestUploadFormats(t *testing.T) {
 			[]string{"dists/corp/web/1.0.0.zip"}, "dists/corp/web/1.0.0.zip"},
 		{"spm", []string{"Name", "Version"}, []formPart{fieldPart("swiftname", "Corp.Web"), fieldPart("version", "1.0.0"), filePart("web.zip", string(fakeupstream.SwiftPackage(t, "web", "1.0.0")))},
 			[]string{"corp/web/1.0.0.zip"}, "corp/web/1.0.0.zip"},
+		{"cols", []string{"Files", "ansible-galaxy collection build"}, []formPart{filePart("corp-web-1.0.0.tar.gz", string(fakeupstream.AnsibleCollection(t, "corp", "web", "1.0.0", nil)))},
+			[]string{"download/corp-web-1.0.0.tar.gz"}, "download/corp-web-1.0.0.tar.gz"},
 		{"dart", []string{"Files", "pubspec.yaml"}, []formPart{filePart("corp_web-1.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))},
 			[]string{"packages/corp_web/versions/1.0.0.tar.gz"}, "packages/corp_web/versions/1.0.0.tar.gz"},
 		{"deb", []string{"Distribution", "Component"}, []formPart{fieldPart("distribution", "testing"), fieldPart("component", "main"),

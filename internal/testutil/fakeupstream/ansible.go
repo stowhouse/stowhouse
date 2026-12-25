@@ -244,7 +244,7 @@ func (g *Galaxy) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		if req.URL.RawQuery != "" {
 			to += "?" + req.URL.RawQuery
 		}
-		http.Redirect(w, req, to, http.StatusFound)
+		http.Redirect(w, req, to, http.StatusFound) //nolint:gosec // A test server; the path is the request's own.
 		return
 	}
 	if file, ok := strings.CutPrefix(path, galaxyArtifacts); ok {

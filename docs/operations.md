@@ -424,6 +424,13 @@ or bundle target before its source, and remove them before a rollback. See
 [Pub repositories](#pub-repositories-dart-and-flutter) and
 [Swift package registries](#swift-package-registries).
 
+**Unreleased: the `ansible` format**
+([ADR 0153](adr/0153-ansible-galaxy-collections.md), no migration). The same
+holds: the previous release refuses a file with `format: ansible`, so add the
+first one when every replica runs this release, upgrade a replication or
+bundle target before its source, and remove them before a rollback. See
+[Ansible Galaxy collections](#ansible-galaxy-collections).
+
 **Unreleased: rules for some stages and packages (no migration)**
 ([ADR 0113](adr/0113-rule-stages-and-packages.md)). Rules may have `stages` and
 `packages`. Nothing changes for rules without them, cached decisions included.
@@ -2559,6 +2566,7 @@ of segments. They match the package name, not the request path:
 | apk | package name | `acme-*` |
 | pub | package name | `acme_*` |
 | swift | `<scope>.<name>`, lowercase | `acme.*` |
+| ansible | `<namespace>.<name>`, lowercase | `acme.*` |
 | helm | chart name | `acme-*` |
 | conda | package name, lowercase, without channel or build | `acme-*` |
 | rubygems | gem name, with its capitals, without version or platform | `acme-*` |
@@ -5446,6 +5454,119 @@ inspection does not open these archives. The sandbox set-up writes nothing for
 dart. `make e2e` runs `dart` when it is on PATH (`make tools-dart` installs
 the pinned SDK) and fails without it under `STOWHOUSE_REQUIRE_DART=1`.
 
+## Ansible Galaxy collections
+
+`format: ansible` serves collections to `ansible-galaxy collection install`
+and takes them from `ansible-galaxy collection publish`, through the Galaxy v3
+API ([ADR 0153](adr/0153-ansible-galaxy-collections.md)). It is tested with
+`ansible-galaxy` of ansible-core 2.22 against a stand-in for Galaxy;
+galaxy.ansible.com itself could not be reached where it was built. Roles
+(`ansible-galaxy role install`) are not served.
+
+```yaml
+repositories:
+  - name: galaxy
+    format: ansible
+    type: proxy              # upstream.url defaults to https://galaxy.ansible.com
+    policy: [min-age, licences]
+  - name: collections-internal
+    format: ansible
+    type: hosted
+  - name: collections
+    format: ansible
+    type: group
+    group:
+      members: [collections-internal, galaxy]
+      writable_member: collections-internal
+      exclusive: ["corp.*"]
+```
+
+**Clients.** One Galaxy server, the repository's URL with a trailing slash:
+
+```ini
+# ansible.cfg
+[galaxy]
+server_list = stowhouse
+
+[galaxy_server.stowhouse]
+url = https://stowhouse.example.com/repository/collections/
+```
+
+```sh
+export ANSIBLE_GALAXY_SERVER_STOWHOUSE_TOKEN="$STOWHOUSE_TOKEN"
+ansible-galaxy collection install community.general
+```
+
+`token = ...` in the server's section does the same as the variable.
+`server_list` names this server only, so nothing is fetched from
+galaxy.ansible.com directly. The client sends `Authorization: Token <token>`,
+which these repositories read as the stowhouse token; Bearer and Basic work
+too. Without anonymous read a request without a token is 401.
+
+**Policy.** Coordinates are `ansible:community.general@9.4.0`.
+
+- The list of a collection's versions leaves out what a rule refuses by name,
+  version or age (`created_at` of the upstream), so the client resolves among
+  the rest and says a refused pin does not exist. The decision is in the
+  audit log.
+- The licence is `metadata.license` of the version's document, a list of SPDX
+  identifiers. It is known only there, so a licence rule decides when the
+  client reads that document or downloads: a 403 whose reason the client
+  prints. With `on_unknown: deny`, a collection that states only a
+  `license_file` is refused.
+- Package lists and `exclusive` patterns match `namespace.name`:
+  `community.*`, `corp.tools`. Versions compare as semantic versions.
+- OSV has no data for collections: validation refuses an OSV rule on an
+  ansible repository. There is no `pkg:ansible/` package URL type; SBOM and
+  VEX matching use the generic form.
+
+**Proxy.** The proxy finds the upstream's API from its root, reads all pages
+of a collection's version list (at most 200 pages) and each version's document
+as clients ask, under `upstream.metadata_ttl`, and serves them from the cache
+when the upstream is down. A tarball is fetched from the `download_url` of its
+version's document and must have the SHA-256 that document states: a mismatch
+is a 502, audited under the rule `ansible:integrity`, and nothing is cached.
+The download may be on another host: for galaxy.ansible.com
+`upstream.artifact_hosts` defaults to its bucket,
+`ansible-galaxy-ng.s3.dualstack.us-east-1.amazonaws.com`. If downloads fail
+with a 502 that names a host that is not allowed, add that host to
+`upstream.artifact_hosts`. For an Automation Hub or another Galaxy NG, set
+`upstream.url` to the URL its `ansible.cfg` entry has and credentials as for
+any proxy. Detached signatures the upstream states are passed on, not
+verified.
+
+**Publishing.**
+
+```sh
+ansible-galaxy collection build
+ansible-galaxy collection publish corp-tools-1.4.0.tar.gz
+```
+
+with a token that may write. Or without the client:
+
+```sh
+curl -fsS -H "Authorization: Bearer $STOWHOUSE_TOKEN" -T corp-tools-1.4.0.tar.gz \
+  https://stowhouse.example.com/repository/collections-internal/download/corp-tools-1.4.0.tar.gz
+```
+
+- The file must be named `<namespace>-<name>-<version>.tar.gz` and its
+  `MANIFEST.json` must name the same collection and version. Namespace and
+  name are lowercase letters, digits and `_`; the version is a semantic
+  version without `+build`.
+- The command waits for an import task: it is answered as completed at once,
+  because the upload is stored when its request returns. Galaxy's import
+  checks (ansible-lint) are not run.
+- A version is published once (409 after that) unless the repository allows
+  redeploys. Delete a version with
+  `DELETE api/v3/collections/<namespace>/<name>/versions/<version>/` and a
+  token that may delete, or in the web UI.
+- A hosted repository stores no signatures.
+
+Promotion, bundles, replication, retention, quotas, the trash, search and the
+licence report cover these repositories as they do the others. `make e2e` runs
+`ansible-galaxy` from a venv that uv makes, and fails without it under
+`STOWHOUSE_REQUIRE_ANSIBLE=1`; CI does not set that.
+
 ## Swift package registries
 
 `format: swift` is a Swift package registry for SwiftPM 5.7 and later
@@ -6402,7 +6523,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   every dist-tag that names the version in the source at it in prod (a tag
   prod holds already moves; the response lists them); without it prod's
   `latest` is its highest version unless set. The target
-  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk, pub, swift; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
+  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk, pub, swift, ansible; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
   and `Packages`, `repodata/`, `APKINDEX.tar.gz`) is generated from what the target holds, so
   the promoted version is listed there on the next read; nothing else is
   written. `"move": true` also removes
@@ -6451,7 +6572,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   target's rules in full: every promoted file is judged at the promote
   and the publish stage, as above.
 - **From a proxy's cache.** `from` may be a proxy repository of an npm,
-  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift or oci format. Only what was pulled through the
+  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift, ansible or oci format. Only what was pulled through the
   proxy is promoted; nothing is fetched from its upstream, so a version it
   has cached no file of is 404, and an oci image it holds only a part of
   (every platform's manifest and layer are needed; pull them all, for
@@ -8142,6 +8263,7 @@ repositories:
   | apk | package name | `deny` ignores case; `allow` does not |
   | pub | package name | names are always lowercase |
   | swift | `scope.name`, lowercase | names are always lowercase |
+  | ansible | `namespace.name`, lowercase | names are always lowercase |
   | helm | chart name, without a repository | `deny` ignores case; `allow` does not |
   | conda | package name, lowercase, without a channel | names are always lowercase |
   | rubygems | gem name, with its capitals | `deny` ignores case; `allow` does not |
@@ -12799,6 +12921,7 @@ as it serves one published to directly.
 | apk | `.apk` files by architecture | `APKINDEX.tar.gz` and its signature |
 | pub | archives with their pubspecs | the lists of versions |
 | Swift | source archives with their manifests, metadata and signatures | the lists of releases |
+| Ansible | collection tarballs with what their `MANIFEST.json` says | the collection and version documents |
 | NuGet | `.nupkg` files | the registration and flat container documents |
 | Helm | charts and `.prov` files | `index.yaml` |
 | conda | packages by subdir | `repodata.json` |
@@ -12980,7 +13103,7 @@ a unit is deleted; any protection keeps it.
 | Repository | Unit | Criteria |
 | --- | --- | --- |
 | hosted npm, PyPI | a version and its files | `keep_last` (newest N by publish time, or by version with `order: version`), `older_than`, `unused_for` (at least 7d) |
-| hosted Go, Cargo, Helm, terraform, composer, pub, swift, conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
+| hosted Go, Cargo, Helm, terraform, composer, pub, swift, ansible, conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
 | hosted generic | a file | `keep_last` (newest N per directory), `older_than`, `unused_for` (at least 7d) |
 | hosted Maven | a version and its files; with `keep_snapshot_builds`, also a timestamped build of a SNAPSHOT version | `keep_last` (newest N by first deploy), `older_than`, `unused_for` (at least 7d); `keep_snapshot_builds` (newest N builds per SNAPSHOT version, N at most 100) |
 | hosted OCI | a tag, then an unreachable manifest | `keep_last_tags`, `untagged_after` |
@@ -13528,7 +13651,7 @@ What a namespace is depends on the format and cannot be configured:
 | OCI | the first path segment of the image name; an image without a slash is its own | `team` for `team/app` and `team/tools/cli` |
 | generic | the first directory of the file's path; files at the root are in none | `releases` |
 | Maven | the groupId, whole | `com.example` (not `com.example.sub`) |
-| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan, pub, swift | none: the configuration is refused | |
+| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan, pub, swift, ansible | none: the configuration is refused | |
 
 A namespace that is not listed has no limit of its own, and content in no
 namespace counts against `quota.max_bytes` only. Both limits bind; the
