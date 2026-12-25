@@ -103,7 +103,7 @@ func (s *Postgres) CreateRobotToken(ctx context.Context, t RobotToken) (RobotTok
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		out = r
-		return nil
+		return s.emitToken(ctx, tx, EventTokenCreated, r, "")
 	})
 	if err != nil {
 		return RobotToken{}, err
@@ -166,7 +166,7 @@ func (s *Postgres) RotateRobotToken(ctx context.Context, r RobotTokenRotation) (
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		out = t
-		return nil
+		return s.emitToken(ctx, tx, EventTokenRotated, t, "")
 	})
 	if err != nil {
 		return RobotToken{}, err
@@ -263,7 +263,11 @@ func (s *Postgres) RevokeRobotToken(ctx context.Context, name string, at time.Ti
 			return wrapRead(err, "%s", what)
 		}
 		out = t
-		return nil
+		if !t.RevokedAt.Equal(toDB(at)) {
+			// Revoked before: nothing changed.
+			return nil
+		}
+		return s.emitToken(ctx, tx, EventTokenRevoked, t, "")
 	})
 	if err != nil {
 		return RobotToken{}, err
@@ -290,8 +294,10 @@ func (s *Postgres) RevokeRobotTokensByOwner(ctx context.Context, userID int64, a
 			return fmt.Errorf("meta: %s: generation: %w", what, err)
 		}
 		var err error
-		out, err = revokeTokensByOwner(ctx, tx, what, userID, at)
-		return err
+		if out, err = revokeTokensByOwner(ctx, tx, what, userID, at); err != nil {
+			return err
+		}
+		return s.emitTokensRevoked(ctx, tx, out)
 	})
 	if err != nil {
 		return nil, err

@@ -77,7 +77,8 @@ func (s *Postgres) PutBuild(ctx context.Context, b Build, claim BuildClaim) (Bui
 			return fmt.Errorf("meta: %s: artifacts: %w", what, err)
 		}
 		created = true
-		return nil
+		return s.emitData(ctx, tx, EventBuildRecorded, artifactRepos(out.Artifacts), b.CreatedBy,
+			BuildEventData{Name: b.Name, Number: b.Number, Revision: b.Revision, Artifacts: len(out.Artifacts)})
 	})
 	if err != nil {
 		return Build{}, false, err

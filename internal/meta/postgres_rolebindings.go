@@ -166,7 +166,10 @@ func (s *Postgres) CreateRoleBinding(ctx context.Context, b RoleBinding) (RoleBi
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, `+fmt.Sprintf(customRoleID, 13)+`) RETURNING `+roleBindingColumns,
 			nullID(b.Subject.UserID), issuer, value, repository, string(b.Source), string(b.Role), toDB(b.CreatedAt), b.CreatedBy,
 			nullID(b.Subject.GroupID), repositories, paths, exclude, custom))
-		return err
+		if err != nil {
+			return err
+		}
+		return s.emitRoleBinding(ctx, tx, EventChangeCreated, out, "", b.CreatedBy)
 	})
 	var pgErr *pgconn.PgError
 	switch {
@@ -272,9 +275,17 @@ func (s *Postgres) SetRoleBindingRole(ctx context.Context, id int64, role Reposi
 		custom = string(role)
 	}
 	var was RepositoryRole
-	b, err := scanRoleBindingAnd(s.pool.QueryRow(ctx, `WITH old AS (SELECT id AS old_id, role AS old_role FROM role_bindings WHERE id = $1 FOR UPDATE)
-		UPDATE role_bindings SET role = $2, custom_role_id = `+fmt.Sprintf(customRoleID, 3)+`
-		FROM old WHERE id = old_id RETURNING `+roleBindingColumns+`, old_role`, id, string(role), custom), &was)
+	var b RoleBinding
+	// A transaction, so that the event is written with the change.
+	err := s.inTx(ctx, "set role of role binding", func(tx pgx.Tx) (err error) {
+		b, err = scanRoleBindingAnd(tx.QueryRow(ctx, `WITH old AS (SELECT id AS old_id, role AS old_role FROM role_bindings WHERE id = $1 FOR UPDATE)
+			UPDATE role_bindings SET role = $2, custom_role_id = `+fmt.Sprintf(customRoleID, 3)+`
+			FROM old WHERE id = old_id RETURNING `+roleBindingColumns+`, old_role`, id, string(role), custom), &was)
+		if err != nil || was == b.Role {
+			return err
+		}
+		return s.emitRoleBinding(ctx, tx, EventChangeUpdated, b, was, "")
+	})
 	var pgErr *pgconn.PgError
 	if isPgCode(err, "23514") && errors.As(err, &pgErr) && pgErr.ConstraintName == "role_bindings_role_check" {
 		return RoleBinding{}, "", invalid("role binding %d: there is no custom role %q", id, role)
@@ -287,7 +298,13 @@ func (s *Postgres) SetRoleBindingRole(ctx context.Context, id int64, role Reposi
 
 // DeleteRoleBinding implements RoleBindings.
 func (s *Postgres) DeleteRoleBinding(ctx context.Context, id int64) (RoleBinding, error) {
-	b, err := scanRoleBinding(s.pool.QueryRow(ctx, `DELETE FROM role_bindings WHERE id = $1 RETURNING `+roleBindingColumns, id))
+	var b RoleBinding
+	err := s.inTx(ctx, "delete role binding", func(tx pgx.Tx) (err error) {
+		if b, err = scanRoleBinding(tx.QueryRow(ctx, `DELETE FROM role_bindings WHERE id = $1 RETURNING `+roleBindingColumns, id)); err != nil {
+			return err
+		}
+		return s.emitRoleBinding(ctx, tx, EventChangeDeleted, b, "", "")
+	})
 	if err != nil {
 		return RoleBinding{}, wrapRead(err, "delete role binding %d", id)
 	}

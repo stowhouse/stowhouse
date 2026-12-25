@@ -176,3 +176,17 @@ func (k *Keyring) OpenChallenge(purpose string, userID int64, binding, sealed st
 	}
 	return plain[8:], nil
 }
+
+func webhookUse(name string) []byte { return fmt.Appendf(nil, "webhook secret\x00%s", name) }
+
+// SealWebhookSecret seals the signing secret of the webhook name, made at
+// runtime (ADR 0146). What it returns opens for that name only, so a
+// sealed secret moved to another webhook's row signs nothing.
+func (k *Keyring) SealWebhookSecret(name string, secret []byte) ([]byte, error) {
+	return k.seal(secret, webhookUse(name))
+}
+
+// OpenWebhookSecret opens what SealWebhookSecret sealed for name.
+func (k *Keyring) OpenWebhookSecret(name string, sealed []byte) ([]byte, error) {
+	return k.open(sealed, webhookUse(name))
+}
