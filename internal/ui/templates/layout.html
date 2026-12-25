@@ -25,6 +25,7 @@
     <p class="principal" title="{{.ID.Principal}}">{{if .LocalUser}}<a href="/ui/auth/mfa">{{or .ID.Name .ID.Email .ID.Principal}}<span class="visually-hidden">: password, two-step sign-in and sessions</span></a>{{else if .SignOut}}<a href="/ui/sessions">{{or .ID.Name .ID.Email .ID.Principal}}<span class="visually-hidden">: your sessions</span></a>{{else}}{{or .ID.Name .ID.Email .ID.Principal}}{{end}}</p>
     <p class="role">{{.ID.Role}}</p>
     {{if .SignOut}}
+    <p class="role"><a href="/ui/notifications">Notifications</a></p>
     <form method="post" action="/ui/auth/logout" class="signout">
       <input type="hidden" name="{{.CSRFField}}" value="{{.ID.CSRFToken}}">
       <button type="submit" class="quiet">Sign out</button>

@@ -85,7 +85,19 @@ func (s *Postgres) CreateLocalUser(ctx context.Context, u User) (User, error) {
 	if err := u.ValidateLocal(); err != nil {
 		return User{}, err
 	}
-	return insertLocalUser(ctx, s.pool, u, fmt.Sprintf("create local user %q", u.Username))
+	what := fmt.Sprintf("create local user %q", u.Username)
+	var out User
+	// A transaction, so that the user's event is written with the user.
+	err := s.inTx(ctx, what, func(tx pgx.Tx) (err error) {
+		if out, err = insertLocalUser(ctx, tx, u, what); err != nil {
+			return err
+		}
+		return s.emitUser(ctx, tx, EventUserCreated, out)
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return out, nil
 }
 
 // GetLocalUser implements Users. The comparison folds both sides under the
@@ -157,7 +169,11 @@ func (s *Postgres) UpsertSSOUser(ctx context.Context, u User, at time.Time) (Use
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		out = r
-		return nil
+		if !r.CreatedAt.Equal(toDB(at)) {
+			// Not the user's first sign-in.
+			return nil
+		}
+		return s.emitUser(ctx, tx, EventUserCreated, r)
 	})
 	if err != nil {
 		return User{}, err
@@ -223,8 +239,10 @@ func (s *Postgres) DisableUser(ctx context.Context, id int64, at time.Time) (Use
 	what := fmt.Sprintf("disable user %d", id)
 	var out User
 	err := s.inTx(ctx, what, func(tx pgx.Tx) (err error) {
-		out, err = disableUser(ctx, tx, what, id, at)
-		return err
+		if out, err = disableUser(ctx, tx, what, id, at); err != nil {
+			return err
+		}
+		return s.emitDisabled(ctx, tx, out, at)
 	})
 	if err != nil {
 		return User{}, err
@@ -282,8 +300,10 @@ func (s *Postgres) DisableUserGuarded(ctx context.Context, id int64, at time.Tim
 		if last {
 			return fmt.Errorf("meta: %s: %w", what, ErrLastAdmin)
 		}
-		out, err = disableUser(ctx, tx, what, id, at)
-		return err
+		if out, err = disableUser(ctx, tx, what, id, at); err != nil {
+			return err
+		}
+		return s.emitDisabled(ctx, tx, out, at)
 	})
 	if err != nil {
 		return User{}, err
@@ -375,8 +395,13 @@ func (s *Postgres) DeleteUser(ctx context.Context, id int64, at time.Time, g Adm
 		if _, err := tx.Exec(ctx, `DELETE FROM user_group_members WHERE user_id = $1`, id); err != nil {
 			return fmt.Errorf("meta: %s: group memberships: %w", what, err)
 		}
-		revoked, err = revokeTokensByOwner(ctx, tx, what, id, at)
-		return err
+		if revoked, err = revokeTokensByOwner(ctx, tx, what, id, at); err != nil {
+			return err
+		}
+		if err := s.emitTokensRevoked(ctx, tx, revoked); err != nil {
+			return err
+		}
+		return s.emitUser(ctx, tx, EventUserDeleted, u)
 	})
 	if err != nil {
 		return User{}, nil, err
@@ -405,7 +430,10 @@ func (s *Postgres) EnableUser(ctx context.Context, id int64) (User, error) {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		out = u
-		return endSessions(ctx, tx, what, id)
+		if err := endSessions(ctx, tx, what, id); err != nil {
+			return err
+		}
+		return s.emitUser(ctx, tx, EventUserEnabled, u)
 	})
 	if err != nil {
 		return User{}, err
@@ -514,7 +542,16 @@ func (s *Postgres) RecordSignInFailure(ctx context.Context, id int64, at time.Ti
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		out = r
-		return nil
+		if r.LockedUntil.IsZero() || r.LockedUntil.Equal(u.LockedUntil) {
+			return nil
+		}
+		// The lockout began or grew: one event for each time it does.
+		if s.webhooks == nil || !s.webhooks.WantsEvent(EventUserLockedOut) {
+			return nil
+		}
+		d := userEvent(r, "")
+		d.LockedUntil, d.FailedAttempts, d.Role = eventTime(r.LockedUntil), r.FailedAttempts, ""
+		return s.emitData(ctx, tx, EventUserLockedOut, nil, AuditPrincipalSystem, d)
 	})
 	if err != nil {
 		return User{}, err

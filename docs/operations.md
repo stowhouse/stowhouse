@@ -13318,7 +13318,8 @@ the quota bytes.
 
 Stowhouse can send signed events to other systems over HTTP
 ([ADR 0068](adr/0068-webhooks.md)). Webhooks are defined in the configuration
-file and read at startup:
+file and read at startup, or [made at runtime](#webhooks-made-at-runtime);
+[mail](#email-notifications) goes the same way:
 
 ```yaml
 webhooks:
@@ -13423,6 +13424,231 @@ What sends nothing: caching and cache eviction, dist-tag changes,
 `stowhouse import` run as a command, and replicas of a release without
 webhooks. Remove a webhook and its waiting deliveries are not sent; they are
 deleted after the retention.
+
+### More events
+
+More types exist since [ADR 0146](adr/0146-events-notifications-and-audit-chain.md).
+The body is the same envelope, still `version` 1: `data` differs by type. An
+event about no repository (a token, a user, a group) has `"repositories": []`
+and goes only to webhooks **without** a `repositories` filter. No body ever
+holds a token, a token's digest, a password, a secret or the value of a
+property.
+
+`repositories` of a webhook takes patterns now: `*` is any run of characters
+and `?` one, as in `["npm-*", "docker-prod"]`. A pattern of only wildcards is
+refused: leave the list out for every repository.
+
+| Event | Sent when | `data` |
+|---|---|---|
+| `repository.created`, `repository.changed`, `repository.deleted` | A [runtime repository](#web-ui-and-runtime-repositories) is written; `repositories` names it | `name`, `change` (`created`, `updated`, `deleted`), `config_version`, `restored_from` when an older version was restored, `replicated` when configuration replication wrote it |
+| `policy.rule_changed` | A policy rule made at runtime is written | as above |
+| `approval.granted`, `approval.revoked`, `approval.expired` | An approval or waiver is made, revoked, or found expired (within a minute or so of its time). A change of its note or expiry sends nothing | `id`, `kind` (`approval` or `waiver`), `ecosystem`, `package`, `versions`, `rules`, `advisory`, `reason`, `expires`, `note` |
+| `package.properties_changed` | Properties of a hosted version are set or removed | `name`, `version`, `set` and `removed`: the **keys** only |
+| `trash.moved`, `trash.restored`, `trash.purged` | A deleted version or file goes to the [trash](#trash-can), comes back (with the `package.published` event of the restore), or is deleted for good | `entry`, `kind`, `name`, `version`, `cause`, `deleted_by`, `deleted_at`, `expires_at`, `files`, `size` |
+| `build.recorded` | Build info is published | `name`, `number`, `revision`, `artifacts`, `replaced` |
+| `release.created` | A [release](#releases) is defined | `name`, `version`, `units` |
+| `token.created`, `token.rotated`, `token.revoked` | A token of the admin API or a personal token is made, rotated or revoked; deleting a user revokes theirs, one event each | `name`, `owner_user_id`, `repositories`, `scopes`, `expires`, `previous_expires`, `reason` |
+| `token.expiring` | A token expires within 7 days. Once per token and expiry | as above |
+| `user.created`, `user.disabled`, `user.enabled`, `user.deleted` | A local user is made, an SSO user signs in for the first time or SCIM provisions one; a user is disabled, enabled or deleted, by an admin or by SCIM | `id`, `username`, `source` (`local`, `sso`, `scim`), `role` |
+| `user.locked_out` | Failed sign-ins lock a local user, or make the lock longer | `id`, `username`, `locked_until`, `failed_attempts` |
+| `group.members_changed` | Members are added to or removed from a group, by an admin or by SCIM | `group_id`, `added` and `removed` (user ids), `source` |
+| `role_binding.changed` | A role binding is made, changed or deleted; `repositories` names its repository when it has one | `id`, `change`, `subject_kind` (`user`, `group`, `claim`), `subject`, `repository`, `role`, `previous_role` |
+| `retention.finished` | A [retention](#retention-policies) run ends; `repositories` are those it ran on | `run`, `mode`, `trigger`, `state`, `error`, `considered`, `nominated`, `protected`, `deleted`, and the same counts for each repository in `repositories` |
+| `inspection.finished` | [Content inspection](#content-inspection) of a version ends | `ecosystem`, `name`, `version`, `sha256`, `state`, `detail`, `components`, `secrets` (how many), `secret_found` |
+| `upstream.breaker_opened`, `upstream.breaker_closed` | The circuit breaker of a proxy's upstream opens or closes **on one replica**: every replica has its own, so expect one event from each | `repository`, `replica`, `from`, `to` |
+| `quota.threshold_crossed` | A repository's stored bytes reach 80% or 100% of its quota. Once per crossing: again only after it fell below and rose again, or the next day | `repository`, `threshold_percent`, `bytes`, `max_bytes` |
+
+Examples:
+
+```json
+{"version": 1, "id": "evt_...", "type": "token.created", "time": "2026-12-01T10:00:00Z",
+ "repositories": [], "actor": "local:alice",
+ "data": {"name": "ci-deploy", "owner_user_id": 12, "repositories": ["npm-internal"], "scopes": ["read", "write"],
+          "expires": "2027-03-01T00:00:00Z"}}
+
+{"version": 1, "id": "evt_...", "type": "trash.moved", "time": "2026-12-01T10:00:00Z",
+ "repositories": ["npm-internal"], "actor": "local:alice",
+ "data": {"entry": 41, "kind": "version", "name": "@acme/lib", "version": "1.4.0", "cause": "delete",
+          "deleted_by": "local:alice", "deleted_at": "2026-12-01T10:00:00Z", "expires_at": "2026-12-31T10:00:00Z",
+          "files": 1, "size": 5120}}
+
+{"version": 1, "id": "evt_...", "type": "role_binding.changed", "time": "2026-12-01T10:00:00Z",
+ "repositories": ["npm-internal"], "actor": "local:alice",
+ "data": {"id": 7, "change": "updated", "subject_kind": "group", "subject": "3", "repository": "npm-internal",
+          "role": "maintainer", "previous_role": "reader"}}
+
+{"version": 1, "id": "evt_...", "type": "retention.finished", "time": "2026-12-01T03:00:09Z",
+ "repositories": ["npm-internal"], "actor": "system",
+ "data": {"run": 88, "mode": "delete", "trigger": "schedule", "state": "done", "repository_count": 1,
+          "considered": 412, "nominated": 9, "protected": 2, "deleted": 9,
+          "repositories": [{"repository": "npm-internal", "dry_run": false, "considered": 412, "nominated": 9,
+                            "protected": 2, "deleted": 9}]}}
+
+{"version": 1, "id": "evt_...", "type": "inspection.finished", "time": "2026-12-01T10:00:00Z",
+ "repositories": ["docker-prod"], "actor": "system",
+ "data": {"ecosystem": "oci", "name": "acme/api", "version": "sha256:...", "sha256": "...", "state": "done",
+          "components": 184, "secrets": 1, "secret_found": true}}
+
+{"version": 1, "id": "evt_...", "type": "quota.threshold_crossed", "time": "2026-12-01T10:00:00Z",
+ "repositories": ["npm-internal"], "actor": "system",
+ "data": {"repository": "npm-internal", "threshold_percent": 80, "bytes": 8700000000, "max_bytes": 10737418240}}
+```
+
+Most of these are written in the transaction of the change they report, as
+the first six are: a change that happened has its event, and one that was
+rolled back has none. Three are **noticed** instead, by a sweep that runs
+every ten minutes on every replica: `token.expiring`,
+`quota.threshold_crossed` and the breaker events. Their ids are derived from
+what they report, so two replicas that notice the same thing write one
+delivery. They can be up to ten minutes late, and a quota that rises above a
+threshold and falls back between two sweeps sends nothing.
+
+Not sent: replication lag (the lag is a metric, see
+[Replication](#replication)), SSO users that are deprovisioned at the
+provider without SCIM (stowhouse is not told), and changes of repositories
+and rules in the configuration file (they are in your version control).
+
+### Webhooks made at runtime
+
+With `webhooks.runtime.enabled`, an admin makes, changes and deletes webhooks
+on the Webhooks page of the UI or through `POST /api/v1/webhooks`,
+`PUT /api/v1/webhooks/{name}` and `DELETE /api/v1/webhooks/{name}?version=N`,
+beside those of the file, without a restart. At most 50.
+
+```yaml
+webhooks:
+  runtime:
+    enabled: true
+    key_envs: [STOWHOUSE_WEBHOOK_KEY]   # openssl rand -base64 32
+```
+
+```sh
+curl -H "Authorization: Bearer $STOWHOUSE_ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "chat", "url": "https://hooks.example.com/in/...", "events": ["finding.detected"]}' \
+  https://stowhouse.example.com/api/v1/webhooks
+```
+
+- **The signing secret is shown once.** Leave `secret` out and the answer
+  holds one that stowhouse made; it is never returned again, by any route or
+  page. Send your own (at least 24 bytes, or `whsec_` and base64) and it is
+  not echoed at all. To rotate, update with `"rotate_secret": true`.
+- **The URL is write-only too.** Its path often is the credential. Lists show
+  the scheme and host; an update without `url` keeps it.
+- **Where the secret is.** In the database, sealed with AES-256-GCM under the
+  first key of `key_envs`, bound to the webhook's name. Somebody who reads the
+  database and not the environment cannot sign. To rotate the key, put the
+  new one first and keep the old one in the list until every webhook's secret
+  was rotated or the webhook saved again. A replica without the key logs an
+  error and leaves that webhook out. A backup holds the sealed secrets: keep
+  the key elsewhere.
+- **Only https, never an internal address.** `allow_private_addresses` does
+  not exist for these: a name that resolves to a loopback, private,
+  link-local or metadata address is refused when the webhook is saved **and**
+  again at every delivery, on the address that is connected to. A receiver on
+  your own network belongs in the file.
+- **Every write is in the audit log** (`webhook_create`, `webhook_update`,
+  `webhook_delete`), without the URL or the secret. There is no history of
+  versions and no restore, unlike runtime repositories: write the webhook
+  again. `version` is only there so that two admins do not overwrite each
+  other; a write with a stale one is a 409.
+- The other replicas see a change within 5 seconds.
+- A name of the file cannot be taken, and a file that later takes the name of
+  a runtime webhook wins: the runtime one is ignored, with an error in the log.
+
+The Webhooks page has **Send test event** for every webhook, of either kind:
+it sends `webhook.test` through the same queue, signing and guard as any
+event (`POST /api/v1/webhooks/{name}/test`).
+
+### Chat receivers and body templates
+
+An incoming webhook of Slack, Microsoft Teams, Mattermost or Google Chat
+takes JSON of its own form at a URL that is the credential. `body_template`
+makes that body: a Go `text/template` over the event (`.type`, `.id`,
+`.time`, `.actor`, `.repositories`, `.data`), with one function, `json`,
+which writes a value as JSON. Always pass text through it.
+
+```yaml
+    - name: chat
+      url: "https://hooks.example.com/in/..."     # from the chat's own settings
+      events: [finding.detected, quota.threshold_crossed]
+      secret_env: STOWHOUSE_WEBHOOK_CHAT_SECRET    # still signs; the chat ignores the headers
+      body_template: '{"text": {{json (printf "%s in %v by %s" .type .repositories .actor)}}}'
+```
+
+The template is at most 4 KiB, cannot define or call other templates, and
+its output must be valid JSON of at most 64 KiB: an event whose output is
+not is dropped and counted in `stowhouse_webhook_dropped_total{reason="template"}`.
+A chat does not verify the signature, so whoever has the URL can post there:
+that is the chat's model, not ours. There is no native Slack or Teams
+integration, and no formatting helpers beyond `json` and the template
+language's own `printf`, `index`, `len`, `range` and `if`.
+
+## Email notifications
+
+Notification rules send mail for the same events, through the same queue,
+with the same retries, dead deliveries and redelivery as webhooks
+([ADR 0146](adr/0146-events-notifications-and-audit-chain.md)). They need
+`server.base_url`, for the link in the mail, and Postgres.
+
+```yaml
+notifications:
+  smtp:
+    host: smtp.example.com
+    port: 587
+    tls: starttls                 # or implicit (port 465)
+    username: stowhouse
+    password_env: STOWHOUSE_SMTP_PASSWORD   # or password_file
+    from: "stowhouse <stowhouse@example.com>"
+  rules:
+    - name: findings
+      events: [finding.detected, inspection.finished]
+      repositories: ["npm-*"]
+      min_severity: critical
+      to: [security@example.com]
+      roles: [maintainer]
+    - name: my-publishes
+      events: [package.refused, trash.moved]
+      actor: true
+    - name: daily
+      events: [token.expiring, quota.threshold_crossed, retention.finished]
+      to: [platform@example.com]
+      digest: 24h
+```
+
+**Who gets it.** `to` are fixed addresses. `roles` are the users who hold one
+of the roles on a repository of the event, directly or through a group, and
+have an email address. `actor: true` adds the user whose action it was: the
+publisher of a refused publish, the owner of the token that did it. A rule
+shows on the Webhooks page as `mail:<name>`, with its deliveries.
+
+**What is sent.** Plain text, one subject line, the event's fields and a link
+to the UI. Never a secret, and never the other recipients: every address is
+an envelope recipient and the `To` header says `undisclosed-recipients`.
+Nothing a client chose (a package name, a reason) can add a header or a
+recipient.
+
+**Digest.** With `digest` (1m to 24h) a rule's events wait and go as one mail
+per interval, at most 1,000 events each; the rest follow in the next.
+
+**Limits.** `rate_limit` (30) is the most mails one address gets per hour
+from one replica; more are dropped and counted
+(`stowhouse_notification_mails_total{result="rate_limited"}`, whose `webhook` label is `mail:<rule>`). With three
+replicas an address can get three times that.
+
+**TLS and the password.** `starttls` fails when the server does not offer it;
+it never falls back to clear text. `tls: none` sends a password only to
+loopback. AUTH PLAIN and LOGIN are supported. The password is read at
+startup, and the server does not start without it.
+
+**What a user is subscribed to.** `/ui/notifications` shows every signed-in
+user the rules that would send them mail, and why (their address, a role).
+Users cannot opt out themselves: remove the address or change the rule.
+
+**Limits of this.** A recipient is resolved when the mail is sent, not when
+the event happened. `actor` does not find SSO users from a token that is not
+theirs. A server that accepts the mail and loses it later is not noticed:
+there is no bounce handling. HTML mail, templates for mail and per-user
+preferences are not built.
 
 ## Audit log
 
@@ -13767,6 +13993,7 @@ names or client addresses. The main families:
 | `stowhouse_audit_forwarded_total` (events a sink took, repeated ones included), `stowhouse_audit_forward_errors_total` (failed attempts) | `sink` |
 | `stowhouse_audit_forward_lost_total` (events a sink will never get) | `sink`, `reason` (`pruned`: deleted by the retention first; `too_large`: refused for its size) |
 | `stowhouse_audit_forward_lag_seconds` (age of the oldest event a sink has not got; the same on every replica) | `sink` |
+| `stowhouse_notification_mails_total` (recipients of notification mails) | `webhook` (`mail:<rule>`), `result` (`sent`, `refused`, `rate_limited`, `over_recipient_bound`, `no_recipient`) |
 | `stowhouse_auth_failures_total` | `repo` (empty for `/metrics`), `reason` (`missing`, `malformed`, `invalid`, `address`: a valid token from outside its [`allowed_cidrs`](#address-ranges-of-tokens), `forbidden`, `rate_limited`) |
 | `stowhouse_rate_limited_requests_total` (requests refused by [`server.rate_limits`](#request-rate-limits)) | `repo` (empty for an endpoint of no repository), `kind` (`principal`, `anonymous`, `agent_run`) |
 | `stowhouse_auth_tokens_file_reloads_total` | `outcome` (`ok`, `error`: the previous tokens stay active) |

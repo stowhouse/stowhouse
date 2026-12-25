@@ -1337,7 +1337,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 func (s *Server) upstreams(f format.Format, repo config.Repository, hc *http.Client, getenv func(string) string) (up, sumdb *upstream.Client, err error) {
 	up, err = upstream.New(upstream.Options{
 		Repo: repo.Name, Config: repo.Upstream, Blobs: s.blobs, Meta: s.meta,
-		HTTPClient: hc, Version: s.version, Observer: s.metrics, Getenv: getenv, Credentials: s.credentials, Logger: s.log,
+		HTTPClient: hc, Version: s.version, Observer: upstream.MultiObserver(s.metrics, &breakerEvents{s: s}), Getenv: getenv, Credentials: s.credentials, Logger: s.log,
 		OnStored: s.indexer(f, repo), OnRevalidated: s.revalidated(f, repo),
 		OnCached: s.cached(f, repo),
 	})
@@ -1359,7 +1359,7 @@ func (s *Server) upstreams(f format.Format, repo config.Repository, hc *http.Cli
 		}
 		sumdb, err = upstream.New(upstream.Options{
 			Repo: repo.Name + "/sumdb", Config: sumCfg, Blobs: s.blobs, Meta: s.meta,
-			HTTPClient: hc, Version: s.version, Observer: s.metrics, Getenv: getenv, Logger: s.log,
+			HTTPClient: hc, Version: s.version, Observer: upstream.MultiObserver(s.metrics, &breakerEvents{s: s}), Getenv: getenv, Logger: s.log,
 		})
 		if err != nil {
 			return nil, nil, fmt.Errorf("server: %w", err)
@@ -1440,6 +1440,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	wg.Go(func() { s.trash.Run(bg) })
 	if s.webhooks != nil {
 		wg.Go(func() { s.webhooks.Run(bg) })
+		wg.Go(func() { s.runEventSweeps(bg) })
 	}
 	s.runAuditLog(bg, &wg)
 	wg.Go(func() { s.negGC.Run(bg) })

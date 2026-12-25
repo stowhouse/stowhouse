@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
+	"strings"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -37,7 +38,21 @@ const (
 )
 
 // WebhookEvents are the event types a webhook may subscribe to.
-var WebhookEvents = []string{"package.published", "package.deleted", "package.promoted", "release.promoted", "package.refused", "finding.detected"}
+var WebhookEvents = []string{"package.published", "package.deleted", "package.promoted", "release.promoted", "package.refused", "finding.detected",
+	// ADR 0146.
+	"repository.created", "repository.changed", "repository.deleted", "policy.rule_changed",
+	"approval.granted", "approval.revoked", "approval.expired", "package.properties_changed",
+	"trash.moved", "trash.restored", "trash.purged", "build.recorded", "release.created",
+	"token.created", "token.rotated", "token.revoked", "token.expiring",
+	"user.created", "user.disabled", "user.enabled", "user.deleted", "user.locked_out",
+	"group.members_changed", "role_binding.changed", "retention.finished", "inspection.finished",
+	"upstream.breaker_opened", "upstream.breaker_closed", "quota.threshold_crossed"}
+
+// MaxWebhookTemplate bounds a webhook's body_template.
+const MaxWebhookTemplate = 4 << 10
+
+// MaxRuntimeWebhooks bounds the webhooks made at runtime (ADR 0146).
+const MaxRuntimeWebhooks = 50
 
 // WebhookSeverities are the values of min_severity, least severe first.
 var WebhookSeverities = []string{"unknown", "negligible", "low", "medium", "high", "critical"}
@@ -56,6 +71,22 @@ type Webhooks struct {
 	// Endpoints are the webhooks; none, the default, sends and stores
 	// nothing. At most MaxWebhookEndpoints. YAML key endpoints.
 	Endpoints []Webhook `yaml:"endpoints"`
+	// Runtime lets admins make webhooks through the admin API and the UI
+	// (ADR 0146). YAML key runtime.
+	Runtime WebhooksRuntime `yaml:"runtime"`
+}
+
+// WebhooksRuntime configures webhooks made at runtime (ADR 0146), which
+// are kept in the database beside those of Endpoints. Their signing
+// secrets are sealed with a key the database does not hold.
+type WebhooksRuntime struct {
+	// Enabled turns them on. Default false.
+	Enabled bool `yaml:"enabled"`
+	// KeyEnvs names one or two environment variables, each holding the
+	// base64 of 32 random bytes. The first seals the signing secrets;
+	// both open them, so that a key can be replaced. Required with
+	// Enabled. YAML key key_envs.
+	KeyEnvs []string `yaml:"key_envs,omitempty"`
 }
 
 // Webhook is one receiver of events.
@@ -69,7 +100,9 @@ type Webhook struct {
 	URL string `yaml:"url"`
 	// Events are the event types sent, from WebhookEvents. Required.
 	Events []string `yaml:"events"`
-	// Repositories limits the events to those repositories. Default
+	// Repositories limits the events to those repositories; an entry may
+	// be a pattern with "*" and "?" (ADR 0146). An event about no
+	// repository, a user's or a token's, is then not sent. Default
 	// (empty): every repository, those created at runtime included.
 	Repositories []string `yaml:"repositories,omitempty"`
 	// MinSeverity is the least severity a finding.detected event is sent
@@ -88,6 +121,12 @@ type Webhook struct {
 	// MaxAttempts is how many attempts a delivery gets before it is dead;
 	// 1 to MaxWebhookAttempts. Default 12, about half a day.
 	MaxAttempts int `yaml:"max_attempts"`
+	// BodyTemplate, when set, is a Go text/template that makes the body
+	// from the event, for receivers that want their own shape (a chat's
+	// incoming webhook). Its output must be JSON. At most
+	// MaxWebhookTemplate bytes. YAML key body_template. Default: the
+	// event as documented.
+	BodyTemplate string `yaml:"body_template,omitempty"`
 	// MaxPending bounds the deliveries waiting for the webhook; events
 	// beyond it are dropped and counted. 100 to MaxWebhookPending.
 	// Default 10000.
@@ -139,7 +178,67 @@ func (v *validator) webhooks(w *Webhooks) {
 		}
 		seen[e.Name] = true
 		v.webhook(path, e)
+		v.webhookSecret(path, e)
 	}
+	rt := &w.Runtime
+	switch {
+	case !rt.Enabled && len(rt.KeyEnvs) > 0:
+		v.add("webhooks.runtime.key_envs", "is set but webhooks.runtime.enabled is false")
+	case rt.Enabled && (len(rt.KeyEnvs) < 1 || len(rt.KeyEnvs) > 2):
+		v.add("webhooks.runtime.key_envs", "name one or two environment variables, each holding the base64 of 32 random bytes: "+
+			"the signing secrets of webhooks made at runtime are sealed with the first")
+	}
+	for i, env := range rt.KeyEnvs {
+		switch p := fmt.Sprintf("webhooks.runtime.key_envs[%d]", i); {
+		case !isEnvName(env):
+			v.add(p, "%q is not an environment variable name", env)
+		case slices.Contains(rt.KeyEnvs[:i], env):
+			v.add(p, "%q is listed twice", env)
+		}
+	}
+}
+
+// ValidateRuntimeWebhook checks a webhook made at runtime (ADR 0146) and
+// returns what is wrong with it, by field. Such a webhook has no secret
+// reference, its secret being stored, and may not allow private addresses.
+func ValidateRuntimeWebhook(e *Webhook) []string {
+	v := &validator{}
+	if msg := checkName(e.Name); msg != "" {
+		v.add("name", "%s", msg)
+	}
+	if e.SecretEnv != "" || e.SecretFile != "" {
+		v.add("secret", "a webhook made at runtime names no environment variable or file")
+	}
+	if e.AllowPrivateAddresses {
+		v.add("allow_private_addresses", "only a webhook of the configuration file may allow private addresses")
+	}
+	v.webhook("", e)
+	out := make([]string, len(v.errs))
+	for i, err := range v.errs {
+		out[i] = strings.TrimPrefix(err.Error(), ".")
+	}
+	return out
+}
+
+// DefaultWebhook returns a webhook with the defaults of an endpoint.
+func DefaultWebhook() Webhook {
+	return Webhook{MinSeverity: defaultWebhookMinSeverity, Timeout: Duration(defaultWebhookTimeout),
+		MaxAttempts: defaultWebhookMaxAttempts, MaxPending: defaultWebhookMaxPending}
+}
+
+// checkRepositoryPattern returns what is wrong with s as a repository's
+// name or a pattern of one with "*" and "?", or "".
+func checkRepositoryPattern(s string) string {
+	if !strings.ContainsAny(s, "*?") {
+		return checkName(s)
+	}
+	if strings.ContainsAny(s, `[]\`) {
+		return "a pattern has only * and ? as wildcards"
+	}
+	if strings.Trim(s, "*?") == "" {
+		return "a pattern of only wildcards selects every repository: leave repositories empty for that"
+	}
+	return checkName(strings.NewReplacer("*", "a", "?", "a").Replace(s))
 }
 
 func (v *validator) webhook(path string, e *Webhook) {
@@ -159,7 +258,7 @@ func (v *validator) webhook(path string, e *Webhook) {
 	}
 	for i, r := range e.Repositories {
 		p := fmt.Sprintf("%s.repositories[%d]", path, i)
-		if msg := checkName(r); msg != "" {
+		if msg := checkRepositoryPattern(r); msg != "" {
 			v.add(p, "%s", msg)
 		} else if slices.Contains(e.Repositories[:i], r) {
 			v.add(p, "%q is listed twice", r)
@@ -168,13 +267,10 @@ func (v *validator) webhook(path string, e *Webhook) {
 	if !slices.Contains(WebhookSeverities, e.MinSeverity) {
 		v.add(path+".min_severity", "must be one of %q, got %q", WebhookSeverities, e.MinSeverity)
 	}
-	switch {
-	case (e.SecretEnv == "") == (e.SecretFile == ""):
-		v.add(path, "set exactly one of secret_env and secret_file: every delivery is signed")
-	case e.SecretEnv != "" && !isEnvName(e.SecretEnv):
-		v.add(path+".secret_env", "%q is not an environment variable name", e.SecretEnv)
-	case e.SecretFile != "" && !isToken(e.SecretFile):
-		v.add(path+".secret_file", "%q must be a path with no whitespace or control characters", e.SecretFile)
+	if e.BodyTemplate != "" {
+		if _, err := ParseWebhookTemplate(e.BodyTemplate); err != nil {
+			v.add(path+".body_template", "%v", err)
+		}
 	}
 	if d := e.Timeout.Std(); d < minWebhookTimeout || d > MaxWebhookTimeout {
 		v.add(path+".timeout", "must be from %s to %s, got %s", minWebhookTimeout, MaxWebhookTimeout, e.Timeout)
@@ -184,6 +280,18 @@ func (v *validator) webhook(path string, e *Webhook) {
 	}
 	if e.MaxPending < 100 || e.MaxPending > MaxWebhookPending {
 		v.add(path+".max_pending", "must be from 100 to %d, got %d", MaxWebhookPending, e.MaxPending)
+	}
+}
+
+// webhookSecret checks the secret reference of a webhook of the file.
+func (v *validator) webhookSecret(path string, e *Webhook) {
+	switch {
+	case (e.SecretEnv == "") == (e.SecretFile == ""):
+		v.add(path, "set exactly one of secret_env and secret_file: every delivery is signed")
+	case e.SecretEnv != "" && !isEnvName(e.SecretEnv):
+		v.add(path+".secret_env", "%q is not an environment variable name", e.SecretEnv)
+	case e.SecretFile != "" && !isToken(e.SecretFile):
+		v.add(path+".secret_file", "%q must be a path with no whitespace or control characters", e.SecretFile)
 	}
 }
 

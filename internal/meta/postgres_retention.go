@@ -1196,15 +1196,18 @@ func (s *Postgres) FinishRetentionRun(ctx context.Context, r RetentionRun) error
 	if err != nil {
 		return errRetention(fmt.Sprintf("finish run %d", r.ID), err)
 	}
-	tag, err := s.pool.Exec(ctx, `UPDATE retention_runs SET finished_at = clock_timestamp(), state = $2, forced = $3, summary = $4, error = $5
-		WHERE id = $1`, r.ID, r.State, r.Forced, summary, r.Error)
-	if err != nil {
-		return errRetention(fmt.Sprintf("finish run %d", r.ID), err)
-	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("meta: retention run %d: %w", r.ID, ErrNotFound)
-	}
-	return nil
+	// A transaction, so that the run's event is written with its end.
+	return s.inTx(ctx, "finish retention run", func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE retention_runs SET finished_at = clock_timestamp(), state = $2, forced = $3, summary = $4, error = $5
+			WHERE id = $1`, r.ID, r.State, r.Forced, summary, r.Error)
+		if err != nil {
+			return errRetention(fmt.Sprintf("finish run %d", r.ID), err)
+		}
+		if tag.RowsAffected() == 0 {
+			return fmt.Errorf("meta: retention run %d: %w", r.ID, ErrNotFound)
+		}
+		return s.emitData(ctx, tx, EventRetentionFinished, nil, r.Principal, retentionEvent(r))
+	})
 }
 
 // AddRetentionItems implements Retention.

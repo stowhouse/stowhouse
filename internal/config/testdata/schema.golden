@@ -42,6 +42,10 @@ default inspect.timeout = 15m0s
 default log.level = info
 default metrics.enabled = true
 default metrics.path = /metrics
+default notifications.rate_limit = 30
+default notifications.smtp.port = 587
+default notifications.smtp.timeout = 30s
+default notifications.smtp.tls = starttls
 default oci.token_auth.challenge = basic
 default oci.token_auth.token_lifetime = 5m0s
 default osv.ecosystems[0] = Maven
@@ -230,6 +234,28 @@ key metrics block
 key metrics.enabled bool
 key metrics.path string
 key metrics.require_token bool
+key notifications block
+key notifications.rate_limit int
+key notifications.rules list of struct
+key notifications.rules[].actor bool
+key notifications.rules[].digest duration
+key notifications.rules[].events list of string
+key notifications.rules[].max_attempts int
+key notifications.rules[].max_pending int
+key notifications.rules[].min_severity string
+key notifications.rules[].name string
+key notifications.rules[].repositories list of string
+key notifications.rules[].roles list of string
+key notifications.rules[].to list of string
+key notifications.smtp block
+key notifications.smtp.from string
+key notifications.smtp.host string
+key notifications.smtp.password_env string
+key notifications.smtp.password_file string
+key notifications.smtp.port int
+key notifications.smtp.timeout duration
+key notifications.smtp.tls string
+key notifications.smtp.username string
 key oci block
 key oci.hosts list of struct
 key oci.hosts[].host string
@@ -849,6 +875,7 @@ key version int
 key webhooks block
 key webhooks.endpoints list of struct
 key webhooks.endpoints[].allow_private_addresses bool
+key webhooks.endpoints[].body_template string
 key webhooks.endpoints[].events list of string
 key webhooks.endpoints[].max_attempts int
 key webhooks.endpoints[].max_pending int
@@ -861,3 +888,6 @@ key webhooks.endpoints[].timeout duration
 key webhooks.endpoints[].url string
 key webhooks.refusal_window duration
 key webhooks.retention duration
+key webhooks.runtime block
+key webhooks.runtime.enabled bool
+key webhooks.runtime.key_envs list of string

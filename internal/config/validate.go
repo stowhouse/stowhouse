@@ -95,6 +95,7 @@ func (c *Config) validate(v *validator) error {
 	v.configReplication(c)
 	v.releases(c.Releases)
 	v.webhooks(&c.Webhooks)
+	v.notifications(&c.Notifications, c.Server.BaseURL)
 	v.observability(c)
 	v.retention(c)
 	v.trash(&c.Trash)

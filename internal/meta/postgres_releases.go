@@ -83,7 +83,8 @@ func (s *Postgres) PutRelease(ctx context.Context, r Release, claim BuildClaim, 
 		}
 		out.Promotions = []ReleasePromoted{}
 		created = true
-		return nil
+		return s.emitData(ctx, tx, EventReleaseCreated, artifactRepos(out.Entries), r.CreatedBy,
+			ReleaseEventData{Name: r.Name, Version: r.Version, Units: len(out.Entries)})
 	})
 	if err != nil {
 		return Release{}, false, err

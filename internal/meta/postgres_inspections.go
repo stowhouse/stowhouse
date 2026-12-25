@@ -86,7 +86,27 @@ func (s *Postgres) PutInspection(ctx context.Context, i Inspection) error {
 		return err
 	}
 	c := i.Coordinates
-	_, err := s.pool.Exec(ctx, `INSERT INTO inspections (ecosystem, name, version, artifact_digest, state, extractor, detail,
+	// A transaction, so that the event is written with the record.
+	err := s.inTx(ctx, "put inspection", func(tx pgx.Tx) error {
+		if err := putInspection(ctx, tx, i); err != nil {
+			return err
+		}
+		if i.State != InspectionDone && i.State != InspectionFailed {
+			return nil
+		}
+		return s.emitData(ctx, tx, EventInspectionDone, nil, AuditPrincipalSystem, InspectionEventData{Ecosystem: c.Ecosystem, Name: c.Name,
+			Version: c.Version, SHA256: i.ArtifactDigest.Hex(), State: i.State, Detail: i.Detail, Components: i.Components,
+			Secrets: i.Secrets, SecretFound: i.Secrets > 0})
+	})
+	if err != nil {
+		return fmt.Errorf("meta: put inspection of %s: %w", c, err)
+	}
+	return nil
+}
+
+func putInspection(ctx context.Context, tx pgx.Tx, i Inspection) error {
+	c := i.Coordinates
+	_, err := tx.Exec(ctx, `INSERT INTO inspections (ecosystem, name, version, artifact_digest, state, extractor, detail,
 			components, secrets, attempts, inspected_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, CASE WHEN $5 = 'failed' THEN 1 ELSE 0 END, $10)
 		ON CONFLICT (ecosystem, name, version, artifact_digest) DO UPDATE SET
@@ -95,10 +115,7 @@ func (s *Postgres) PutInspection(ctx context.Context, i Inspection) error {
 			attempts = CASE WHEN EXCLUDED.state <> 'failed' THEN 0
 				WHEN inspections.state = 'failed' THEN inspections.attempts + 1 ELSE 1 END`,
 		c.Ecosystem, c.Name, c.Version, i.ArtifactDigest[:], i.State, i.Extractor, i.Detail, i.Components, i.Secrets, toDB(i.InspectedAt))
-	if err != nil {
-		return fmt.Errorf("meta: put inspection of %s: %w", c, err)
-	}
-	return nil
+	return err
 }
 
 // ListInspections implements Inspections.
