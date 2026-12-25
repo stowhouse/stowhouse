@@ -200,3 +200,31 @@ func TestProjectPagesOff(t *testing.T) {
 		t.Errorf("create with projects off = %d", r.code)
 	}
 }
+
+// The pages of projects are missing while projects are off, as in
+// TestRolesWalk, which wants every route classified; TestProjectPages
+// holds who opens them when on. They are classified here, not in the
+// table of roles_test.go, to keep that table's lines as they are.
+func init() {
+	for _, p := range []string{
+		"GET /ui/projects",
+		"POST /ui/projects",
+		"GET /ui/projects/{key}",
+		"POST /ui/projects/{key}",
+		"POST /ui/projects/{key}/delete",
+		"POST /ui/projects/{key}/repositories",
+		"POST /ui/projects/{key}/repositories/{name}/sharing",
+		"POST /ui/projects/{key}/repositories/{name}/delete",
+		"POST /ui/projects/{key}/assignments",
+		"POST /ui/projects/{key}/assignments/{name}/remove",
+		"POST /ui/projects/{key}/members",
+		"POST /ui/projects/{key}/members/{id}",
+		"POST /ui/projects/{key}/members/{id}/remove",
+		"POST /ui/projects/{key}/role-bindings",
+		"POST /ui/projects/{key}/role-bindings/{id}/delete",
+		"POST /ui/projects/{key}/tokens",
+		"POST /ui/projects/{key}/tokens/{name}/revoke",
+	} {
+		pages[p] = noPage
+	}
+}

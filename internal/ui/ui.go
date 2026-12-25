@@ -282,16 +282,17 @@ type Handler struct {
 	repl     Replication
 	// usageList, runs and gc are the storage operations' services, as the
 	// admin API gets them; nil disables their pages.
-	usageList    api.Usage
+	usageList api.Usage
+	runs      api.Retention
+	gc        api.GC
+	logins    *npmlogin.Service
+	webhooks  api.Webhooks
+	jobs      api.Jobs
+	served    Repositories
+	log       *slog.Logger
+	now       func() time.Time
+
 	projectUsage api.ProjectUsage
-	runs         api.Retention
-	gc           api.GC
-	logins       *npmlogin.Service
-	webhooks     api.Webhooks
-	jobs         api.Jobs
-	served       Repositories
-	log          *slog.Logger
-	now          func() time.Time
 	// lastReady and buildInfo feed the status footer (see status).
 	lastReady func() (bool, time.Time)
 	buildInfo string
