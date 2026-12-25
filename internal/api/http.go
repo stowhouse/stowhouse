@@ -456,6 +456,16 @@ func queryInt(q url.Values, name string) (int64, error) {
 	return n, nil
 }
 
+// boundedLimit returns a parsed limit as an int. One above MaxPageLimit
+// becomes MaxPageLimit+1, which the service refuses, so that no value is
+// cut to a smaller one where an int has 32 bits.
+func boundedLimit(n int64) int {
+	if n > MaxPageLimit {
+		return MaxPageLimit + 1
+	}
+	return int(n)
+}
+
 type meJSON struct {
 	Principal string    `json:"principal"`
 	Name      string    `json:"name,omitempty"`

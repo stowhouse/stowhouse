@@ -58,10 +58,10 @@ func etfAppend(b []byte, v any) []byte {
 	case int:
 		return etfAppend(b, int64(v))
 	case int64:
-		switch {
-		case v >= 0 && v <= 255:
+		if v >= 0 && v <= math.MaxUint8 {
 			return append(b, etfSmallInt, byte(v))
-		case v >= math.MinInt32 && v <= math.MaxInt32:
+		}
+		if v >= math.MinInt32 && v <= math.MaxInt32 {
 			return binary.BigEndian.AppendUint32(append(b, etfInt), uint32(int32(v))) //nolint:gosec // In range, checked here.
 		}
 		sign, u := byte(0), uint64(v) //nolint:gosec // The magnitude is taken below.
@@ -217,7 +217,7 @@ func (r *etfReader) term(depth int) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		out := make([]any, 0, l[0])
+		out := make([]any, 0, min(int(l[0]), 64))
 		for range int(l[0]) {
 			e, ok := r.term(depth + 1)
 			if !ok {

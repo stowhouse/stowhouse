@@ -224,7 +224,7 @@ func trashFilter(r *http.Request) (meta.TrashFilter, error) {
 	if err != nil || (q.Has("limit") && (limit < 1 || limit > MaxPageLimit)) {
 		return f, &InvalidError{Field: "limit", Msg: "must be between 1 and " + strconv.Itoa(MaxPageLimit)}
 	}
-	f.Limit = int(limit)
+	f.Limit = boundedLimit(limit)
 	if f.Cause != "" && !slices.Contains(meta.TrashCauses, f.Cause) {
 		return f, &InvalidError{Field: "cause", Msg: "must be one of " + strings.Join(meta.TrashCauses, ", ")}
 	}

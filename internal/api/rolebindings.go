@@ -230,7 +230,7 @@ func (h *Handler) listRoleBindings(w http.ResponseWriter, r *http.Request, id se
 		return
 	}
 	page, err := h.svc.ListRoleBindings(r.Context(), id, admin.RoleBindingQuery{Repository: q.Get("repository"), UserID: user,
-		ClaimValue: q.Get("claim_value"), GroupID: group, Role: q.Get("role"), Scoped: scoped == "true"}, after, int(min(limit, MaxPageLimit+1)))
+		ClaimValue: q.Get("claim_value"), GroupID: group, Role: q.Get("role"), Scoped: scoped == "true"}, after, boundedLimit(limit))
 	if err != nil {
 		h.fail(w, r, err)
 		return

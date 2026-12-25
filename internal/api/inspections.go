@@ -103,7 +103,7 @@ func (h *Handler) listInspections(w http.ResponseWriter, r *http.Request, id ses
 		h.fail(w, r, err)
 		return
 	}
-	in, err := h.svc.Inspections(r.Context(), id, q.Get("state"), int(limit))
+	in, err := h.svc.Inspections(r.Context(), id, q.Get("state"), boundedLimit(limit))
 	if err != nil {
 		h.fail(w, r, err)
 		return

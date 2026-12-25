@@ -377,7 +377,7 @@ func idPageQuery(r *http.Request) (after int64, limit int, err error) {
 		return 0, 0, err
 	}
 	after, err = queryInt(q, "after")
-	return after, int(min(n, MaxPageLimit+1)), err
+	return after, boundedLimit(n), err
 }
 
 // listUserGroups answers GET /api/v1/user-groups: a page by id (after,

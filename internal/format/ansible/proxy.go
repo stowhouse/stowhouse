@@ -211,7 +211,8 @@ func origin(abs string) string {
 
 // absolute returns link, of a document at the absolute URL base, as an
 // absolute URL: one with a scheme as it is, a path from the root on the
-// host of base. ok is false for any other.
+// host of base. ok is false for any other, such as "//host/path" and
+// "/\host/path", which some clients read as another host.
 func absolute(base, link string) (string, bool) {
 	u, err := url.Parse(link)
 	switch {
@@ -219,7 +220,7 @@ func absolute(base, link string) (string, bool) {
 		return "", false
 	case u.Scheme != "":
 		return link, u.Host != ""
-	case strings.HasPrefix(link, "/") && !strings.HasPrefix(link, "//"):
+	case strings.HasPrefix(link, "/") && !strings.HasPrefix(link, "//") && !strings.HasPrefix(link, `/\`):
 		return origin(base) + link, true
 	}
 	return "", false

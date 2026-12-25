@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -150,6 +151,27 @@ func TestPaths(t *testing.T) {
 	} {
 		if got := parsePath(p).kind; got != want {
 			t.Errorf("parsePath(%q) = %d, want %d", p, got, want)
+		}
+	}
+}
+
+// TestETFIntegerBounds has the integers on both sides of each width the
+// encoder chooses between. Those past 32 bits are only written.
+func TestETFIntegerBounds(t *testing.T) {
+	for _, n := range []int64{0, 255, 256, -1, math.MaxInt32, math.MinInt32} {
+		got, ok := etfDecode(etfEncode(map[string]any{"n": n}))
+		if !ok || got.(map[string]any)["n"] != n {
+			t.Errorf("%d came back as %v, %t", n, got, ok)
+		}
+	}
+	for n, want := range map[int64][]byte{
+		math.MaxInt32 + 1: {131, 110, 8, 0, 0, 0, 0, 128, 0, 0, 0, 0},
+		math.MinInt32 - 1: {131, 110, 8, 1, 1, 0, 0, 128, 0, 0, 0, 0},
+		math.MaxInt64:     {131, 110, 8, 0, 255, 255, 255, 255, 255, 255, 255, 127},
+		math.MinInt64:     {131, 110, 8, 1, 0, 0, 0, 0, 0, 0, 0, 128},
+	} {
+		if got := etfEncode(n); !bytes.Equal(got, want) {
+			t.Errorf("%d is written as %v, want %v", n, got, want)
 		}
 	}
 }

@@ -210,3 +210,21 @@ func TestHighest(t *testing.T) {
 		t.Fatalf("highest of pre-releases = %q", got)
 	}
 }
+
+func TestAbsolute(t *testing.T) {
+	const base = "https://galaxy.example.com/api/v3/x/"
+	for link, want := range map[string]string{
+		"/api/v3/y/":                "https://galaxy.example.com/api/v3/y/",
+		"/":                         "https://galaxy.example.com/",
+		"https://cdn.example.com/a": "https://cdn.example.com/a",
+		"//other.example.com/a":     "",
+		`/\other.example.com/a`:     "",
+		"relative/a":                "",
+		"":                          "",
+	} {
+		got, ok := absolute(base, link)
+		if got != want || ok != (want != "") {
+			t.Errorf("absolute(%q) = %q, %t, want %q", link, got, ok, want)
+		}
+	}
+}
