@@ -257,7 +257,7 @@ func TestGCSQLLockFirst(t *testing.T) {
 	// Writers: the guard comes before any GC-state read and any
 	// registered-column helper.
 	helpers := []string{"upsertDocument", "upsertArtifact", "insertHostedFile", "replaceHostedFile", "insertOCIManifest",
-		"insertOCIBlobLink", "insertOCIUpload", "appendOCIUploadChunk", "upsertAttestation", "insertPromotedFile", "replacePromotedFile", "insertSBOM", "insertBundleImport"}
+		"insertOCIBlobLink", "insertOCIUpload", "appendOCIUploadChunk", "upsertAttestation", "insertPromotedFile", "replacePromotedFile", "insertSBOM", "insertBundleImport", "insertTrashEntry"}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

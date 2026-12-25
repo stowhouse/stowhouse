@@ -64,6 +64,7 @@ type artifactOptions struct {
 	files                    bool
 	toPath                   string
 	release                  releaseOptions
+	trash                    trashOptions
 	sandbox                  sandboxOptions
 }
 

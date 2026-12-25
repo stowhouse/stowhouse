@@ -39,6 +39,7 @@ const (
 	AgentRunGC        = "agent-run-gc"
 	UploadSweep       = "oci-upload-sweep"
 	SearchBackfill    = "search-backfill"
+	TrashPurge        = "trash-purge"
 )
 
 // ID is the ID of kind's job for target.

@@ -46,6 +46,9 @@ const (
 	repoRead
 	repoPromote
 	repoDelete
+	// repoTrash is about a trash entry of the repository in the path, for
+	// its maintainers: the walk's has none, so they are told 404.
+	repoTrash
 	// ownTokens is about the caller's own robot tokens; anyone else's is
 	// missing.
 	ownTokens
@@ -107,6 +110,7 @@ var operationAccess = map[string]access{
 	"GET /api/v1/promotions":              filtered,
 	"GET /api/v1/audit":                   maintainers,
 	"GET /api/v1/refused":                 maintainers,
+	"GET /api/v1/trash":                   maintainers,
 	"GET /api/v1/refused/{id}":            refusalOf,
 
 	"GET /api/v1/repositories/{name}":                                 repoRead,
@@ -126,6 +130,10 @@ var operationAccess = map[string]access{
 	"POST /api/v1/promotions/files":                                   repoPromote,
 	"DELETE /api/v1/hosted/{repo}/files/{path}":                       repoDelete,
 	"DELETE /api/v1/hosted/{repo}/packages/{name}/versions/{version}": repoDelete,
+	"DELETE /api/v1/trash/{repo}":                                     repoDelete,
+	"GET /api/v1/trash/{repo}/{id}":                                   repoTrash,
+	"DELETE /api/v1/trash/{repo}/{id}":                                repoTrash,
+	"POST /api/v1/trash/{repo}/{id}/restore":                          repoTrash,
 
 	"GET /api/v1/openapi.yaml":                              registryWide,
 	"POST /api/v1/repositories":                             registryWide,
@@ -549,6 +557,13 @@ func TestRolesWalk(t *testing.T) {
 						want = http.StatusOK
 					} else if maintainer {
 						want = http.StatusConflict // An npm tarball goes with its version.
+					}
+					do(mine, body, want)
+					same(func(repo string) *reply { return do(operationPath(path, repo), body, http.StatusNotFound, repo) })
+				case repoTrash:
+					want := http.StatusForbidden
+					if maintainer {
+						want = http.StatusNotFound
 					}
 					do(mine, body, want)
 					same(func(repo string) *reply { return do(operationPath(path, repo), body, http.StatusNotFound, repo) })

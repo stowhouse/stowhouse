@@ -1139,6 +1139,23 @@ indexes nothing that exists.
 - The CSV export of the audit log has three more columns at its end.
 - `agent_run_create` and `agent_run_revoke` are new actions in the audit log.
 
+**Unreleased: trash can (migration 0070)**
+([ADR 0137](adr/0137-trash-can.md)). Nothing changes until `trash.enabled` is set, for
+the installation or for a repository: a delete is final, as before. The migration adds two
+empty tables and rewrites and indexes nothing that exists.
+
+- **Turn it on once every replica runs this release.** The previous one refuses a file
+  that has the key. While both run, a delete that the previous one handles keeps nothing.
+- **Garbage collection of the previous release deletes nothing once the migration is
+  applied**, during the rollout and after a rollback: it does not know that a trash entry
+  keeps a blob, and a delete run refuses a schema that is not its own (see
+  [Blob garbage collection](#blob-garbage-collection)).
+- **Rollback.** Restore or purge what is in the trash first if you can, and remove the
+  keys from the file. Entries that stay are not purged by the previous release, and keep
+  their blobs.
+- `trash_move`, `trash_restore` and `trash_purge` are new actions in the audit log, and
+  `trash-purge` is a new background job.
+
 
 ## S3
 
@@ -5350,8 +5367,10 @@ repositories:
 - **Deleting content.** Deleting a hosted repository (from the file or at
   runtime) keeps its content: a repository created again under that name
   serves it again. Delete versions and files explicitly, with the format's
-  client or the content API below. Deleted and failed uploads leave
-  unreferenced blobs until blob garbage collection (M5).
+  client or the content API below. A deleted version or file is gone for
+  good unless the [trash can](#trash-can) is on for the repository; with it,
+  an administrator can restore it for a set time. Deleted and failed uploads
+  leave unreferenced blobs until blob garbage collection (M5).
 - **Audit and metrics.** Every publish, overwrite, delete, dist-tag change,
   deprecation and refused write is an audit event (`hosted_publish`,
   `hosted_overwrite`, `hosted_delete`, `hosted_dist_tag`,
@@ -10286,8 +10305,10 @@ Blobs no metadata references any more (a refreshed proxy document, a
 deleted hosted version, an unlinked OCI blob, an abandoned upload) stay in
 the blob store until garbage collection deletes them (ADR 0038). GC is
 **off by default**, and when on it is a **dry run** until you choose
-delete mode. A delete cannot be undone (see "Recovery" below), so read
-this section before turning it on.
+delete mode. GC itself cannot undo a delete (see "Recovery" below), so read
+this section before turning it on. A blob that an entry of the
+[trash can](#trash-can) names is referenced: GC keeps it until the entry is
+restored or purged.
 
 **How it works.** Every run lists the blob store and marks each blob
 older than `gc.min_age` that no row references, no write has pinned and
@@ -10438,14 +10459,18 @@ to a release without GC: set `mode: dry-run` (and restart), then run
 `stowhouse gc reset-enforce -config FILE`, which is audited and refuses
 while a run holds the lock.
 
-**Recovery: there is no undo.** GC has no trash.
+**Recovery.** GC undoes nothing itself. What was deleted from a hosted
+repository with the [trash can](#trash-can) on is restored from there, for
+as long as its entry is kept; that is the first thing to look at. For
+everything else (the trash off, an oci repository, a proxy, an entry already
+purged):
 
 - Within `sweep_delay` of a reference's removal, restore the rows (from a
   database backup, by re-publishing or re-promoting); the blob is still
   there.
 - Proxy-cached content comes back from upstream on the next request.
-- Hosted, OCI, attestation and SBOM content is lost unless the platform
-  kept a copy. Turn on **S3 bucket versioning** with noncurrent versions
+- Hosted, OCI, attestation and SBOM content that is not in the trash is
+  lost unless the platform kept a copy. Turn on **S3 bucket versioning** with noncurrent versions
   expiring after some days, or **soft delete** on Azure and Google Cloud, or
   take **filesystem snapshots**. To recover,
   restore exactly the keys listed in `gc_deleted` (`sha256/<xx>/<hex>`),
@@ -11532,8 +11557,10 @@ versions of hosted npm and PyPI packages, files of a hosted generic
 repository, cached versions a proxy has not served for a while, and OCI
 tags and the manifests no kept tag reaches (ADR 0040). It deletes metadata
 rows only. The bytes stay in the blob store until garbage collection
-(above) finds them unreferenced and deletes them after `gc.sweep_delay`,
-so a mistaken retention delete can still be undone by re-publishing,
+(above) finds them unreferenced and deletes them after `gc.sweep_delay`.
+With the [trash can](#trash-can) on for a hosted repository, what retention
+deletes there goes to the trash and one request restores it. Without it, a
+mistaken retention delete can still be undone by re-publishing,
 re-promoting or restoring the rows within that window. Retention is **off
 by default**, and when on it is a **dry run** until you choose delete mode.
 
@@ -11861,6 +11888,161 @@ search entry of a hosted package left with nothing is removed. Metrics:
 **Rollout.** Add blocks, enable retention in dry-run mode and read a few
 reports (or `explain`); then switch to `mode: delete`. Turn GC on (it is
 what frees the space) once its own rollout rules above are met.
+
+## Trash can
+
+A delete in a hosted repository is final unless the trash can is on
+([ADR 0137](adr/0137-trash-can.md)). With it on, the deleted version or file
+leaves the repository at once, as before: clients get 404, indexes and
+listings no longer name it, and its bytes no longer count toward the
+repository's usage or quota. But it is kept as a **trash entry**, and one
+request puts it back exactly as it was published. An entry is deleted for
+good (**purged**) when its retention has passed, or by hand.
+
+```yaml
+trash:
+  enabled: true         # default false
+  retention: 14d        # how long an entry is kept; 1h to 3650d
+  purge_interval: 1h    # how often expired entries are purged; at least 1m
+repositories:
+  - name: npm-internal
+    format: npm
+    type: hosted
+    trash: {retention: 30d}    # this repository's own time
+  - name: scratch
+    format: generic
+    type: hosted
+    trash: {enabled: false}    # a delete here is final
+```
+
+The top-level block is read at startup. A repository's own block overrides it
+for that repository, in the file or through the API
+(`"trash": {"enabled": true, "retention": "30d"}`), and can turn the trash on
+for one repository while the installation has it off.
+
+**What goes to the trash.** Deletes in hosted repositories of every format
+except `oci`:
+
+| Delete | `cause` |
+| --- | --- |
+| By a package client with the `delete` scope: `npm unpublish` (a version or the whole package), `DELETE` of a PyPI file, of a generic file, of a Maven artifact, and the delete request of every other format | `client` |
+| By an administrator or a repository's maintainer: `DELETE /api/v1/hosted/{repo}/...`, `stowhouse artifact rm`, the delete buttons of the UI | `admin` |
+| By [retention](#retention-policies): versions, generic files and Maven snapshot builds, in scheduled runs and in `stowhouse retention -delete` | `retention` |
+
+One entry is one version with the files deleted with it (and the npm dist-tags
+that named it), or one file that belongs to no version. Deleting a package
+whole makes one entry for each version.
+
+**What does not, and is final as before:**
+
+- **`oci` repositories**: manifests, tags and blob links. `trash.enabled: true`
+  on one is refused, and the installation's switch skips them.
+- **Proxy caches.** They come back from the upstream.
+- **Replication targets**, and every delete that replication or a bundle import
+  applies. A target mirrors its source: restore at the source, and the target
+  gets the version again as a publish.
+- **A publish that replaces** a file or version in a repository with
+  `hosted.deployment: allow_redeploy`. The replaced content is not kept.
+- **The source of a promotion with `move`.** The version is in the target.
+- Deleting a repository (it keeps its content anyway), a dist-tag, a claim, a
+  build record, a release, an attestation or an SBOM.
+
+For these the advice under
+[Blob garbage collection](#blob-garbage-collection), "Recovery", still holds:
+bucket versioning or soft delete, filesystem snapshots, and database backups.
+They are also the recovery from what the trash cannot help with: a lost
+database or a damaged blob store.
+
+**Looking and restoring.** On the page `/ui/trash`, or:
+
+```sh
+stowhouse trash ls -repo npm-internal                 # newest first; -package, -deleted-by, -cause, -since, -until, -limit, -json
+stowhouse trash show npm-internal 42                  # the entry's files, digests and dist-tags
+stowhouse trash restore npm-internal 42
+stowhouse trash purge npm-internal 42                 # for good
+stowhouse trash empty -yes npm-internal               # every entry of the repository, for good
+
+api "$S/api/v1/trash?repo=npm-internal&cause=retention&since=2026-12-01"    # api and S as in docs/ui.md
+api -X POST "$S/api/v1/trash/npm-internal/42/restore"
+api -X DELETE "$S/api/v1/trash/npm-internal/42"
+api -X DELETE "$S/api/v1/trash/npm-internal"
+```
+
+The commands talk to a running server (`STOWHOUSE_URL`, `STOWHOUSE_TOKEN`, as
+`stowhouse artifact` does). The trash is for administrators and for users who
+are maintainer of the repository. **A repository token cannot list, restore or
+purge**, even with the `delete` scope: whoever deleted by mistake asks an
+administrator, and a client that may delete cannot make its delete final.
+
+**What a restore does.**
+
+- The version or file is back as it was: the same bytes and digests, publish
+  time and publisher, metadata, deprecation and custom properties. Lockfiles
+  and checksums that named it are valid again. The entry is gone.
+- **It replaces nothing.** If the same version number or path was published
+  again since, the restore answers 409 (`exists`) and the entry stays: delete
+  the newer one first, or purge the entry. `hosted.deployment` is not asked,
+  since nothing new is published.
+- An npm dist-tag that went with the version is set again unless the package
+  has a tag of that name now. Tags left alone are listed in
+  `skipped_dist_tags`; move them with `npm dist-tag` if you want them back.
+- **It counts against the quota** of the repository and its namespace. Over
+  it, the restore answers 409 and the entry stays.
+- **Policy judges it as it judges a version that was never deleted.** The
+  cached decisions of the restored version are dropped, so the rules that
+  judge downloads (`osv-malicious` and the like), as they are today, decide
+  at the next request. Rules that judge only a publish (`provenance`,
+  `signature`) are not asked again.
+- **Retention counts its age from the restore** for `min_age`, `older_than`
+  and `unused_for`, so the next run does not delete it again at once. A block
+  that deleted it by `keep_last` does so again once `retention.min_age` has
+  passed since the restore: protect the version (`retention.protect.versions`)
+  or change the block before then.
+- Replication targets and webhooks see a publish (`package.published`), and
+  search finds the package again.
+
+**Publishing while a copy is in the trash** is allowed. The trash reserves no
+version number and no path, so the trash may hold several entries for the same
+coordinates, each restorable only while nothing live is in its place.
+
+**Quotas and space.** What is in the trash counts toward **no quota and no
+usage figure**: deleting frees quota at once. It does occupy the blob store,
+because an entry keeps its blobs from garbage collection. Space comes back
+after the entry is purged and `gc.sweep_delay` has passed, as for any other
+unreferenced blob. To free space now, purge or empty, then let GC run.
+`stowhouse_trash_bytes`, the page and `usage` in the list's answer say how
+much each repository holds; a blob that live content also uses, or two entries
+share, is counted in each, so the figure is an upper bound of what a purge
+frees.
+
+**Deleting for good.** With the trash on, a delete alone removes nothing from
+storage. Content that must go (a published secret, a legal request) needs the
+delete, then a purge of its entry, then garbage collection; until the last of
+them the bytes are in the blob store.
+
+**Expiry.** An entry's `expires_at` is fixed when it is made: the delete time
+plus the retention that applied to the repository then. Changing `retention`
+affects later deletes only. The background job `trash-purge` (see
+[Background jobs](#background-jobs)) purges expired entries every
+`purge_interval`, on one replica at a time. It runs whether or not the trash
+is on, so entries made before it was turned off, or in a repository that was
+removed since, still expire. Such entries can be listed and purged; one of a
+removed repository can be restored once a hosted repository of that name
+exists again.
+
+**Audit and metrics.** A delete that went to the trash writes `trash_move`
+beside its own event (`hosted_delete`, `retention_delete`), with the cause, the
+files, their bytes and the expiry. `trash_restore` and `trash_purge` name who
+did it; a purge by the job has the principal `system`, and its reason says
+`expired`, `manual` or `emptied`. Metrics: `stowhouse_trash_entries` and
+`stowhouse_trash_bytes` by `repo` (each replica reads them from the database
+after its own changes and every `purge_interval`),
+`stowhouse_trash_moved_total` by `cause`, `stowhouse_trash_restored_total`
+and `stowhouse_trash_purged_total` by `reason`.
+
+**Backups.** The entries are rows in the database and are in its backups. They
+are in no [bundle](#offline-bundles) and are not replicated: each site has
+its own trash.
 
 ## Storage quotas
 
@@ -12480,6 +12662,10 @@ names or client addresses. The main families:
 | `stowhouse_retention_released_bytes_total`, `stowhouse_retention_brake_total`, `stowhouse_retention_unarmed_total` | `repo` |
 | `stowhouse_cache_eviction_runs_total` (eviction runs of proxies with `cache.evict_interval`; they are not counted in the retention run metrics above) | `trigger` (`evict`, `fill`), `result` |
 | `stowhouse_retention_kept_on_recheck_total` | `repo`, `reason` (`changed`, `tagged`, `promoted`, `young`, `used`, `rank`, `referenced`, `latest`, `immutable`) |
+| `stowhouse_trash_entries`, `stowhouse_trash_bytes` (what the [trash can](#trash-can) holds; the bytes count toward no quota) | `repo` |
+| `stowhouse_trash_moved_total` (deletes that went to the trash) | `cause` (`admin`, `client`, `retention`) |
+| `stowhouse_trash_restored_total` | none |
+| `stowhouse_trash_purged_total` | `reason` (`expired`, `manual`, `emptied`) |
 | `stowhouse_replication_lag_seconds` (since the target last reached its source's head), `stowhouse_replication_lag_changes` (source changes not yet applied), `stowhouse_replication_blob_bytes_total`, `stowhouse_replication_last_success_timestamp_seconds` | `repo` (the target repository) |
 | `stowhouse_replication_records_total` | `repo`, `op` (`put`, `delete`) |
 | `stowhouse_replication_errors_total` | `repo`, `reason` (`fetch`, `decode`, `blob`, `apply`, `source_changed`, `reseed_required`, `not_empty`, `state`) |
