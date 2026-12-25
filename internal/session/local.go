@@ -427,7 +427,7 @@ func (m *Manager) tryLocal(ctx context.Context, username, password string) (_ me
 	case !match:
 		return m.recordFailure(ctx, u, now), whyPassword, hashed, errLocalRefused
 	}
-	if !mayEnter(u.Role, nil) {
+	if !mayEnter(u.Role, meta.Access{}) {
 		// Role none: only role bindings can let them in (ADR 0063). They
 		// are refused, not disabled: an admin made the user this way, and
 		// may be about to bind them.
@@ -435,7 +435,7 @@ func (m *Manager) tryLocal(ctx context.Context, username, password string) (_ me
 		if err != nil {
 			return fail(err)
 		}
-		if !mayEnter(u.Role, m.repositoryRoles(bound)) {
+		if !mayEnter(u.Role, m.access(bound)) {
 			return u, whyNoRole, hashed, errLocalRefused
 		}
 	}

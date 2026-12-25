@@ -1,0 +1,50 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{with .Page}}{{$errs := .Errors}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/roles">Roles</a> / {{if .New}}new{{else}}{{.Name}}{{end}}</p>
+  <h1>{{if .New}}New custom role{{else}}Role {{.Name}}{{end}}</h1></div>
+  {{if not .New}}<div class="actions"><button type="button" class="danger" popovertarget="confirm-delete">Delete role</button></div>{{end}}
+</div>
+{{template "rolesoff" .}}
+{{if not .New}}<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
+  <h2 id="confirm-delete-h">Delete the role {{.Name}}?</h2>
+  <p>A role that a <a href="{{.Bindings}}">role binding</a> names is not deleted: change or delete its bindings first.</p>
+  <form method="post" action="/ui/roles/{{pathseg .Name}}/delete" class="confirm">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <button type="submit" class="danger">Delete role</button>
+    <button type="button" class="secondary" popovertarget="confirm-delete" popovertargetaction="hide">Cancel</button>
+  </form>
+</div>{{end}}
+
+{{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+  {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+
+<form method="post" action="{{if .New}}/ui/new-role{{else}}/ui/roles/{{pathseg .Name}}{{end}}" class="edit" novalidate>
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  {{if .New}}<div class="field{{if index $errs "name"}} invalid{{end}}">
+    <label for="name">Name</label>
+    <input id="name" name="name" value="{{.Name}}" autocomplete="off" spellcheck="false" required aria-describedby="name-hint{{if index $errs "name"}} name-error{{end}}"{{if index $errs "name"}} aria-invalid="true"{{end}}>
+    {{with index $errs "name"}}<p class="field-error" id="name-error">{{.}}</p>{{end}}
+    <p class="hint" id="name-hint">Lowercase letters, digits, <code>.</code>, <code>_</code> and <code>-</code>. Bindings hold the name, so it cannot change later.</p>
+  </div>{{end}}
+  <div class="field{{if index $errs "description"}} invalid{{end}}">
+    <label for="description">Description</label>
+    <input id="description" name="description" value="{{.Description}}" autocomplete="off"{{if index $errs "description"}} aria-invalid="true" aria-describedby="description-error"{{end}}>
+    {{with index $errs "description"}}<p class="field-error" id="description-error">{{.}}</p>{{end}}
+  </div>
+  <fieldset{{if index $errs "actions"}} class="invalid"{{end}}>
+    <legend>Allows</legend>
+    {{with index $errs "actions"}}<p class="field-error" id="actions-error">{{.}}</p>{{end}}
+    {{range .Actions}}<div class="check">
+      <input type="checkbox" id="action-{{.Action}}" name="actions" value="{{.Action}}"{{if .Checked}} checked{{end}}>
+      <label for="action-{{.Action}}"><strong>{{.Action}}</strong>: {{.May}}</label>
+    </div>{{end}}
+    <p class="hint">A token of someone with the role carries read, write and delete as the role has them; annotate, promote and audit count in this UI and the API. {{if not .New}}A change holds from the next request for everyone the role is bound to.{{end}}</p>
+  </fieldset>
+  <div class="buttons">
+    <button type="submit">{{if .New}}Create role{{else}}Save role{{end}}</button>
+    <a class="button secondary" href="/ui/roles">Cancel</a>
+  </div>
+</form>
+{{if not .New}}<p><a href="{{.Bindings}}">Role bindings that name this role</a></p>{{end}}
+<p class="muted">Creating, changing and deleting a custom role are recorded in the <a href="/ui/audit">audit log</a>.</p>
+{{end}}{{end}}

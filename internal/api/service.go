@@ -198,6 +198,14 @@ const (
 	// ActionJobs starts a background job ahead of its schedule (ADR 0116).
 	// Listing the jobs is ActionRead.
 	ActionJobs
+	// ActionAnnotate changes the properties of a version or file of a
+	// hosted repository (ADR 0139). A publisher of the repository may, as
+	// before, and a custom role can allow it without publishing.
+	ActionAnnotate
+	// ActionAccess lists, creates, changes or deletes groups of users and
+	// custom roles (ADR 0139). Like ActionRoleBindings its reads are for
+	// admins only: they say who may do what.
+	ActionAccess
 )
 
 func (a Action) String() string {
@@ -242,6 +250,10 @@ func (a Action) String() string {
 		return "start a background job"
 	case ActionRoleBindings:
 		return "list or change role bindings"
+	case ActionAnnotate:
+		return "change properties"
+	case ActionAccess:
+		return "list or change groups of users or custom roles"
 	}
 	return fmt.Sprintf("action %d", int(a))
 }
@@ -1082,10 +1094,11 @@ func (s *Service) DeleteHostedFile(ctx context.Context, id session.Identity, rep
 
 // ChangeHostedProperties applies c to the custom properties of a version of
 // package name in the hosted repository repo, or with version "" of the
-// generic file name (ADR 0098), for who may publish there: admins and the
-// repository's publishers. clientIP is for the audit log.
+// generic file name (ADR 0098), for who may annotate there: admins, the
+// repository's publishers, and who has a custom role with the action
+// annotate (ADR 0139). clientIP is for the audit log.
 func (s *Service) ChangeHostedProperties(ctx context.Context, id session.Identity, clientIP, repo, name, version string, c meta.PropertyChange) (meta.Properties, error) {
-	if err := AuthorizeRepository(id, ActionPublish, repo); err != nil {
+	if err := AuthorizeRepository(id, ActionAnnotate, repo); err != nil {
 		return nil, err
 	}
 	return s.admin.ChangeHostedProperties(ctx, audit.Request{Repo: repo, ClientIP: clientIP, Principal: id.Principal}, name, version, c)
@@ -1319,6 +1332,16 @@ func Status(err error) Problem {
 			"; change its role, or delete it first when it is left from another repository of the name", Code: CodeExists}
 	case errors.Is(err, admin.ErrRoleBindingRepository):
 		return Problem{Status: http.StatusConflict, Message: admin.ErrRoleBindingRepository.Error(), Code: CodeConflict}
+	case errors.Is(err, admin.ErrCustomRoleNotFound):
+		return Problem{Status: http.StatusNotFound, Message: admin.ErrCustomRoleNotFound.Error()}
+	case errors.Is(err, admin.ErrCustomRoleInUse):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrCustomRoleInUse.Error(), Code: CodeInUse}
+	case errors.Is(err, admin.ErrCustomRoleConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrCustomRoleConflict.Error(), Field: "name", Code: CodeExists}
+	case errors.Is(err, admin.ErrUserGroupNotFound):
+		return Problem{Status: http.StatusNotFound, Message: admin.ErrUserGroupNotFound.Error()}
+	case errors.Is(err, admin.ErrUserGroupConflict):
+		return Problem{Status: http.StatusConflict, Message: admin.ErrUserGroupConflict.Error(), Field: "name", Code: CodeExists}
 	case errors.Is(err, admin.ErrRepositoryRolesDisabled):
 		return Problem{Status: http.StatusConflict, Message: admin.ErrRepositoryRolesDisabled.Error(), Code: CodeDisabled}
 	case errors.Is(err, admin.ErrUserNotFound):

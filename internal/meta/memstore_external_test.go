@@ -32,6 +32,15 @@ func TestInMemoryRoleBindings(t *testing.T) {
 	}
 }
 
+// TestInMemoryAccess holds testutil.Store to the conformance suite of
+// custom roles, groups of users and bindings with a scope that Postgres
+// passes.
+func TestInMemoryAccess(t *testing.T) {
+	for name, fn := range meta.AccessConformance {
+		t.Run(name, func(t *testing.T) { fn(t, meta.AutoPin(testutil.NewStore())) })
+	}
+}
+
 // TestInMemoryRuntimeRepositories holds testutil.Store to the
 // runtime-repository conformance suite Postgres passes.
 func TestInMemoryRuntimeRepositories(t *testing.T) {

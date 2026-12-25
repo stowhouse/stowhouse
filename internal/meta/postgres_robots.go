@@ -350,8 +350,9 @@ func (s *Postgres) ListRobotTokenOwners(ctx context.Context) ([]RobotTokenOwner,
 			return RobotTokenOwner{}, err
 		}
 		o.CreatedAt, o.LastSignInAt = fromDB(created), fromNullDB(signIn)
-		o.Bound = bound.roleSet()
-		return o, nil
+		var err error
+		o.Bound, err = bound.roleSet()
+		return o, err
 	})
 	if err != nil {
 		return nil, fmt.Errorf("meta: list robot token owners: %w", err)

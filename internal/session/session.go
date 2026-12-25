@@ -89,6 +89,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -194,6 +195,24 @@ type Identity struct {
 	// session without a user; otherwise not nil, but it may be empty. Do
 	// not change it. See RepositoryRole.
 	RepositoryRoles map[string]meta.RepositoryRole
+	// Grants are what the user's bindings give now that a role per
+	// repository cannot say (ADR 0139): the actions of custom roles, roles
+	// on patterns of repository names, and roles limited to paths. They
+	// add to Role and RepositoryRoles. Nil where RepositoryRoles is. Do
+	// not change it. The API and UI decide by repository and ask Actions;
+	// what decides by path builds OwnerRights.
+	Grants []meta.Grant
+	// GrantedActions are the actions Grants give on the whole of each
+	// repository there is, by name: those of the grants not limited to
+	// paths, with their patterns matched against the repositories served
+	// now. Without a list of those (no Options.Tokens), only for the names
+	// a grant spells out. Do not change it.
+	GrantedActions map[string]meta.RoleActions
+	// GrantRepositories are the names of the repositories some grant of
+	// Grants is on, limited to paths or not, sorted: those found as
+	// GrantedActions finds them. They are for a form to offer; they decide
+	// nothing.
+	GrantRepositories []string
 	// Via is how the caller authenticated.
 	Via Via
 	// CSRFToken is the session's CSRF token, for forms to embed. Empty for
@@ -219,6 +238,41 @@ type Identity struct {
 // for none. It does not look at Role: a check of an action on a repository
 // asks Role first and then this.
 func (id Identity) RepositoryRole(repo string) meta.RepositoryRole { return id.RepositoryRoles[repo] }
+
+// Actions returns what the caller's bindings allow on the whole of repo:
+// the actions of its role there (RepositoryRole) and of its grants on it
+// that are not limited to paths. Like RepositoryRole it does not look at
+// Role. A grant limited to paths allows nothing here: the API and UI
+// decide by repository, and showing a repository shows all of it.
+func (id Identity) Actions(repo string) meta.RoleActions {
+	return id.RepositoryRoles[repo].Actions() | id.GrantedActions[repo]
+}
+
+// BoundRepositories returns the names of the repositories the caller's
+// bindings allow something on the whole of, sorted.
+func (id Identity) BoundRepositories() []string {
+	out := make([]string, 0, len(id.RepositoryRoles)+len(id.GrantedActions))
+	for name := range id.RepositoryRoles {
+		out = append(out, name)
+	}
+	for name := range id.GrantedActions {
+		out = append(out, name)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// HasBindings reports whether some binding of the caller grants something
+// now, if only on some paths or on a pattern no repository matches yet.
+func (id Identity) HasBindings() bool { return len(id.RepositoryRoles) > 0 || len(id.Grants) > 0 }
+
+// OwnerRights returns what the caller, a signed-in person, may do with a
+// package client, which is the most a personal token of theirs does: the
+// one rule of internal/auth for their global role and everything their
+// bindings grant.
+func (id Identity) OwnerRights() auth.OwnerRights {
+	return auth.NewOwnerAccess(string(id.Role), meta.Access{Roles: id.RepositoryRoles, Grants: id.Grants})
+}
 
 // Errors from Identify and Check. Each maps to one status; see Status.
 var (
@@ -748,7 +802,7 @@ func (m *Manager) admit(w http.ResponseWriter, r *http.Request, p provider, who 
 		DisplayName: who.name, Email: who.email, ClaimValues: bindings.ClaimValues}
 	switch {
 	case ok:
-	case len(m.repositoryRoles(bindings.Bound)) > 0:
+	case !m.access(bindings.Bound).Empty():
 		role, row.Role = oidc.RoleNone, meta.UserRoleNone
 	case !bindings.Bound.Empty():
 		m.log.LogAttrs(ctx, slog.LevelWarn,
@@ -812,19 +866,37 @@ func (m *Manager) begin(w http.ResponseWriter, r *http.Request, p provider, u me
 	return true
 }
 
-// repositoryRoles returns the roles b gives now, or nil when
-// auth.repository_roles is off.
-func (m *Manager) repositoryRoles(b meta.BoundRoles) map[string]meta.RepositoryRole {
+// access returns what b grants now, or the zero Access, whose Roles are
+// nil, when auth.repository_roles is off.
+func (m *Manager) access(b meta.BoundRoles) meta.Access {
 	if m.inFile == nil {
-		return nil
+		return meta.Access{}
 	}
-	return b.Resolve(m.inFile)
+	return b.Access(m.inFile)
 }
 
-// mayEnter reports whether a user with a global role and these roles on
-// repositories may do anything at all.
-func mayEnter(role string, repos map[string]meta.RepositoryRole) bool {
-	return role == meta.UserRoleAdmin || role == meta.UserRoleViewer || len(repos) > 0
+// granted returns Identity.GrantedActions and Identity.GrantRepositories
+// for a: nil without grants.
+func (m *Manager) granted(a meta.Access) (map[string]meta.RoleActions, []string) {
+	if len(a.Grants) == 0 {
+		return nil, nil
+	}
+	only := meta.Access{Grants: a.Grants}
+	names := only.ExactRepositories()
+	if m.tokens != nil {
+		names = m.tokens.Repositories()
+	}
+	on := slices.DeleteFunc(slices.Clone(names), func(name string) bool {
+		return !slices.ContainsFunc(a.Grants, func(g meta.Grant) bool { return g.OnRepository(name) })
+	})
+	return only.WholeActions(names), on
+}
+
+// mayEnter reports whether a user with a global role and what their
+// bindings grant may do anything at all. A grant counts whatever it is on:
+// one limited to paths lets its holder sign in to make a token.
+func mayEnter(role string, a meta.Access) bool {
+	return role == meta.UserRoleAdmin || role == meta.UserRoleViewer || !a.Empty()
 }
 
 // demoteSSOUser stores row, with role none, for a person who has a user and
@@ -944,8 +1016,9 @@ type liveSession struct {
 	meta.Session
 	// user is the zero User for a session with no UserID.
 	user meta.User
-	// repos is Identity.RepositoryRoles.
-	repos map[string]meta.RepositoryRole
+	// access is what the user's bindings grant: Identity.RepositoryRoles
+	// and Identity.Grants.
+	access meta.Access
 }
 
 // session returns the valid session the request's cookie names,
@@ -1026,8 +1099,8 @@ func (m *Manager) loadSession(r *http.Request) (liveSession, error) {
 			m.dropSession(ctx, hash, "single-factor")
 			return liveSession{}, ErrUnauthenticated
 		}
-		l.user, l.Role, l.repos = u, meta.LesserUserRole(s.Role, u.Role), m.repositoryRoles(bound)
-		if !mayEnter(l.Role, l.repos) {
+		l.user, l.Role, l.access = u, meta.LesserUserRole(s.Role, u.Role), m.access(bound)
+		if !mayEnter(l.Role, l.access) {
 			m.dropSession(ctx, hash, "user without a role")
 			return liveSession{}, ErrUnauthenticated
 		}
@@ -1083,7 +1156,9 @@ func (m *Manager) Identify(r *http.Request) (Identity, error) {
 	if err != nil {
 		return Identity{}, err
 	}
-	return Identity{Principal: s.Subject, Name: s.Name, Email: s.Email, Role: oidc.Role(s.Role), RepositoryRoles: s.repos,
+	granted, on := m.granted(s.access)
+	return Identity{Principal: s.Subject, Name: s.Name, Email: s.Email, Role: oidc.Role(s.Role), RepositoryRoles: s.access.Roles,
+		Grants: s.access.Grants, GrantedActions: granted, GrantRepositories: on,
 		Via: ViaSession, CSRFToken: s.CSRFToken, ExpiresAt: s.ExpiresAt, UserID: s.UserID, SessionID: s.ID}, nil
 }
 

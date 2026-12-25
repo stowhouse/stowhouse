@@ -1,0 +1,116 @@
+{{define "content"}}{{$csrf := .ID.CSRFToken}}{{$now := .Now}}{{with .Page}}{{$p := .}}{{$errs := .Errors}}{{$f := .Form}}
+<div class="heading">
+  <div class="title"><p class="crumbs"><a href="/ui/user-groups">User groups</a> / {{if .New}}new{{else}}{{.Group.ID}}{{end}}</p>
+  <h1>{{if .New}}New user group{{else}}<bdi>{{.Group.Name}}</bdi>{{end}}</h1></div>
+  {{if not .New}}<div class="actions"><button type="button" class="danger" popovertarget="confirm-delete">Delete user group</button></div>{{end}}
+</div>
+{{template "rolesoff" .}}
+{{if not .New}}<div id="confirm-delete" popover role="dialog" aria-labelledby="confirm-delete-h">
+  <h2 id="confirm-delete-h">Delete this user group?</h2>
+  <p>Its members, its mappings and <strong>the role bindings on it</strong> go with it. What it gave ends at the next request, in open sessions too, and for its members' tokens. Someone left with no role at all is signed out. The users themselves stay.</p>
+  <form method="post" action="/ui/user-groups/{{.Group.ID}}/delete" class="confirm">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <button type="submit" class="danger">Delete user group</button>
+    <button type="button" class="secondary" popovertarget="confirm-delete" popovertargetaction="hide">Cancel</button>
+  </form>
+</div>{{end}}
+
+<section aria-labelledby="group-h">
+  <h2 id="group-h">{{if .New}}Group{{else}}Settings{{end}}</h2>
+  {{if or .General $errs}}<div class="alert" role="alert"><strong>Not saved.</strong> {{if $errs}}Correct the fields marked below.{{end}}
+    {{if .General}}<ul>{{range .General}}<li>{{.}}</li>{{end}}</ul>{{end}}</div>{{end}}
+  {{if or .New .Enabled}}
+  <form method="post" action="{{if .New}}/ui/user-groups/new{{else}}/ui/user-groups/{{.Group.ID}}{{end}}" class="edit" novalidate>
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field{{if index $errs "name"}} invalid{{end}}">
+      <label for="name">Name</label>
+      <input id="name" name="name" value="{{$f.Name}}" autocomplete="off" required{{if index $errs "name"}} aria-invalid="true" aria-describedby="name-error"{{end}}>
+      {{with index $errs "name"}}<p class="field-error" id="name-error">{{.}}</p>{{end}}
+    </div>
+    <div class="field{{if index $errs "description"}} invalid{{end}}">
+      <label for="description">Description</label>
+      <input id="description" name="description" value="{{$f.Description}}" autocomplete="off"{{if index $errs "description"}} aria-invalid="true" aria-describedby="description-error"{{end}}>
+      {{with index $errs "description"}}<p class="field-error" id="description-error">{{.}}</p>{{end}}
+    </div>
+    <div class="field{{if index $errs "mappings"}} invalid{{end}}">
+      <label for="mappings">Members from an identity provider</label>
+      <textarea id="mappings" name="mappings" rows="3" spellcheck="false" aria-describedby="mappings-hint{{if index $errs "mappings"}} mappings-error{{end}}"{{if index $errs "mappings"}} aria-invalid="true"{{end}}{{if not (or .SSO .Directory)}} disabled{{end}}>{{$f.Mappings}}</textarea>
+      {{with index $errs "mappings"}}<p class="field-error" id="mappings-error">{{.}}</p>{{end}}
+      <p class="hint" id="mappings-hint">{{if or .SSO .Directory}}One per line: a group or app role exactly as the identity provider sends it{{if .Directory}}, or the DN of a group in the directory{{end}}. People who hold it are members from their next sign-in, for as long as their last sign-in had it.{{if .AskIssuer}} With several providers, write the issuer first: <code>issuer | value</code>.{{end}} <strong>Whoever controls that group in the identity provider controls this group's access.</strong>{{else}}Needs single sign-on, a directory or sign-in by a reverse proxy, and none is configured.{{end}}</p>
+    </div>
+    <div class="field{{if index $errs "external_id"}} invalid{{end}}">
+      <label for="external_id">External ID</label>
+      <input id="external_id" name="external_id" value="{{$f.ExternalID}}" autocomplete="off" spellcheck="false" aria-describedby="external_id-hint{{if index $errs "external_id"}} external_id-error{{end}}"{{if index $errs "external_id"}} aria-invalid="true"{{end}}>
+      {{with index $errs "external_id"}}<p class="field-error" id="external_id-error">{{.}}</p>{{end}}
+      <p class="hint" id="external_id-hint">Optional: the group's identifier in another system that manages it. It gives no access.</p>
+    </div>
+    <div class="buttons">
+      <button type="submit">{{if .New}}Create user group{{else}}Save{{end}}</button>
+      {{if .New}}<a class="button secondary" href="/ui/user-groups">Cancel</a>{{end}}
+    </div>
+  </form>
+  {{else}}
+  <dl class="settings">
+    <dt>Name</dt><dd><bdi>{{.Group.Name}}</bdi></dd>
+    {{with .Group.Description}}<dt>Description</dt><dd>{{.}}</dd>{{end}}
+    {{with .Group.ExternalID}}<dt>External ID</dt><dd><code>{{.}}</code></dd>{{end}}
+    <dt>Mapped from</dt><dd>{{range $i, $m := .Group.Mappings}}{{if $i}}<br>{{end}}<code>{{$m.ClaimValue}}</code> <span class="muted">{{$m.Issuer}}</span>{{else}}nothing{{end}}</dd>
+  </dl>
+  <p class="muted">Not changed while roles on repositories are off. Members can be removed and the group deleted.</p>
+  {{end}}
+</section>
+
+{{if not .New}}
+<section aria-labelledby="members-h">
+  <h2 id="members-h">Members</h2>
+  {{if .Members}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">User</th><th scope="col">Added</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+    <tbody>
+    {{range .Members}}<tr>
+      <th scope="row">{{with .User}}<a href="/ui/users/{{.ID}}"><bdi>{{.Label}}</bdi></a> <span class="muted">{{.Kind}} user{{if .Disabled}}, disabled{{end}}</span>{{else}}user {{.UserID}}{{end}}</th>
+      <td><time datetime="{{iso .AddedAt}}" title="{{when .AddedAt}}">{{ago $now .AddedAt}}</time> <span class="muted">by {{.AddedBy}}</span></td>
+      <td><form method="post" action="/ui/user-groups/{{$p.Group.ID}}/members/{{.UserID}}/remove" class="inline">
+        <input type="hidden" name="csrf" value="{{$csrf}}">
+        <button type="submit" class="secondary" aria-label="Remove {{with .User}}{{.Label}}{{else}}user {{.UserID}}{{end}} from the group">Remove</button>
+      </form></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{if .MoreMembers}}<p class="muted">Not every member is listed here; the API lists them all.</p>{{end}}
+  {{else}}<p class="muted">No members added here.</p>{{end}}
+  {{if .Group.Mappings}}<p class="muted">People who are members through a mapping are not listed: their own page shows the group.</p>{{end}}
+  {{if .MemberError}}<div class="alert" role="alert"><strong>Not added.</strong> {{.MemberError}}</div>{{end}}
+  {{if .Enabled}}<form method="post" action="/ui/user-groups/{{.Group.ID}}/members" class="edit">
+    <input type="hidden" name="csrf" value="{{$csrf}}">
+    <div class="field">
+      <label for="user_id">Add a user</label>
+      <select id="user_id" name="user_id" aria-describedby="user_id-hint">
+        <option value="">Choose a user</option>
+        {{range .Users}}<option value="{{.ID}}">{{.Label}} ({{.Kind}}, {{.Role}}{{if and .Email (ne .Email .Label)}}, {{.Email}}{{end}})</option>{{end}}
+      </select>
+      <p class="hint" id="user_id-hint">A local user, or someone who has signed in before. They have what the group gives from their next request.{{if .MoreUsers}} Not everyone is listed: the API adds anyone by id.{{end}}</p>
+    </div>
+    <div class="buttons"><button type="submit">Add member</button></div>
+  </form>{{end}}
+</section>
+
+<section aria-labelledby="bindings-h">
+  <h2 id="bindings-h">Role bindings</h2>
+  {{if .Bindings}}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Repository</th><th scope="col">Role</th><th scope="col">Effect</th><th scope="col"><span class="visually-hidden">Open</span></th></tr></thead>
+    <tbody>
+    {{range .Bindings}}<tr>
+      <th scope="row">{{template "bindingrepo" .}}</th><td>{{.Role}}</td>
+      <td>{{template "bindingeffect" .}}</td>
+      <td><a href="/ui/role-bindings/{{.ID}}" aria-label="Change or delete role binding {{.ID}}">Change</a></td>
+    </tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="muted">No role bindings on this group: it gives nothing yet.</p>{{end}}
+  <p>{{if .Enabled}}<a href="/ui/role-bindings/new?group_id={{.Group.ID}}">Give this group a role</a>{{end}}{{if .MoreBindings}} · <a href="/ui/role-bindings?group_id={{.Group.ID}}">All role bindings of this group</a>{{end}}</p>
+</section>
+<p class="muted">Creating, changing and deleting a user group, and adding and removing its members, are recorded in the <a href="/ui/audit">audit log</a>.</p>
+{{end}}
+{{end}}{{end}}

@@ -35,7 +35,7 @@ type versionEvaluator struct{ s *evaluate.Service }
 // EvaluateVersion asks as the signed-in person, or as the token, that id
 // is: with the rights a personal token of theirs has at most.
 func (v versionEvaluator) EvaluateVersion(ctx context.Context, id session.Identity, repo string, c coord.Coordinates) (api.CurrentVerdict, error) {
-	who := auth.IdentityFrom(auth.WithUser(ctx, id.Principal, auth.NewOwnerRights(string(id.Role), id.RepositoryRoles)))
+	who := auth.IdentityFrom(auth.WithUser(ctx, id.Principal, id.OwnerRights()))
 	res, err := v.s.Evaluate(ctx, evaluate.Caller{Identity: who, Limited: api.Limited(id)},
 		evaluate.Request{Repo: repo, Items: []evaluate.Item{{Coordinates: c}}})
 	unknown := func(why string) (api.CurrentVerdict, error) {

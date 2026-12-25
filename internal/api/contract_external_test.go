@@ -121,9 +121,9 @@ func TestOpenAPIEveryOperationAnswers(t *testing.T) {
 		t.Fatalf("upload = %d %s", put.StatusCode, put.Body)
 	}
 
-	params := map[string]string{"{id}": "1", "{version}": "1.0.0", "{path}": "releases/a.txt", "{repo}": "files", "{number}": "1"}
+	params := map[string]string{"{id}": "1", "{user_id}": "1", "{version}": "1.0.0", "{path}": "releases/a.txt", "{repo}": "files", "{number}": "1"}
 	names := map[string]string{"repositories": "npm2", "rules": "fortnight", "federation": "missing", "tokens": "ci",
-		"hosted": "releases", "packages": "pkg", "webhooks": "ci", "builds": "web", "releases": "web", "jobs": "session-gc", "profiles": "agents"}
+		"hosted": "releases", "packages": "pkg", "webhooks": "ci", "builds": "web", "releases": "web", "jobs": "session-gc", "profiles": "agents", "roles": "reader"}
 	bodies := map[string]any{
 		"POST /api/v1/repositories": npm2(publicUpstream),
 		"PUT /api/v1/repositories/{name}": func() map[string]any {
