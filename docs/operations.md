@@ -7639,8 +7639,59 @@ To other repositories, publish with the format's own client.
   `planned`, `failed` (with `error`) or `not_attempted`.
 - **`-parallel`** is how many files are transferred at a time, 4 by default and
   32 at most.
-- **Platforms.** The release binaries for Linux and macOS (amd64, arm64) have the
-  command. There is none for Windows: use WSL or the container image.
+- **Platforms.** The release binaries for Linux, macOS and Windows (amd64,
+  arm64) have the command. See [Windows](#windows) for what the Windows
+  binary does and does not do.
+
+### Windows
+
+The release has `stowhouse_<version>_windows_amd64.zip` and
+`..._windows_arm64.zip` ([ADR 0155](adr/0155-operations-and-packaging-depth.md)).
+The Windows binary is a **client**. The server is not supported on Windows.
+
+| On Windows | Commands |
+|---|---|
+| Work | `artifact`, `build`, `release`, `trash`, `policy explain`, `mcp`, `sandbox setup`, `replication push` and `status`, `bundle verify`, `check-config`, `token`, `version` |
+| Refuse to start (exit status 1, with the reason) | `serve`, `gc`, `blobs`, `export`, `import`, `migrate`, `retention`, `audit`, `admin`, `support-bundle`, `replication reseed` and `seed` |
+
+The refused commands open the server's database and blob store. They rely
+on POSIX file semantics that Windows does not give: the filesystem blob
+store syncs directories for durability and replaces and deletes files that
+readers still hold open, scanners run in a process group that is killed as
+one, and the scanner sandbox is Landlock, which is Linux only. None of this
+was built for or tested on Windows, so the binary says so instead of
+starting. Run the server on Linux (a container, a VM or WSL 2) and point the
+Windows clients at it.
+
+What to know about the client there:
+
+- **Status of testing.** CI cross-compiles the Windows binary for both
+  architectures and runs `go vet` on the client's packages
+  (`make windows-check`). No test runs on Windows: the path handling is
+  tested on Linux with the Windows rules as an argument. Treat the Windows
+  binary as less proven than the others and report what breaks.
+- **Paths.** Local paths take `\` or `/`. Repository paths always use `/`.
+  `artifact get`, with a path, a pattern or `-query`, refuses a server's file name that
+  Windows cannot hold or would read as something else: a name with one of
+  `< > : " | ? *` (a colon makes a drive letter or an alternate data
+  stream), a name that ends in a dot or a space, and the device names
+  (`CON`, `NUL`, `COM1`, ...). The file is reported as failed and the others
+  are downloaded.
+- **Tokens.** As elsewhere: an environment variable, `-token-file` or stdin.
+  The mode of a file says nothing about who can read it on Windows; keep
+  token files inside your profile directory.
+- **Interrupting.** Ctrl+C stops a command as on other systems. Windows has
+  no `SIGTERM`.
+- **`sandbox setup`** writes the same POSIX layout as on Linux below
+  `%USERPROFILE%` (or `-home`): right for a home directory that WSL, Git
+  Bash or a container uses, and for npm, Cargo, Docker, Gradle, Bundler and
+  conda, which read those files on Windows too. pip, uv, Go, Helm, Composer
+  and Terraform read `%APPDATA%` there, and `.netrc` is `_netrc`: the
+  command warns about each such file it writes, and they have to be
+  configured by hand for native Windows clients. `~/.config/stowhouse/env`
+  holds assignments for a POSIX shell.
+- **CI integrations** (`integrations/`) are shell scripts and stay Linux
+  and macOS only.
 
 ## Asking policy
 

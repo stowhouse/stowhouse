@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 	"unicode"
 
@@ -189,8 +188,7 @@ func (d *execDriver) run(ctx context.Context, dir string, args []string, limit i
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = env
 	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return killGroup(cmd.Process.Pid) }
+	ownGroup(cmd)
 	cmd.WaitDelay = waitDelay
 	stdout := &boundedBuffer{limit: limit, exceeded: cancel}
 	stderr := &tailBuffer{limit: maxStderr}
@@ -208,17 +206,6 @@ func (d *execDriver) run(ctx context.Context, dir string, args []string, limit i
 		return nil, fmt.Errorf("scan: %s: %w", d.name, err)
 	}
 	return stdout.Bytes(), nil
-}
-
-// killGroup kills the process group pid leads. A group already gone (the
-// scanner exited as its context ended) is os.ErrProcessDone, which
-// exec.Cmd does not count as a failure of the run.
-func killGroup(pid int) error {
-	err := syscall.Kill(-pid, syscall.SIGKILL)
-	if errors.Is(err, syscall.ESRCH) {
-		return os.ErrProcessDone
-	}
-	return err
 }
 
 // boundedBuffer keeps up to limit bytes; a write past it calls exceeded

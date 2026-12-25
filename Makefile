@@ -265,7 +265,7 @@ CHART_SCHEMAS := \
 	$(foreach e,$(CHART_CRD_SCHEMAS),https://raw.githubusercontent.com/datreeio/CRDs-catalog/$(CRD_SCHEMA_REF)/$(call chart-schema-name,$(e)),$(CHART_SCHEMA_DIR)/crds/$(call chart-schema-name,$(e)),$(call chart-schema-sha,$(e)))
 chart-values = $(if $(filter default,$(1)),,$(if $(filter full,$(1)),-f $(CHART)/examples/production.yaml --set ingress.enabled=true --set autoscaling.enabled=true --set kubernetesIssuer.enabled=true,$(if $(filter ui terraform,$(1)),-f $(CHART)/examples/production.yaml -f $(CHART)/examples/ui.yaml --set 'networkPolicy.egress.oidc.cidrs={203.0.113.0/24}' $(if $(filter terraform,$(1)),-f $(CHART)/examples/terraform.yaml --set image.tag=chart-config-test),$(if $(filter ldap tls,$(1)),-f $(CHART)/examples/production.yaml) -f $(CHART)/examples/$(1).yaml $(if $(filter tls,$(1)),--set image.tag=chart-config-test))))
 
-.PHONY: build build-fips test-fips e2e-fips clients tools-clients test cover e2e e2e-terraform oci-conformance fuzz vet lint vuln check sigstore-trusted-root tools tools-lint tools-release tools-chart tools-oci tools-scan tools-terraform tools-dotnet tools-dart tools-conda tools-mcp chart-lint chart-test chart-schemas chart-config-check release-check release-snapshot release-build release release-publish clean
+.PHONY: build build-fips test-fips e2e-fips clients tools-clients test cover e2e e2e-terraform oci-conformance fuzz vet lint vuln check sigstore-trusted-root tools tools-lint tools-release tools-chart tools-oci tools-scan tools-terraform tools-dotnet tools-dart tools-conda tools-mcp chart-lint chart-test chart-schemas chart-config-check release-check release-snapshot release-build windows-check release release-publish clean
 
 build: ## Build the binary into dist/
 	$(GO) build -trimpath -o $(BIN) ./cmd/stowhouse
@@ -535,6 +535,17 @@ release-snapshot: $(GORELEASER) ## Build release artifacts locally without publi
 release-build: $(GORELEASER) ## Build the linux/amd64 and darwin/arm64 release binaries only
 	GOOS=linux GOARCH=amd64 $(GORELEASER) build --snapshot --clean --single-target
 	GOOS=darwin GOARCH=arm64 $(GORELEASER) build --snapshot --clean --single-target
+
+# The Windows build is the client commands only (ADR 0155), and nothing here
+# can run it: this is a compile check. Every package must build, since one
+# binary holds them all; go vet, which also compiles the tests, runs on the
+# packages the client commands are made of. The tests of the server's packages
+# use Unix system calls and are not meant to compile there.
+WINDOWS_CLIENT_PACKAGES := ./cmd/... ./internal/client/... ./internal/clientconfig/... ./internal/sandboxsetup/... ./internal/mcp/... ./internal/lockfile/...
+windows-check: ## Cross-compile for windows/amd64 and windows/arm64, and vet the client packages
+	GOOS=windows GOARCH=amd64 $(GO) build ./...
+	GOOS=windows GOARCH=arm64 $(GO) build ./...
+	GOOS=windows GOARCH=amd64 $(GO) vet $(WINDOWS_CLIENT_PACKAGES)
 
 # The clients first, under the tag's version: .goreleaser.yaml attaches what
 # is in clients/dist. The release workflow makes them in a job of its own,

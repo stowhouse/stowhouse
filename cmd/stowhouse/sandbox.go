@@ -154,6 +154,7 @@ func sandboxSetup(ctx context.Context, r *artifactRun, args []string) error {
 		}
 	}
 	warnings := plan.Warnings(os.LookupEnv)
+	warnings = append(warnings, plan.PlatformWarnings(runtime.GOOS)...)
 	slices.Sort(warnings)
 	for _, w := range slices.Compact(warnings) {
 		fmt.Fprintf(r.stderr, "stowhouse: warning: %s\n", w)
