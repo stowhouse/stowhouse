@@ -17,7 +17,7 @@ import (
 // since ADR 0059, generic since ADR 0066), and oci, whose pushes claim their image names (ADR
 // 0041, as amended).
 func TestClaimFormats(t *testing.T) {
-	for _, f := range []string{config.FormatNPM, config.FormatPyPI, config.FormatMaven, config.FormatGo, config.FormatCargo, config.FormatOCI, config.FormatApt, config.FormatRPM, config.FormatGeneric, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK} {
+	for _, f := range []string{config.FormatNPM, config.FormatPyPI, config.FormatMaven, config.FormatGo, config.FormatCargo, config.FormatOCI, config.FormatApt, config.FormatRPM, config.FormatGeneric, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace} {
 		if err := needClaim.check(record.KindHostedName, config.Repository{Name: "r", Type: config.TypeHosted, Format: f}); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}
@@ -25,7 +25,7 @@ func TestClaimFormats(t *testing.T) {
 	// An imported version claims its name where a publish does; an oci
 	// claim is written by its own records.
 	for f, want := range map[string]bool{config.FormatNPM: true, config.FormatGo: true, config.FormatCargo: true,
-		config.FormatApt: true, config.FormatRPM: true, config.FormatHelm: true, config.FormatNuGet: true, config.FormatConda: true, config.FormatRubyGems: true, config.FormatTerraform: true, config.FormatComposer: true, config.FormatConan: true, config.FormatAPK: true, config.FormatOCI: false, config.FormatGeneric: true} {
+		config.FormatApt: true, config.FormatRPM: true, config.FormatHelm: true, config.FormatNuGet: true, config.FormatConda: true, config.FormatRubyGems: true, config.FormatTerraform: true, config.FormatComposer: true, config.FormatConan: true, config.FormatAPK: true, config.FormatHuggingFace: true, config.FormatOCI: false, config.FormatGeneric: true} {
 		if got := claimsNames(f); got != want {
 			t.Errorf("claimsNames(%s) = %v, want %v", f, got, want)
 		}

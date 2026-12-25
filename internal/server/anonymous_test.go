@@ -73,6 +73,8 @@ func readPath(r config.Repository) string {
 		return mount + "index.yaml"
 	case config.FormatAPK:
 		return mount + "x86_64/APKINDEX.tar.gz"
+	case config.FormatHuggingFace:
+		return mount + "api/models/acme/bert"
 	case config.FormatConda:
 		return mount + "noarch/repodata.json"
 	case config.FormatRubyGems:

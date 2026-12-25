@@ -77,7 +77,7 @@ func VersionScheme(format string) version.Scheme {
 }
 
 // packageListFormats are the values of PackageListEntry.Ecosystem.
-var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK}
+var packageListFormats = []string{FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace}
 
 func init() {
 	RegisterRuleType(RuleType{

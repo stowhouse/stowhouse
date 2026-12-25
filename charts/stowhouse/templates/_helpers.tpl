@@ -585,6 +585,9 @@ broken or unsafe release. It renders nothing.
 {{- if dig "oci" "index_upstream_sboms" "" . -}}
 {{- $new = "repositories[].oci.index_upstream_sboms" -}}
 {{- end -}}
+{{- if and (kindIs "map" .) (eq (toString .format) "huggingface") -}}
+{{- $new = printf "repositories[].format %s" .format -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- if $new -}}

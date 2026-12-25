@@ -133,6 +133,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/goproxy"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/huggingface"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
@@ -188,23 +189,24 @@ const (
 
 // formats are the package formats this build serves, by config name.
 var formats = map[string]format.Format{
-	config.FormatNPM:       npm.Format{},
-	config.FormatPyPI:      pypi.Format{},
-	config.FormatGo:        goproxy.Format{},
-	config.FormatCargo:     cargo.Format{},
-	config.FormatApt:       apt.Format{},
-	config.FormatRPM:       rpm.Format{},
-	config.FormatMaven:     maven.Format{},
-	config.FormatGeneric:   generic.Format{},
-	config.FormatOCI:       oci.Format{},
-	config.FormatHelm:      helm.Format{},
-	config.FormatConda:     conda.Format{},
-	config.FormatRubyGems:  rubygems.Format{},
-	config.FormatTerraform: terraform.Format{},
-	config.FormatComposer:  composer.Format{},
-	config.FormatConan:     conan.Format{},
-	config.FormatAPK:       apk.Format{},
-	config.FormatNuGet:     nuget.Format{},
+	config.FormatNPM:         npm.Format{},
+	config.FormatPyPI:        pypi.Format{},
+	config.FormatGo:          goproxy.Format{},
+	config.FormatCargo:       cargo.Format{},
+	config.FormatApt:         apt.Format{},
+	config.FormatRPM:         rpm.Format{},
+	config.FormatMaven:       maven.Format{},
+	config.FormatGeneric:     generic.Format{},
+	config.FormatOCI:         oci.Format{},
+	config.FormatHelm:        helm.Format{},
+	config.FormatConda:       conda.Format{},
+	config.FormatRubyGems:    rubygems.Format{},
+	config.FormatTerraform:   terraform.Format{},
+	config.FormatComposer:    composer.Format{},
+	config.FormatConan:       conan.Format{},
+	config.FormatAPK:         apk.Format{},
+	config.FormatNuGet:       nuget.Format{},
+	config.FormatHuggingFace: huggingface.Format{},
 }
 
 // Options configure New. Only Config is required; the other fields exist

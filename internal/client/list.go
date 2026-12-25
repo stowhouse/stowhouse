@@ -107,21 +107,22 @@ func (c *Client) format(ctx context.Context, repo string) (string, error) {
 
 // publishWith names what publishes to a repository of each format.
 var publishWith = map[string]string{
-	config.FormatNPM:       "npm publish",
-	config.FormatPyPI:      "twine upload or uv publish",
-	config.FormatGo:        "the module zip's own PUT",
-	config.FormatCargo:     "cargo publish",
-	config.FormatMaven:     "mvn deploy or Gradle",
-	config.FormatOCI:       "docker, podman, crane or oras push",
-	config.FormatApt:       "the package's own PUT",
-	config.FormatRPM:       "the package's own PUT",
-	config.FormatHelm:      "helm's own upload",
-	config.FormatNuGet:     "dotnet nuget push",
-	config.FormatConda:     "the package's own PUT",
-	config.FormatAPK:       "the package's own PUT",
-	config.FormatRubyGems:  "gem push",
-	config.FormatTerraform: "the provider's or module's own PUT",
-	config.FormatComposer:  "the zip's own PUT",
+	config.FormatNPM:         "npm publish",
+	config.FormatPyPI:        "twine upload or uv publish",
+	config.FormatGo:          "the module zip's own PUT",
+	config.FormatCargo:       "cargo publish",
+	config.FormatMaven:       "mvn deploy or Gradle",
+	config.FormatOCI:         "docker, podman, crane or oras push",
+	config.FormatApt:         "the package's own PUT",
+	config.FormatRPM:         "the package's own PUT",
+	config.FormatHelm:        "helm's own upload",
+	config.FormatNuGet:       "dotnet nuget push",
+	config.FormatConda:       "the package's own PUT",
+	config.FormatAPK:         "the package's own PUT",
+	config.FormatHuggingFace: "the file's own PUT",
+	config.FormatRubyGems:    "gem push",
+	config.FormatTerraform:   "the provider's or module's own PUT",
+	config.FormatComposer:    "the zip's own PUT",
 }
 
 // requireGeneric refuses a repository put and rm do not write to.

@@ -92,6 +92,11 @@ func PURL(c coord.Coordinates, image string) string {
 			qualifiers = [][2]string{{"repository_url", strings.ToLower(image)}}
 		}
 		name = strings.ToLower(name[strings.LastIndexByte(name, '/')+1:])
+	case config.FormatHuggingFace:
+		// The type is for models, at a commit; a dataset has none.
+		if strings.HasPrefix(name, "datasets/") {
+			typ = "generic"
+		}
 	default:
 		typ = "generic"
 	}
