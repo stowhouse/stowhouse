@@ -134,7 +134,7 @@ gauge on each replica.
     each file's path with the format's own rule, and every format generates its
     indexes from them. What was missing was proof.
     `TestReplicationFormats` publishes Maven (a release and SNAPSHOT builds), apt,
-    rpm, apk, NuGet, Helm, conda, RubyGems, Composer, Conan and Terraform on one
+    rpm, apk, NuGet, Helm, conda, RubyGems, Composer, pub, Swift, Conan and Terraform on one
     installation and fetches each from another through the format's protocol, with
     the real client where the machine has one. `docs/operations.md` has the matrix.
 

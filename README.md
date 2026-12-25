@@ -85,6 +85,8 @@ checksums or signatures that the upstream publishes.
 | RubyGems | `gem push` | [RubyGems](docs/operations.md#rubygems-repositories) |
 | Composer (PHP) | HTTP `PUT` | [Composer](docs/operations.md#composer-php) |
 | Conan (C and C++) | `conan upload` | [Conan](docs/operations.md#conan-cc) |
+| Pub (Dart, Flutter) | `dart pub publish` | [Pub](docs/operations.md#pub-repositories-dart-and-flutter) |
+| Swift packages | `swift package-registry publish` | [Swift](docs/operations.md#swift-package-registries) |
 | Terraform and OpenTofu | HTTP `PUT` | [Terraform](docs/operations.md#terraform-and-opentofu) |
 | Generic files | HTTP `PUT`, `stowhouse artifact` | [Files](docs/operations.md#files-from-the-command-line) |
 
