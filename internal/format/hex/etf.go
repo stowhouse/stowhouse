@@ -217,7 +217,7 @@ func (r *etfReader) term(depth int) (any, bool) {
 		if !ok {
 			return nil, false
 		}
-		out := make([]any, 0, min(int(l[0]), 64))
+		out := []any{} // Grows as elements are read, not by the size stated.
 		for range int(l[0]) {
 			e, ok := r.term(depth + 1)
 			if !ok {
