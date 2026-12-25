@@ -9,7 +9,6 @@
   <div class="field wide">
     <label for="q">Package</label>
     <input id="q" name="q" type="search" value="{{.Query.Text}}" autocomplete="off" spellcheck="false" aria-describedby="q-hint">
-    <p class="hint" id="q-hint">Words from the name, keywords or description; -word excludes.</p>
   </div>
   <div class="field">
     <label for="format">Format</label>
@@ -25,25 +24,26 @@
   </div>
   <div class="field submit"><button type="submit">Search</button>{{if .Searched}} <a class="button quiet clear-link" href="/ui/search">Clear</a>{{end}}</div>
 </form>
+<p class="hint" id="q-hint">Words from the name, keywords or description; -word excludes.</p>
 </div>
 
 {{if .Results}}
-<div class="table-wrap"><table class="search">
-  <thead><tr><th scope="col">Package</th><th scope="col">Repository</th><th scope="col">Version</th><th scope="col">Description</th><th scope="col">Latest decision</th></tr></thead>
-  <tbody>
-  {{$groups := .Groups}}{{range .Results}}<tr>
-    <th scope="row" class="pkg">{{if index $groups .Repo}}{{.Name}}{{else}}<a href="/ui/repositories/{{.Repo}}/versions?package={{.Name}}">{{.Name}}</a>{{end}}</th>
-    <td>{{template "plate" .Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
-    <td>{{.Version}}</td>
-    <td>{{.Description}}{{if .Keywords}} <span class="muted">{{range $i, $k := .Keywords}}{{if $i}}, {{end}}{{$k}}{{end}}</span>{{end}}</td>
-    <td class="decision">{{template "decision" .Decision}}{{with .Decision}} <span class="muted">{{.Coordinates.Version}}</span>{{end}}</td>
+<div class="table-wrap"><table class="search" role="table">
+  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Package</th><th scope="col" role="columnheader">Repository</th><th scope="col" role="columnheader">Version</th><th scope="col" role="columnheader">Description</th><th scope="col" role="columnheader">Latest decision</th></tr></thead>
+  <tbody role="rowgroup">
+  {{$groups := .Groups}}{{range .Results}}<tr role="row">
+    <th scope="row" role="rowheader" class="pkg">{{if index $groups .Repo}}{{.Name}}{{else}}<a href="/ui/repositories/{{.Repo}}/versions?package={{.Name}}">{{.Name}}</a>{{end}}</th>
+    <td role="cell"><span class="repo">{{template "plate" .Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></span></td>
+    <td role="cell" class="version">{{.Version}}</td>
+    <td role="cell" class="about">{{if or .Description .Keywords}}<div class="clamp"{{with .Description}} title="{{.}}"{{end}}>{{.Description}}{{if .Keywords}} <span class="muted">{{range $i, $k := .Keywords}}{{if $i}}, {{end}}{{$k}}{{end}}</span>{{end}}</div>{{end}}</td>
+    <td role="cell" class="decision">{{template "decision" .Decision}}{{with .Decision}} <span class="muted">{{.Coordinates.Version}}</span>{{end}}</td>
   </tr>{{end}}
   </tbody>
 </table></div>
 {{else if .Searched}}<div class="empty"><p>No package matches.</p><p class="muted">Search finds what hosted repositories hold and what proxies have fetched, not everything upstream has: try fewer words, or <a href="/ui/search">clear the filters</a>.</p></div>
 {{else}}<div class="empty"><p>Type a package name or a word from its description above to search every repository you can read.</p></div>{{end}}
-<nav class="pager" aria-label="Search pages">
+{{if or .Query.Offset .NextURL}}<nav class="pager" aria-label="Search pages">
   {{if .Query.Offset}}<a href="/ui/search?q={{.Query.Text}}&amp;format={{.Query.Format}}&amp;repo={{.Query.Repo}}">First page</a>{{end}}
   {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More results</a>{{end}}
-</nav>
+</nav>{{end}}
 {{end}}{{end}}

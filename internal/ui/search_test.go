@@ -55,6 +55,9 @@ func TestSearchPage(t *testing.T) {
 	if r.code != http.StatusOK || !strings.Contains(r.body, `name="q"`) || strings.Contains(r.body, "<table") || !strings.Contains(r.body, `aria-current="page">Search`) {
 		t.Fatalf("form = %d:\n%s", r.code, r.body)
 	}
+	if strings.Contains(r.body, `class="pager"`) {
+		t.Error("the form alone has page links")
+	}
 
 	r = e.get(t, "/ui/search?q=pad", sc)
 	if r.code != http.StatusOK {
@@ -64,6 +67,11 @@ func TestSearchPage(t *testing.T) {
 		`/ui/repositories/npm/versions?package=left-pad`, "1.3.0", "String padding &lt;b&gt;", "pad, string",
 		"evil-pad", `class="badge bad">refused`, "MAL-9", "no decision recorded",
 		`<span class="plate" title="npm format">npm</span> <a href="/ui/repositories/npm">npm</a>`,
+		// A long description is cut to its first lines, and whole in the
+		// title. The roles keep it a table when its rows stack.
+		`<div class="clamp" title="String padding &lt;b&gt;">`,
+		`<table class="search" role="table">`, `role="columnheader">Latest decision`, `<th scope="row" role="rowheader" class="pkg">`,
+		`<a class="button quiet clear-link" href="/ui/search">Clear</a>`,
 	} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("results lack %q", want)
@@ -71,6 +79,9 @@ func TestSearchPage(t *testing.T) {
 	}
 	if strings.Contains(r.body, "ghost-pad") {
 		t.Error("a deleted repository's package is shown")
+	}
+	if strings.Contains(r.body, `class="pager"`) {
+		t.Error("one page of results has page links")
 	}
 
 	r = e.get(t, "/ui/search?q=nothing-matches", sc)

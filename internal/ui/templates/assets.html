@@ -46,7 +46,7 @@
       {{$s := .Query.Sort}}{{range .Sorts}}<option value="{{.Value}}"{{if eq .Value $s}} selected{{end}}>{{.Label}}</option>{{end}}
     </select>
   </div>
-  <div class="field submit"><button type="submit">Search</button>{{if .Searched}} <a href="/ui/search/assets">Clear</a>{{end}}</div>
+  <div class="field submit"><button type="submit">Search</button>{{if .Searched}} <a class="button quiet clear-link" href="/ui/search/assets">Clear</a>{{end}}</div>
 </form>
 <p class="hint" id="assets-hint">Give a checksum, a name, a group or a property. Each is matched whole; end a name, group or version with <code>*</code> to match how it starts. The group is what comes before a name's last <code>/</code> or <code>:</code>, such as an npm scope or a Maven group. A property is <code>key=value</code>, as set on a hosted version, in the case it was written.</p>
 </div>
@@ -54,25 +54,25 @@
 <section aria-labelledby="files-h">
   <h2 id="files-h">Files</h2>
   {{if .Assets}}
-  <div class="table-wrap"><table>
-    <thead><tr><th scope="col">Package</th><th scope="col">Repository</th><th scope="col">Version</th><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col">Stored</th></tr></thead>
-    <tbody>
-    {{range .Assets}}<tr>
-      <th scope="row" class="pkg">{{if .PackageURL}}<a href="{{.PackageURL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</th>
-      <td>{{template "plate" .Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></td>
-      <td>{{if .Image}}<span class="muted">by digest</span>{{else if .Version}}{{.Version}}{{else}}<span class="muted">none</span>{{end}}</td>
-      <td><span class="filename">{{.Path}}</span></td>
-      <td class="num">{{size .Size}}</td>
-      <td><code title="{{.Digest}}{{if .SHA1.Hex}}, SHA-1 {{.SHA1.Hex}}{{end}}">{{digest .Digest}}</code></td>
-      <td><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time></td>
+  <div class="table-wrap"><table class="search" role="table">
+    <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Package</th><th scope="col" role="columnheader">Repository</th><th scope="col" role="columnheader">Version</th><th scope="col" role="columnheader">File</th><th scope="col" role="columnheader" class="num">Size</th><th scope="col" role="columnheader">SHA-256</th><th scope="col" role="columnheader">Stored</th></tr></thead>
+    <tbody role="rowgroup">
+    {{range .Assets}}<tr role="row">
+      <th scope="row" role="rowheader" class="pkg">{{if .PackageURL}}<a href="{{.PackageURL}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</th>
+      <td role="cell"><span class="repo">{{template "plate" .Ecosystem}} <a href="/ui/repositories/{{.Repo}}">{{.Repo}}</a></span></td>
+      <td role="cell" class="version">{{if .Image}}<span class="muted">by digest</span>{{else if .Version}}{{.Version}}{{else}}<span class="muted">none</span>{{end}}</td>
+      <td role="cell" class="path"><span class="filename">{{.Path}}</span></td>
+      <td role="cell" class="num">{{size .Size}}</td>
+      <td role="cell" class="fixed"><code title="{{.Digest}}{{if .SHA1.Hex}}, SHA-1 {{.SHA1.Hex}}{{end}}">{{digest .Digest}}</code></td>
+      <td role="cell" class="fixed"><time datetime="{{iso .CreatedAt}}" title="{{when .CreatedAt}}">{{ago $now .CreatedAt}}</time></td>
     </tr>{{end}}
     </tbody>
   </table></div>
   {{else}}<div class="empty"><p>No file{{if .Query.Repo}} in {{.Query.Repo}}{{end}} matches{{if .Query.After}} past this point{{end}}. Search finds what hosted repositories store and what proxies have cached, not everything upstream has{{if .Query.SHA1}}, and the SHA-1 of images and of files cached before stowhouse recorded it is not known: try the SHA-256{{end}}.</p></div>{{end}}
-  <nav class="pager" aria-label="File pages">
+  {{if or .FirstURL .NextURL}}<nav class="pager" aria-label="File pages">
     {{if .FirstURL}}<a href="{{.FirstURL}}">First page</a>{{end}}
     {{if .NextURL}}<a href="{{.NextURL}}" rel="next">More files</a>{{end}}
-  </nav>
+  </nav>{{end}}
 </section>
 {{end}}
 {{end}}{{end}}
