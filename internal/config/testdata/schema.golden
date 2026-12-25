@@ -42,6 +42,8 @@ default inspect.timeout = 15m0s
 default log.level = info
 default metrics.enabled = true
 default metrics.path = /metrics
+default oci.token_auth.challenge = basic
+default oci.token_auth.token_lifetime = 5m0s
 default osv.ecosystems[0] = Maven
 default osv.ecosystems[0] = npm
 default osv.ecosystems[1] = npm
@@ -212,6 +214,16 @@ key metrics block
 key metrics.enabled bool
 key metrics.path string
 key metrics.require_token bool
+key oci block
+key oci.hosts list of struct
+key oci.hosts[].host string
+key oci.hosts[].repository string
+key oci.token_auth block
+key oci.token_auth.challenge string
+key oci.token_auth.key_file string
+key oci.token_auth.previous_key_file string
+key oci.token_auth.service string
+key oci.token_auth.token_lifetime duration
 key osv block
 key osv.ecosystems list of string
 key osv.enabled bool

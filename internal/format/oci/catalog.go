@@ -48,6 +48,10 @@ type Catalog struct {
 	// format.
 	Repositories func() map[string]config.Repository
 	Log          *slog.Logger
+	// Only, when set, is the one repository listed, a hostname's (ADR
+	// 0144): its images are then named without it, as that host's clients
+	// name them, in the answer and in last.
+	Only string
 }
 
 type catalogList struct {
@@ -57,7 +61,7 @@ type catalogList struct {
 // ServeHTTP implements http.Handler for GET and HEAD.
 func (c *Catalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set(APIVersionHeader, APIVersion)
-	id, err := c.Auth.Authenticate(r)
+	id, err := c.authenticate(r)
 	repos := c.Repositories()
 	if errors.Is(err, auth.ErrNoCredentials) && c.anyReadable(repos) {
 		if limited := c.Auth.CountAnonymous(r); limited != nil {
@@ -97,7 +101,15 @@ func (c *Catalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, http.StatusBadRequest, CodeUnsupported, "last must be a repository name")
 		return
 	}
+	if c.Only != "" && last != "" {
+		last = c.Only + "/" + last
+	}
 	names, more, err := c.list(r.Context(), id, repos, last, limit)
+	if c.Only != "" {
+		for i, name := range names {
+			names[i] = strings.TrimPrefix(name, c.Only+"/")
+		}
+	}
 	switch {
 	case errors.Is(err, errCatalogScan):
 		WriteError(w, http.StatusBadRequest, CodeUnsupported,
@@ -118,6 +130,19 @@ func (c *Catalog) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, catalogList{Repositories: names})
 }
 
+// authenticate returns who asks: the identity the server found in a
+// registry token (ADR 0144), or the one of the request's credentials. A
+// registry token issued to nobody is a request without credentials.
+func (c *Catalog) authenticate(r *http.Request) (auth.Identity, error) {
+	if id, ok := auth.Authenticated(r.Context()); ok {
+		if id.IsAnonymous() {
+			return id, auth.ErrNoCredentials
+		}
+		return id, nil
+	}
+	return c.Auth.Authenticate(r)
+}
+
 func (c *Catalog) challenge(w http.ResponseWriter) {
 	w.Header().Set("WWW-Authenticate", `Basic realm="`+auth.Realm+`"`)
 }
@@ -126,7 +151,7 @@ func (c *Catalog) challenge(w http.ResponseWriter) {
 // reads.
 func (c *Catalog) anyReadable(repos map[string]config.Repository) bool {
 	for name, repo := range repos {
-		if repo.Format == config.FormatOCI && c.Auth.Authorize(auth.Identity{}, name, auth.ActionRead, "") == nil {
+		if repo.Format == config.FormatOCI && (c.Only == "" || c.Only == name) && c.Auth.Authorize(auth.Identity{}, name, auth.ActionRead, "") == nil {
 			return true
 		}
 	}
@@ -151,7 +176,7 @@ func (c *Catalog) list(ctx context.Context, id auth.Identity, repos map[string]c
 	// repository "a" is before "a-b".
 	prefixes := make([]string, 0, len(repos))
 	for name, repo := range repos {
-		if repo.Format == config.FormatOCI {
+		if repo.Format == config.FormatOCI && (c.Only == "" || c.Only == name) {
 			prefixes = append(prefixes, name+"/")
 		}
 	}

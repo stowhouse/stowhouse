@@ -294,6 +294,10 @@ type Config struct {
 	// Trash configures the trash can for deletes in hosted repositories
 	// (ADR 0137). Off by default.
 	Trash Trash `yaml:"trash"`
+	// OCI holds what the oci repositories share as one registry under
+	// /v2/ (ADR 0144): the registry token flow and hostnames that name a
+	// repository.
+	OCI OCIRegistry `yaml:"oci"`
 	// Access configures download tracking, which unused_for retention
 	// rules read (ADR 0040). On by default.
 	Access Access `yaml:"access"`
@@ -1917,6 +1921,7 @@ func Default() *Config {
 		GC:                  defaultGC(),
 		Retention:           defaultRetention(),
 		Trash:               defaultTrash(),
+		OCI:                 OCIRegistry{TokenAuth: OCITokenAuth{TokenLifetime: Duration(DefaultOCITokenLifetime), Challenge: OCIChallengeBasic}},
 		Access:              defaultAccess(),
 		Usage:               defaultUsage(),
 		Scan:                defaultScan(),
