@@ -52,7 +52,11 @@ type sender interface {
 // ForwarderOptions configure a Forwarder.
 type ForwarderOptions struct {
 	// Store and Sinks (config.Audit.Forward) are required.
-	Store   meta.AuditMaintenance
+	Store meta.AuditMaintenance
+	// Chain is the store again when audit.chain is on, and nil otherwise:
+	// with it an event is forwarded with its place in the hash chain (ADR
+	// 0146), and so not before it has one.
+	Chain   meta.AuditChain
 	Sinks   []config.AuditSink
 	Metrics *Metrics
 	Logger  *slog.Logger
@@ -219,6 +223,14 @@ func (f *Forwarder) drain(ctx context.Context, s *sink) error {
 			return err
 		}
 		to, sent, lost := horizon, 0, 0
+		listed := len(events)
+		if events, err = f.chained(ctx, events); err != nil {
+			return err
+		}
+		if listed > 0 && len(events) == 0 {
+			return nil // The first waits for its link; the sealer is seconds behind.
+		}
+		waiting := len(events) < listed
 		if len(events) > 0 {
 			n, err := s.s.send(ctx, events)
 			switch {
@@ -240,7 +252,7 @@ func (f *Forwarder) drain(ctx context.Context, s *sink) error {
 				s.next = time.Now().Add(wait)
 				return fmt.Errorf("sending failed, the next attempt is in %s: %w", wait.Round(time.Second), err)
 			}
-			if n = sent + lost; n < len(events) || len(events) == s.batch {
+			if n = sent + lost; n < len(events) || len(events) == s.batch || waiting {
 				to = events[n-1].ID
 			}
 		}
@@ -257,6 +269,31 @@ func (f *Forwarder) drain(ctx context.Context, s *sink) error {
 		last = to
 	}
 	return nil
+}
+
+// chained puts each event's place in the hash chain into it and cuts the
+// events before the first that still waits for one. An event the sealer
+// has passed without giving it a link goes without.
+func (f *Forwarder) chained(ctx context.Context, events []meta.AuditEvent) ([]meta.AuditEvent, error) {
+	if f.o.Chain == nil || len(events) == 0 {
+		return events, nil
+	}
+	ids := make([]int64, len(events))
+	for i, e := range events {
+		ids[i] = e.ID
+	}
+	links, low, err := f.o.Chain.AuditChainLinks(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range events {
+		l, ok := links[events[i].ID]
+		if !ok && events[i].ID > low {
+			return events[:i], nil
+		}
+		events[i].ChainSeq, events[i].ChainHash = l.Seq, l.Hash
+	}
+	return events, nil
 }
 
 // forwardBackoff is the wait after a failure that follows n others: 5s,
@@ -308,8 +345,11 @@ type forwarded struct {
 	AgentRun  int64     `json:"agent_run,omitempty"`
 	AgentName string    `json:"agent_name,omitempty"`
 	RunID     string    `json:"run_id,omitempty"`
-	// Truncated is set when Reason was cut to fit a syslog message.
-	Truncated bool `json:"truncated,omitempty"`
+	// ChainSeq and ChainHash are the event's place in the audit log's
+	// hash chain (ADR 0146), when audit.chain is on.
+	ChainSeq  int64  `json:"chain_seq,omitempty"`
+	ChainHash string `json:"chain_hash,omitempty"`
+	Truncated bool   `json:"truncated,omitempty"`
 }
 
 func toForwarded(e meta.AuditEvent) forwarded {
@@ -317,7 +357,7 @@ func toForwarded(e meta.AuditEvent) forwarded {
 	return forwarded{ID: e.ID, Time: e.Time.UTC(), Msg: "audit", Action: e.Action, Repo: e.Repo, Coords: c.String(),
 		Ecosystem: c.Ecosystem, Name: c.Name, Version: c.Version, Decision: e.Decision, Rule: e.Rule, Reason: e.Reason,
 		DryRun: e.DryRun, ClientIP: e.ClientIP, Principal: e.Principal, Owner: e.OwnerUserID,
-		AgentRun: e.AgentRun, AgentName: e.AgentName, RunID: e.RunID}
+		AgentRun: e.AgentRun, AgentName: e.AgentName, RunID: e.RunID, ChainSeq: e.ChainSeq, ChainHash: e.ChainHash}
 }
 
 // appendJSON writes v and a newline to b. JSON escapes every control

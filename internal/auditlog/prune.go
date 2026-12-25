@@ -38,6 +38,8 @@ const (
 type PrunerOptions struct {
 	// Store and Audit are required.
 	Store meta.AuditMaintenance
+	// Chain is the store again when audit.chain is on, and nil otherwise.
+	Chain meta.AuditChain
 	Audit *audit.Recorder
 	// Keep is how long rows are kept (config.Audit.Retention). Required.
 	Keep time.Duration
@@ -144,6 +146,14 @@ func (p *Pruner) prune(ctx context.Context, res *PruneResult, started *bool) err
 		return err
 	}
 	res.Cutoff = cutoff
+	if p.o.Chain != nil {
+		// While the log is chained, only rows before a checkpoint that is
+		// itself older than the cutoff go: the chain is then verified from
+		// that checkpoint on (ADR 0146).
+		if _, err := p.o.Chain.AdvanceAuditAnchor(ctx, cutoff); err != nil {
+			return err
+		}
+	}
 	// What a package keeps is read once per run. A decision made meanwhile
 	// only makes a kept row superfluous, and the next run deletes that.
 	kept := map[pkg]map[int64]bool{}
