@@ -28,6 +28,9 @@
   {{else if eq .Format "terraform"}}
   {{template "field" field "tfname" "Name" (index $v "tfname") "A provider as namespace/type, for example corp/web, or a module as namespace/name/system, for example corp/network/aws." $errs}}
   {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0, without a leading v." $errs}}
+  {{else if eq .Format "swift"}}
+  {{template "field" field "swiftname" "Name" (index $v "swiftname") "The package as scope.name, for example corp.networking." $errs}}
+  {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0, without a leading v." $errs}}
   {{else if eq .Format "composer"}}
   {{template "field" field "composername" "Name" (index $v "composername") "The package as vendor/package, for example corp/web, as its composer.json has it." $errs}}
   {{template "field" field "version" "Version" (index $v "version") "For example 1.4.0, or dev-main for a branch." $errs}}

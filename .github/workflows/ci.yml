@@ -265,6 +265,8 @@ jobs:
       STOWHOUSE_REQUIRE_MICROMAMBA: "1"
       # apk comes from ./bin too (tools-apk, ADR 0118).
       STOWHOUSE_REQUIRE_APK: "1"
+      # dart comes from ./bin too (tools-dart, ADR 0150).
+      STOWHOUSE_REQUIRE_DART: "1"
       # The conformance suite's results.yaml, junit.xml and report.html,
       # kept below.
       STOWHOUSE_OCI_CONFORMANCE_REPORT_DIR: ${{ github.workspace }}/dist/oci-conformance
@@ -352,6 +354,10 @@ jobs:
       # the Makefile.
       - name: Install the pinned .NET SDK
         run: make tools-dotnet
+      # The Dart SDK of the pub tests, checked against the SHA-256 pinned in
+      # the Makefile.
+      - name: Install the pinned Dart SDK
+        run: make tools-dart
       - name: Save pinned tools
         if: github.ref == 'refs/heads/main' && steps.tools-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

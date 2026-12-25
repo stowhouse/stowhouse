@@ -120,6 +120,7 @@ The API has properties that matter to a policy proxy:
 18. **An unlisted hosted version keeps its publish time.** 1900 is
     nuget.org's own convention, and `listed: false` says it already.
 19. **Symbol packages are refused.** They need a symbol server to be of use.
+    (They are taken and served since [ADR 0154](0154-format-depth.md).)
 
 ### Group
 

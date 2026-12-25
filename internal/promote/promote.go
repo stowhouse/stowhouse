@@ -82,9 +82,11 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/npm"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/osv"
 	"github.com/stowhouse/stowhouse/internal/policy"
@@ -650,7 +652,7 @@ func (s *infoReader) versionInfos(ctx context.Context, to config.Repository, f f
 		}
 		info := policy.VersionInfo{Coordinates: f.coords(v.Name, v.Version, file), Published: v.CreatedAt, ArtifactDigest: d, SHA256: file.Digest.String(), Licences: licences}
 		switch format {
-		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatAnsible:
+		case config.FormatPyPI, config.FormatMaven, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub, config.FormatSwift, config.FormatAnsible:
 			// Their publishes judge the file's name: a PyPI publish
 			// attestation is bound to it as well as to its digest (ADR
 			// 0034).
@@ -991,6 +993,12 @@ var formats = map[string]format{
 	config.FormatHuggingFace: {name: same, version: same, coords: versionCoords(config.FormatHuggingFace)},
 	// The project and the object's OID; a gitlfs repository has no rules.
 	config.FormatGitLFS: {name: same, version: same, coords: versionCoords(config.FormatGitLFS)},
+	// The name and the version of the pubspec; no licence is read from an
+	// archive.
+	config.FormatPub: {name: same, version: same, coords: versionCoords(config.FormatPub), equal: pub.SameVersion},
+	// The identifier in lowercase and the version; a release states no
+	// licence.
+	config.FormatSwift: {name: strings.ToLower, version: same, coords: versionCoords(config.FormatSwift), equal: swift.SameVersion},
 	// The id and version in any spelling, and the licence expression of
 	// the .nuspec.
 	config.FormatNuGet: {name: nuget.NormalizeID, version: nuget.NormalizeVersion, coords: versionCoords(config.FormatNuGet), licences: nuget.StoredLicences},

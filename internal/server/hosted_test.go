@@ -184,8 +184,8 @@ func TestRepositoryHandlerRefusesUnserved(t *testing.T) {
 		repo config.Repository
 		want string
 	}{
-		{"group go", config.Repository{Name: "g", Format: config.FormatGo, Type: config.TypeGroup}, `type "group" is not served yet for format "go"`},
-		{"group cargo", config.Repository{Name: "c", Format: config.FormatCargo, Type: config.TypeGroup}, `type "group" is not served yet for format "cargo"`},
+		{"group go", config.Repository{Name: "g", Format: config.FormatGo, Type: config.TypeGroup}, "not a group with members"}, // Served since ADR 0154; still refused without its block.
+		{"group cargo", config.Repository{Name: "c", Format: config.FormatCargo, Type: config.TypeGroup}, "not a group with members"},
 		{"unknown type", config.Repository{Name: "u", Format: config.FormatNPM, Type: "mirror"}, `type "mirror" is not served yet`},
 		{"group without members", config.Repository{Name: "e", Format: config.FormatNPM, Type: config.TypeGroup}, "not a group with members"},
 		{"hosted without its block", config.Repository{Name: "h", Format: config.FormatGeneric, Type: config.TypeHosted}, "not a hosted repository"},

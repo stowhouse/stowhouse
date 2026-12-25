@@ -1089,6 +1089,16 @@ func (s *Service) DeleteHostedVersion(ctx context.Context, id session.Identity, 
 	return s.admin.DeleteHostedVersion(ctx, id.Principal, repo, name, version)
 }
 
+// YankHostedRelease yanks a release of a hosted pypi repository (PEP 592),
+// or takes the yank back (admins and the repository's maintainers, as a
+// delete: it takes the release away from installers).
+func (s *Service) YankHostedRelease(ctx context.Context, id session.Identity, clientIP, repo, name, version, reason string, yank bool) error {
+	if err := AuthorizeRepository(id, ActionDeleteContent, repo); err != nil {
+		return err
+	}
+	return s.admin.YankHostedRelease(ctx, audit.Request{Repo: repo, ClientIP: clientIP, Principal: id.Principal}, name, version, reason, yank)
+}
+
 // DeleteHostedFile deletes the file at path in the hosted repository repo
 // (admins and the repository's maintainers) and returns it.
 func (s *Service) DeleteHostedFile(ctx context.Context, id session.Identity, repo, path string) (meta.HostedFile, error) {

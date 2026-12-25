@@ -30,9 +30,11 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/huggingface"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/policy"
@@ -178,7 +180,7 @@ func misplacedError(format string, r *record.HostedVersion, path string) error {
 
 // placedFormats are the formats whose hosted versions misplacedFile
 // checks: every format a hosted_version record may go into (needVersion).
-var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS, config.FormatAnsible}
+var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS, config.FormatPub, config.FormatSwift, config.FormatAnsible}
 
 // misplacedFile reports whether path is not where a hosted repository of
 // format keeps a file of version of name. Every handler derives the
@@ -217,7 +219,8 @@ var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.Format
 //   - Git LFS: "<project>/objects/<oid>", the version being the OID
 //     (gitlfs.HostedFilePath);
 //   - Ansible: "download/<namespace>-<name>-<version>.tar.gz"
-//     (ansible.HostedFilePath).
+//     (ansible.HostedFilePath);
+//   - pub: "packages/<name>/versions/<version>.tar.gz" (pub.HostedFilePath).
 func misplacedFile(format, name, version, path string) bool {
 	switch format {
 	case config.FormatMaven:
@@ -252,6 +255,10 @@ func misplacedFile(format, name, version, path string) bool {
 		return !gitlfs.HostedFilePath(name, version, path)
 	case config.FormatAnsible:
 		return !ansible.HostedFilePath(name, version, path)
+	case config.FormatPub:
+		return !pub.HostedFilePath(name, version, path)
+	case config.FormatSwift:
+		return !swift.HostedFilePath(name, version, path)
 	}
 	return false
 }

@@ -487,12 +487,12 @@ func (v *validator) approval(prefix string, a Approval) {
 		}
 	}
 	switch a.Ecosystem {
-	case "", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatAnsible:
+	case "", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible:
 	default:
 		// Formats, unlike rules and repositories, are never defined
 		// at runtime, and a coordinate's ecosystem is its format.
-		v.add(prefix+"ecosystem", "%q is not a format; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", a.Ecosystem,
-			FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatAnsible)
+		v.add(prefix+"ecosystem", "%q is not a format; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", a.Ecosystem,
+			FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible)
 	}
 	if msg := checkPathPattern(a.Package); msg != "" {
 		v.add(prefix+"package", "%s", msg)
@@ -575,7 +575,7 @@ func (v *validator) repositories(c *Config) {
 			seen[r.Name] = i
 		}
 		switch r.Format {
-		case FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatGeneric, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatComposer, FormatConan, FormatHuggingFace, FormatGitLFS, FormatAnsible:
+		case FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatMaven, FormatGeneric, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatComposer, FormatConan, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible:
 		case FormatOCI:
 			v.oci(path, r)
 		case FormatApt:
@@ -587,9 +587,9 @@ func (v *validator) repositories(c *Config) {
 		case FormatTerraform:
 			v.terraformRepository(path, r)
 		case "":
-			v.add(path+".format", "required; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatAnsible)
+			v.add(path+".format", "required; one of %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible)
 		default:
-			v.add(path+".format", "must be %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s, got %q", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatAnsible, r.Format)
+			v.add(path+".format", "must be %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s or %s, got %q", FormatNPM, FormatPyPI, FormatGo, FormatCargo, FormatApt, FormatRPM, FormatMaven, FormatGeneric, FormatOCI, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatGitLFS, FormatPub, FormatSwift, FormatAnsible, r.Format)
 		}
 		switch {
 		case r.Go != nil && r.Format != FormatGo:
@@ -637,12 +637,6 @@ func (v *validator) repositories(c *Config) {
 		case TypeProxy:
 			v.upstream(path+".upstream", r.Format, &r.Upstream)
 		case TypeHosted, TypeGroup:
-			// Go and Cargo have hosted repositories (ADR 0053) and no
-			// groups: their clients name several registries themselves.
-			if r.Type == TypeGroup && (r.Format == FormatGo || r.Format == FormatCargo) {
-				v.add(path+".type", "%s repositories can only be %s or %s; %s repositories are %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s and %s",
-					r.Format, TypeProxy, TypeHosted, r.Type, FormatNPM, FormatPyPI, FormatMaven, FormatGeneric, FormatOCI, FormatApt, FormatRPM, FormatHelm, FormatNuGet, FormatConda, FormatRubyGems, FormatTerraform, FormatComposer, FormatConan, FormatAPK, FormatHuggingFace, FormatAnsible)
-			}
 			if !r.Upstream.IsZero() {
 				v.add(path+".upstream", "set only when type is %s", TypeProxy)
 			}
@@ -923,7 +917,7 @@ func (v *validator) repositoryPolicy(c *Config, path string, r *Repository) {
 		}
 		eco := r.OSVEcosystem()
 		switch {
-		case r.Format == FormatGeneric || r.Format == FormatOCI || r.Format == FormatApt || r.Format == FormatRPM || r.Format == FormatHelm || r.Format == FormatConda || r.Format == FormatTerraform || r.Format == FormatConan || r.Format == FormatAPK || r.Format == FormatHuggingFace || r.Format == FormatGitLFS || r.Format == FormatAnsible:
+		case r.Format == FormatGeneric || r.Format == FormatOCI || r.Format == FormatApt || r.Format == FormatRPM || r.Format == FormatHelm || r.Format == FormatConda || r.Format == FormatTerraform || r.Format == FormatConan || r.Format == FormatAPK || r.Format == FormatHuggingFace || r.Format == FormatGitLFS || r.Format == FormatSwift || r.Format == FormatAnsible:
 			v.add(p, "rule %q checks OSV, which has no data for %s repositories", name, r.Format)
 		case !c.OSV.Enabled:
 			v.add(p, "rule %q needs osv.enabled: true", name)

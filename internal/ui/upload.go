@@ -27,6 +27,8 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/conda"
 	"github.com/stowhouse/stowhouse/internal/format/generic"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
+	"github.com/stowhouse/stowhouse/internal/format/pub"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/hosted"
 	"github.com/stowhouse/stowhouse/internal/session"
@@ -92,6 +94,10 @@ var uploadFormats = map[string]uploadFormat{
 		Hint: "The version's files packed as one .zip, as composer archive --format=zip or a git host packs them, with composer.json at its root or in its single top directory."},
 	config.FormatAnsible: {Suffixes: []string{".tar.gz"}, Accept: ".gz",
 		Hint: "Collections as ansible-galaxy collection build wrote them, <namespace>-<name>-<version>.tar.gz. Collection and version are read from the file's name and checked against its MANIFEST.json."},
+	config.FormatSwift: {Fields: []string{"swiftname", "version"}, Suffixes: []string{".zip"}, Accept: ".zip",
+		Hint: "The release's source archive as swift package archive-source wrote it, with Package.swift at its root or in its single top directory. It is stored without metadata and without a signature: swift package-registry publish sends those."},
+	config.FormatPub: {Suffixes: []string{".tar.gz"}, Accept: ".gz",
+		Hint: "Archives named <package>-<version>.tar.gz, as pub.dev names its downloads, with pubspec.yaml at the root. The name and the version have to be those of the pubspec."},
 	config.FormatApt: {Suffixes: []string{".deb"}, Accept: ".deb", Hint: "Binary packages, <package>_<version>_<architecture>.deb."},
 	config.FormatAPK: {Fields: []string{"arch"}, Suffixes: []string{".apk"}, Accept: ".apk",
 		Hint: "Packages as abuild wrote them, <name>-<version>-r<release>.apk. One upload is for one architecture."},
@@ -391,6 +397,10 @@ func (u *uploading) checkFields() bool {
 		for f, problem := range terraform.CheckNames(v["tfname"], v["version"]) {
 			errs[map[string]string{terraform.PartName: "tfname", terraform.PartVersion: "version"}[f]] = problem
 		}
+	case config.FormatSwift:
+		for f, problem := range swift.CheckNames(v["swiftname"], v["version"]) {
+			errs[map[string]string{swift.PartName: "swiftname", swift.PartVersion: "version"}[f]] = problem
+		}
 	case config.FormatComposer:
 		for f, problem := range composer.CheckNames(v["composername"], v["version"]) {
 			errs[map[string]string{composer.PartName: "composername", composer.PartVersion: "version"}[f]] = problem
@@ -457,6 +467,15 @@ func (u *uploading) target(file string, n int) (path, problem string) {
 			return "", "A provider's zip must be named as the hint says, for the type and version given above."
 		}
 		return p, ""
+	case config.FormatSwift:
+		// CheckNames has passed both. The archive may have any name.
+		file, _ = swift.UploadPath(strings.ToLower(v["swiftname"]), v["version"])
+	case config.FormatPub:
+		name, vers, ok := pub.ArchiveFile(file)
+		if !ok {
+			return "", "The name must be <package>-<version>.tar.gz, for example corp_web-1.4.0.tar.gz."
+		}
+		file, _ = pub.UploadPath(name, vers)
 	case config.FormatComposer:
 		// CheckNames has passed both. The zip may have any name.
 		file, _ = composer.UploadPath(v["composername"], v["version"])

@@ -415,6 +415,15 @@ when every replica runs this release, upgrade a replication or bundle target bef
 source, and remove them before a rollback. See
 [Alpine apk repositories](#alpine-apk-repositories).
 
+**Unreleased: the `pub` and `swift` formats**
+([ADR 0150](adr/0150-pub-repositories.md),
+[ADR 0149](adr/0149-swift-package-registry.md), no migration). The same holds:
+the previous release refuses a file with `format: pub` or `format: swift`, so
+add the first one when every replica runs this release, upgrade a replication
+or bundle target before its source, and remove them before a rollback. See
+[Pub repositories](#pub-repositories-dart-and-flutter) and
+[Swift package registries](#swift-package-registries).
+
 **Unreleased: rules for some stages and packages (no migration)**
 ([ADR 0113](adr/0113-rule-stages-and-packages.md)). Rules may have `stages` and
 `packages`. Nothing changes for rules without them, cached decisions included.
@@ -2548,6 +2557,8 @@ of segments. They match the package name, not the request path:
 | oci | image name; on Docker Hub `alpine` and `library/alpine` are one image, and a pattern for either decides | `acme/**` |
 | apt, rpm | package name, for a source package its own | `acme-*` |
 | apk | package name | `acme-*` |
+| pub | package name | `acme_*` |
+| swift | `<scope>.<name>`, lowercase | `acme.*` |
 | helm | chart name | `acme-*` |
 | conda | package name, lowercase, without channel or build | `acme-*` |
 | rubygems | gem name, with its capitals, without version or platform | `acme-*` |
@@ -3291,9 +3302,56 @@ it has directory entries.
   else pseudo-version. Policy coordinates are `go:<module>@<version>`.
 - A token's `paths` match the module path: `git.example.com/acme/*`.
 - Publishing needs only `write`.
-- **Not done:** no checksum database, no group repositories (list the
-  repositories in `GOPROXY`), no version queries (`@branch`), no
-  `retention.order: version`, no namespace quotas.
+- **Not done:** no checksum database (name the modules in `GONOSUMDB`), no
+  version queries (`@branch`), no `retention.order: version`, no namespace
+  quotas.
+
+### Go groups
+
+A `type: group` go repository puts hosted and proxy members behind one
+`GOPROXY` URL ([ADR 0154](adr/0154-format-depth.md)); the rules of
+[Group repositories](#group-repositories) apply.
+
+```yaml
+repositories:
+  - name: go-all
+    format: go
+    type: group
+    group:
+      members: [go-internal, go]      # hosted first; go is the proxy
+      writable_member: go-internal    # optional; PUT and DELETE go to it
+      exclusive: ["git.example.com/**"]
+```
+
+```sh
+export GOPROXY=https://stowhouse.example.com/repository/go-all
+export GONOSUMDB=git.example.com     # the hosted module paths
+```
+
+- `@v/list` is the members' lists merged and sorted. A version comes from
+  the first member that has it; one that a member's policy refuses is left
+  out of the list and is not taken from a later member's list.
+- `.info`, `.mod` and `.zip` come from the first member that has the
+  version, with that member's policy, checksum database verification and
+  audit. A refusal (403) is final.
+- `@latest` is the highest version of the merged list (the highest release,
+  else pre-release). For a module that no member lists a version of, it is
+  the highest of what the members that have the module answer for
+  `@latest`.
+- A module path that a hosted member has, or had (a claim), or that
+  `group.exclusive` matches, is never asked of a proxy: a public module
+  under an internal path is neither listed nor served. Patterns match the
+  module path as the go command spells it, capitals included.
+- `/sumdb/<name>/...` is answered by the first proxy member that proxies
+  that checksum database, so the go command verifies public modules through
+  the group and needs no route to `sum.golang.org`: leave `GOSUMDB` at its
+  default (or set it to the key of the database the proxy names in
+  `go.sumdb`). Hosted modules are in no checksum database. Without
+  `GONOSUMDB` naming them the go command refuses them ("verifying module:
+  ... 404"), which is the safe failure; do not use `GOPRIVATE`, which also
+  bypasses the group.
+- A group takes no `go:` block: `private_patterns` and `sumdb` are the
+  proxy members'.
 
 ## Cargo registry
 
@@ -3404,8 +3462,51 @@ the cargo proxy repository, configured as a source replacement as before.
   came by promotion, replication or a bundle is not found until a version is
   published in the repository itself; it still resolves.
 - **Not done:** `cargo owner` and `cargo login`'s token page answer
-  404; no group repositories; no `retention.order: version`; no namespace
-  quotas.
+  404; no `retention.order: version`; no namespace quotas.
+
+### Cargo groups
+
+A `type: group` cargo repository puts hosted and proxy members behind one
+sparse index ([ADR 0154](adr/0154-format-depth.md)); the rules of
+[Group repositories](#group-repositories) apply.
+
+```yaml
+repositories:
+  - name: cargo-all
+    format: cargo
+    type: group
+    group:
+      members: [crates-internal, crates]   # hosted first
+      writable_member: crates-internal     # optional; publish and yank go to it
+      exclusive: ["acme-*"]
+```
+
+```toml
+# ~/.cargo/config.toml
+[registries.stowhouse]
+index = "sparse+https://stowhouse.example.com/repository/cargo-all/"
+
+[source.crates-io]
+replace-with = "stowhouse"
+```
+
+- `config.json` is the group's: `dl` and `api` point at the group, and
+  `auth-required` follows the group's own anonymous read.
+- An index file holds a line per version, the hosted members' first. A
+  version comes from the first member that lists it, with that member's
+  line and checksum; one that a member's policy refuses is not taken from a
+  later member. When the first member that answers refuses every version,
+  its 403 is the answer.
+- A download goes to the first member that has the version, with that
+  member's policy, checksum verification and audit.
+- A crate that a hosted member has, or had, or that `group.exclusive`
+  matches, is never asked of a proxy. A crate is known as had by the name
+  it was published under in lowercase: one first published with capitals
+  and then deleted entirely is not recognised, so list such names in
+  `group.exclusive`.
+- `cargo publish --registry stowhouse`, `cargo yank` and the delete of a
+  version go to `writable_member`. `cargo search` is answered by the first
+  hosted member; a proxy has no search.
 
 ## apt repositories
 
@@ -5249,6 +5350,201 @@ git lfs push --all origin    # objects that exist already
 
 `make e2e` runs `git` and `git-lfs` when both are on PATH
 (`STOWHOUSE_REQUIRE_GITLFS=1` makes their absence a failure).
+## Pub repositories (Dart and Flutter)
+
+`format: pub` serves Dart and Flutter packages to `dart pub` and `flutter pub`
+(ADR 0150): the hosted pub repository specification, version 2.
+
+```yaml
+repositories:
+  - name: pub-dev
+    format: pub
+    type: proxy
+    upstream:
+      url: "https://pub.dev"   # the default
+    policy: [osv-malicious, min-age]
+  - name: dart-internal
+    format: pub
+    type: hosted
+  - name: dart
+    format: pub
+    type: group
+    group:
+      members: [dart-internal, pub-dev]
+      writable_member: dart-internal
+      exclusive: ["corp_*"]
+```
+
+**Clients.** Name the repository in the environment and add the token once:
+
+```sh
+export PUB_HOSTED_URL=https://stowhouse.example.com/repository/dart
+dart pub token add https://stowhouse.example.com/repository/dart --env-var STOWHOUSE_TOKEN
+dart pub get
+```
+
+`flutter pub` reads the same variable and the same token store. With
+`--env-var` pub stores the variable's name and reads the token from it at each
+run; without it pub asks for the token and stores it in `pub-tokens.json`. pub
+sends a token only over https, or to localhost.
+
+**Two ways past stowhouse, to close first:**
+
+- A `pubspec.lock` written before names `https://pub.dev` for each package,
+  and `pub get` keeps to it. Delete the lock file once, or run
+  `dart pub upgrade`, and look for `pub.dev` in the new one.
+- A dependency with `hosted: <url>` in a pubspec goes to that URL, whatever
+  `PUB_HOSTED_URL` says.
+
+**Policy.** Coordinates are `pub:http@1.2.0`.
+
+- A refused version is not in the list of versions, so pub resolves another or
+  says that version solving failed; the audit log has the reason. A direct
+  request for a refused archive is a 403 with the reason.
+- `osv-malicious` and `osv-vulnerability` use OSV's `Pub` data. Add `Pub` to
+  `osv.ecosystems` when that is set.
+- `min-age` uses the `published` time of the upstream's list. A version
+  without one is as old as the time it was first seen here.
+- **The licence is unknown.** A pubspec names no licence, and stowhouse does
+  not match the text of a `LICENSE` file. A `license` rule treats every pub
+  package as it treats an unknown licence.
+- `package-list` and `upstream.include`/`exclude` match the package name.
+  Ranges are SemVer.
+- A proxy passes on what the upstream says of retracted versions and
+  discontinued packages, and its security advisories, which `dart pub get`
+  prints.
+
+**What a proxy verifies.** An archive must have the SHA-256 the upstream's
+list states (`archive_sha256`). A mismatch is a 502, audited under
+`pub:checksum`, and nothing is cached. An upstream that states none is taken
+at its word. A cached archive is not fetched again.
+
+**Publishing.** In the package's `pubspec.yaml`:
+
+```yaml
+publish_to: https://stowhouse.example.com/repository/dart-internal
+```
+
+then `dart pub publish`, with a token that has the `read` and `write` scopes.
+The URL of a group with a `writable_member` works too. Without the client:
+
+```sh
+curl -fsS -H "Authorization: Bearer $STOWHOUSE_TOKEN" -T corp_web-1.0.0.tar.gz \
+  https://stowhouse.example.com/repository/dart-internal/packages/corp_web/versions/1.0.0.tar.gz
+```
+
+- The archive must be a gzipped tar with a `pubspec.yaml` at its root that has
+  the name and version, without links, at most 256 MiB unpacked.
+- A version is published once. A version is deleted in the web UI or with
+  the admin API; there is no retraction and no way to mark a
+  package discontinued.
+- A token restricted to some package names is checked once the pubspec was
+  read: the name is nowhere else.
+
+**Limits.** `pubspec.lock` is not read by the lock file check. Content
+inspection does not open these archives. The sandbox set-up writes nothing for
+dart. `make e2e` runs `dart` when it is on PATH (`make tools-dart` installs
+the pinned SDK) and fails without it under `STOWHOUSE_REQUIRE_DART=1`.
+
+## Swift package registries
+
+`format: swift` is a Swift package registry for SwiftPM 5.7 and later
+(ADR 0149). It was built from the registry specification and tested by
+replaying SwiftPM's requests; **SwiftPM itself has not been run against it**.
+Try it with your toolchain before you depend on it.
+
+```yaml
+repositories:
+  - name: swift-up
+    format: swift
+    type: proxy
+    upstream:
+      url: "https://registry.example.com"   # required: there is no public default
+    policy: [min-age]
+  - name: swift-internal
+    format: swift
+    type: hosted
+  - name: swift
+    format: swift
+    type: group
+    group:
+      members: [swift-internal, swift-up]
+      writable_member: swift-internal
+      exclusive: ["corp.*"]
+```
+
+**Clients.** In the package's directory, or with `--global` for the user:
+
+```sh
+swift package-registry set https://stowhouse.example.com/repository/swift
+swift package-registry login https://stowhouse.example.com/repository/swift --token "$STOWHOUSE_TOKEN" --no-confirm
+```
+
+SwiftPM stores the token in the keychain on macOS and in `~/.netrc`
+elsewhere, sends it only over https, and refuses an http registry without
+`--allow-insecure-http`. A dependency is named by its identifier,
+`.package(id: "corp.networking", from: "1.0.0")`. Dependencies named by the URL
+of a source repository are still cloned from there, past stowhouse, unless
+SwiftPM runs with `--replace-scm-with-registry` and the registry knows the
+URL (below).
+
+**Policy.** Coordinates are `swift:corp.networking@1.4.0`, the identifier in
+lowercase.
+
+- A refused release is not in the list of releases. A direct request for one
+  is a 403 as problem details, which SwiftPM prints.
+- `min-age` uses `publishedAt` of the upstream's release. A proxy fetches the
+  document of every release once to learn it, so the first list of a package
+  with many releases is slow. A release without the date is as old as the time
+  it was first seen here.
+- `package-list`, `upstream.include`/`exclude` and `group.exclusive` match the
+  identifier: `corp.*` is a scope. Ranges are SemVer.
+- **The licence is unknown**: the metadata has a `licenseURL` and no
+  identifier.
+- **OSV has no data** for registry identifiers. The configuration refuses an
+  OSV rule on a swift repository.
+
+**What a proxy verifies.** A source archive must have the checksum its
+upstream's release states. A mismatch is a 502, audited under
+`swift:checksum`, and nothing is cached; a release without a checksum is not
+served. `Package.swift` and the manifests for single Swift versions are read
+out of the verified archive, not asked of the upstream.
+
+**Signatures are not verified.** A signature that comes with a publish
+(`cms-1.0.0`) or that an upstream states is stored and passed on to SwiftPM,
+which verifies it against the trust roots configured for it. stowhouse does
+not look at it.
+
+**Publishing.**
+
+```sh
+swift package-registry publish corp.networking 1.4.0 \
+  --url https://stowhouse.example.com/repository/swift-internal
+```
+
+with a token that has the `read` and `write` scopes. The scope and the name
+are stored in lowercase. Without the client, from `swift package archive-source`:
+
+```sh
+curl -fsS -H "Authorization: Bearer $STOWHOUSE_TOKEN" -T networking-1.4.0.zip \
+  https://stowhouse.example.com/repository/swift-internal/corp/networking/1.4.0.zip
+```
+
+- The archive must be a zip with `Package.swift` at its root or in its single
+  top directory, at most 4 GiB unpacked, without entries or links that lead
+  out of it.
+- A release is published once, and is answered at once (`201`); there is no
+  asynchronous publish.
+- A release whose metadata names `repositoryURLs` is found by
+  `identifiers?url=`, which is what `--replace-scm-with-registry` asks. The
+  URLs are compared without scheme, user, `.git` and case.
+- `quota.namespaces` is refused for the format; `quota.max_bytes` works.
+
+**Limits.** `Package.resolved` is not read by the lock file check. Content
+inspection does not open these archives. The sandbox set-up writes nothing for
+SwiftPM. A release promoted from a proxy has its manifests, not the metadata
+or signature of its upstream. `make e2e` runs `swift` when it is on PATH and
+fails without it under `STOWHOUSE_REQUIRE_SWIFT=1`; CI does not set that.
 
 ## NuGet repositories
 
@@ -5352,9 +5648,19 @@ dotnet nuget push bin/Release/Acme.Core.1.2.0.nupkg --source stowhouse
   `--skip-duplicate` goes on. With `deployment: allow_redeploy` it is
   replaced.
 - A package needs one `.nuspec` at its root, and no file whose path leaves
-  the package or that is there twice. Ids are ASCII. Symbol packages
-  (`.snupkg`) are refused; push with `--no-symbols` if one is beside the
-  package.
+  the package or that is there twice. Ids are ASCII.
+- **Symbol packages** ([ADR 0154](adr/0154-format-depth.md)). The service
+  index names `api/v2/symbolpackage` as `SymbolPackagePublish/4.9.0`, so
+  `dotnet nuget push` sends the `.snupkg` beside a package there after the
+  package. It is taken only for a version that is stored (404 otherwise),
+  needs `write` on the id, follows `hosted.deployment` (409 for a second
+  one without `allow_redeploy`) and the quota, and is checked as a package
+  is. It is served at
+  `v3/flatcontainer/<id>/<version>/<id>.<version>.snupkg`, judged by policy
+  as its package is, and is deleted with the version; `DELETE` of that path
+  (the `delete` scope), the UI or the admin API remove it alone. A
+  `.snupkg` sent to `api/v2/package` is 400. There is no symbol server: a
+  debugger does not find the PDBs by itself (see below).
 - `dotnet nuget delete <id> <version>` **unlists**, as on nuget.org: the
   version is no longer found, still restores, and cannot be pushed again. It
   needs the `write` scope. `POST` to the same URL,
@@ -5375,7 +5681,9 @@ use) covers what the repository holds, and for a proxy what was fetched
 through it; it never asks the upstream. A proxy answers it only to a caller
 with a token.
 
-Not supported: symbol packages, the autocomplete and repository-signature
+Not supported: a symbol server (the `symsrv`/SSQP lookup by PDB id that
+debuggers use: download the `.snupkg` and point the debugger at its PDBs),
+symbols for a proxy or of an upstream, the autocomplete and repository-signature
 resources, V2 (OData) feeds, ids with non-ASCII letters, and packages with
 65,535 files or more.
 
@@ -5755,6 +6063,44 @@ group, below). The index's file links are
 `<repository>/files/<project>/<version>/<file>`; `DELETE` on one removes
 that file (delete scope), and the release with its last file.
 
+Each file on the page carries its size and upload time and the page its
+versions (PEP 700). A wheel's core metadata is served at
+`<file>.metadata` (PEP 658), read out of the stored wheel, and the page
+says so (`core-metadata` in JSON, `data-core-metadata` and
+`data-dist-info-metadata` in HTML), so pip and uv resolve without
+downloading wheels. An sdist, and a wheel without a readable `METADATA`,
+has none. The metadata is judged by policy as its wheel is.
+
+**Yanking a release** (PEP 592, [ADR 0154](adr/0154-format-depth.md)).
+PyPI's clients have no yank command, so it is a request to the
+repository, or the package's page in the web UI:
+
+```sh
+stw() { printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- "$@"; }
+R=https://stowhouse.example.com/repository/pypi-internal
+stw -X POST --data-urlencode 'reason=breaks on Python 3.9' "$R/yank/acme-widget/2.0"
+stw -X DELETE "$R/yank/acme-widget/2.0"           # take it back
+```
+
+- Every file of the release is then marked on the page (`"yanked":
+  "<reason>"` or `true` in JSON, `data-yanked="<reason>"` in HTML), also on
+  a group's page and in the JSON API. pip and uv skip a yanked release
+  unless a requirement pins exactly that version (`==2.0`), and pip prints
+  the reason when it installs one. The files stay and are served.
+- A yank needs the `delete` scope on the project and taking it back the
+  `write` scope, as NuGet's unlist and relist do; in the UI, who may delete
+  content in the repository does both. A `read_only` repository refuses
+  both (405). A missing release is 404. Through a group the request goes to
+  its writable member and is authorized against that.
+- The reason is optional: one line of at most 512 bytes of UTF-8 without
+  control characters, else 400. A second yank replaces it.
+- Both are audited as `hosted_deprecate`. The mark is stored where npm's
+  deprecation message is, so it travels with the version through
+  replication, bundles and promotion, and `/api/v1/hosted/.../versions`
+  shows it as `deprecated` (`yanked` or `yanked: <reason>`).
+  [The latest-version API](#the-latest-version-of-a-package) does not look
+  at it yet: it can still name a yanked release.
+
 **Generic.** Any HTTP client; curl:
 
 ```sh
@@ -6056,7 +6402,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   every dist-tag that names the version in the source at it in prod (a tag
   prod holds already moves; the response lists them); without it prod's
   `latest` is its highest version unless set. The target
-  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
+  claims the package name where a publish does (npm, PyPI, Maven, Go, Cargo, apt, Helm, NuGet, conda, RubyGems, terraform, composer, conan, apk, pub, swift; not rpm). Maven, apt, rpm and apk metadata (`maven-metadata.xml`, `Release`
   and `Packages`, `repodata/`, `APKINDEX.tar.gz`) is generated from what the target holds, so
   the promoted version is listed there on the next read; nothing else is
   written. `"move": true` also removes
@@ -6105,7 +6451,7 @@ printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- \
   target's rules in full: every promoted file is judged at the promote
   and the publish stage, as above.
 - **From a proxy's cache.** `from` may be a proxy repository of an npm,
-  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan or oci format. Only what was pulled through the
+  PyPI, Maven, apt, rpm, apk, helm, nuget, conda, rubygems, terraform, composer, conan, pub, swift or oci format. Only what was pulled through the
   proxy is promoted; nothing is fetched from its upstream, so a version it
   has cached no file of is 404, and an oci image it holds only a part of
   (every platform's manifest and layer are needed; pull them all, for
@@ -6802,7 +7148,7 @@ repositories:
 
 ## Group repositories
 
-A group (`type: group`, npm, PyPI, Maven, generic, oci, [helm](#helm-chart-repositories), [nuget](#nuget-repositories), [conda](#conda-channels), [rubygems](#rubygems-repositories), [terraform](#terraform-and-opentofu), [composer](#composer-php), [conan](#conan-cc), [apk](#alpine-apk-repositories), [apt or rpm](#apt-and-rpm-groups)) serves its `group.members`
+A group (`type: group`, npm, PyPI, [go](#go-groups), [cargo](#cargo-groups), Maven, generic, oci, [helm](#helm-chart-repositories), [nuget](#nuget-repositories), [conda](#conda-channels), [rubygems](#rubygems-repositories), [terraform](#terraform-and-opentofu), [composer](#composer-php), [conan](#conan-cc), [apk](#alpine-apk-repositories), [pub](#pub-repositories-dart-and-flutter), [swift](#swift-package-registries), [apt or rpm](#apt-and-rpm-groups)) serves its `group.members`
 from one URL: one registry or index URL for clients, hosted packages and
 proxied public ones side by side.
 
@@ -7349,7 +7695,8 @@ everything.
   `#<zip>`), `composer:symfony/console@v7.2.0` (a branch: `@dev-main#<commit>`),
   `conan:zlib@1.3.1` (one recipe revision: `#<revision>`),
   `apk:zlib@1.3.1-r2.x86_64#v3.22/main/x86_64/zlib-1.3.1-r2.apk` (the file only
-  where several of Alpine's repositories are below one).
+  where several of Alpine's repositories are below one), `pub:http@1.2.0`,
+  `swift:corp.networking@1.4.0`.
   An apt or rpm package needs its file too:
   `apt:hello@2.10-3#pool/main/h/hello/hello_2.10-3_amd64.deb`. The argument `-`
   reads one per line from stdin. Generic repositories cannot be asked.
@@ -7793,6 +8140,8 @@ repositories:
   | oci | image name, no host, tag or digest | on a Docker Hub proxy `alpine` and `library/alpine` are one name |
   | apt, rpm | package name (apt: source name for source files) | `deny` ignores case; `allow` does not |
   | apk | package name | `deny` ignores case; `allow` does not |
+  | pub | package name | names are always lowercase |
+  | swift | `scope.name`, lowercase | names are always lowercase |
   | helm | chart name, without a repository | `deny` ignores case; `allow` does not |
   | conda | package name, lowercase, without a channel | names are always lowercase |
   | rubygems | gem name, with its capitals | `deny` ignores case; `allow` does not |
@@ -7807,7 +8156,7 @@ repositories:
 - **`versions`** are ranges, and a version in any of them matches. A range
   is comma-separated bounds that must all hold, each `=`, `<`, `<=`, `>` or
   `>=` and a version. Without `versions`, every version matches. The order
-  is SemVer for npm, Go, Cargo, Helm and Terraform, PEP 440 for PyPI, and Maven's,
+  is SemVer for npm, Go, Cargo, Helm, Terraform, pub and Swift, PEP 440 for PyPI, and Maven's,
   NuGet's (`1.0` is `1.0.0.0`), conda's, RubyGems', Composer's, Conan's and apk's own for those. A Composer branch without a number
   (`dev-main`) has no place in that order, so an entry with `versions` refuses it. A conda range matches every build of a
   version, a RubyGems range the version for every platform, a Conan range every recipe revision, an apk range every architecture. `oci`, `apt` and `rpm`
@@ -9441,7 +9790,7 @@ stowhouse sandbox setup -profile agents -dry-run                 # says what wou
   `STOWHOUSE_URL` and `STOWHOUSE_TOKEN` when a shell reads it. The files hold the token
   and have mode 0600. `-env-only` writes the last one alone. For Linux.
 - **What it does not write** it lists as "not configured": apt, rpm and apk, whose files
-  belong to root and need a signing key somebody verified, conan and generic. Do these
+  belong to root and need a signing key somebody verified, conan, pub, swift and generic. Do these
   in the image, with the repository's [client configuration](#client-configuration).
 - **Files that are there.** One it did not write, or that was changed since, stops
   it before anything is written (exit status 1). `-move-aside` renames such files to
@@ -12448,6 +12797,8 @@ as it serves one published to directly.
 | apt | `.deb` files with their distribution and component | `Packages`, `Release`, `InRelease`, `Release.gpg`, by-hash |
 | rpm | `.rpm` files, uploaded `updateinfo` and `comps` | `repodata/` and `repomd.xml.asc` |
 | apk | `.apk` files by architecture | `APKINDEX.tar.gz` and its signature |
+| pub | archives with their pubspecs | the lists of versions |
+| Swift | source archives with their manifests, metadata and signatures | the lists of releases |
 | NuGet | `.nupkg` files | the registration and flat container documents |
 | Helm | charts and `.prov` files | `index.yaml` |
 | conda | packages by subdir | `repodata.json` |
@@ -12629,7 +12980,7 @@ a unit is deleted; any protection keeps it.
 | Repository | Unit | Criteria |
 | --- | --- | --- |
 | hosted npm, PyPI | a version and its files | `keep_last` (newest N by publish time, or by version with `order: version`), `older_than`, `unused_for` (at least 7d) |
-| hosted Go, Cargo, Helm, terraform, composer, conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
+| hosted Go, Cargo, Helm, terraform, composer, pub, swift, conan (a version is a recipe revision with its binaries), NuGet, conda, RubyGems, apk (a version of the last three is one build for one platform, so `keep_last` counts those of all platforms together) | a version and its files | `keep_last` (newest N by publish time), `older_than`, `unused_for` (at least 7d) |
 | hosted generic | a file | `keep_last` (newest N per directory), `older_than`, `unused_for` (at least 7d) |
 | hosted Maven | a version and its files; with `keep_snapshot_builds`, also a timestamped build of a SNAPSHOT version | `keep_last` (newest N by first deploy), `older_than`, `unused_for` (at least 7d); `keep_snapshot_builds` (newest N builds per SNAPSHOT version, N at most 100) |
 | hosted OCI | a tag, then an unreachable manifest | `keep_last_tags`, `untagged_after` |
@@ -13177,7 +13528,7 @@ What a namespace is depends on the format and cannot be configured:
 | OCI | the first path segment of the image name; an image without a slash is its own | `team` for `team/app` and `team/tools/cli` |
 | generic | the first directory of the file's path; files at the root are in none | `releases` |
 | Maven | the groupId, whole | `com.example` (not `com.example.sub`) |
-| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan | none: the configuration is refused | |
+| PyPI, apt, rpm, apk, Helm, NuGet, conda, RubyGems, terraform, composer, conan, pub, swift | none: the configuration is refused | |
 
 A namespace that is not listed has no limit of its own, and content in no
 namespace counts against `quota.max_bytes` only. Both limits bind; the

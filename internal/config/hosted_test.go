@@ -125,7 +125,7 @@ func TestValidateHostedAndGroup(t *testing.T) {
 		{"group with policy", "{name: x, format: npm, type: group, group: {members: [npm-proxy]}, policy: [nope]}", []string{".policy"}},
 		{"group with upstream", "{name: x, format: npm, type: group, group: {members: [npm-proxy]}, upstream: {url: 'https://r.example'}}", []string{".upstream"}},
 		{"group with hosted block", "{name: x, format: npm, type: group, group: {members: [npm-proxy]}, hosted: {}}", []string{".hosted"}},
-		{"group cargo", "{name: x, format: cargo, type: group, group: {members: [go]}}", []string{".type", ".group.members[0]"}},
+		{"group cargo", "{name: x, format: cargo, type: group, group: {members: [go]}}", []string{".group.members[0]"}},
 		{"group exclusive", "{name: x, format: npm, type: group, group: {members: [npm-hosted, npm-proxy], exclusive: ['@acme/*', '@acme/**', internal]}}", nil},
 		{"group exclusive pypi", "{name: x, format: pypi, type: group, group: {members: [pypi-hosted, pypi-proxy], exclusive: ['acme-*', 'a?c']}}", nil},
 		{"group exclusive bad", "{name: x, format: npm, type: group, group: {members: [npm-proxy], exclusive: ['', '/x', '@acme/a**', '[', '@acme/*', '@acme/*']}}", []string{

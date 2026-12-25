@@ -49,7 +49,11 @@ func PURL(c coord.Coordinates, image string) string {
 		if epoch, rest, ok := strings.Cut(version, ":"); ok {
 			version, qualifiers = rest, [][2]string{{"epoch", epoch}}
 		}
-	case config.FormatNPM, config.FormatCargo, config.FormatHelm, config.FormatNuGet, config.FormatComposer:
+	case config.FormatNPM, config.FormatCargo, config.FormatHelm, config.FormatNuGet, config.FormatComposer, config.FormatPub:
+	case config.FormatSwift:
+		// The scope stands where the type wants the host and owner of a
+		// source repository, which a registry's identifier does not name.
+		name = strings.Replace(name, ".", "/", 1)
 	case config.FormatConan:
 		// The user and the channel are qualifiers: the namespace is for a
 		// vendor.

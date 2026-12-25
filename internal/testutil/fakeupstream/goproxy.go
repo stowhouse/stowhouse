@@ -50,6 +50,14 @@ type Go struct {
 	mods     map[string]*goModule
 	lists    map[string][]string // list overrides by module path
 	tampered map[string][]byte   // by "<path>@<version><ext>"
+	down     bool
+}
+
+// SetDown makes every answer of the proxy a 503, or no longer.
+func (g *Go) SetDown(down bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.down = down
 }
 
 type goModule struct {
@@ -161,6 +169,13 @@ func (g *Go) Tamper(mod, version, ext string, body []byte) {
 
 func (g *Go) serve(w http.ResponseWriter, req *http.Request) {
 	g.add(req.URL.EscapedPath())
+	g.mu.Lock()
+	down := g.down
+	g.mu.Unlock()
+	if down {
+		http.Error(w, "down", http.StatusServiceUnavailable)
+		return
+	}
 	p := req.URL.EscapedPath()
 	var esc, file string
 	if e, ok := strings.CutSuffix(p, "/@latest"); ok {

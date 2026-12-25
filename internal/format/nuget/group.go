@@ -57,7 +57,7 @@ func (h *GroupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rt := parseRoute(p)
-	if r.Method != http.MethodGet && r.Method != http.MethodHead || rt.kind == routePublish {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead || rt.kind == routePublish || rt.kind == routeSymbolPublish {
 		h.g.Forward(w, r, "/"+p)
 		return
 	}
@@ -83,8 +83,11 @@ func (h *GroupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveJSON(w, r, body, err)
 	case routeLeaf:
 		h.serveLeaf(w, r, rt)
-	case routePackage, routeNuspec:
+	case routePackage, routeNuspec, routeSymbols:
 		sub := "/" + HostedPackagePath(rt.id, rt.version)
+		if rt.kind == routeSymbols {
+			sub = "/" + HostedSymbolsPath(rt.id, rt.version)
+		}
 		if rt.kind == routeNuspec {
 			sub = "/" + flatDir + rt.id + "/" + rt.version + "/" + rt.id + ".nuspec"
 		}

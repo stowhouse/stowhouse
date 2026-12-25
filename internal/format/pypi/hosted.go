@@ -27,6 +27,13 @@ package pypi
 //   - DELETE /files/<project>/<version>/<file> removes a file (delete
 //     scope); the release goes with its last file, in the same store
 //     transaction.
+//   - GET /files/<project>/<version>/<wheel>.metadata is the wheel's core
+//     metadata (PEP 658), read out of the stored wheel; the page says
+//     "core-metadata" for every wheel that has one.
+//   - POST /yank/<project>/<version> yanks a release (PEP 592), with an
+//     optional "reason" form field, and DELETE of the same path takes the
+//     yank back (write scope; yank.go). The page then marks every file of
+//     the release yanked, with the reason.
 //
 // Authorization paths are the normalized project name, so a token scoped to
 // "acme-*" may publish, delete and read only those projects.
@@ -87,6 +94,7 @@ type HostedHandler struct {
 	deps   format.Deps
 	hosted *hosted.Repo
 	log    *slog.Logger
+	wheels *wheelMetadata
 }
 
 // NewHosted returns the handler for repo, a hosted pypi repository that
@@ -104,7 +112,8 @@ func NewHosted(repo config.Repository, deps format.Deps) (*HostedHandler, error)
 		log = slog.New(slog.DiscardHandler)
 	}
 	page := &Handler{repo: repo.Name, mount: format.MountPath(repo.Name), deps: deps, log: log}
-	return &HostedHandler{page: page, repo: repo.Name, deps: deps, hosted: hr, log: log}, nil
+	return &HostedHandler{page: page, repo: repo.Name, deps: deps, hosted: hr, log: log,
+		wheels: &wheelMetadata{m: map[blob.Digest]bool{}}}, nil
 }
 
 // ServeHTTP routes requests below the mount path.
@@ -125,6 +134,10 @@ func (h *HostedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if name, ok := formUploadName(r, rest); ok {
 		h.uploadFile(w, r, name)
+		return
+	}
+	if project, release, ok := yankPath(rest); ok {
+		h.serveYank(w, r, project, release)
 		return
 	}
 	rt, err := parsePath(rest)
@@ -247,6 +260,11 @@ type pageFile struct {
 	RequiresPython *string           `json:"requires-python,omitempty"`
 	Size           int64             `json:"size"`
 	UploadTime     string            `json:"upload-time"`
+	// Yanked is PEP 592's: absent, true, or the reason.
+	Yanked any `json:"yanked,omitempty"`
+	// CoreMetadata says the file's METADATA is served beside it (PEP 658,
+	// under PEP 714's name; the page writer adds the older one).
+	CoreMetadata bool `json:"core-metadata,omitempty"`
 	// Provenance is set for a file with a stored attestation; the page
 	// writer replaces it with the file's Integrity API URL. A file
 	// without has none, rather than null: an attestation may still be
@@ -363,7 +381,13 @@ func (h *HostedHandler) projectDocument(ctx context.Context, project string) ([]
 	}
 	attested := h.attestedFiles(ctx, project)
 	requires := make(map[string]string, len(versions))
+	yanks := map[string]any{}
 	for _, v := range versions {
+		if yanked, reason := Yanked(v.Deprecated); yanked && reason != "" {
+			yanks[v.Version] = reason
+		} else if yanked {
+			yanks[v.Version] = true
+		}
 		var md struct {
 			RequiresPython string `json:"requires_python"`
 		}
@@ -390,6 +414,8 @@ func (h *HostedHandler) projectDocument(ctx context.Context, project string) ([]
 		if rp, ok := requires[f.Version]; ok {
 			pf.RequiresPython = &rp
 		}
+		pf.Yanked = yanks[f.Version]
+		pf.CoreMetadata = h.hasCoreMetadata(ctx, f, pf.Filename)
 		if fileVer, ok := fileVersion(project, pf.Filename); ok && attested[[2]string{f.Version, f.Digest.String()}] {
 			pf.Provenance = integrityPath(project, fileVer, pf.Filename)[1:]
 		}
@@ -400,8 +426,8 @@ func (h *HostedHandler) projectDocument(ctx context.Context, project string) ([]
 
 // serveFile answers a stored distribution file. Policy judges its version,
 // published when the version's first file was uploaded, and then the file
-// by its own upload time, as the proxy judges a download. Core metadata
-// files (PEP 658) are not stored: 404.
+// by its own upload time, as the proxy judges a download. A wheel's core
+// metadata (PEP 658) is judged as the wheel is and read out of it.
 func (h *HostedHandler) serveFile(w http.ResponseWriter, r *http.Request, rt route) {
 	ctx := r.Context()
 	path := storedPath(rt.project, rt.version, rt.file)
@@ -411,7 +437,7 @@ func (h *HostedHandler) serveFile(w http.ResponseWriter, r *http.Request, rt rou
 		return
 	}
 	notFound := "not found: " + path
-	if rt.metadata {
+	if rt.metadata && !isWheel(rt.file) {
 		format.WriteTextError(w, http.StatusNotFound, notFound+metadataSuffix)
 		return
 	}
@@ -432,6 +458,19 @@ func (h *HostedHandler) serveFile(w http.ResponseWriter, r *http.Request, rt rou
 	hdr := w.Header()
 	if h.deps.Policy.DryRun() {
 		format.SetDryRunRules(hdr, res.DryRunFindings)
+	}
+	if rt.metadata {
+		md, err := coreMetadata(ctx, h.deps.Blobs, f.Digest, f.Size, rt.file, 0)
+		switch {
+		case err != nil:
+			h.hosted.Fail(w, r, c, err)
+		case len(md) == 0:
+			format.WriteTextError(w, http.StatusNotFound, notFound+metadataSuffix+": the wheel has no METADATA that can be read")
+		default:
+			hdr.Set("X-Content-Type-Options", "nosniff")
+			hosted.WriteGenerated(w, r, fileContentType, md)
+		}
+		return
 	}
 	etag := `"` + f.Digest.Hex() + `"`
 	hdr.Set("ETag", etag)
