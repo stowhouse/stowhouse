@@ -56,12 +56,13 @@ repositories:
   - {name: gems, format: rubygems, type: hosted%[2]s}
   - {name: php, format: composer, type: hosted%[2]s}
   - {name: dart, format: pub, type: hosted%[2]s}
+  - {name: spm, format: swift, type: hosted%[2]s}
   - {name: cpp, format: conan, type: hosted%[2]s}
   - {name: tf, format: terraform, type: hosted, terraform: {signing_key_env: %[1]s}%[2]s}
 `
 
 // replFmtNames are the names of replFmtRepos.
-var replFmtNames = []string{"mvn", "debs", "rpms", "alpine", "nuget", "charts", "channel", "gems", "php", "dart", "cpp", "tf"}
+var replFmtNames = []string{"mvn", "debs", "rpms", "alpine", "nuget", "charts", "channel", "gems", "php", "dart", "spm", "cpp", "tf"}
 
 // replFmtConfig is an installation of TestReplicationFormats: %[1]s its
 // address, %[2]s its repositories, %[3]s its replication and auth blocks,
@@ -489,6 +490,20 @@ auth:
 		if lock, err := os.ReadFile(filepath.Join(dir, "pubspec.lock")); err != nil || !strings.Contains(string(lock), "corp_db") { //nolint:gosec // The test's own directory.
 			t.Errorf("dart pub get against the target locked no corp_db: %v\n%s", err, lock)
 		}
+	})
+
+	// No Swift toolchain is installed for these tests: the target is asked
+	// what SwiftPM asks.
+	t.Run("swift", func(t *testing.T) {
+		archive := fakeupstream.SwiftPackage(t, "db", "1.0.0")
+		put("spm/corp/db/1.0.0.zip", archive)
+		// The list the target generates leads to the target.
+		lists("spm/corp/db", `"url":"`+tgt.url+`/repository/spm/corp/db/1.0.0"`)
+		sum := sha256.Sum256(archive)
+		lists("spm/corp/db/1.0.0", `"checksum":"`+hex.EncodeToString(sum[:])+`"`)
+		// The manifest, which the source read out of the archive.
+		lists("spm/corp/db/1.0.0/Package.swift", "// db 1.0.0")
+		same("spm/corp/db/1.0.0.zip", archive)
 	})
 
 	t.Run("conan", func(t *testing.T) {

@@ -49,7 +49,7 @@ func NormalizePackage(format, name string) string {
 		return osv.NormalizeName(osv.EcosystemPyPI, name)
 	case config.FormatCargo:
 		return osv.NormalizeName(osv.EcosystemCratesIO, name)
-	case config.FormatNPM, config.FormatTerraform, config.FormatComposer, config.FormatNuGet:
+	case config.FormatNPM, config.FormatTerraform, config.FormatComposer, config.FormatNuGet, config.FormatSwift:
 		return strings.ToLower(name)
 	}
 	return name

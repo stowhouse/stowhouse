@@ -29,6 +29,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/meta"
 )
@@ -53,6 +54,7 @@ var describers = map[string]format.HostedDescriber{
 	config.FormatNPM:       npm.Format{},
 	config.FormatNuGet:     nuget.Format{},
 	config.FormatPub:       pub.Format{},
+	config.FormatSwift:     swift.Format{},
 	config.FormatPyPI:      pypi.Format{},
 	config.FormatRPM:       rpm.Format{},
 	config.FormatRubyGems:  rubygems.Format{},

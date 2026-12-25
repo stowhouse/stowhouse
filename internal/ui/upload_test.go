@@ -178,6 +178,7 @@ func TestUploadFormats(t *testing.T) {
 	createHosted(t, e, "tfmod", config.FormatTerraform, nil)
 	createHosted(t, e, "php", config.FormatComposer, nil)
 	createHosted(t, e, "dart", config.FormatPub, nil)
+	createHosted(t, e, "spm", config.FormatSwift, nil)
 	rpm := fakeupstream.BuildRPM(t, fakeupstream.RPMSpec{Name: "hello", Version: "1.0", Release: "1", Arch: "noarch", Epoch: -1})
 	for _, tt := range []struct {
 		repo   string
@@ -209,6 +210,8 @@ func TestUploadFormats(t *testing.T) {
 			[]string{"v1/modules/corp/net/aws/1.0.0/module.tar.gz"}, "v1/modules/corp/net/aws/1.0.0/module.tar.gz"},
 		{"php", []string{"Name", "Version"}, []formPart{fieldPart("composername", "Corp/Web"), fieldPart("version", "1.0.0"), filePart("web-main.zip", string(fakeupstream.ComposerZip(t, "", map[string]any{"name": "corp/web"})))},
 			[]string{"dists/corp/web/1.0.0.zip"}, "dists/corp/web/1.0.0.zip"},
+		{"spm", []string{"Name", "Version"}, []formPart{fieldPart("swiftname", "Corp.Web"), fieldPart("version", "1.0.0"), filePart("web.zip", string(fakeupstream.SwiftPackage(t, "web", "1.0.0")))},
+			[]string{"corp/web/1.0.0.zip"}, "corp/web/1.0.0.zip"},
 		{"dart", []string{"Files", "pubspec.yaml"}, []formPart{filePart("corp_web-1.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))},
 			[]string{"packages/corp_web/versions/1.0.0.tar.gz"}, "packages/corp_web/versions/1.0.0.tar.gz"},
 		{"deb", []string{"Distribution", "Component"}, []formPart{fieldPart("distribution", "testing"), fieldPart("component", "main"),
@@ -269,6 +272,7 @@ func TestUploadRefusals(t *testing.T) {
 	createHosted(t, e, "tf", config.FormatTerraform, nil)
 	createHosted(t, e, "php", config.FormatComposer, nil)
 	createHosted(t, e, "dart", config.FormatPub, nil)
+	createHosted(t, e, "spm", config.FormatSwift, nil)
 	tfNames := func(n, v string) []formPart { return []formPart{fieldPart("tfname", n), fieldPart("version", v)} }
 	gav := func(g, a, v string) []formPart {
 		return []formPart{fieldPart("group", g), fieldPart("artifact", a), fieldPart("version", v)}
@@ -297,6 +301,8 @@ func TestUploadRefusals(t *testing.T) {
 		{"composer without a name", "php", []formPart{filePart("a.zip", "x")}, 400, []string{"Required."}, 0},
 		{"composer bad name and version", "php", []formPart{fieldPart("composername", "web"), fieldPart("version", "one two"), filePart("a.zip", "x")}, 400, []string{"Not a name", "Not a version"}, 0},
 		{"composer no zip", "php", []formPart{fieldPart("composername", "corp/web"), fieldPart("version", "1.0.0"), filePart("a.zip", "x")}, 400, []string{"not a usable package"}, 0},
+		{"swift name without a scope", "spm", []formPart{fieldPart("swiftname", "web"), fieldPart("version", "1.0.0"), filePart("web.zip", "x")}, 400, []string{"Not a package identifier"}, 0},
+		{"swift no archive", "spm", []formPart{fieldPart("swiftname", "corp.web"), fieldPart("version", "1.0.0"), filePart("web.zip", "x")}, 400, []string{"not a usable source archive"}, 0},
 		{"pub archive named otherwise", "dart", []formPart{filePart("package.tar.gz", "x")}, 400, []string{"The name must be"}, 0},
 		{"pub archive of another version", "dart", []formPart{filePart("corp_web-2.0.0.tar.gz", string(fakeupstream.PubArchive(t, "name: corp_web\nversion: 1.0.0\n", nil)))}, 400, []string{"says it is corp_web 1.0.0"}, 0},
 		{"pub no archive", "dart", []formPart{filePart("corp_web-2.0.0.tar.gz", "x")}, 400, []string{"not gzip"}, 0},

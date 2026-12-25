@@ -37,6 +37,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/policy"
@@ -414,6 +415,7 @@ var cacheReaders = map[string]func(ctx context.Context, r *cacheRead, name, ver 
 	config.FormatAPK:       cachedAPK,
 	config.FormatNuGet:     cachedNuGet,
 	config.FormatPub:       cachedPub,
+	config.FormatSwift:     cachedSwift,
 }
 
 // CacheSupported reports whether a proxy repository of format can be the
@@ -860,6 +862,38 @@ func cachedPub(ctx context.Context, r *cacheRead, name, ver string) (*cachedVers
 		return nil, fmt.Errorf("promote: %w", err)
 	}
 	v.add(got, got.file(path, pub.ArchiveContentType))
+	return v, nil
+}
+
+// cachedSwift reads a release of a Swift package: its source archive, stored
+// where an upload of it is, with the manifests in it. The metadata and the
+// signature its upstream states are not kept with a proxy's archive, so the
+// promoted release has neither.
+func cachedSwift(ctx context.Context, r *cacheRead, name, ver string) (*cachedVersion, error) {
+	name = strings.ToLower(name)
+	path, ok := swift.UploadPath(name, ver)
+	if !ok {
+		return nil, fmt.Errorf("%w: a hosted repository cannot keep version %s of %s", ErrInvalid, ver, name)
+	}
+	rows, err := r.rows(ctx, coord.Coordinates{Ecosystem: config.FormatSwift, Name: name, Version: ver})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return nil, r.notCached(name, ver)
+	}
+	got, err := r.artifact(ctx, path, path, rows...)
+	if err != nil {
+		return nil, err
+	}
+	v := &cachedVersion{name: name, version: ver}
+	switch v.metadata, err = swift.ReadStored(ctx, r.s.blobs, got.row.Digest); {
+	case errors.Is(err, swift.ErrArchive):
+		return nil, fmt.Errorf("%w: %s %s as proxy repository %s cached it cannot be stored in a hosted repository: %s", ErrInvalid, name, ver, r.src.Config.Name, err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("promote: %w", err)
+	}
+	v.add(got, got.file(path, swift.ZipContentType))
 	return v, nil
 }
 

@@ -150,6 +150,10 @@ func indexCases() []indexCase {
 		{format: "composer", name: "acme/web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			return put("dists/acme/web/"+v+".zip", fakeupstream.ComposerZip(t, "", map[string]any{"name": "acme/web", "description": "Web " + words(v), "keywords": []string{"kw", "k" + v}}))
 		}},
+		{format: "swift", name: "acme.web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
+			body, ct := multipartBody(t, "source-archive", "web.zip", fakeupstream.SwiftPackage(t, "web", v), "metadata", `{"description":"Web `+words(v)+`"}`)
+			return []indexUpload{{http.MethodPut, "acme/web/" + v, body, []string{"Content-Type", ct, "Accept", "application/vnd.swift.registry.v1+json"}}}
+		}},
 		{format: "pub", name: "web", described: "one.0.0", publish: func(t *testing.T, v string) []indexUpload {
 			return put("packages/web/versions/"+v+".tar.gz", fakeupstream.PubArchive(t, "name: web\nversion: "+v+"\ndescription: Web "+words(v)+"\ntopics: [kw]\n", nil))
 		}},

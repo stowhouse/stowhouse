@@ -16,9 +16,9 @@ import (
 // it was, until it is deleted.
 func TestHosted(t *testing.T) {
 	e := newEnv(t)
-	b := e.push("free", "corp_web", "1.2.0")
-	e.push("free", "corp_web", "1.10.0")
-	e.push("free", "corp_web", "2.0.0-dev.1")
+	b := e.push("1.2.0")
+	e.push("1.10.0")
+	e.push("2.0.0-dev.1")
 	if got := e.versions("free", "corp_web"); got != "1.2.0 1.10.0 2.0.0-dev.1; 1.10.0" {
 		t.Errorf("versions %q", got)
 	}
@@ -153,7 +153,7 @@ func TestHostedPublish(t *testing.T) {
 	e.want(400, "is published with", "PUT", "int", "api/archives/corp_web-4.0.0.tar.gz", tokWriter, pkg("corp_web", "4.0.0"))
 	e.want(400, "is published with", "POST", "int", archivePath("corp_web", "4.0.0"), tokWriter, pkg("corp_web", "4.0.0"))
 	// allow_redeploy.
-	e.push("free", "corp_web", "1.0.0")
+	e.push("1.0.0")
 	again := pkg("corp_web", "1.0.0")
 	e.want(200, "", "PUT", "free", archivePath("corp_web", "1.0.0"), tokWriter, again)
 }

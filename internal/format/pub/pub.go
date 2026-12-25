@@ -304,7 +304,7 @@ func writeJSON(w http.ResponseWriter, r *http.Request, b []byte) {
 	hdr.Set("Content-Length", strconv.Itoa(len(b)))
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
-		_, _ = w.Write(b)
+		_, _ = w.Write(b) //nolint:gosec // G705: a JSON document, served as one.
 	}
 }
 

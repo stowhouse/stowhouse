@@ -31,6 +31,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
 	"github.com/stowhouse/stowhouse/internal/format/rpm"
 	"github.com/stowhouse/stowhouse/internal/format/rubygems"
+	"github.com/stowhouse/stowhouse/internal/format/swift"
 	"github.com/stowhouse/stowhouse/internal/format/terraform"
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/policy"
@@ -176,7 +177,7 @@ func misplacedError(format string, r *record.HostedVersion, path string) error {
 
 // placedFormats are the formats whose hosted versions misplacedFile
 // checks: every format a hosted_version record may go into (needVersion).
-var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub}
+var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatPub, config.FormatSwift}
 
 // misplacedFile reports whether path is not where a hosted repository of
 // format keeps a file of version of name. Every handler derives the
@@ -241,6 +242,8 @@ func misplacedFile(format, name, version, path string) bool {
 		return !nuget.HostedFilePath(name, version, path)
 	case config.FormatPub:
 		return !pub.HostedFilePath(name, version, path)
+	case config.FormatSwift:
+		return !swift.HostedFilePath(name, version, path)
 	}
 	return false
 }
