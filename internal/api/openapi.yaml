@@ -1145,8 +1145,8 @@ paths:
       tags: [users]
       summary: Remove a local user's second factor and recovery codes (admin); audited as user_mfa_reset.
       description: |
-        For a user who lost their authenticator app and their recovery codes (ADR 0120). Ends
-        their sessions; the password stays, and signs them in alone from then on, or, where
+        For a user who lost their authenticator app and their recovery codes (ADR 0120). Their
+        security keys (ADR 0142) are removed with it. Ends their sessions; the password stays, and signs them in alone from then on, or, where
         `ui.local_users.mfa.required_for` covers them, only to set up a second factor. A user
         without one is returned unchanged and nothing is audited. 409 `unsupported` for an
         SSO user and for the caller's own user, who turns it off in the web UI with the
@@ -6346,7 +6346,7 @@ components:
         created_at: {type: string, format: date-time}
         last_seen_at: {type: string, format: date-time, description: 'When it was last used, up to a minute behind.'}
         expires_at: {type: string, format: date-time, description: 'When it ends at the latest; it ends sooner when unused (ui.session_idle_timeout).'}
-        mfa: {type: string, enum: [totp, recovery], description: The second factor of a local user's sign-in. Absent without one.}
+        mfa: {type: string, enum: [totp, recovery, webauthn], description: "The second factor of a local user's sign-in: a code of the app, a recovery code or a security key (ADR 0142). Absent without one."}
         client_ip: {type: string, description: 'The address it was signed in from, not that of its last use. Absent when not recorded.'}
         browser: {type: string, description: 'The browser and system it was signed in with, as one of a few names such as "Firefox on Linux". Absent when not recorded.'}
         current: {type: boolean, description: Whether it is the session this request was made with.}

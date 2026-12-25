@@ -65,7 +65,7 @@
   <div class="buttons"><button type="button" class="secondary" popovertarget="confirm-mfa">Reset two-step sign-in</button></div>
   <div id="confirm-mfa" popover role="dialog" aria-labelledby="confirm-mfa-h">
     <h2 id="confirm-mfa-h">Reset two-step sign-in of <bdi>{{.Label}}</bdi>?</h2>
-    <p>For when they lost their authenticator app and their recovery codes. Make sure that it is them who asks: from then on their password alone signs them in, or lets them set it up again. Their sessions end.</p>
+    <p>For when they lost their authenticator app and their recovery codes. Their security keys are removed too. Make sure that it is them who asks: from then on their password alone signs them in, or lets them set it up again. Their sessions end.</p>
     <form method="post" action="/ui/users/{{.ID}}/mfa">
       <input type="hidden" name="csrf" value="{{$csrf}}">
       <div class="confirm">

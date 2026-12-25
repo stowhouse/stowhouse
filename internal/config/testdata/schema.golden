@@ -96,6 +96,7 @@ default trash.retention = 336h0m0s
 default ui.local_users.bootstrap_admin_env = STOWHOUSE_BOOTSTRAP_ADMIN
 default ui.local_users.max_concurrent_hashes = 2
 default ui.local_users.mfa.required_for = none
+default ui.local_users.mfa.security_keys.user_verification = preferred
 default ui.session_idle_timeout = 1h0m0s
 default ui.session_ttl = 12h0m0s
 default upstream_credentials.check_interval = 30s
@@ -746,6 +747,9 @@ key ui.local_users.max_concurrent_hashes int
 key ui.local_users.mfa block
 key ui.local_users.mfa.key_envs list of string
 key ui.local_users.mfa.required_for string
+key ui.local_users.mfa.security_keys block
+key ui.local_users.mfa.security_keys.enabled bool
+key ui.local_users.mfa.security_keys.user_verification string
 key ui.local_users.password_max_age duration
 key ui.oidc block
 key ui.oidc.admin_groups list of string

@@ -69,6 +69,8 @@ var NotBlobRefColumns = []NotBlobRefColumn{
 	{Table: "agent_runs", Column: "parent_key", Reason: "the hash of a token or a workload, not content"},
 	{Table: "user_totp", Column: "secret", Reason: "an encrypted authenticator secret, not content"},
 	{Table: "user_recovery_codes", Column: "hash", Reason: "the hash of a recovery code, not content"},
+	{Table: "user_security_keys", Column: "id", Reason: "the ID of a security key, not content"},
+	{Table: "user_security_keys", Column: "public_key", Reason: "the public key of a security key, not content"},
 	{Table: "bootstrap_used", Column: "value_sha256", Reason: "the hash of a bootstrap value, not content"},
 	{Table: "oci_manifests", Column: "subject", Reason: "referrers may name a missing subject; a subject manifest is kept by its own row"},
 	{Table: "oci_tags", Column: "digest", Reason: "names a manifest of the same image, kept by its oci_manifests row; deleting it deletes the tag"},

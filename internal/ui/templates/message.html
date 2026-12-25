@@ -16,6 +16,15 @@
     <p class="hint">The key is shown only while you set it up. Do not share it: whoever has it can make your codes.</p>
   </div>{{end}}
   {{if .RecoveryCodes}}<ul class="recovery-codes" aria-label="Recovery codes">{{range .RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}
+  {{if .Keys}}<h2>Security keys</h2>
+  <ul class="security-keys">{{range .Keys}}<li>
+    <form method="post" action="{{.Remove.Action}}" class="inline">
+      <strong>{{.Name}}</strong> <span class="hint">{{.Detail}}</span>
+      <input type="hidden" name="csrf" value="{{.Remove.CSRF}}">
+      {{range .Remove.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+      <button type="submit" class="secondary">{{.Remove.Submit}}</button>
+    </form>
+  </li>{{end}}</ul>{{end}}
   {{with .Next}}<p><a class="button" href="{{.Href}}">{{.Text}}</a></p>{{end}}
   {{with .Form}}<form method="post" action="{{.Action}}" class="edit">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -28,6 +37,14 @@
     <div class="buttons"><button type="submit"{{if .Secondary}} class="secondary"{{end}}>{{.Submit}}</button></div>
   </form>
   {{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}{{end}}
+  {{with .Key}}<form method="post" action="{{.Action}}" class="edit" data-webauthn="{{if .Create}}create{{else}}get{{end}}" data-options="{{.Options}}">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
+    <input type="hidden" name="response" value="">
+    <div class="buttons"><button type="submit"{{if not .Create}} class="secondary"{{end}} disabled>{{.Submit}}</button></div>
+    <p class="hint" role="status" data-webauthn-status>Security keys need a browser with JavaScript.</p>
+  </form>
+  <script src="/ui/auth/webauthn.js" defer></script>{{end}}
   {{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}
 </section>
 {{end}}{{end}}
