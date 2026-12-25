@@ -157,30 +157,41 @@ var nexusFormats = map[string]FormatMapping{
 	"docker": supported(config.FormatOCI),
 	"raw":    supported(config.FormatGeneric),
 	"nuget":  unsupported(nugetReason),
+	// Nexus has proxies of the Hub only: there is no content to move.
+	"huggingface": unsupported(huggingFaceReason),
+	"gitlfs":      unsupported(gitLFSReason),
 }
 
 var artifactoryFormats = map[string]FormatMapping{
-	"npm":     supported(config.FormatNPM),
-	"pypi":    supported(config.FormatPyPI),
-	"go":      supported(config.FormatGo),
-	"cargo":   supported(config.FormatCargo),
-	"maven":   supported(config.FormatMaven),
-	"gradle":  supported(config.FormatMaven),
-	"debian":  supported(config.FormatApt),
-	"rpm":     supported(config.FormatRPM),
-	"yum":     supported(config.FormatRPM),
-	"helm":    supported(config.FormatHelm),
-	"conda":   supported(config.FormatConda),
-	"docker":  supported(config.FormatOCI),
-	"oci":     supported(config.FormatOCI),
-	"helmoci": supported(config.FormatOCI),
-	"generic": supported(config.FormatGeneric),
-	"nuget":   unsupported(nugetReason),
-	"ivy":     unsupported("an Ivy layout is not a Maven repository's"),
-	"sbt":     unsupported("an sbt repository has an Ivy layout, which is not a Maven repository's"),
+	"npm":           supported(config.FormatNPM),
+	"pypi":          supported(config.FormatPyPI),
+	"go":            supported(config.FormatGo),
+	"cargo":         supported(config.FormatCargo),
+	"maven":         supported(config.FormatMaven),
+	"gradle":        supported(config.FormatMaven),
+	"debian":        supported(config.FormatApt),
+	"rpm":           supported(config.FormatRPM),
+	"yum":           supported(config.FormatRPM),
+	"helm":          supported(config.FormatHelm),
+	"conda":         supported(config.FormatConda),
+	"docker":        supported(config.FormatOCI),
+	"oci":           supported(config.FormatOCI),
+	"helmoci":       supported(config.FormatOCI),
+	"generic":       supported(config.FormatGeneric),
+	"nuget":         unsupported(nugetReason),
+	"huggingfaceml": unsupported(huggingFaceReason),
+	"gitlfs":        unsupported(gitLFSReason),
+	"ivy":           unsupported("an Ivy layout is not a Maven repository's"),
+	"sbt":           unsupported("an sbt repository has an Ivy layout, which is not a Maven repository's"),
 }
 
-const nugetReason = "this tool does not migrate NuGet repositories yet"
+const (
+	nugetReason = "this tool does not migrate NuGet repositories yet"
+	// stowhouse has both formats (ADR 0147, ADR 0148); their definitions
+	// and content are not read from a source yet.
+	huggingFaceReason = "this tool does not migrate Hugging Face repositories yet: define a huggingface proxy by hand, which fills its cache as clients ask"
+	gitLFSReason      = "this tool does not migrate Git LFS repositories yet: define a gitlfs repository by hand and run git lfs push --all against it from a clone that has every object"
+)
 
 // baseSource is what both products share.
 type baseSource struct{ c *Client }

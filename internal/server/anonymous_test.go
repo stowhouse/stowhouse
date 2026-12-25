@@ -42,7 +42,9 @@ func formatRepos(prefix, upstream, aptKey, apkKey string, open bool) []config.Re
 		case config.FormatAPK:
 			r.APK = &config.APKSettings{Keys: []string{apkKey}, FilterIndex: true, SigningKeyEnv: apkKeyEnv}
 		}
-		out = append(out, anonymous(r.WithDefaults(), open))
+		if f != config.FormatGitLFS { // Hosted only.
+			out = append(out, anonymous(r.WithDefaults(), open))
+		}
 		if f != config.FormatApt && f != config.FormatRPM && f != config.FormatAPK {
 			h := config.DefaultHosted()
 			out = append(out, anonymous(config.Repository{Name: prefix + f + "-hosted", Format: f, Type: config.TypeHosted, Hosted: &h}.WithDefaults(), open))
@@ -73,6 +75,10 @@ func readPath(r config.Repository) string {
 		return mount + "index.yaml"
 	case config.FormatAPK:
 		return mount + "x86_64/APKINDEX.tar.gz"
+	case config.FormatHuggingFace:
+		return mount + "api/models/acme/bert"
+	case config.FormatGitLFS:
+		return mount + "acme/app/locks"
 	case config.FormatConda:
 		return mount + "noarch/repodata.json"
 	case config.FormatRubyGems:

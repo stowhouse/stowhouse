@@ -30,7 +30,7 @@ import (
 
 // AssetFormats are the formats an asset search can be narrowed to.
 var AssetFormats = []string{config.FormatNPM, config.FormatPyPI, config.FormatGo, config.FormatCargo, config.FormatMaven,
-	config.FormatGeneric, config.FormatOCI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK}
+	config.FormatGeneric, config.FormatOCI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS}
 
 const (
 	// assetSearchTimeout bounds one asset search, however many pages it

@@ -30,6 +30,7 @@ type Store struct {
 	mfaSignIns mfaSignIns
 	hosted     hosted
 	indexes    hostedIndexes
+	lfs        lfsLocks
 	oci        ociContent
 	robots     robotTokens
 	agentRuns  agentRuns

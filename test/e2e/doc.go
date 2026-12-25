@@ -158,6 +158,19 @@
 // key; without it those steps are skipped with a log line
 // (STOWHOUSE_REQUIRE_APK=1 makes that a failure).
 //
+// huggingface_test.go is the test of the Hugging Face repositories (ADR
+// 0147): huggingface_hub, installed with uv into a venv, downloads snapshots
+// and files through a proxy of a fake Hub, a hosted repository filled by PUT
+// and a group of both, and the client's cache has the layout it would have
+// from the Hub. It skips without uv or the package index
+// (STOWHOUSE_REQUIRE_HF=1 makes that a failure).
+//
+// gitlfs_test.go is the test of the Git LFS repositories (ADR 0148): git and
+// git-lfs track, commit and push the large files of a Git repository, a
+// second person clones and pulls them with a token that only reads, and a
+// file is locked and unlocked. It skips without git or git-lfs
+// (STOWHOUSE_REQUIRE_GITLFS=1 makes that a failure).
+//
 // aptrpm_group_merge_test.go is the test of ADR 0123: apt-get reads
 // packages and source packages of a hosted, a distribution and a flat
 // repository through one group, and dnf the advisories, package groups and

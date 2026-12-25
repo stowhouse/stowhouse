@@ -352,6 +352,8 @@ key repositories[].group.writable_member string
 key repositories[].hosted block
 key repositories[].hosted.deployment string
 key repositories[].hosted.max_upload_bytes int64
+key repositories[].huggingface block
+key repositories[].huggingface.refuse_files list of string
 key repositories[].maven block
 key repositories[].maven.require_checksums bool
 key repositories[].maven.version_policy string

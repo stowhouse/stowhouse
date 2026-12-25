@@ -5976,7 +5976,7 @@ components:
       required: [name, format, type]
       properties:
         name: {type: string, description: 1 to 64 of a-z 0-9 . _ - starting with a letter or digit; the stable identifier.}
-        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan or apk.'}
+        format: {type: string, description: 'npm, pypi, go, cargo, apt, rpm, maven, generic, oci, helm, nuget, conda, rubygems, terraform, composer, conan, apk, huggingface or gitlfs.'}
         type: {type: string, description: 'proxy, hosted or group.'}
         upstream: {$ref: '#/components/schemas/UpstreamSpec'}
         go:
@@ -5994,6 +5994,14 @@ components:
           description: PyPI proxy only (ADR 0104).
           properties:
             project_list: {type: boolean, description: "Serve the upstream's list of all projects at `/simple/`. Default false."}
+        huggingface:
+          type: object
+          description: Hugging Face proxy and hosted (ADR 0147).
+          properties:
+            refuse_files:
+              type: array
+              items: {type: string}
+              description: Path patterns (the syntax of a token's `paths`) of files, by their path in the model or dataset, that are neither served nor accepted, for example `**/*.bin` for pickled weights. Default none.
         generic:
           type: object
           description: Generic proxy only (ADR 0066). A path is a file's path below `upstream.url`.

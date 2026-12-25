@@ -24,7 +24,9 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format/composer"
 	"github.com/stowhouse/stowhouse/internal/format/conan"
 	"github.com/stowhouse/stowhouse/internal/format/conda"
+	"github.com/stowhouse/stowhouse/internal/format/gitlfs"
 	"github.com/stowhouse/stowhouse/internal/format/helm"
+	"github.com/stowhouse/stowhouse/internal/format/huggingface"
 	"github.com/stowhouse/stowhouse/internal/format/maven"
 	"github.com/stowhouse/stowhouse/internal/format/nuget"
 	"github.com/stowhouse/stowhouse/internal/format/pypi"
@@ -175,7 +177,7 @@ func misplacedError(format string, r *record.HostedVersion, path string) error {
 
 // placedFormats are the formats whose hosted versions misplacedFile
 // checks: every format a hosted_version record may go into (needVersion).
-var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK}
+var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.FormatPyPI, config.FormatApt, config.FormatRPM, config.FormatHelm, config.FormatNuGet, config.FormatConda, config.FormatRubyGems, config.FormatTerraform, config.FormatComposer, config.FormatConan, config.FormatAPK, config.FormatHuggingFace, config.FormatGitLFS}
 
 // misplacedFile reports whether path is not where a hosted repository of
 // format keeps a file of version of name. Every handler derives the
@@ -208,7 +210,11 @@ var placedFormats = []string{config.FormatMaven, config.FormatNPM, config.Format
 //     the files of the recipe and of its binaries (conan.HostedFilePath);
 //   - apk: "<arch>/<name>-<version>.apk" (apk.HostedFilePath);
 //   - NuGet: "v3/flatcontainer/<id>/<version>/<id>.<version>.nupkg", id and
-//     version in the form they are compared in (nuget.HostedFilePath).
+//     version in the form they are compared in (nuget.HostedFilePath);
+//   - Hugging Face: "<name>/resolve/<revision>/<file>"
+//     (huggingface.HostedFilePath);
+//   - Git LFS: "<project>/objects/<oid>", the version being the OID
+//     (gitlfs.HostedFilePath).
 func misplacedFile(format, name, version, path string) bool {
 	switch format {
 	case config.FormatMaven:
@@ -237,6 +243,10 @@ func misplacedFile(format, name, version, path string) bool {
 		return !apk.HostedFilePath(name, version, path)
 	case config.FormatNuGet:
 		return !nuget.HostedFilePath(name, version, path)
+	case config.FormatHuggingFace:
+		return !huggingface.HostedFilePath(name, version, path)
+	case config.FormatGitLFS:
+		return !gitlfs.HostedFilePath(name, version, path)
 	}
 	return false
 }
