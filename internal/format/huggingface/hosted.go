@@ -605,7 +605,7 @@ func (h *HostedHandler) put(w http.ResponseWriter, r *http.Request, rf ref) {
 		fail(err)
 		return
 	}
-	h.hosted.Index(ctx, format.Description{Name: name, Version: rf.rev})
+	h.hosted.Index(ctx, format.Description{Name: name})
 	hdr := w.Header()
 	hdr.Set("ETag", `"`+f.Digest.Hex()+`"`)
 	hdr.Set("X-Checksum-Sha256", f.Digest.Hex())

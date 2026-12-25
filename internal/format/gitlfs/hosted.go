@@ -384,6 +384,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, rf ref) {
 		fail(err)
 		return
 	}
+	h.hosted.Index(ctx, format.Description{Name: rf.project})
 	w.WriteHeader(http.StatusOK)
 }
 
