@@ -36,14 +36,19 @@ type webhookJSON struct {
 	Name string `json:"name"`
 	// Target is the receiver's scheme and host; its path and query may
 	// hold a token and are never shown.
-	Target                string     `json:"target"`
-	Events                []string   `json:"events"`
-	Repositories          []string   `json:"repositories"`
-	MinSeverity           string     `json:"min_severity"`
-	AllowPrivateAddresses bool       `json:"allow_private_addresses"`
-	Pending               int64      `json:"pending"`
-	Dead                  int64      `json:"dead"`
-	OldestPendingAt       *time.Time `json:"oldest_pending_at"`
+	Target                string   `json:"target"`
+	Events                []string `json:"events"`
+	Repositories          []string `json:"repositories"`
+	MinSeverity           string   `json:"min_severity"`
+	AllowPrivateAddresses bool     `json:"allow_private_addresses"`
+	// Source is "file", "runtime" or "notification" (ADR 0146); Version
+	// is a runtime webhook's, which an update and a delete name.
+	Source          string     `json:"source"`
+	Version         int64      `json:"version,omitempty"`
+	BodyTemplate    bool       `json:"body_template"`
+	Pending         int64      `json:"pending"`
+	Dead            int64      `json:"dead"`
+	OldestPendingAt *time.Time `json:"oldest_pending_at"`
 }
 
 type webhookDeliveryJSON struct {
@@ -125,9 +130,7 @@ func (h *Handler) listWebhooks(w http.ResponseWriter, r *http.Request, _ session
 		Webhooks []webhookJSON `json:"webhooks"`
 	}{Webhooks: make([]webhookJSON, 0, len(hooks))}
 	for _, i := range hooks {
-		out.Webhooks = append(out.Webhooks, webhookJSON{Name: i.Name, Target: i.Target, Events: append([]string{}, i.Events...),
-			Repositories: append([]string{}, i.Repositories...), MinSeverity: i.MinSeverity, AllowPrivateAddresses: i.AllowPrivateAddresses,
-			Pending: i.Pending, Dead: i.Dead, OldestPendingAt: timePtr(i.OldestPending)})
+		out.Webhooks = append(out.Webhooks, toWebhookJSON(i))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
