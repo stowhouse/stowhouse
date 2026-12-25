@@ -1802,6 +1802,74 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/Internal'}
+  /api/v1/log-level:
+    get:
+      operationId: getLogLevel
+      tags: [operations]
+      summary: The level of the operational log on the replica that answers (ADR 0155).
+      description: |
+        `default` is `log.level` of the configuration file and `effective` what the
+        replica logs at now. An override set through this API is in force when
+        `override` is true; one that ran out is reported with `expired`. Another
+        replica applies a change within its poll interval (30 seconds at most). 404
+        when the metadata store cannot hold the override.
+      responses:
+        '200':
+          description: The level.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LogLevel'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    put:
+      operationId: setLogLevel
+      tags: [operations]
+      summary: Change the log level on every replica without a restart (admin; ADR 0155).
+      description: |
+        Replaces the override. `level` is the general level (empty keeps the file's);
+        `components` gives single components a level of their own, a component being
+        the text before the first colon of a log message, or its first word. With
+        `expires_in_seconds` (at most 604800) every replica goes back to its file's
+        level by itself. The audit log is not affected by the level. Audited as
+        `log_level_set`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LogLevelWrite'}
+      responses:
+        '200':
+          description: The level in force on the replica that took the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LogLevel'}
+        '400': {$ref: '#/components/responses/Invalid'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '413': {$ref: '#/components/responses/TooLarge'}
+        '415': {$ref: '#/components/responses/UnsupportedMediaType'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
+    delete:
+      operationId: resetLogLevel
+      tags: [operations]
+      summary: Remove the override, so the configuration file's level applies (admin; ADR 0155).
+      description: Audited as `log_level_set`.
+      responses:
+        '200':
+          description: The level in force on the replica that took the change.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LogLevel'}
+        '401': {$ref: '#/components/responses/Unauthenticated'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/Internal'}
   /api/v1/audit/chain:
     get:
       operationId: verifyAuditChain
@@ -8233,6 +8301,32 @@ components:
         jobs:
           type: array
           items: {$ref: '#/components/schemas/Job'}
+    LogLevel:
+      type: object
+      required: [default, effective, components, override, expired, level, expires_at, updated_by, updated_at, generation]
+      properties:
+        default: {type: string, enum: [debug, info, warn, error], description: '`log.level` of the configuration file.'}
+        effective: {type: string, enum: [debug, info, warn, error], description: The general level in force now.}
+        components:
+          type: object
+          description: The component levels in force now.
+          additionalProperties: {type: string, enum: [debug, info, warn, error]}
+        override: {type: boolean, description: Whether an override is in force.}
+        expired: {type: boolean, description: Whether the last override ran out.}
+        level: {type: string, description: 'The general level of the last override, or empty.'}
+        expires_at: {type: [string, 'null'], format: date-time}
+        updated_by: {type: string}
+        updated_at: {type: [string, 'null'], format: date-time}
+        generation: {type: integer, description: Counts the changes; 0 when none was made.}
+    LogLevelWrite:
+      type: object
+      properties:
+        level: {type: string, enum: ['', debug, info, warn, error]}
+        components:
+          type: object
+          description: At most 16 components.
+          additionalProperties: {type: string, enum: [debug, info, warn, error]}
+        expires_in_seconds: {type: integer, description: 'From 0 to 604800; 0 or absent means until the next change.'}
     JobStarted:
       type: object
       required: [id]

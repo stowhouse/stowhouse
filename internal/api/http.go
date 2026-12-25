@@ -79,6 +79,8 @@ type Handler struct {
 	auditChain AuditChainVerifier
 	// jobs is nil until SetJobs: its routes answer 404.
 	jobs Jobs
+	// logLevel is nil until SetLogLevel: its routes answer 404.
+	logLevel LogLevel
 	// auditExports holds one value for each export of the audit log that
 	// runs.
 	auditExports chan struct{}
@@ -239,6 +241,9 @@ func (h *Handler) Mount(mount func(pattern string, h http.Handler)) {
 		{"GET " + Prefix + "jobs", h.jobRoute(ActionRead, h.listJobs)},
 		{"GET " + Prefix + "jobs/{id}", h.jobRoute(ActionRead, h.getJob)},
 		{"POST " + Prefix + "jobs/{id}/run", h.jobRoute(ActionJobs, h.runJob)},
+		{"GET " + Prefix + "log-level", h.logLevelRoute(ActionRead, h.getLogLevel)},
+		{"PUT " + Prefix + "log-level", h.logLevelRoute(ActionLogLevel, h.setLogLevel)},
+		{"DELETE " + Prefix + "log-level", h.logLevelRoute(ActionLogLevel, h.resetLogLevel)},
 		{"GET " + Prefix + "audit/chain", h.verifyAuditChain},
 		{"GET " + Prefix + "webhooks", h.webhookRoute(ActionAudit, h.listWebhooks)},
 		{"POST " + Prefix + "webhooks/{name}/test", h.webhookRoute(ActionWebhooks, h.testWebhook)},

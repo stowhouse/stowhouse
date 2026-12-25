@@ -50,6 +50,7 @@ type Store struct {
 	approvals  policyApprovals
 	builds     builds
 	releases   releases
+	logLevel   logLevelMem
 
 	mu     sync.Mutex
 	audit  []meta.AuditEvent

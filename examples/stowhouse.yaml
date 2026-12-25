@@ -69,7 +69,9 @@ server:
 
 # The operational log on stderr (ADR 0117): the least severe level written,
 # debug, info, warn or error. The access log's lines are info. The audit log
-# is separate. Read at startup only.
+# is separate. Read at startup; an admin can override it while the server
+# runs, with an expiry (PUT /api/v1/log-level or the settings page, ADR 0155),
+# and this stays the default and the level after the expiry.
 # log:
 #   level: info
 #

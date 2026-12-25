@@ -207,6 +207,9 @@ const (
 	// custom roles (ADR 0139). Like ActionRoleBindings its reads are for
 	// admins only: they say who may do what.
 	ActionAccess
+	// ActionLogLevel changes the level of the operational log at runtime
+	// (ADR 0155). Reading it is ActionRead, like the settings.
+	ActionLogLevel
 )
 
 func (a Action) String() string {
@@ -255,6 +258,8 @@ func (a Action) String() string {
 		return "change properties"
 	case ActionAccess:
 		return "list or change groups of users or custom roles"
+	case ActionLogLevel:
+		return "change the log level"
 	}
 	return fmt.Sprintf("action %d", int(a))
 }

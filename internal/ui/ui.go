@@ -256,6 +256,9 @@ type Options struct {
 	Webhooks api.Webhooks
 	// Jobs, when set, lists the background jobs and lets an admin start one.
 	Jobs api.Jobs
+	// LogLevel, when set, shows the level of the operational log on the
+	// settings page and lets an admin change it (ADR 0155).
+	LogLevel api.LogLevel
 	// Repositories, when set, finds the repositories the upload form
 	// publishes to (ADR 0084). Without it there is no form.
 	Repositories Repositories
@@ -285,6 +288,7 @@ type Handler struct {
 	logins    *npmlogin.Service
 	webhooks  api.Webhooks
 	jobs      api.Jobs
+	logLevel  api.LogLevel
 	served    Repositories
 	log       *slog.Logger
 	now       func() time.Time
@@ -310,6 +314,7 @@ func New(o Options) (*Handler, error) {
 	h.logins = o.NPMLogins
 	h.webhooks = o.Webhooks
 	h.jobs = o.Jobs
+	h.logLevel = o.LogLevel
 	h.served = o.Repositories
 	h.lastReady, h.buildInfo = o.LastReady, o.BuildInfo
 	if h.log == nil {

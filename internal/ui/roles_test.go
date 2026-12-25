@@ -193,6 +193,7 @@ var pages = map[string]pageAccess{
 	"POST /ui/approvals/{id}/edit":                adminPage,
 	"POST /ui/approvals/{id}/revoke":              adminPage,
 	"GET /ui/settings":                            adminPage,
+	"POST /ui/settings/log-level":                 adminPage,
 	"GET /ui/users":                               adminPage,
 	"GET /ui/users/{id}":                          adminPage,
 	"GET /ui/users/{id}/disable":                  adminPage,

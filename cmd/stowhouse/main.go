@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/netip"
 	"os"
@@ -29,6 +30,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/ldap"
+	"github.com/stowhouse/stowhouse/internal/loglevel"
 	"github.com/stowhouse/stowhouse/internal/scan"
 	"github.com/stowhouse/stowhouse/internal/server"
 	"github.com/stowhouse/stowhouse/internal/upstream"
@@ -282,7 +284,10 @@ func serve(args []string, stderr io.Writer) int {
 	}
 	cfg.OverrideListen(listen)
 
-	logger := slog.New(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: cfg.Log.SlogLevel()}))
+	// The level is the controller's to decide, so that it can change while
+	// the server runs (ADR 0155): the JSON handler lets everything through.
+	logLevel := loglevel.New(loglevel.Options{Default: cfg.Log.SlogLevel()})
+	logger := slog.New(logLevel.Handler(slog.NewJSONHandler(stderr, &slog.HandlerOptions{Level: slog.Level(math.MinInt)})))
 	fips := readFIPS()
 	if err := fips.check(); err != nil {
 		logger.Error("startup failed", "error", err.Error())
@@ -297,6 +302,7 @@ func serve(args []string, stderr io.Writer) int {
 		Version:   version,
 		BuildInfo: versionString(),
 		Logger:    logger,
+		LogLevel:  logLevel,
 	})
 	if err != nil {
 		logger.Error("startup failed", "error", err.Error())
