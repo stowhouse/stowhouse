@@ -345,6 +345,9 @@ func (w *ociWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (w *ociWriter) finish(status int) {
 	h, q := w.Header(), w.q
+	// Tag names, image names and manifests come from clients: no answer
+	// is for a browser to read as anything but its Content-Type.
+	h.Set("X-Content-Type-Options", "nosniff")
 	// A 401, and the anonymous 200 of GET /v2/ and of the catalog, which
 	// carries a challenge for the clients that only authenticate when it
 	// does.
