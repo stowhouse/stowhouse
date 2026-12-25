@@ -137,6 +137,17 @@ func (id Identity) OwnerUserID() int64 {
 	return id.e.owner
 }
 
+// ProvisionsOnly reports whether the identity is a token for an identity
+// provider's provisioning client (ADR 0141): a configuration token or a
+// service token whose one scope is scim. A token with any other scope,
+// the admin scope too, is none, so that what provisions can do nothing
+// else and nothing else can provision; neither is a personal token, a
+// workload, an agent run or a signed-in person.
+func (id Identity) ProvisionsOnly() bool {
+	e := id.e
+	return e != nil && !e.user && e.owner == 0 && e.workload == nil && e.run == (audit.Run{}) && e.rights.held == scopeSCIM
+}
+
 // IsAnonymous reports whether the request presented no credentials.
 func (id Identity) IsAnonymous() bool { return id.e == nil }
 

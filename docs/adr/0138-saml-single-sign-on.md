@@ -187,7 +187,8 @@ not checked; TLS and the file's owner vouch for it.
   the session then lives by `ui.session_ttl`, as with OpenID Connect.
 - **The Helm chart.** Its values schema does not know `ui.saml_providers`
   yet, nor a Secret for the request signing key.
-- **SCIM, groups as objects of their own, custom roles.** Separate work.
+- **SCIM, groups as objects of their own, custom roles.** Separate work
+  (since done: ADR 0139 and 0141).
 
 ## Decisions for the owner
 
