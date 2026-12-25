@@ -1117,6 +1117,23 @@ indexes nothing that exists.
 - The CSV export of the audit log has three more columns at its end.
 - `agent_run_create` and `agent_run_revoke` are new actions in the audit log.
 
+**Unreleased: client certificates, and security keys of local users (migration 0069)**
+([ADR 0142](adr/0142-client-certificates-and-webauthn.md)). Nothing changes until
+`server.tls.client_auth`, `auth.client_certificates`, `ui.certificate_sign_in` or
+`ui.local_users.mfa.security_keys.enabled` is set. The migration adds one table,
+`user_security_keys`, and changes nothing that exists.
+
+- **Turn each on once every replica runs this release.** The previous one refuses a
+  file that has the keys, does not ask for certificates, and does not accept a
+  session that a sign-in with a security key made.
+- **Rollback.** Remove the keys from the file first. Clients that used a certificate
+  need a token again; people sign in with the code of their app. The security keys
+  stay in the table and work again after the next upgrade.
+- `client_certificate`, `user_mfa_key_add` and `user_mfa_key_remove` are new actions
+  in the audit log, and `certificate` a new ecosystem there.
+- Two new metrics: `stowhouse_tls_client_ca_reloads_total` and
+  `stowhouse_auth_client_certificates_total`.
+
 
 ## S3
 
@@ -12315,6 +12332,7 @@ People signing in to the web UI
 | `user_session_end` | Someone ended sessions of their own, or an admin those of a user. `reason` ends with `sessions=` and the session's number, `all` or `others` |
 | `user_password_change` | Someone changed their password, by choice or because it was a one-time or an expired one, which ends their other sessions |
 | `user_password_change_refuse` | The current password they gave for it was wrong |
+| `user_mfa_key_add`, `user_mfa_key_remove` | A local user added or removed a security key ([ADR 0142](adr/0142-client-certificates-and-webauthn.md)); the reason has the name they gave it. A refused registration is `user_mfa_refuse`, a refused answer at sign-in `user_sign_in_refuse`. |
 | `user_mfa_enrol`, `user_mfa_disable`, `user_mfa_recovery_codes` | A local user set up an authenticator app (or another one), turned two-step sign-in off, or got new recovery codes |
 | `user_mfa_refuse` | The password or code they gave for that was wrong |
 

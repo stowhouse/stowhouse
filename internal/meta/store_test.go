@@ -96,6 +96,7 @@ func testStore(t *testing.T, open func(t *testing.T) Store) {
 		{"MFARaces", testMFARaces},
 		{"MFASignIns", testMFASignIns},
 		{"MFAReseal", testMFAReseal},
+		{"SecurityKeys", testSecurityKeys},
 		{"Hosted", testHosted},
 		{"HostedIndexes", testHostedIndexes},
 		{"HostedIndexValidation", testHostedIndexValidation},

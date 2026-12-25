@@ -423,6 +423,7 @@ func New(o Options) (*Manager, error) {
 		if m.local, err = newLocalSignIn(ui.LocalUsers, o.Hasher, o.MFAKeys, base.Host, m.secure, m.now); err != nil {
 			return nil, err
 		}
+		m.local.mfa.security = newSecurityKeys(ui.LocalUsers.MFA.SecurityKeys, base)
 	}
 	if ui.LDAP != nil {
 		if m.directory, err = newDirectorySignIn(ui.LDAP, o.Directory, m.secure, m.now); err != nil {
@@ -1233,9 +1234,13 @@ type Page struct {
 	// this page shows; they come between the message and the form.
 	Authenticator *Authenticator
 	RecoveryCodes []string
+	// Keys are the user's security keys, each with the form that removes it.
+	Keys []KeyRow
 	// Next is the way on, as a button before the form.
 	Next *Link
 	Form *Form
+	// Key asks a security key, after the form.
+	Key *KeyForm
 	// Links are offered at the end.
 	Links []Link
 }
@@ -1294,12 +1299,18 @@ var page = template.Must(template.New("page").Parse(`<!doctype html>
 {{range .Choices}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}
 {{with .Authenticator}}<p>Key: <code>{{.Key}}</code></p><p><a href="{{.URI}}">Open in an authenticator app</a></p>{{end}}
 {{if .RecoveryCodes}}<ul>{{range .RecoveryCodes}}<li><code>{{.}}</code></li>{{end}}</ul>{{end}}
+{{if .Keys}}<ul>{{range .Keys}}<li>{{.Name}} ({{.Detail}}) <form method="post" action="{{.Remove.Action}}"><input type="hidden" name="` + CSRFField + `" value="{{.Remove.CSRF}}">{{range .Remove.Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<button type="submit">{{.Remove.Submit}}</button></form></li>{{end}}</ul>{{end}}
 {{with .Next}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}
 {{with .Form}}<form method="post" action="{{.Action}}"><input type="hidden" name="` + CSRFField + `" value="{{.CSRF}}">
 {{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 {{range .Fields}}<p><label for="{{.Name}}">{{.Label}}</label> <input id="{{.Name}}" name="{{.Name}}" type="{{.Type}}" autocomplete="{{.Autocomplete}}"{{with .InputMode}} inputmode="{{.}}"{{end}} required>{{with .Hint}} {{.}}{{end}}</p>
 {{end}}<p><button type="submit">{{.Submit}}</button></p></form>
-{{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}{{end}}{{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}</main></body></html>
+{{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}{{end}}
+{{with .Key}}<form method="post" action="{{.Action}}" data-webauthn="{{if .Create}}create{{else}}get{{end}}" data-options="{{.Options}}"><input type="hidden" name="` + CSRFField + `" value="{{.CSRF}}">
+{{range .Hidden}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}<input type="hidden" name="` + fieldResponse + `" value="">
+<p><button type="submit" disabled>{{.Submit}}</button> <span role="status" data-webauthn-status>Security keys need a browser with JavaScript.</span></p></form>
+<script src="` + KeyScriptPath + `" defer></script>{{end}}
+{{range .Links}}<p><a href="{{.Href}}">{{.Text}}</a></p>{{end}}</main></body></html>
 `))
 
 // WritePlainPage is the PageFunc used when Options.Page is nil.

@@ -1,10 +1,16 @@
-# 0142 TLS client certificates
+# 0142 TLS client certificates, and security keys for local users
 
 Date: 2026-12-25
-Status: Accepted (issue #420, the second half). Builds on ADR 0006
-(dependencies), 0016 (sessions), 0018 (workload identity), 0061 (the frozen
-configuration schema), 0085 (sign-in audit events), 0093 (the TLS listener),
-0130 (address ranges of tokens) and 0136 (sign-in by a reverse proxy).
+Status: Accepted (issue #420, the second half; issue #403, WebAuthn). Builds on
+ADR 0006 (dependencies), 0015 (the web UI without a build step), 0016
+(sessions), 0018 (workload identity), 0061 (the frozen configuration schema),
+0085 (sign-in audit events), 0093 (the TLS listener), 0120 (the second factor of
+local users), 0130 (address ranges of tokens) and 0136 (sign-in by a reverse
+proxy).
+
+Two ways to authenticate that are stronger than a shared secret, decided
+together: a certificate for machines and for people with a smart card, and a
+security key as a second factor of local users.
 
 ## Context
 
@@ -112,6 +118,69 @@ session: `/ui/` and the routes that change something keep to the cookie and its
 CSRF token, because a browser sends a certificate to every request by itself,
 as it does a cookie without SameSite.
 
+### Security keys (WebAuthn) for local users
+
+ADR 0120 gave local users codes of an authenticator app. A code can be phished:
+a look-alike site asks for it and uses it within its half minute. A WebAuthn
+authenticator signs the origin the browser shows, so its answer is of no use
+to another site.
+
+`ui.local_users.mfa.security_keys` (`enabled`, `user_verification`), off by
+default.
+
+- **Beside the app, not in its place.** A user who has the app adds up to 10
+  keys, each after proving the password and a code again. At sign-in the page
+  that asks for the code also offers the key. The recovery codes are those of
+  ADR 0120, `required_for` is met by the app as before, and turning the second
+  factor off or an admin's reset removes the keys with it. That keeps one
+  enrolment state (`mfa_enrolled_at`) and one recovery path, and a user is
+  never left with a key as the only factor and no codes.
+- **Verification is written here**, in `internal/webauthn`, about 350 lines
+  over `crypto/*` and a CBOR decoder: client data (type, challenge, exact
+  origin, no cross-origin frame), authenticator data (relying party hash, user
+  present, user verified where required, nothing left over), the key
+  (ES256 on P-256, Ed25519, RS256 of 2048 bits or more), the signature, and
+  the counter. `github.com/go-webauthn/webauthn` was the alternative. It is
+  maintained and BSD-3-Clause, and it would bring a TPM library, a JWT
+  library, a metadata service client and their dependencies for attestation
+  formats that are not used here; what is needed without attestation is small
+  enough to read in a review and is fuzzed. CBOR is not written here:
+  `github.com/fxamacker/cbor/v2` v2.9.1 (MIT, released 2026-03-30, no
+  dependencies outside the standard library but `x448/float16`) was already
+  in the build through the Notation signatures of ADR 0056 and is now a
+  direct dependency, used with duplicate keys, indefinite lengths and tags
+  refused.
+- **No attestation.** The browser is asked for `none`. `none` and packed self
+  attestation are accepted, the second verified with the new key; anything
+  with a certificate is refused. Nothing here needs to know the make of a
+  key, and trusting a make means keeping the FIDO metadata current, which is
+  a service of its own. So `aaguid` is not stored and no key is restricted
+  by model.
+- **Challenges are not stored.** 32 random bytes, sealed with the key of
+  `mfa.key_envs` into the form for a purpose, the user, and either the
+  sign-in that waits (which its first good answer ends) or the session and
+  the set of keys the user has (so that adding or removing a key ends it),
+  with an expiry. Any replica opens it, as with the enrolment of ADR 0120,
+  and nothing is kept for who does not finish.
+- **The counter** is checked and stored in one transaction with the row
+  locked, so of two answers with one counter one is taken. One that did not
+  rise is refused and audited as a possible copy, unless both are 0, which
+  is what synced passkeys send.
+- **One script**, `internal/session/webauthn.js`, about 70 lines, served at
+  `/ui/auth/webauthn.js` under the existing `script-src 'self'`: it turns the
+  options of a `data-` attribute into the browser's call and the answer into
+  a hidden field. No inline script, no third-party code, no build step
+  (ADR 0015). Its button is disabled in the HTML, so without script the code
+  form is what there is.
+- **Storage**: `user_security_keys` (migration 0069): credential ID, public
+  key, algorithm, counter, backup eligibility, a name, and when it was added
+  and last used. Not carried by export and import, as the other factors are
+  not: the keys answer for one host name.
+- **Audit**: `user_mfa_key_add`, `user_mfa_key_remove`; a refused registration
+  is `user_mfa_refuse` and a refused answer `user_sign_in_refuse`, with the
+  reason. `user_sign_in` names the key. A session of such a sign-in has
+  `mfa: webauthn`.
+
 ## Consequences
 
 - A workload with a certificate needs no stored secret. The operator has to run
@@ -123,6 +192,13 @@ as it does a cookie without SameSite.
   pass TLS through.
 - A web session started with a certificate goes on without it, as one started
   at an identity provider does.
+
+- The relying party is the host name of `server.base_url`. Renaming the host
+  makes every key useless; the app and the recovery codes get people back in.
+- A replica of the release before does not accept a session with
+  `mfa: webauthn`, so the setting is turned on after the rollout.
+- A refused key does not lock anything: a signature cannot be guessed, and a
+  lockout would let whoever has the password lock the user's keys.
 
 ### Deliberately not built
 
@@ -140,3 +216,13 @@ as it does a cookie without SameSite.
   admission event tie an action to a certificate.
 - **Rules at runtime** through the admin API. They are in the file, as
   `auth.federation` first was.
+- **A key as the only second factor, and sign-in with a passkey alone.** Both
+  need a recovery path and an enrolment state that do not hang on the app, and
+  the second makes the key the whole credential: `required_for`, lockout and
+  the password rules would each need a second meaning. Discoverable
+  credentials are asked not to be made (`residentKey: discouraged`).
+- **Attestation and the FIDO metadata service**, and so any rule about which
+  keys are allowed.
+- **A list of a user's keys for admins** in the API and on the user's page. The
+  reset removes them, and the audit log says when each was added.
+- **Related origins**, and a relying party ID other than the host name.

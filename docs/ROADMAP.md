@@ -295,7 +295,10 @@ not built.
 
 Local users can have a second factor: codes of an authenticator app and recovery
 codes, which an operator can require of admins or of everybody (ADR 0120,
-[#403](https://github.com/stowhouse/stowhouse/issues/403)). WebAuthn is not built.
+[#403](https://github.com/stowhouse/stowhouse/issues/403)). Security keys and
+passkeys (WebAuthn) can be added beside the app and used in place of its code
+(`ui.local_users.mfa.security_keys`, ADR 0142). Not built: a key without the app,
+sign-in with a passkey alone, attestation.
 
 People see their sessions of the web UI and end them, admins those of every user.
 Local users' passwords can expire where a rule demands it (ADR 0122,

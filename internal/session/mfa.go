@@ -72,9 +72,11 @@ func codeLockFor(n int) time.Duration {
 // localMFA is the second factor as configured.
 type localMFA struct {
 	config.LocalMFA
-	keys   *mfa.Keyring // nil without key_envs
-	issuer string       // what an authenticator app shows
-	cookie string
+	keys *mfa.Keyring // nil without key_envs
+	// security is what security keys are checked against.
+	security securityKeys
+	issuer   string // what an authenticator app shows
+	cookie   string
 }
 
 // MFAKeyring reads the keys c names through getenv; nil if it names none. The
@@ -174,6 +176,7 @@ func (m *Manager) mountMFA(mount func(pattern string, h http.Handler)) {
 	mount("POST "+mfaCodesPath, http.HandlerFunc(m.serveNewCodes))
 	mount("GET "+mfaDisablePath, http.HandlerFunc(m.serveDisableForm))
 	mount("POST "+mfaDisablePath, http.HandlerFunc(m.serveDisable))
+	m.mountKeys(mount)
 }
 
 // askCode remembers that u passed the password in this browser and sends it
@@ -241,7 +244,7 @@ func (m *Manager) serveCodeForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get(fieldWith) == withRecovery {
-		m.page(w, http.StatusOK, codePage("Recovery code", "Your password is right. Enter one of your recovery codes.", csrf, true))
+		m.codeForm(w, r, http.StatusOK, codePage("Recovery code", "Your password is right. Enter one of your recovery codes.", csrf, true), p, csrf)
 		return
 	}
 	t, err := m.store.GetTOTP(r.Context(), p.UserID)
@@ -250,11 +253,11 @@ func (m *Manager) serveCodeForm(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, mfa.ErrSealed):
-		m.page(w, http.StatusOK, codePage("Recovery code", noCodes, csrf, true))
+		m.codeForm(w, r, http.StatusOK, codePage("Recovery code", noCodes, csrf, true), p, csrf)
 	case err != nil:
 		m.fail(w, r, http.StatusInternalServerError, "local sign-in: authenticator", err)
 	default:
-		m.page(w, http.StatusOK, codePage("Enter the code", "Your password is right. Now enter the code from your authenticator app.", csrf, false))
+		m.codeForm(w, r, http.StatusOK, codePage("Enter the code", "Your password is right. Now enter the code from your authenticator app.", csrf, false), p, csrf)
 	}
 }
 
@@ -295,7 +298,7 @@ func (m *Manager) serveCode(w http.ResponseWriter, r *http.Request) {
 		m.refused.note(ctx, refusedUser, e, "")
 		m.auditCodeLockout(ctx, e, c)
 		m.local.pause(ctx, c.start.Add(refusalPause))
-		m.page(w, http.StatusUnauthorized, codePage("Sign-in failed", wrongCode, csrf, recovery))
+		m.codeForm(w, r, http.StatusUnauthorized, codePage("Sign-in failed", wrongCode, csrf, recovery), p, csrf)
 		return
 	}
 	if err != nil {
@@ -459,6 +462,15 @@ func (m *Manager) serveMFA(w http.ResponseWriter, r *http.Request) {
 		p.Links = []Link{{Href: mfaCodesPath, Text: "Get new recovery codes"}}
 		if m.local.mfa.keys != nil {
 			p.Links = append(p.Links, Link{Href: mfaEnrolPath, Text: "Set up another authenticator app instead"})
+		}
+		keys, err := m.store.ListSecurityKeys(r.Context(), u.ID)
+		if err != nil {
+			m.fail(w, r, http.StatusInternalServerError, "two-step sign-in: security keys", err)
+			return
+		}
+		p.Keys = keyRows(keys, s.CSRFToken)
+		if m.local.mfa.security.on && m.local.mfa.keys != nil {
+			p.Links = append(p.Links, Link{Href: mfaKeysPath, Text: "Add a security key or passkey"})
 		}
 		if !m.mfaRequired(u) {
 			p.Links = append(p.Links, Link{Href: mfaDisablePath, Text: "Turn off two-step sign-in"})

@@ -131,7 +131,7 @@ New boundary: the TLS handshake of the server's own listener, and
 | E | A name with a wildcard-like or odd form matches a wider pattern | Names are compared as the certificate has them, `*` stops at `/`; a matched name that a log line cannot show gets no rule |
 | S | A person by certificate passes for a local, directory, proxy or single sign-on user, or a machine for a person | Principals are `cert:<rule>:<name>`; a rule and the sign-in cannot share a name; a bare subject that begins `cert:` is refused elsewhere |
 | S | Another site signs somebody in with the certificate their browser sends by itself (login CSRF) | A form with a pre-session CSRF cookie and an origin check; `GET` signs nobody in; a certificate is no session for `/ui/` or state-changing UI requests |
-| R | Nobody can tell which certificate acted | `client_certificate` and `user_login` events carry subject, serial number and SHA-256; the principal is in every event |
+| R | Nobody can tell which certificate acted | `client_certificate` and `user_sign_in` events carry subject, serial number and SHA-256; the principal is in every event |
 | D | Certificates that do not verify fill the audit log, or lock out a rule | They fail in the handshake, before any request; refusals at request time count against the client address as wrong tokens do; events are one per certificate and result in 5 minutes |
 | D | A damaged `ca_file` or `crl_file` shuts everybody out | The previous content stays in force; the metric and log say so |
 
@@ -176,6 +176,26 @@ secrets.
 | E | Somebody with a stolen password enrols before the user does | Not stopped. Enrol at once; `required_for` and `must_change_password` shorten the time |
 | I | Secrets or codes in logs, audit events, errors or a browser's cache | Never written; pages are `no-store`; a test reads the logs |
 
+## Security keys of local users (ADR 0142)
+
+New boundary: what a browser posts as the answer of a WebAuthn authenticator, at
+`/ui/auth/key` and `/ui/auth/mfa/keys/add`.
+
+| STRIDE | Threat | Mitigation |
+|---|---|---|
+| S | A phishing site relays the password and asks the user's key | The browser signs the origin it shows; an answer for another origin or relying party is refused |
+| S | An answer is replayed | The challenge is random, sealed for one sign-in (or one session and set of keys) and a few minutes; a sign-in ends with its first good answer; a counter that did not rise is refused |
+| S | A signature of another key, or changed data | Verified with the stored public key over the authenticator data and the hash of the client data, as received |
+| S/E | Somebody with a stolen session adds a key of theirs | Adding needs the password and a code again, and the registration is bound to that session; it is audited (`user_mfa_key_add`) |
+| S | A copied key | A counter that does not rise refuses the sign-in and is audited; keys that sync have no counter (residual) |
+| E | A weak or odd key is registered | ES256 on P-256, Ed25519 and RSA of 2048 bits or more only; points off the curve are refused |
+| T | Hostile CBOR or JSON in the answer | Sizes are bounded; no indefinite lengths, tags or duplicate keys; trailing bytes are refused; fuzzed |
+| T | The page's script is replaced or something is injected into it | One static script of this origin under `script-src 'self'`; the options are an escaped attribute, nothing is evaluated |
+| R | Which key signed in | `user_sign_in` names the key; adding and removing are audited |
+| I | The credential IDs of a user are told to strangers | The list is on the page only after the password |
+| D | A lost key locks the user out | The app's codes and the recovery codes always work beside it; an admin's reset removes all |
+| D | Answers are sent to wear down the server or lock a user | The client's budget of attempts applies; a refused key locks nothing |
+
 ## Sessions and expiring passwords (ADR 0122)
 
 | STRIDE | Threat | Mitigation |
@@ -193,8 +213,7 @@ secrets.
 
 ## Out of scope here
 
-SCIM and group sync, WebAuthn for local users (a follow-up of ADR 0120),
-passwordless local accounts.
+SCIM and group sync, passwordless local accounts.
 
 ## Residual risks the ADR must state
 

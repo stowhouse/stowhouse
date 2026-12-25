@@ -1463,6 +1463,13 @@ auth:
 #       # enrol. The first encrypts; a second is there to replace a key.
 #       key_envs: [STOWHOUSE_MFA_KEY]
 #       required_for: none      # none, admins (local admins) or all local users
+#       # Security keys and passkeys (WebAuthn) beside the app (ADR 0142): a
+#       # user who has the app adds them and signs in with one in place of a
+#       # code. They answer only for the host name of server.base_url, which
+#       # must be a name, not an address. docs/ui.md, "Security keys".
+#       security_keys:
+#         enabled: false
+#         user_verification: preferred  # preferred, required (PIN or fingerprint at the key) or discouraged
 
 # Repositories (proxy, hosted and group), policy rules and robot tokens
 # created through the admin API and stored in Postgres (ADR 0014, ADR 0017

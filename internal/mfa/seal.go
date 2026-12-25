@@ -148,3 +148,31 @@ func (k *Keyring) OpenEnrolment(userID int64, session, sealed string, now time.T
 	}
 	return plain[8:], nil
 }
+
+func challengeUse(purpose string, userID int64, binding string) []byte {
+	return fmt.Appendf(nil, "webauthn %s\x00%d\x00%s", purpose, userID, binding)
+}
+
+// SealChallenge seals the challenge of a security key's ceremony (ADR 0142)
+// into the form that asks for it, so that any replica can check the answer
+// and nothing is stored for who does not finish. It holds until expires, for
+// this purpose, user and binding (the session, or the sign-in that waits).
+func (k *Keyring) SealChallenge(purpose string, userID int64, binding string, challenge []byte, expires time.Time) (string, error) {
+	plain := binary.BigEndian.AppendUint64(nil, uint64(expires.Unix())) //nolint:gosec // A time after 1970.
+	b, err := k.seal(append(plain, challenge...), challengeUse(purpose, userID, binding))
+	return base64.RawURLEncoding.EncodeToString(b), err
+}
+
+// OpenChallenge returns the challenge SealChallenge sealed, or ErrSealed,
+// also once it has expired.
+func (k *Keyring) OpenChallenge(purpose string, userID int64, binding, sealed string, now time.Time) ([]byte, error) {
+	b, err := base64.RawURLEncoding.DecodeString(sealed)
+	if err != nil {
+		return nil, ErrSealed
+	}
+	plain, err := k.open(b, challengeUse(purpose, userID, binding))
+	if err != nil || len(plain) <= 8 || now.Unix() >= int64(binary.BigEndian.Uint64(plain)) { //nolint:gosec // As sealed.
+		return nil, ErrSealed
+	}
+	return plain[8:], nil
+}
