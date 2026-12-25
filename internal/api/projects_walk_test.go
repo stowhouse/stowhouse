@@ -114,6 +114,13 @@ func (w *projectsWorld) projectsUser(t *testing.T, name string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
+	w.projectsSignIn(t, name, u.ID)
+	return u.ID
+}
+
+// projectsSignIn stores a session of the user id, as a sign-in would.
+func (w *projectsWorld) projectsSignIn(t *testing.T, name string, id int64) {
+	t.Helper()
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		t.Fatal(err)
@@ -122,12 +129,11 @@ func (w *projectsWorld) projectsUser(t *testing.T, name string) int64 {
 	now := time.Now()
 	csrf := "csrf-" + name
 	if err := w.st.CreateSession(t.Context(), meta.Session{IDHash: hex.EncodeToString(sum[:]), Subject: "local:" + name,
-		Role: meta.UserRoleNone, CSRFToken: csrf, CreatedAt: now, LastSeen: now, ExpiresAt: now.Add(time.Hour), UserID: u.ID}); err != nil {
+		Role: meta.UserRoleNone, CSRFToken: csrf, CreatedAt: now, LastSeen: now, ExpiresAt: now.Add(time.Hour), UserID: id}); err != nil {
 		t.Fatal(err)
 	}
 	w.users[name] = limitedUser{&http.Cookie{Name: session.InsecureCookieName, Value: base64.RawURLEncoding.EncodeToString(raw)}, csrf} //nolint:gosec // a request cookie in a test.
-	w.ids[name] = u.ID
-	return u.ID
+	w.ids[name] = id
 }
 
 // as sends a request as the caller who.

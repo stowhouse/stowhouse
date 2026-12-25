@@ -643,9 +643,12 @@ func plain(spec config.Repository) config.Repository {
 //     keeps every rule the stored repository has, in their order: an
 //     administrator adds rules and takes none away.
 //
-// For an update, a value that is the stored one is accepted whatever the
-// rules say, so a repository an admin made and assigned can still be
-// changed in what its administrator may change. Problems are
+// For an update, a format, type or upstream that is the stored one is
+// accepted whatever the rules say, and the settings that are an admin's
+// are accepted when they are the stored ones or the defaults: a repository
+// an admin made and assigned can still be changed in what its
+// administrator may change, and what an admin opened may be closed again.
+// A group has no policy, so the third rule is its members'. Problems are
 // *config.FieldError.
 func (s *Service) checkDelegated(ctx context.Context, spec, eff config.Repository, before *config.Repository) error {
 	limits := s.cfg.Projects.Repositories
@@ -693,10 +696,11 @@ func (s *Service) checkDelegated(ctx context.Context, spec, eff config.Repositor
 	if !ok {
 		add("name", "a project's administrator sets the name, format, type, upstream.url and the upstream's timeouts, sizes, breaker, include, exclude and offline, "+
 			"hosted, group, policy, retention, quota, cache and trash; every other setting (upstream credentials and proxies, artifact_hosts, certificates, "+
-			"a format's own block, dry_run, anonymous_read, replication) is an admin's, and stays as it is stored")
+			"a format's own block, dry_run, anonymous_read, replication) is an admin's: leave it as it is stored, or out")
 	}
+	// A group applies no policy of its own: its members apply theirs.
 	required := limits.RequiredPolicy
-	if len(eff.Policy) < len(required) || !slices.Equal(eff.Policy[:len(required)], required) {
+	if eff.Type != config.TypeGroup && (len(eff.Policy) < len(required) || !slices.Equal(eff.Policy[:len(required)], required)) {
 		add("policy", "must start with %s (projects.repositories.required_policy)", strings.Join(required, ", "))
 	}
 	if before != nil {
