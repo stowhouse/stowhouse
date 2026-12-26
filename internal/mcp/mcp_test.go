@@ -547,6 +547,9 @@ func TestStdioCancel(t *testing.T) {
 		if r := c.recv(); r.ID != 2.0 {
 			t.Errorf("after the cancelled call = %+v", r)
 		}
+		// The cancelled call gives up its ID only after it has ended, which
+		// the ping does not wait for.
+		synctest.Wait()
 		// One that runs when stdin ends is given closeGrace.
 		start := time.Now()
 		c.send(slow)
