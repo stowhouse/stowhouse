@@ -40,22 +40,25 @@ type cachedPackage struct{ repo, name string }
 // the background. A package queued twice before it is described is
 // described once.
 type cacheIndexer struct {
-	wg sync.WaitGroup
+	ctx  context.Context
+	stop context.CancelFunc
+	wg   sync.WaitGroup
 
 	mu      sync.Mutex
-	pending map[cachedPackage]func()
+	pending map[cachedPackage]func(context.Context)
 	order   []cachedPackage
 	workers int
 	closed  bool
 }
 
 func newCacheIndexer() *cacheIndexer {
-	return &cacheIndexer{pending: map[cachedPackage]func(){}}
+	ctx, stop := context.WithCancel(context.Background())
+	return &cacheIndexer{ctx: ctx, stop: stop, pending: map[cachedPackage]func(context.Context){}}
 }
 
 // add queues fn, which describes p, and reports whether it did: false when
 // too many packages wait, or the server is closing.
-func (x *cacheIndexer) add(p cachedPackage, fn func()) bool {
+func (x *cacheIndexer) add(p cachedPackage, fn func(context.Context)) bool {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	if x.closed {
@@ -86,24 +89,31 @@ func (x *cacheIndexer) work() {
 			return
 		}
 		p := x.order[0]
+		x.order[0] = cachedPackage{}
 		x.order = x.order[1:]
+		if len(x.order) == 0 {
+			x.order = nil
+		}
 		// Out of pending before it is described: a file cached meanwhile
 		// queues the package again.
 		fn := x.pending[p]
 		delete(x.pending, p)
 		x.mu.Unlock()
-		fn()
+		fn(x.ctx)
 	}
 }
 
 // wait blocks until every package queued has been described.
 func (x *cacheIndexer) wait() { x.wg.Wait() }
 
-// close drops what waits and blocks until what runs has finished.
+// close drops what waits, cancels what runs, and blocks until it has finished.
 func (x *cacheIndexer) close() {
 	x.mu.Lock()
 	x.closed = true
+	clear(x.pending)
+	x.order = nil
 	x.mu.Unlock()
+	x.stop()
 	x.wg.Wait()
 }
 
@@ -121,7 +131,7 @@ func (s *Server) cached(f format.Format, repo config.Repository) func(meta.Artif
 			return
 		}
 		p := cachedPackage{repo.Name, a.Coordinates.Name}
-		if !s.cacheIndex.add(p, func() { _ = s.indexCached(context.Background(), desc, repo, p.name) }) {
+		if !s.cacheIndex.add(p, func(ctx context.Context) { _ = s.indexCached(ctx, desc, repo, p.name) }) {
 			s.search.observe(repo.Name, "dropped")
 		}
 	}

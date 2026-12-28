@@ -147,20 +147,20 @@ func TestCacheIndexerQueue(t *testing.T) {
 	x := newCacheIndexer()
 	hold, started := make(chan struct{}), make(chan struct{}, maxCacheIndexers)
 	for i := range maxCacheIndexers {
-		x.add(cachedPackage{"r", fmt.Sprint("busy", i)}, func() { started <- struct{}{}; <-hold })
+		x.add(cachedPackage{"r", fmt.Sprint("busy", i)}, func(context.Context) { started <- struct{}{}; <-hold })
 	}
 	for range maxCacheIndexers {
 		<-started
 	}
 	var n atomic.Int64
-	count := func() { n.Add(1) }
+	count := func(context.Context) { n.Add(1) }
 	for range 3 {
 		if !x.add(cachedPackage{"r", "busy0"}, count) || !x.add(cachedPackage{"r", "other"}, count) {
 			t.Error("a package was not queued")
 		}
 	}
 	for i := len(x.pending); i < maxPendingCacheIndexes; i++ {
-		x.add(cachedPackage{"r", fmt.Sprint("fill", i)}, func() {})
+		x.add(cachedPackage{"r", fmt.Sprint("fill", i)}, func(context.Context) {})
 	}
 	if x.add(cachedPackage{"r", "one more"}, count) {
 		t.Error("the queue has no bound")
@@ -170,8 +170,50 @@ func TestCacheIndexerQueue(t *testing.T) {
 	if n.Load() != 2 {
 		t.Errorf("described %d packages, want 2", n.Load())
 	}
+	x.mu.Lock()
+	order := x.order
+	x.mu.Unlock()
+	if order != nil {
+		t.Errorf("order slice not reset to nil after draining: len=%d cap=%d", len(order), cap(order))
+	}
 	x.close()
 	if x.add(cachedPackage{"r", "late"}, count) {
 		t.Error("a closed indexer takes packages")
+	}
+}
+
+// TestCacheIndexerCloseCancelsInFlight verifies that close() cancels the
+// context of in-flight indexing work and drops waiting packages promptly.
+func TestCacheIndexerCloseCancelsInFlight(t *testing.T) {
+	x := newCacheIndexer()
+	started := make(chan struct{}, maxCacheIndexers)
+	var ended atomic.Int32
+	block := func(ctx context.Context) {
+		started <- struct{}{}
+		<-ctx.Done()
+		ended.Add(1)
+	}
+	for i := range maxCacheIndexers {
+		if !x.add(cachedPackage{"r", fmt.Sprint("busy", i)}, block) {
+			t.Fatal("refused")
+		}
+		<-started
+	}
+	var ranWaiting atomic.Bool
+	if !x.add(cachedPackage{"r", "waiting"}, func(context.Context) { ranWaiting.Store(true) }) {
+		t.Fatal("refused waiting")
+	}
+	done := make(chan struct{})
+	go func() { x.close(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("close did not cancel in-flight cache indexing")
+	}
+	if got := ended.Load(); got != maxCacheIndexers {
+		t.Errorf("ended %d workers, want %d", got, maxCacheIndexers)
+	}
+	if ranWaiting.Load() {
+		t.Error("waiting package ran after close")
 	}
 }

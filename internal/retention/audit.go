@@ -91,9 +91,15 @@ func (r *Retention) RunScheduled(ctx context.Context) {
 			r.Shutdown()
 			return
 		case <-t.C:
-			_, err := r.Do(ctx, Request{Mode: r.cfg.Mode, Trigger: TriggerSchedule})
-			if errors.Is(err, ErrBusy) {
+			run, err := r.Start(ctx, Request{Mode: r.cfg.Mode, Trigger: TriggerSchedule})
+			switch {
+			case errors.Is(err, ErrBusy):
 				r.log.LogAttrs(ctx, slog.LevelDebug, "retention: another replica is running")
+			case errors.Is(err, context.Canceled) && ctx.Err() != nil:
+			case err != nil:
+				r.log.LogAttrs(ctx, slog.LevelWarn, "retention: scheduled run failed to start", slog.String("error", err.Error()))
+			default:
+				_, _ = run.Wait()
 			}
 		}
 	}

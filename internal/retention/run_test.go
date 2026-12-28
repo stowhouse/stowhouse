@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"testing"
@@ -257,6 +258,30 @@ func TestDryRunWritesNothing(t *testing.T) {
 	var first reportLine
 	if len(lines) != 25 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Action != meta.RetentionWouldDelete || first.Repo != "staging" {
 		t.Errorf("report lines = %d, first %q", len(lines), lines[0])
+	}
+}
+
+type errReportWriter struct{ err error }
+
+func (w errReportWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestReportWriteError(t *testing.T) {
+	e := npmStaging(t, &config.RepositoryRetention{KeepLast: 5})
+	boom := errors.New("broken pipe")
+	rep, err := e.r.Do(t.Context(), Request{Trigger: TriggerAPI, Report: errReportWriter{err: boom}})
+	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "writing the report") {
+		t.Fatalf("Do with failing report writer = %v, want error wrapping %v", err, boom)
+	}
+	stored, err := e.store.GetRetentionRun(t.Context(), rep.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.State != meta.RetentionFailed || !strings.Contains(stored.Error, "broken pipe") {
+		t.Errorf("stored run = %+v", stored)
+	}
+	// Items are still recorded in the store even when the report stream fails.
+	if n := len(e.items(rep.ID, meta.RetentionWouldDelete)); n != 25 {
+		t.Errorf("recorded %d would-delete items, want 25", n)
 	}
 }
 
@@ -688,6 +713,57 @@ func TestRunScheduled(t *testing.T) {
 	runs, _ := e.store.ListRetentionRuns(t.Context(), 100)
 	if runs[0].Trigger != TriggerSchedule || runs[0].Mode != meta.RetentionModeDryRun {
 		t.Errorf("scheduled run = %+v", runs[0])
+	}
+}
+
+func TestRunScheduledLogsStartErrors(t *testing.T) {
+	e := npmStaging(t, &config.RepositoryRetention{KeepLast: 5})
+	e.cfg.Enabled, e.cfg.Interval = true, config.Duration(5*time.Millisecond)
+	e.build()
+	var logs testutil.SyncBuffer
+	e.r.log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+
+	// Start() fails with a non-ErrBusy error -> logged at WARN.
+	e.x.setFail("TryLock", errors.New("lock store down"))
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { e.r.RunScheduled(ctx); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(logs.String(), "retention: scheduled run failed to start") {
+		if time.Now().After(deadline) {
+			cancel()
+			<-done
+			t.Fatalf("expected Start() error to be logged, got:\n%s", logs.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "lock store down") {
+		t.Errorf("unexpected log output:\n%s", logs.String())
+	}
+
+	// Start() succeeds, run() fails -> logged once by run(), not double-logged as failed to start.
+	var runLogs testutil.SyncBuffer
+	e.r.log = slog.New(slog.NewTextHandler(&runLogs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	e.x.setFail("TryLock", nil)
+	e.x.setFail("GCClock", errors.New("clock failed"))
+	ctx2, cancel2 := context.WithCancel(t.Context())
+	done2 := make(chan struct{})
+	go func() { e.r.RunScheduled(ctx2); close(done2) }()
+	deadline = time.Now().Add(5 * time.Second)
+	for !strings.Contains(runLogs.String(), "retention: run failed") {
+		if time.Now().After(deadline) {
+			cancel2()
+			<-done2
+			t.Fatalf("expected run() failure log, got:\n%s", runLogs.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel2()
+	<-done2
+	if strings.Contains(runLogs.String(), "retention: scheduled run failed to start") {
+		t.Errorf("run() error was double-logged as Start() failure:\n%s", runLogs.String())
 	}
 }
 

@@ -155,7 +155,7 @@ func TestIndexerDetachedAndBounded(t *testing.T) {
 	// Every slot busy: the document is skipped without blocking.
 	release := make(chan struct{})
 	for range maxIndexers {
-		if !s.search.spawn(func() { <-release }) {
+		if !s.search.spawn(func(context.Context) { <-release }) {
 			t.Fatal("a slot was not free")
 		}
 	}
@@ -254,7 +254,7 @@ func saturate(t *testing.T, s *Server) (release func()) {
 	t.Helper()
 	ch := make(chan struct{})
 	for range maxIndexers {
-		if !s.search.spawn(func() { <-ch }) {
+		if !s.search.spawn(func(context.Context) { <-ch }) {
 			t.Fatal("a slot was not free")
 		}
 	}
@@ -466,5 +466,54 @@ func TestPendingIndexesBounded(t *testing.T) {
 	s.search.wait()
 	if calls.Load() != 1 || len(searchVersions(t, store)) != 1 {
 		t.Errorf("retry of a kept document: %d calls, index %q", calls.Load(), searchVersions(t, store))
+	}
+}
+
+type blockingPutSearch struct {
+	*fakeStore
+	started  chan struct{}
+	canceled atomic.Bool
+}
+
+func (b *blockingPutSearch) PutSearchEntry(ctx context.Context, e meta.SearchEntry) error {
+	select {
+	case b.started <- struct{}{}:
+	default:
+	}
+	<-ctx.Done()
+	b.canceled.Store(true)
+	return ctx.Err()
+}
+
+// TestSearchIndexerCloseCancelsInFlight verifies that close() cancels the
+// context of in-flight indexing promptly and stops accepting new work.
+func TestSearchIndexerCloseCancelsInFlight(t *testing.T) {
+	s, store, _ := newIndexServer(t)
+	blocking := &blockingPutSearch{fakeStore: store, started: make(chan struct{}, 1)}
+	s.meta = blocking
+	repo := config.Repository{Name: "npm", Format: config.FormatNPM}
+	info, err := s.blobs.Put(t.Context(), strings.NewReader("body"), blob.Digest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hook := s.indexer(readingDescriber, repo)
+	hook(t.Context(), "slow", meta.Document{Digest: info.Digest, Size: info.Size})
+	<-blocking.started
+
+	done := make(chan struct{})
+	go func() { s.search.close(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("close did not cancel in-flight search indexing")
+	}
+	if !blocking.canceled.Load() {
+		t.Error("in-flight PutSearchEntry did not observe cancellation")
+	}
+	// Work queued after close is ignored.
+	hook(t.Context(), "late", meta.Document{Digest: info.Digest, Size: info.Size})
+	s.search.wait()
+	if got, _ := store.SearchPackages(t.Context(), meta.SearchQuery{Repos: []string{"npm"}}); len(got) != 0 {
+		t.Errorf("indexed after close: %+v", got)
 	}
 }

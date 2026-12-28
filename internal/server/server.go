@@ -1638,8 +1638,8 @@ func (s *Server) closeStores(ctx context.Context) error {
 	var errs []error
 	if s.search != nil {
 		// Indexing in flight reads the blob store and writes the
-		// metadata store: let it finish before they close.
-		s.search.wait()
+		// metadata store: cancel it and wait before they close.
+		s.search.close()
 	}
 	if s.sessions != nil {
 		// Records the refused sign-ins it has only counted.

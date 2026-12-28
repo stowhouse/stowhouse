@@ -41,17 +41,20 @@ var errTooLargeToIndex = errors.New("document too large to index")
 // documents it had no free slot for, so that a later 304 for the same
 // unchanged document indexes it.
 type searchIndexer struct {
+	ctx   context.Context
+	stop  context.CancelFunc
 	slots chan struct{}
 	wg    sync.WaitGroup
 	obs   indexObserver // nil: no metrics
 
-	// mu guards work, seq and running. work holds one entry for each
-	// document (repository and key) being indexed or waiting for a free
-	// slot; it is empty when everything is indexed.
+	// mu guards work, seq, running and closed. work holds one entry for
+	// each document (repository and key) being indexed or waiting for a
+	// free slot; it is empty when everything is indexed.
 	mu      sync.Mutex
 	work    map[indexKey]*indexWork
 	seq     uint64
 	running int
+	closed  bool
 }
 
 // indexObserver receives the indexer's counts; *metrics.Metrics is one.
@@ -77,12 +80,13 @@ type indexWork struct {
 }
 
 func newSearchIndexer() *searchIndexer {
-	return &searchIndexer{slots: make(chan struct{}, maxIndexers), work: map[indexKey]*indexWork{}}
+	ctx, stop := context.WithCancel(context.Background())
+	return &searchIndexer{ctx: ctx, stop: stop, slots: make(chan struct{}, maxIndexers), work: map[indexKey]*indexWork{}}
 }
 
 // spawn runs fn in the background if a slot is free and reports whether
 // it did.
-func (x *searchIndexer) spawn(fn func()) bool {
+func (x *searchIndexer) spawn(fn func(context.Context)) bool {
 	select {
 	case x.slots <- struct{}{}:
 	default:
@@ -91,13 +95,23 @@ func (x *searchIndexer) spawn(fn func()) bool {
 	x.wg.Add(1)
 	go func() {
 		defer func() { <-x.slots; x.wg.Done() }()
-		fn()
+		fn(x.ctx)
 	}()
 	return true
 }
 
 // wait blocks until every indexing started has finished.
 func (x *searchIndexer) wait() { x.wg.Wait() }
+
+// close stops accepting new indexing, cancels what runs, and blocks until
+// every indexing started has finished.
+func (x *searchIndexer) close() {
+	x.mu.Lock()
+	x.closed = true
+	x.mu.Unlock()
+	x.stop()
+	x.wg.Wait()
+}
 
 // pendingLocked is the number of documents waiting for a slot; x.mu is
 // held.
@@ -140,6 +154,9 @@ func (s *Server) storeIndex(ctx context.Context, desc format.Describer, repo con
 	k := indexKey{repo.Name, key}
 	x.mu.Lock()
 	defer x.mu.Unlock()
+	if x.closed {
+		return
+	}
 	w := x.work[k]
 	if w == nil {
 		if len(x.work) >= maxPendingIndexes {
@@ -160,10 +177,9 @@ func (s *Server) storeIndex(ctx context.Context, desc format.Describer, repo con
 // otherwise leaves it waiting for a retry; x.mu is held.
 func (s *Server) startIndexLocked(ctx context.Context, k indexKey, w *indexWork) bool {
 	x := s.search
-	ctx = context.WithoutCancel(ctx)
 	w.running = true
 	x.running++
-	if x.spawn(func() { s.runIndex(ctx, k, w) }) {
+	if x.spawn(func(ictx context.Context) { s.runIndex(ictx, k, w) }) {
 		return true
 	}
 	w.running = false
@@ -191,7 +207,7 @@ func (s *Server) runIndex(ctx context.Context, k indexKey, w *indexWork) {
 		cancel()
 
 		x.mu.Lock()
-		if w.doc.Digest != doc.Digest {
+		if w.doc.Digest != doc.Digest && ctx.Err() == nil {
 			x.mu.Unlock()
 			continue
 		}
@@ -212,6 +228,9 @@ func (s *Server) retryIndex(ctx context.Context, repo, key string, d meta.Docume
 	x := s.search
 	x.mu.Lock()
 	defer x.mu.Unlock()
+	if x.closed {
+		return
+	}
 	k := indexKey{repo, key}
 	w := x.work[k]
 	if w == nil || w.running || w.doc.Digest != d.Digest {

@@ -1087,9 +1087,15 @@ func (g *GC) RunScheduled(ctx context.Context) {
 		return
 	}
 	g.every(ctx, g.cfg.Interval.Std(), func(ctx context.Context) {
-		_, err := g.Do(ctx, Request{Mode: g.cfg.Mode, Trigger: TriggerSchedule})
-		if errors.Is(err, ErrBusy) {
+		r, err := g.Start(ctx, Request{Mode: g.cfg.Mode, Trigger: TriggerSchedule})
+		switch {
+		case errors.Is(err, ErrBusy):
 			g.log.LogAttrs(ctx, slog.LevelDebug, "gc: another replica is running")
+		case errors.Is(err, context.Canceled) && ctx.Err() != nil:
+		case err != nil:
+			g.log.LogAttrs(ctx, slog.LevelWarn, "gc: scheduled run failed to start", slog.String("error", err.Error()))
+		default:
+			_, _ = r.Wait()
 		}
 	})
 	g.Shutdown()
