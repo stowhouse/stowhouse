@@ -144,7 +144,7 @@ func parseRef(rest string) (ref, bool) {
 // Project returns the project an endpoint path names: path without a
 // trailing "/info/lfs" and ".git". ok is false for a path that names none:
 // one to maxProjectDepth segments of letters, digits, '.', '_' and '-',
-// none of them "objects", "locks", "." or "..".
+// none of them "objects", "locks", "info" or ".", and none with "..".
 func Project(path string) (string, bool) {
 	path = strings.TrimSuffix(path, "/info/lfs")
 	path = strings.TrimSuffix(path, ".git")
@@ -156,7 +156,7 @@ func Project(path string) (string, bool) {
 		return "", false
 	}
 	for _, s := range segs {
-		if s == "" || s == "." || s == ".." || s == "objects" || s == "locks" || s == "info" {
+		if s == "" || s == "." || strings.Contains(s, "..") || s == "objects" || s == "locks" || s == "info" {
 			return "", false
 		}
 		for i := range len(s) {

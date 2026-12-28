@@ -26,7 +26,7 @@ func TestParseRef(t *testing.T) {
 	for _, in := range []string{
 		"", "/", "/objects/batch", "/locks", "/acme/app", "/acme/app/objects", "/acme/app/objects/batch/x",
 		"/acme/app/objects/" + oid[:10], "/acme/app/objects/" + strings.ToUpper(oid), "/acme/app/objects/" + oid + "/other",
-		"/acme/../objects/batch", "/acme/./objects/batch", "/acme//app/objects/batch", "/acme/a%2Fb/objects/batch",
+		"/acme/../objects/batch", "/acme/./objects/batch", "/acme/a..b/objects/batch", "/a..b/objects/batch", "/acme//app/objects/batch", "/acme/a%2Fb/objects/batch",
 		"/acme/a b/objects/batch", "/acme/%00/objects/batch", "/acme/app/locks/1/2/unlock", "/acme/app/locks/1/release",
 		"/acme/%zz/objects/batch", "/info/lfs/objects/batch", "/.git/objects/batch",
 		"/" + strings.Repeat("a/", 9) + "objects/batch", "/" + strings.Repeat("a", 201) + "/objects/batch",
@@ -40,6 +40,7 @@ func TestParseRef(t *testing.T) {
 func FuzzParseRef(f *testing.F) {
 	f.Add("/acme/app.git/info/lfs/objects/batch")
 	f.Add("/acme/app/locks/12/unlock")
+	f.Add("00000..000000000000/objects/batch")
 	f.Fuzz(func(t *testing.T, in string) {
 		rf, ok := parseRef(in)
 		if !ok {
