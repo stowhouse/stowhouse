@@ -511,3 +511,26 @@ func TestRefusalsRememberedAreBounded(t *testing.T) {
 		t.Fatalf("next window: %d events, %d remembered, %v", len(out.ds), len(s.refusals.seen), err)
 	}
 }
+
+type emptyOutcomeOutbox struct{ meta.WebhookOutbox }
+
+func (emptyOutcomeOutbox) EnqueueWebhooks(context.Context, []meta.WebhookEnqueue) ([]meta.EnqueueOutcome, error) {
+	return nil, nil
+}
+
+// TestServiceTestGuardsEmptyPlanAndOutcome checks that Test returns an error
+// instead of panicking when planning drops the payload or the outbox returns
+// no outcomes.
+func TestServiceTestGuardsEmptyPlanAndOutcome(t *testing.T) {
+	ep := endpoint("badtmpl", "https://example.com", meta.EventTest)
+	ep.BodyTemplate = "not json"
+	s := newService(t, Options{}, ep)
+	if _, err := s.Test(t.Context(), "admin", "badtmpl"); err == nil {
+		t.Fatal("Test with failing body_template succeeded")
+	}
+
+	s2 := newService(t, Options{Outbox: emptyOutcomeOutbox{}}, endpoint("ci", "https://example.com", meta.EventTest))
+	if _, err := s2.Test(t.Context(), "admin", "ci"); err == nil {
+		t.Fatal("Test with empty outbox outcomes succeeded")
+	}
+}

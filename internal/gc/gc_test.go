@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -900,6 +901,83 @@ func TestLoops(t *testing.T) {
 	if runs, _ := off.gc.Runs(t.Context(), 1); len(runs) != 0 {
 		t.Errorf("a disabled GC ran: %+v", runs)
 	}
+}
+
+type failingLockStore struct {
+	*testutil.Store
+	err error
+}
+
+func (s failingLockStore) TryLock(context.Context, string) (func(), bool, error) {
+	return nil, false, s.err
+}
+
+// TestRunScheduledLogsStartErrors checks that Start() errors other than
+// ErrBusy (and shutdown context.Canceled) are logged at Warn level, while
+// errors inside run() are not double-logged.
+func TestRunScheduledLogsStartErrors(t *testing.T) {
+	// Start() fails with a non-ErrBusy error -> logged at WARN.
+	var logs testutil.SyncBuffer
+	cfg := config.DefaultGC()
+	cfg.Enabled, cfg.Interval = true, config.Duration(5*time.Millisecond)
+	g, err := New(Options{
+		Config: cfg,
+		Store:  failingLockStore{Store: testutil.NewStore(), err: errors.New("lock store down")},
+		Blobs:  &hooked{FS: mustFS(t)},
+		Logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { g.RunScheduled(ctx); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for !strings.Contains(logs.String(), "gc: scheduled run failed to start") {
+		if time.Now().After(deadline) {
+			cancel()
+			<-done
+			t.Fatalf("expected Start() error to be logged, got:\n%s", logs.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel()
+	<-done
+	if !strings.Contains(logs.String(), "level=WARN") || !strings.Contains(logs.String(), "lock store down") {
+		t.Errorf("unexpected log output:\n%s", logs.String())
+	}
+
+	// Start() succeeds, run() fails (clock skew) -> logged once by run(), not as failed to start.
+	var runLogs testutil.SyncBuffer
+	e := newEnv(t, func(c *config.GC) { c.Enabled, c.Interval = true, config.Duration(5*time.Millisecond) })
+	e.gc.log = slog.New(slog.NewTextHandler(&runLogs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	e.gc.now = func() time.Time { return e.clk.Now().Add(MaxClockSkew + time.Minute) }
+	ctx2, cancel2 := context.WithCancel(t.Context())
+	done2 := make(chan struct{})
+	go func() { e.gc.RunScheduled(ctx2); close(done2) }()
+	deadline = time.Now().Add(5 * time.Second)
+	for !strings.Contains(runLogs.String(), "gc: run failed") {
+		if time.Now().After(deadline) {
+			cancel2()
+			<-done2
+			t.Fatalf("expected run() failure log, got:\n%s", runLogs.String())
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	cancel2()
+	<-done2
+	if strings.Contains(runLogs.String(), "gc: scheduled run failed to start") {
+		t.Errorf("run() error was double-logged as Start() failure:\n%s", runLogs.String())
+	}
+}
+
+func mustFS(t *testing.T) *blob.FS {
+	t.Helper()
+	fs, err := blob.NewFS(t.Context(), t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fs
 }
 
 // TestNew checks New's required options.

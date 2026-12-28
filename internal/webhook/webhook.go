@@ -463,9 +463,15 @@ func (s *Service) Test(ctx context.Context, principal, name string) (string, err
 	p := Payload{Version: PayloadVersion, ID: newID(), Type: meta.EventTest, Time: s.o.Now().UTC(), Repositories: []string{},
 		Actor: principal, Data: TestData{Webhook: name, Message: "This is a test event. Nothing happened."}}
 	ds := s.plan(nil, h, p, h.c.MaxPending)
+	if len(ds) == 0 {
+		return "", fmt.Errorf("webhook %q: test payload could not be rendered", name)
+	}
 	out, err := s.o.Outbox.EnqueueWebhooks(ctx, ds)
 	if err != nil {
 		return "", err
+	}
+	if len(out) == 0 {
+		return "", fmt.Errorf("webhook %q: enqueue returned no outcome", name)
 	}
 	s.Enqueued(ds[0], out[0])
 	if out[0] == meta.EnqueueFull {

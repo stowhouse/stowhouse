@@ -868,10 +868,11 @@ func (run *Run) pruneSearch(repo config.Repository, u unit) {
 // itemWriter buffers a repository's items and writes them in batches, and
 // to the run's report.
 type itemWriter struct {
-	run   *Run
-	repo  string
-	items []meta.RetentionItem
-	err   error
+	run       *Run
+	repo      string
+	items     []meta.RetentionItem
+	err       error
+	reportErr error
 }
 
 func newItemWriter(run *Run, repo string) *itemWriter { return &itemWriter{run: run, repo: repo} }
@@ -893,10 +894,14 @@ type reportLine struct {
 func (w *itemWriter) add(u unit, action, reason string) {
 	it := meta.RetentionItem{RunID: w.run.rep.ID, Repo: w.repo, Ecosystem: u.eco, Kind: u.kind, Name: u.name,
 		Version: u.version, Action: action, Reason: reason, Bytes: u.bytes, Age: u.age, LastUsed: u.lastUse}
-	if rep := w.run.req.Report; rep != nil {
-		b, _ := json.Marshal(reportLine{Run: it.RunID, Repo: it.Repo, Kind: it.Kind, Name: it.Name, Version: it.Version,
+	if rep := w.run.req.Report; rep != nil && w.reportErr == nil {
+		b, err := json.Marshal(reportLine{Run: it.RunID, Repo: it.Repo, Kind: it.Kind, Name: it.Name, Version: it.Version,
 			Action: it.Action, Reason: it.Reason, Bytes: it.Bytes, Age: it.Age, LastUsed: it.LastUsed})
-		_, _ = rep.Write(append(b, '\n'))
+		if err != nil {
+			w.reportErr = fmt.Errorf("writing the report: %w", err)
+		} else if _, err := rep.Write(append(b, '\n')); err != nil {
+			w.reportErr = fmt.Errorf("writing the report: %w", err)
+		}
 	}
 	w.items = append(w.items, it)
 	if len(w.items) >= itemBatch {
@@ -917,5 +922,5 @@ func (w *itemWriter) write() {
 
 func (w *itemWriter) flush() error {
 	w.write()
-	return w.err
+	return errors.Join(w.err, w.reportErr)
 }
