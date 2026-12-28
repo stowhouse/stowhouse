@@ -239,10 +239,6 @@ func (m *Manager) serveDirectoryLogin(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// A session the browser already had is ended: the new one has a new ID.
-	if old, err := m.loadSession(r); err == nil {
-		m.dropSession(ctx, old.IDHash, "replaced")
-	}
 	if !m.begin(w, r, d.provider, u, role) {
 		return
 	}

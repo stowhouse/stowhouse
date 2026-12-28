@@ -30,17 +30,26 @@ func NewZstdReader(r io.Reader) (io.ReadCloser, error) {
 	if window > MaxWindow {
 		return nil, fmt.Errorf("%w: a zstd window larger than %d MiB", ErrWindow, MaxWindow>>20)
 	}
+	// A stream that does not begin with a frame declaring its window (such
+	// as a skippable frame) may contain a later frame of up to MaxWindow, so
+	// reserve MaxWindow up front. Otherwise cap the decoder's window at
+	// max(LargeWindow, window) so a later frame cannot allocate more than
+	// was reserved from the budget.
+	limit := max(LargeWindow, window)
+	if window == 0 {
+		window, limit = MaxWindow, MaxWindow
+	}
 	s := acquire(window)
 	d, err := zstd.NewReader(br,
 		zstd.WithDecoderConcurrency(1),
 		zstd.WithDecoderLowmem(true),
-		zstd.WithDecoderMaxMemory(MaxWindow),
-		zstd.WithDecoderMaxWindow(MaxWindow))
+		zstd.WithDecoderMaxMemory(uint64(limit)),
+		zstd.WithDecoderMaxWindow(uint64(limit)))
 	if err != nil {
 		s.release()
-		return nil, zstdErr(src, err)
+		return nil, zstdErr(src, err, limit)
 	}
-	return &zstdReader{d: d, src: src, slot: s}, nil
+	return &zstdReader{d: d, src: src, slot: s, limit: limit}, nil
 }
 
 // zstdMaxHeader is the most of a frame header zstdWindow reads: the magic,
@@ -85,10 +94,11 @@ func zstdWindow(head []byte) int64 {
 }
 
 type zstdReader struct {
-	d    *zstd.Decoder
-	src  *errReader
-	slot *slot
-	once sync.Once
+	d     *zstd.Decoder
+	src   *errReader
+	slot  *slot
+	limit int64
+	once  sync.Once
 }
 
 func (z *zstdReader) Read(p []byte) (int, error) {
@@ -96,7 +106,7 @@ func (z *zstdReader) Read(p []byte) (int, error) {
 	if err != nil {
 		_ = z.Close()
 		if !errors.Is(err, io.EOF) {
-			err = zstdErr(z.src, err)
+			err = zstdErr(z.src, err, z.limit)
 		}
 	}
 	return n, err
@@ -114,12 +124,12 @@ func (z *zstdReader) Close() error {
 
 // zstdErr classifies a decoder error: src's own error as it is, a window
 // over the cap as ErrWindow, anything else as ErrMalformed.
-func zstdErr(src *errReader, err error) error {
+func zstdErr(src *errReader, err error, limit int64) error {
 	switch {
 	case src.err != nil && !errors.Is(src.err, io.EOF):
 		return src.err
 	case errors.Is(err, zstd.ErrWindowSizeExceeded), errors.Is(err, zstd.ErrDecoderSizeExceeded):
-		return fmt.Errorf("%w: a zstd window larger than %d MiB", ErrWindow, MaxWindow>>20)
+		return fmt.Errorf("%w: a zstd window larger than %d MiB", ErrWindow, limit>>20)
 	}
 	return fmt.Errorf("%w: zstd: %w", ErrMalformed, err)
 }

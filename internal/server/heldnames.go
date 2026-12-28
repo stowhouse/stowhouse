@@ -23,6 +23,9 @@ const (
 	heldQueueSize = 1024
 	// heldWriteTimeout bounds one write.
 	heldWriteTimeout = 5 * time.Second
+	// maxHeldRecorded bounds the distinct held names remembered for
+	// heldRecordInterval deduplication on one replica.
+	maxHeldRecorded = 20000
 )
 
 // heldNames is this replica's side of the approval queue of held names
@@ -49,10 +52,13 @@ type heldNames struct {
 	mu      sync.Mutex
 	lastErr string
 
-	// recorded holds, per heldKey, the Unix nanoseconds of the last hold
-	// queued (*atomic.Int64).
-	recorded sync.Map
-	queue    chan meta.HeldNameRecord
+	// recordedMu guards recorded and pruned. recorded holds, per heldKey,
+	// the time the last hold was queued, bounded by maxRecorded.
+	recordedMu  sync.Mutex
+	recorded    map[string]time.Time
+	pruned      time.Time
+	maxRecorded int
+	queue       chan meta.HeldNameRecord
 }
 
 // reviewSet is an immutable set of decisions keyed by heldKey, as of a
@@ -70,7 +76,15 @@ func newHeldNames(store meta.HeldNames, interval time.Duration, log *slog.Logger
 	if interval <= 0 {
 		interval = auth.DefaultRobotPollInterval
 	}
-	h := &heldNames{store: store, interval: interval, log: log, now: time.Now, queue: make(chan meta.HeldNameRecord, heldQueueSize)}
+	h := &heldNames{
+		store:       store,
+		interval:    interval,
+		log:         log,
+		now:         time.Now,
+		recorded:    make(map[string]time.Time),
+		maxRecorded: maxHeldRecorded,
+		queue:       make(chan meta.HeldNameRecord, heldQueueSize),
+	}
 	h.set.Store(&reviewSet{gen: -1, decisions: map[string]policy.Review{}})
 	return h
 }
@@ -82,18 +96,44 @@ func (h *heldNames) Review(rule, ecosystem, name string) policy.Review {
 
 // Held implements policy.ReviewSource.
 func (h *heldNames) Held(r meta.HeldNameRecord) {
-	now := h.now().UnixNano()
-	v, _ := h.recorded.LoadOrStore(heldKey(r.Rule, r.Ecosystem, r.Name), new(atomic.Int64))
-	last := v.(*atomic.Int64) //nolint:forcetypeassert // Only *atomic.Int64 is stored.
-	prev := last.Load()
-	if (prev != 0 && now-prev < int64(heldRecordInterval)) || !last.CompareAndSwap(prev, now) {
+	now := h.now()
+	key := heldKey(r.Rule, r.Ecosystem, r.Name)
+	h.recordedMu.Lock()
+	prev, existed := h.recorded[key]
+	if existed && now.Sub(prev) < heldRecordInterval {
+		h.recordedMu.Unlock()
 		return
 	}
+	if !existed && len(h.recorded) >= h.maxRecorded {
+		if h.pruned.IsZero() || now.Sub(h.pruned) >= heldRecordInterval {
+			h.pruned = now
+			for k, t := range h.recorded {
+				if now.Sub(t) >= heldRecordInterval {
+					delete(h.recorded, k)
+				}
+			}
+		}
+		if len(h.recorded) >= h.maxRecorded {
+			h.recordedMu.Unlock()
+			return
+		}
+	}
+	h.recorded[key] = now
+	h.recordedMu.Unlock()
+
 	select {
 	case h.queue <- r:
 	default:
 		// Let the next hold of the name try again.
-		last.CompareAndSwap(now, prev)
+		h.recordedMu.Lock()
+		if h.recorded[key].Equal(now) {
+			if existed {
+				h.recorded[key] = prev
+			} else {
+				delete(h.recorded, key)
+			}
+		}
+		h.recordedMu.Unlock()
 	}
 }
 

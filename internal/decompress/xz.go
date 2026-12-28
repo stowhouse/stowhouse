@@ -9,6 +9,7 @@ import (
 	"io"
 
 	"github.com/ulikunitz/xz"
+	"github.com/ulikunitz/xz/lzma"
 )
 
 // maxXZIndex bounds an xz index, read from the end of the file.
@@ -54,14 +55,19 @@ func CheckXZ(open func() (io.ReadCloser, error)) error {
 	}
 	defer rc.Close()
 	br := bufio.NewReader(rc)
-	var at int64
-	for _, b := range blocks {
+	var at, limit int64
+	for i, b := range blocks {
 		if _, err := io.CopyN(io.Discard, br, b.offset-at); err != nil {
 			return xzErr(err.Error())
 		}
-		h, _, err := checkBlockHeader(br)
+		h, dict, err := checkBlockHeader(br)
 		if err != nil {
 			return err
+		}
+		if i == 0 {
+			limit = max(LargeWindow, dict)
+		} else if dict > limit {
+			return fmt.Errorf("%w: xz: a later block has an LZMA2 dictionary larger than %d MiB", ErrWindow, limit>>20)
 		}
 		c, err := walkLZMA2(br)
 		if err != nil {
@@ -79,10 +85,13 @@ func CheckXZ(open func() (io.ReadCloser, error)) error {
 // r, which CheckXZ has passed. A first block whose LZMA2 dictionary is larger
 // than LargeWindow waits for a share of the memory budget (SetBudget) first,
 // and holds it until the reader is closed or Read returns an error, io.EOF
-// included. The caller must Close the reader.
+// included. Later blocks are capped at max(LargeWindow, firstDict) so a
+// multi-block stream cannot bypass the memory budget. The caller must Close
+// the reader.
 func NewXZReader(r io.Reader) (io.ReadCloser, error) {
 	br := bufio.NewReader(r)
 	var s *slot
+	limit := int64(LargeWindow)
 	// The stream header is 12 bytes, then the first block header.
 	if head, _ := br.Peek(13); len(head) == 13 && bytes.HasPrefix(head, []byte("\xfd7zXZ\x00")) {
 		hdr, _ := br.Peek(12 + (int(head[12])+1)*4)
@@ -91,10 +100,11 @@ func NewXZReader(r io.Reader) (io.ReadCloser, error) {
 			return nil, err
 		}
 		if err == nil {
+			limit = max(LargeWindow, dict)
 			s = acquire(dict)
 		}
 	}
-	zr, err := xz.NewReader(br)
+	zr, err := xz.ReaderConfig{DictCap: int(limit), SingleStream: true}.NewReader(br)
 	if err != nil {
 		s.release()
 		return nil, fmt.Errorf("%w: xz: %w", ErrMalformed, err)
@@ -111,6 +121,10 @@ func (x *xzReader) Read(p []byte) (int, error) {
 	n, err := x.r.Read(p)
 	if err != nil {
 		x.slot.release()
+		var dictErr *lzma.ErrDictSize
+		if errors.As(err, &dictErr) {
+			err = fmt.Errorf("%w: xz: %w", ErrWindow, err)
+		}
 	}
 	return n, err
 }

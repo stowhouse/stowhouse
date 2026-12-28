@@ -289,10 +289,11 @@ func proxyExample(t *testing.T, bin, backend, httpsAddr, httpAddr string, ca *te
 	var args []string
 	switch filepath.Base(bin) {
 	case "nginx":
-		conf := example("nginx.conf", "/etc/ssl/stowhouse/tls.crt", crtFile, "/etc/ssl/stowhouse/tls.key", keyFile, "stowhouse.example.com", "localhost",
+		conf := example("nginx.conf", "/etc/ssl/stowhouse/tls.crt", crtFile, "/etc/ssl/stowhouse/tls.key", keyFile,
+			"https://stowhouse.example.com", "https://localhost:"+port(httpsAddr), "stowhouse.example.com", "localhost",
 			"    listen [::]:443 ssl http2;\n", "", "    listen [::]:80;\n", "", // A machine may be without IPv6.
 			"listen 443 ", "listen 127.0.0.1:443 ", "listen 80;", "listen 127.0.0.1:80;",
-			":443 ", ":"+port(httpsAddr)+" ", ":80;", ":"+port(httpAddr)+";", "server 127.0.0.1:8080", "server "+backend, "https://$host", "https://$host:"+port(httpsAddr))
+			":443 ", ":"+port(httpsAddr)+" ", ":80;", ":"+port(httpAddr)+";", "server 127.0.0.1:8080", "server "+backend)
 		for _, file := range extra {
 			const before = "    location ~ ^/(repository"
 			if strings.Count(conf, before) != 1 {

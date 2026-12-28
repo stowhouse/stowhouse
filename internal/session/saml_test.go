@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -572,5 +573,32 @@ func TestSAMLOptions(t *testing.T) {
 	}
 	if _, err := New(Options{Config: h.cfg, Store: h.store, SAMLProviders: map[string]*saml.Provider{"other": nil}}); err == nil {
 		t.Error("New with another provider's service provider succeeded")
+	}
+}
+
+// TestSAMLReLoginReplacesSession verifies that completing a SAML sign-in
+// while presenting an existing session cookie revokes the old session.
+func TestSAMLReLoginReplacesSession(t *testing.T) {
+	h := newSAMLHarness(t, false, "")
+	rec1 := h.signIn(t, "stowhouse-admins")
+	sc1 := cookie(t, rec1, CookieName)
+	if rec1.Code != http.StatusSeeOther || sc1 == nil {
+		t.Fatalf("first sign-in = %d, cookie = %v", rec1.Code, sc1)
+	}
+
+	req, lc := h.start(t, "")
+	rec2 := h.post(t, 1, h.idp.Signed(h.spec(req, "stowhouse-viewers")), req.RelayState, lc, sc1)
+	sc2 := cookie(t, rec2, CookieName)
+	if rec2.Code != http.StatusSeeOther || sc2 == nil || sc2.Value == sc1.Value {
+		t.Fatalf("re-login acs = %d, sc2 = %v", rec2.Code, sc2)
+	}
+	if _, err := h.identify(t, 0, sc1); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("old session after SAML re-login: err = %v, want ErrUnauthenticated", err)
+	}
+	if id, err := h.identify(t, 0, sc2); err != nil || id.Role != oidc.RoleViewer {
+		t.Errorf("new session = %+v, %v", id, err)
+	}
+	if h.store.Sessions() != 1 {
+		t.Errorf("%d sessions stored, want 1", h.store.Sessions())
 	}
 }

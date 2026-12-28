@@ -689,3 +689,27 @@ func TestLoginRateLimited(t *testing.T) {
 		t.Errorf("start past the overall limit = %d, want 429", rec.Code)
 	}
 }
+
+// TestOIDCReLoginReplacesSession verifies that completing an OIDC sign-in
+// while presenting an existing session cookie revokes the old session.
+func TestOIDCReLoginReplacesSession(t *testing.T) {
+	h := newHarness(t, "https://stowhouse.example.com")
+	sc1 := h.signIn(t, map[string]any{"name": "Alice", "groups": []string{"admins"}})
+
+	h.p.SetPerson("sub-2", map[string]any{"name": "Bob", "groups": []string{"viewers"}})
+	cb, lc := h.begin(t, "")
+	rec := h.get(t, 1, cb, lc, sc1)
+	sc2 := cookie(t, rec, CookieName)
+	if rec.Code != http.StatusSeeOther || sc2 == nil || sc2.Value == sc1.Value {
+		t.Fatalf("re-login callback = %d, sc2 = %v", rec.Code, sc2)
+	}
+	if _, err := h.identify(t, 0, sc1); !errors.Is(err, ErrUnauthenticated) {
+		t.Errorf("old session after OIDC re-login: err = %v, want ErrUnauthenticated", err)
+	}
+	if id, err := h.identify(t, 0, sc2); err != nil || id.Principal != "sub-2" || id.Role != oidc.RoleViewer {
+		t.Errorf("new session = %+v, %v", id, err)
+	}
+	if h.store.Sessions() != 1 {
+		t.Errorf("%d sessions stored, want 1", h.store.Sessions())
+	}
+}

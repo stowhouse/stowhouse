@@ -1,6 +1,8 @@
 package server
 
 import (
+	"fmt"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -128,5 +130,38 @@ func waitFor(t *testing.T, what string, ok func() bool) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func TestHeldNamesBoundedRecorded(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	h := newHeldNames(newFakeStore(), time.Minute, slog.New(slog.DiscardHandler))
+	h.now = func() time.Time { return now }
+	h.maxRecorded = 3
+
+	for i := range 5 {
+		h.Held(meta.HeldNameRecord{Rule: "confusion", Ecosystem: "npm", Name: fmt.Sprintf("pkg-%d", i)})
+	}
+	if got := len(h.recorded); got != 3 {
+		t.Fatalf("recorded len = %d, want 3 (bounded by maxRecorded)", got)
+	}
+	if got := len(h.queue); got != 3 {
+		t.Fatalf("queued holds = %d, want 3", got)
+	}
+
+	// Duplicate of an already-recorded name within heldRecordInterval is suppressed.
+	h.Held(meta.HeldNameRecord{Rule: "confusion", Ecosystem: "npm", Name: "pkg-0"})
+	if got := len(h.queue); got != 3 {
+		t.Fatalf("queued holds after duplicate = %d, want 3", got)
+	}
+
+	// After heldRecordInterval passes, expired entries are pruned so new names fit.
+	now = now.Add(heldRecordInterval)
+	h.Held(meta.HeldNameRecord{Rule: "confusion", Ecosystem: "npm", Name: "pkg-new"})
+	if got := len(h.recorded); got != 1 {
+		t.Fatalf("recorded len after prune = %d, want 1", got)
+	}
+	if got := len(h.queue); got != 4 {
+		t.Fatalf("queued holds after prune = %d, want 4", got)
 	}
 }
