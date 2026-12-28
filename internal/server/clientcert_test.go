@@ -46,6 +46,8 @@ func newCertWorld(t *testing.T, mode string) *certWorld {
 		t.Fatal(err)
 	}
 	w.running = startTLS(t, fakeOptions(cfg, newFakeStore()), w.serverCA)
+	// Until the OSV feed has synced, /readyz is 503 and npm is refused.
+	w.waitReady(t)
 	return w
 }
 
