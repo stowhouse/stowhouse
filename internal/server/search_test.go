@@ -475,7 +475,7 @@ type blockingPutSearch struct {
 	canceled atomic.Bool
 }
 
-func (b *blockingPutSearch) PutSearchEntry(ctx context.Context, e meta.SearchEntry) error {
+func (b *blockingPutSearch) PutSearchEntry(ctx context.Context, _ meta.SearchEntry) error {
 	select {
 	case b.started <- struct{}{}:
 	default:
