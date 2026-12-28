@@ -93,7 +93,7 @@ func (h *Handler) serveFile(w http.ResponseWriter, r *http.Request, rt route) {
 	}
 	defer art.Body.Close()
 	etag := `"` + art.Digest.String() + `"`
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		// The client already holds these bytes: the ETag is their
 		// digest, which the stored artifact was verified against.
 		// Policy has passed above, so a newly refused file still gets
@@ -171,7 +171,7 @@ func (h *Handler) judgeFile(w http.ResponseWriter, r *http.Request, c coord.Coor
 			h.log.ErrorContext(ctx, "pypi: audit decision", "repo", h.repo, "coords", c.String(), "err", err)
 		}
 		format.WriteTextError(w, http.StatusForbidden,
-			fmt.Sprintf("%s==%s (%s) is refused by stowhouse policy rule %s", c.Name, c.Version, name, refusalText(res)))
+			fmt.Sprintf("%s==%s (%s) is refused by stowhouse policy rule %s", c.Name, c.Version, name, format.RefusalText(res)))
 		return res, fres, false
 	}
 	return res, fres, true

@@ -311,17 +311,3 @@ func (h *Handler) auditDecision(ctx context.Context, req audit.Request, res poli
 		h.log.ErrorContext(ctx, "apt: audit decision", "repo", h.repo, "coords", res.Coordinates.String(), "err", err)
 	}
 }
-
-// etagMatches implements If-None-Match's weak comparison against tag.
-func etagMatches(header, tag string) bool {
-	if header == "" {
-		return false
-	}
-	for t := range strings.SplitSeq(header, ",") {
-		t = strings.TrimSpace(t)
-		if t == "*" || strings.TrimPrefix(t, "W/") == tag {
-			return true
-		}
-	}
-	return false
-}

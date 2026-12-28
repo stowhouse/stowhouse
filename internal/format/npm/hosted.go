@@ -447,7 +447,7 @@ func (h *HostedHandler) servePackument(w http.ResponseWriter, r *http.Request, n
 	} else {
 		hdr.Set("Content-Type", contentTypeJSON)
 	}
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -522,7 +522,7 @@ func (h *HostedHandler) serveTarball(w http.ResponseWriter, r *http.Request, nam
 			h.p.log.ErrorContext(ctx, "npm: audit decision", "repo", h.p.repo, "coords", c.String(), "err", err)
 		}
 		format.WriteJSONError(w, http.StatusForbidden,
-			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", name, ver, refusalText(res)))
+			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", name, ver, format.RefusalText(res)))
 		return
 	}
 	hdr := w.Header()

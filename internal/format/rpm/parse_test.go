@@ -12,6 +12,7 @@ import (
 
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/decompress"
+	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/policy"
 )
 
@@ -331,10 +332,10 @@ func TestHelpers(t *testing.T) {
 			t.Errorf("contentType(%s) = %s", p, got)
 		}
 	}
-	if refusalText(policy.Result{Verdict: policy.Deny, Reason: "r"}) != "deny: r" {
+	if format.RefusalText(policy.Result{Verdict: policy.Deny, Reason: "r"}) != "deny: r" {
 		t.Error("refusalText without a rule")
 	}
-	if etagMatches("", `"a"`) || !etagMatches(`W/"a", "b"`, `"a"`) || !etagMatches("*", `"a"`) {
+	if format.ETagMatches("", `"a"`) || !format.ETagMatches(`W/"a", "b"`, `"a"`) || !format.ETagMatches("*", `"a"`) {
 		t.Error("etagMatches")
 	}
 	if (entry{name: "a@b", ver: "1", rel: "1", arch: "x", href: "a.rpm", digest: blob.Sum(nil)}).valid() {

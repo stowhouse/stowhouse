@@ -359,7 +359,7 @@ func writeMetadata(w http.ResponseWriter, r *http.Request, algo string, body []b
 	hdr.Set("ETag", tag)
 	hdr.Set("Content-Type", contentType)
 	format.Sandbox(hdr)
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -470,7 +470,7 @@ func allRefusedMessage(what string, versions []string, refused map[string]policy
 		if n == maxRefusalExamples {
 			break
 		}
-		fmt.Fprintf(&b, "; %s:%s refused by %s", what, ver, refusalText(refused[ver]))
+		fmt.Fprintf(&b, "; %s:%s refused by %s", what, ver, format.RefusalText(refused[ver]))
 		n++
 	}
 	if more := len(versions) - n; more > 0 {

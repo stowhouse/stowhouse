@@ -315,16 +315,8 @@ func headerText(s string) string {
 	}, strings.ReplaceAll(s, "\n", " "))
 }
 
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
-
 func refusedMessage(c coord.Coordinates, res policy.Result) string {
-	return c.Name + " " + c.Version + " is refused by stowhouse policy rule " + refusalText(res)
+	return c.Name + " " + c.Version + " is refused by stowhouse policy rule " + format.RefusalText(res)
 }
 
 // maxRefusalExamples is how many refused versions the answer for a package
@@ -340,7 +332,7 @@ func allRefusedMessage(id string, versions []*release, refused map[string]policy
 	// The newest first: they are what a client was after.
 	for i := len(versions) - 1; i >= 0 && n < maxRefusalExamples; i-- {
 		if res, ok := refused[versions[i].key]; ok {
-			b.WriteString("; " + versions[i].key + ": " + refusalText(res))
+			b.WriteString("; " + versions[i].key + ": " + format.RefusalText(res))
 			n++
 		}
 	}

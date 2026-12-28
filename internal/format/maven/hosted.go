@@ -733,7 +733,7 @@ func (h *HostedHandler) serveFile(w http.ResponseWriter, r *http.Request, rt rou
 	}
 	tag := `"` + f.Digest.Hex() + `"`
 	hdr.Set("ETag", tag)
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		h.deps.Touch(h.repo, c)
 		w.WriteHeader(http.StatusNotModified)
 		return

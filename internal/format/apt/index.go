@@ -95,7 +95,7 @@ func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, rt route) {
 	} else {
 		hdr.Set("Cache-Control", "no-cache")
 	}
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

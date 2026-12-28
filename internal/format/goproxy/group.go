@@ -177,7 +177,7 @@ func (h *GroupHandler) serveList(w http.ResponseWriter, r *http.Request, rt rout
 	hdr.Set("ETag", tag)
 	hdr.Set("Content-Type", "text/plain; charset=utf-8")
 	hdr.Set("X-Content-Type-Options", "nosniff")
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

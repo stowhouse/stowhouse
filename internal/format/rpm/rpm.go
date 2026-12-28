@@ -338,14 +338,3 @@ func validRelPath(p string) bool {
 	}
 	return true
 }
-
-// etagMatches implements If-None-Match's weak comparison against tag.
-func etagMatches(header, tag string) bool {
-	for t := range strings.SplitSeq(header, ",") {
-		t = strings.TrimSpace(t)
-		if t == "*" || strings.TrimPrefix(t, "W/") == tag {
-			return true
-		}
-	}
-	return false
-}

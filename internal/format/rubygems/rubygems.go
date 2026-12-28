@@ -290,16 +290,8 @@ func notServed(w http.ResponseWriter) {
 	format.WriteTextError(w, http.StatusNotFound, "not found: this repository serves the compact index (versions, info/<gem>, names), gems/<file>.gem and what else gem reads of a repository")
 }
 
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
-
 func refusedMessage(g gemRef, res policy.Result) string {
-	return "gem " + g.full() + " is refused by stowhouse policy rule " + refusalText(res)
+	return "gem " + g.full() + " is refused by stowhouse policy rule " + format.RefusalText(res)
 }
 
 // orderMembers returns a group's members as they are asked: every one that

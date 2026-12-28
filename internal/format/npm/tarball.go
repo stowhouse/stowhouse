@@ -86,7 +86,7 @@ func (h *Handler) serveTarball(w http.ResponseWriter, r *http.Request, name, fil
 			h.log.ErrorContext(ctx, "npm: audit decision", "repo", h.repo, "coords", c.String(), "err", err)
 		}
 		format.WriteJSONError(w, http.StatusForbidden,
-			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", name, ver, refusalText(res)))
+			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", name, ver, format.RefusalText(res)))
 		return
 	}
 
@@ -112,7 +112,7 @@ func (h *Handler) serveTarball(w http.ResponseWriter, r *http.Request, name, fil
 	}
 	defer art.Body.Close()
 	etag := `"` + art.Digest.String() + `"`
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		// The client already holds these bytes: the ETag is their
 		// digest, which the stored artifact was verified against.
 		// Policy has passed above, so a newly refused version still

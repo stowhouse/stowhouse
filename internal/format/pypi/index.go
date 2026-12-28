@@ -109,7 +109,7 @@ func (h *Handler) writePage(w http.ResponseWriter, r *http.Request, project, med
 	format.SetDryRunCount(hdr, len(wouldRefuse))
 	hdr.Set("ETag", etag)
 	setPageType(hdr, media)
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -186,7 +186,7 @@ func (h *Handler) evaluate(ctx context.Context, r *http.Request, project string,
 		}
 		markWould(key, res)
 		if res.Refused() {
-			refused[key] = refusalText(res)
+			refused[key] = format.RefusalText(res)
 			continue
 		}
 		files := s.releases[key].files
@@ -204,7 +204,7 @@ func (h *Handler) evaluate(ctx context.Context, r *http.Request, project string,
 			if fres.Refused() {
 				refusedFiles[f.name] = true
 				if firstRefusal == "" {
-					firstRefusal = refusalText(fres)
+					firstRefusal = format.RefusalText(fres)
 				}
 			}
 		}
@@ -264,14 +264,6 @@ func publishTimes(releases map[string]*release) policy.Provider {
 	})
 }
 
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
-
 // allRefusedMessage explains a 403 for a project with no allowed version,
 // listing the first few refusals in document order.
 func allRefusedMessage(project string, keys []string, refused map[string]string) string {
@@ -318,18 +310,4 @@ func pageETag(doc *upstream.Document, media, base string, refused, refusedFiles,
 		h.Write([]byte{1})
 	}
 	return `"` + hex.EncodeToString(h.Sum(nil)[:16]) + `"`
-}
-
-// etagMatches implements If-None-Match's weak comparison against etag.
-func etagMatches(header, etag string) bool {
-	if header == "" {
-		return false
-	}
-	for t := range strings.SplitSeq(header, ",") {
-		t = strings.TrimSpace(t)
-		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
-			return true
-		}
-	}
-	return false
 }

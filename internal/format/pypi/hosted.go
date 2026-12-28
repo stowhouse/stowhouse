@@ -478,7 +478,7 @@ func (h *HostedHandler) serveFile(w http.ResponseWriter, r *http.Request, rt rou
 	// Retention keys a hosted version by its stored (canonical) version,
 	// not by the coordinates policy judges ("1" for a 1.0.0 file).
 	unit := coords(f.Name, f.Version)
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		h.deps.Touch(h.repo, unit)
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -536,7 +536,7 @@ func (h *HostedHandler) judged(w http.ResponseWriter, r *http.Request, c coord.C
 			h.log.ErrorContext(ctx, "pypi: audit decision", "repo", h.repo, "coords", c.String(), "err", err)
 		}
 		format.WriteTextError(w, http.StatusForbidden,
-			fmt.Sprintf("%s==%s (%s) is refused by stowhouse policy rule %s", c.Name, f.Version, name, refusalText(res)))
+			fmt.Sprintf("%s==%s (%s) is refused by stowhouse policy rule %s", c.Name, f.Version, name, format.RefusalText(res)))
 		return res, false
 	}
 	return res, true

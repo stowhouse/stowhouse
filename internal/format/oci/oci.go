@@ -273,7 +273,7 @@ func (h *Handler) manifest(w http.ResponseWriter, r *http.Request, rt Route) {
 		format.SetDryRunRules(hdr, res.DryRunFindings)
 	}
 	contentHeaders(hdr, d, m.MediaType, m.Size)
-	if noneMatch(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
 		h.deps.Touch(h.repo, c)
 		hdr.Del("Content-Length")
 		w.WriteHeader(http.StatusNotModified)
@@ -298,7 +298,7 @@ func (h *Handler) judge(w http.ResponseWriter, r *http.Request, name string, m m
 			h.log.ErrorContext(ctx, "oci: audit decision", "repo", h.repo, "coords", c.String(), "err", err)
 		}
 		WriteError(w, http.StatusForbidden, CodeDenied,
-			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", name, m.Digest, refusalText(res)))
+			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", name, m.Digest, format.RefusalText(res)))
 		return policy.Result{}, false
 	}
 	return res, true
@@ -334,7 +334,7 @@ func (h *Handler) blob(w http.ResponseWriter, r *http.Request, rt Route) {
 	hdr := w.Header()
 	contentHeaders(hdr, d, "application/octet-stream", info.Size)
 	hdr.Set("Accept-Ranges", "bytes")
-	if noneMatch(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
 		hdr.Del("Content-Length")
 		w.WriteHeader(http.StatusNotModified)
 		return
@@ -497,25 +497,6 @@ func manifestSuffix(ref string) string {
 		return "@" + ref
 	}
 	return ":" + ref
-}
-
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
-
-// noneMatch reports whether an If-None-Match header value matches etag.
-func noneMatch(header, etag string) bool {
-	for v := range strings.SplitSeq(header, ",") {
-		v = strings.TrimPrefix(strings.TrimSpace(v), "W/")
-		if v == "*" || v == etag {
-			return true
-		}
-	}
-	return false
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

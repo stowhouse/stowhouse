@@ -224,7 +224,7 @@ func allRefusedMessage(crate string, x *index, refused map[string]policy.Result)
 		if n == maxRefusalExamples {
 			break
 		}
-		fmt.Fprintf(&b, "; %s@%s refused by %s", e.name, e.vers, refusalText(refused[e.vers]))
+		fmt.Fprintf(&b, "; %s@%s refused by %s", e.name, e.vers, format.RefusalText(refused[e.vers]))
 		n++
 	}
 	if more := len(x.entries) - n; more > 0 {

@@ -198,7 +198,7 @@ func (h *ProxyHandler) serve(w http.ResponseWriter, r *http.Request, name string
 		format.WriteTextError(w, http.StatusPreconditionFailed, "precondition failed: "+name+" is not the content If-Match names")
 		return
 	}
-	if noneMatch(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		// A client revalidating its copy still uses the file.
 		h.deps.Touch(h.repo, cached)
 		w.WriteHeader(http.StatusNotModified)
