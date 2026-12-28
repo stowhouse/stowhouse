@@ -57,13 +57,12 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- end }}
-    {{- if without (include "stowhouse.blobTypes" . | fromJsonArray) "fs" "" }}
+    {{- if and (without (include "stowhouse.blobTypes" . | fromJsonArray) "fs" "") (or $np.egress.s3.cidrs $np.egress.s3.to) }}
     - ports:
         {{- range $np.egress.s3.ports }}
         - port: {{ . }}
           protocol: TCP
         {{- end }}
-      {{- if or $np.egress.s3.cidrs $np.egress.s3.to }}
       to:
         {{- range $np.egress.s3.cidrs }}
         - ipBlock:
@@ -72,7 +71,6 @@ spec:
         {{- with $np.egress.s3.to }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- end }}
     {{- end }}
     {{- with (include "stowhouse.upstreamPeers" . | fromJsonArray) }}
     - ports:

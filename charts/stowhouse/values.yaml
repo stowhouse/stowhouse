@@ -554,14 +554,13 @@ networkPolicy:
       namespace: kube-system
       podLabels:
         k8s-app: kube-dns
-    # Postgres and S3: list CIDRs (ipBlock) and/or NetworkPolicyPeer
-    # entries (an in-cluster database or MinIO). With both empty the port
-    # is allowed to any destination. s3 is the object store of any type:
-    # Azure Blob Storage and Google Cloud Storage too.
+    # Without CIDRs or peers, PostgreSQL is allowed to any destination.
     postgres:
       cidrs: []
       to: []
       port: 5432
+    # Optional dedicated object-store egress for S3, Azure and GCS.
+    # With neither CIDRs nor peers, the upstream policy governs public HTTPS.
     s3:
       cidrs: []
       to: []
