@@ -253,11 +253,8 @@ func TestProductionNetworkPolicyWithUI(t *testing.T) {
 	checkEgressScoped(t, np)
 }
 
-// The chart default renders the policy: ingress to the HTTP port from any
-// source, egress to DNS, PostgreSQL and S3 on their ports, and the upstreams
-// on 443 outside private, link-local and cloud-metadata ranges. The default
-// has no Postgres or S3 destination to name, so those two rules allow their
-// port to any destination until the values scope them.
+// The default policy allows DNS, PostgreSQL and public upstream HTTPS.
+// Object storage adds a dedicated rule only when destinations are configured.
 func TestNetworkPolicyDefault(t *testing.T) {
 	t.Parallel()
 	np := onePolicy(t)
@@ -272,7 +269,6 @@ func TestNetworkPolicyDefault(t *testing.T) {
 	wantEgress := []summary{
 		{ports: []string{"53/UDP", "53/TCP"}, peers: []string{dnsPeer}},
 		{ports: []string{"5432/TCP"}},
-		{ports: []string{"443/TCP"}},
 		{ports: []string{"443/TCP"}, peers: []string{upstreamV4, upstreamV6}},
 	}
 	if got := summarize(np.Spec.Egress, false); !equalSummaries(got, wantEgress) {

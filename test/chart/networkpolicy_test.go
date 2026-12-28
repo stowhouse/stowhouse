@@ -30,14 +30,11 @@ import (
 // validation does (the ipBlock checks in k8s.io/kubernetes/pkg/apis/
 // networking/validation), so a manifest the cluster would refuse fails here.
 
-// Ports of the egress rules the chart renders. The default config has an S3
-// blob store, so S3 and Postgres are rendered, and with no cidrs or peers
-// each allows its port to any destination. The test moves the upstream rule
-// to upstreamPort to tell it apart from S3's 443.
+// Ports of the default egress rules. Move upstream away from 443 so
+// an unexpected object-store rule is visible.
 const (
 	dnsPort      = 53
 	postgresPort = 5432
-	s3Port       = 443
 	upstreamPort = 8443
 )
 
@@ -233,7 +230,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 	tests := []struct {
 		name     string
 		upstream map[string]any
-		// wantRules is the number of egress rules: DNS, Postgres and S3,
+		// wantRules is the number of egress rules: DNS and Postgres,
 		// plus the upstream rule unless every cidr is dropped.
 		wantRules int
 		// want is the upstream rule's blocks in order; nil means the
@@ -243,7 +240,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 		{
 			name:      "defaults put each family's exceptions under its own cidr",
 			upstream:  nil,
-			wantRules: 4,
+			wantRules: 3,
 			want: []block{
 				{"0.0.0.0/0", []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"}},
 				{"::/0", []string{"fc00::/7", "fe80::/10"}},
@@ -252,7 +249,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 		{
 			name:      "narrow IPv4 cidr drops the exceptions it does not contain",
 			upstream:  map[string]any{"cidrs": []string{"203.0.113.0/24"}, "except": defaultExcept},
-			wantRules: 4,
+			wantRules: 3,
 			want:      []block{{"203.0.113.0/24", nil}},
 		},
 		{
@@ -261,7 +258,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 				"cidrs":  []string{"198.51.100.0/24"},
 				"except": []string{"198.51.100.128/25", "10.0.0.0/8"},
 			},
-			wantRules: 4,
+			wantRules: 3,
 			want:      []block{{"198.51.100.0/24", []string{"198.51.100.128/25"}}},
 		},
 		{
@@ -270,7 +267,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 				"cidrs":  []string{"198.51.100.0/24", "2001:db8::/32"},
 				"except": []string{"198.51.100.128/25", "2001:db8:1::/48", "10.0.0.0/8", "fc00::/7"},
 			},
-			wantRules: 4,
+			wantRules: 3,
 			want: []block{
 				{"198.51.100.0/24", []string{"198.51.100.128/25"}},
 				{"2001:db8::/32", []string{"2001:db8:1::/48"}},
@@ -282,7 +279,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 				"cidrs":  []string{"10.1.0.0/16", "203.0.113.0/24"},
 				"except": []string{"10.0.0.0/8"},
 			},
-			wantRules: 4,
+			wantRules: 3,
 			want:      []block{{"203.0.113.0/24", nil}},
 		},
 		{
@@ -291,7 +288,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 				"cidrs":  []string{"10.0.0.0/8", "203.0.113.0/24"},
 				"except": []string{"10.0.0.0/8"},
 			},
-			wantRules: 4,
+			wantRules: 3,
 			want:      []block{{"203.0.113.0/24", nil}},
 		},
 		{
@@ -300,7 +297,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 				"cidrs":  []string{"10.1.0.0/16", "10.0.0.0/8"},
 				"except": []string{"10.0.0.0/8"},
 			},
-			wantRules: 3,
+			wantRules: 2,
 			want:      nil,
 		},
 		{
@@ -308,7 +305,7 @@ func TestNetworkPolicyUpstreamIPBlocks(t *testing.T) {
 			upstream: map[string]any{
 				"except": []string{"10.0.0.0/8", "10.0.0.0/8", "fc00::/7", "fc00::/7", "10.0.0.0/8"},
 			},
-			wantRules: 4,
+			wantRules: 3,
 			want: []block{
 				{"0.0.0.0/0", []string{"10.0.0.0/8"}},
 				{"::/0", []string{"fc00::/7"}},
@@ -396,16 +393,15 @@ func TestNetworkPolicyInvalidUpstreamValues(t *testing.T) {
 }
 
 // checkRules asserts the rule count; that a rule with no "to" (any
-// destination) is only the Postgres or S3 one, which have no cidrs or peers
-// configured, and that those two are exactly that; and that every ipBlock of
-// every egress rule passes the API server's validation.
+// destination) is only the Postgres rule, which has no cidrs or peers
+// configured; and that every ipBlock passes the API server's validation.
 func checkRules(t *testing.T, rules []egressRule, want int) {
 	t.Helper()
 	if len(rules) != want {
 		t.Errorf("rendered %d egress rules, want %d", len(rules), want)
 	}
 	for i, r := range rules {
-		allowAll := r.firstPort() == postgresPort || r.firstPort() == s3Port
+		allowAll := r.firstPort() == postgresPort
 		if len(r.To) == 0 && !allowAll {
 			t.Errorf("egress rule %d (port %d) has no to, which allows any destination", i, r.firstPort())
 		}
@@ -421,7 +417,7 @@ func checkRules(t *testing.T, rules []egressRule, want int) {
 			}
 		}
 	}
-	for _, port := range []int{dnsPort, postgresPort, s3Port} {
+	for _, port := range []int{dnsPort, postgresPort} {
 		if ruleByPort(rules, port) == nil {
 			t.Errorf("no egress rule on port %d", port)
 		}

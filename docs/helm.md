@@ -362,9 +362,9 @@ config:
 
 - **IRSA (`web-identity`).** The annotation above is all the chart needs;
   the EKS webhook adds the token volume and the `AWS_ROLE_ARN` and
-  `AWS_WEB_IDENTITY_TOKEN_FILE` variables. The NetworkPolicy's S3 rule
-  already allows STS on port 443 unless `egress.s3.cidrs` or `egress.s3.to`
-  narrow it; then add the STS addresses (or its VPC endpoint) there.
+  `AWS_WEB_IDENTITY_TOKEN_FILE` variables. The default upstream policy allows public STS over HTTPS.
+  For private STS endpoints, or when upstream egress is restricted, allow
+  the STS endpoint explicitly in `networkPolicy.egress.extra`.
 - **Pod Identity (`pod-identity`).** Create the pod identity association
   for the release's service account. With the NetworkPolicy on, allow the
   agent in `networkPolicy.egress.extra`:
@@ -1044,8 +1044,8 @@ configuration, token files, mounted secrets or the blob store. The
 default (since chart 0.8.0): stowhouse parses untrusted package metadata
 and archives and fetches from the internet, so the pods get only the
 destinations they need unless you opt out. The defaults cannot name your
-database or object store, so the Postgres and S3 rules allow their ports
-to any destination until you scope them;
+database, so the Postgres rule allows port 5432 to any destination until
+you scope it.
 [`examples/production.yaml`](../charts/stowhouse/examples/production.yaml)
 scopes every destination ("Production posture" below). The release notes
 warn when the policy is off. The policy:
@@ -1060,7 +1060,10 @@ warn when the policy is off. The policy:
   another, unless blobs are on a filesystem (`egress.s3`, port 443); and the upstreams on port 443 to
   `egress.upstream.cidrs` (default the whole internet, minus private,
   link-local and cloud-metadata ranges). With no `cidrs` and no `to`, the
-  Postgres or S3 rule allows the port to any destination.
+  Postgres rule allows the port to any destination. The dedicated object-store
+  rule is omitted. Public HTTPS endpoints use the upstream rule by default.
+  Set `egress.s3.cidrs` or `egress.s3.to` for endpoints outside that rule,
+  including private endpoints and stores on custom ports.
   Each `egress.upstream.except` entry is placed under every `cidrs` block
   of the same address family that strictly contains it (host bits are
   ignored, the value is emitted as written, duplicates once) and left out
@@ -1213,9 +1216,8 @@ stronger isolation is a separate scanner workload with its own policy
 
 Start from the `networkPolicy` block of `examples/production.yaml` and give
 each destination its narrowest form. With the policy on, anything not
-listed is denied, including the Postgres and S3 rules' fallback: a rule
-with no `cidrs` and no `to` allows its port to *every* destination, so
-always set one of them in production.
+listed is denied. Set PostgreSQL CIDRs or peers in production to replace
+the default rule that allows its port to every destination.
 
 ```yaml
 networkPolicy:
