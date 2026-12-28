@@ -23,8 +23,6 @@ linters:
     - unparam
     - usestdlibvars
     - wastedassign
-  settings:
-    goimports: {}
   exclusions:
     generated: lax
     presets:

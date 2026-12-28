@@ -4,6 +4,9 @@
 coverage.out
 openwiki/.run.json
 .claude/settings.local.json
+.claude/.cc-writes/
+.claude/worktrees/
+**/.claude/.cc-writes/
 
 # Go scratch space for the release job (.github/workflows/release.yml)
 /.tmp/
