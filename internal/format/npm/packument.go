@@ -96,7 +96,7 @@ func (h *Handler) servePackument(w http.ResponseWriter, r *http.Request, name st
 	} else {
 		hdr.Set("Content-Type", contentTypeJSON)
 	}
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -198,7 +198,7 @@ func (h *Handler) evaluateAll(ctx context.Context, r *http.Request, name string,
 	dryRun := h.deps.Policy.DryRun()
 	for _, res := range results {
 		if res.Refused() {
-			refused[res.Coordinates.Version] = refusalText(res)
+			refused[res.Coordinates.Version] = format.RefusalText(res)
 		}
 		if dryRun && res.WouldRefuse() {
 			if wouldRefuse == nil {
@@ -255,14 +255,6 @@ func distHint(d dist) policy.AttestationHint {
 		return policy.AttestationPresent
 	}
 	return policy.AttestationNone
-}
-
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
 }
 
 // allRefusedMessage explains a 403 for a package with no allowed version,
@@ -340,18 +332,4 @@ func writeSet(w io.Writer, set map[string]bool) {
 		_, _ = io.WriteString(w, k)
 		_, _ = w.Write([]byte{0})
 	}
-}
-
-// etagMatches implements If-None-Match's weak comparison against etag.
-func etagMatches(header, etag string) bool {
-	if header == "" {
-		return false
-	}
-	for t := range strings.SplitSeq(header, ",") {
-		t = strings.TrimSpace(t)
-		if t == "*" || strings.TrimPrefix(t, "W/") == etag {
-			return true
-		}
-	}
-	return false
 }

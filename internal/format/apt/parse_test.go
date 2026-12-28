@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/blob"
+	"github.com/stowhouse/stowhouse/internal/format"
 )
 
 const (
@@ -432,8 +433,8 @@ func TestPackagesDirs(t *testing.T) {
 
 func TestEtagMatches(t *testing.T) {
 	for h, want := range map[string]bool{"": false, `"a"`: true, `W/"a"`: true, `"b", "a"`: true, "*": true, `"b"`: false} {
-		if got := etagMatches(h, `"a"`); got != want {
-			t.Errorf("etagMatches(%q) = %v", h, got)
+		if got := format.ETagMatches(h, `"a"`); got != want {
+			t.Errorf("format.ETagMatches(%q) = %v", h, got)
 		}
 	}
 	if indexContentType("x/Packages.zst") != "application/zstd" || indexContentType("x/Contents.lz4") != "application/x-lz4" ||

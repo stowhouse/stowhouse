@@ -363,7 +363,7 @@ func (h *ProxyHandler) manifest(w http.ResponseWriter, r *http.Request, rt Route
 		format.SetDryRunRules(hdr, res.DryRunFindings)
 	}
 	contentHeaders(hdr, f.d, m.MediaType, int64(len(f.body)))
-	if noneMatch(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
 		// A client revalidating a manifest it holds still uses the image.
 		h.deps.Touch(h.repo, c)
 		hdr.Del("Content-Length")
@@ -405,7 +405,7 @@ func (h *ProxyHandler) judge(w http.ResponseWriter, r *http.Request, clientName,
 			h.log.ErrorContext(ctx, "oci: audit decision", "repo", h.repo, "coords", c.String(), "err", err)
 		}
 		WriteError(w, http.StatusForbidden, CodeDenied,
-			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", clientName, f.d, refusalText(res)))
+			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", clientName, f.d, format.RefusalText(res)))
 		return policy.Result{}, false
 	}
 	return res, true
@@ -728,7 +728,7 @@ func (h *ProxyHandler) blob(w http.ResponseWriter, r *http.Request, rt Route) {
 	hdr := w.Header()
 	contentHeaders(hdr, d, "application/octet-stream", art.Size)
 	hdr.Set("Accept-Ranges", "bytes")
-	if noneMatch(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
 		hdr.Del("Content-Length")
 		w.WriteHeader(http.StatusNotModified)
 		return

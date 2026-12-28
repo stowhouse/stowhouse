@@ -213,16 +213,8 @@ func contextPath(baseURL, repo string) string {
 	return p + strings.TrimSuffix(format.MountPath(repo), "/")
 }
 
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
-
 func refusedMessage(c chartRef, res policy.Result) string {
-	return "chart " + c.name + " " + c.version + " is refused by stowhouse policy rule " + refusalText(res)
+	return "chart " + c.name + " " + c.version + " is refused by stowhouse policy rule " + format.RefusalText(res)
 }
 
 // slot keeps the value of the last key it was asked for. A load holds the

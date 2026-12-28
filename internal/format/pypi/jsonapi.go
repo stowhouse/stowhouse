@@ -520,7 +520,7 @@ func (d *jsonDocument) serve(w http.ResponseWriter, r *http.Request, flags int) 
 	hdr.Set("ETag", etag)
 	hdr.Set("Content-Type", mediaJSONAPI)
 	hdr.Set("X-Content-Type-Options", "nosniff")
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return nil
 	}

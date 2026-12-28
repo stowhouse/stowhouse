@@ -301,16 +301,8 @@ func notServed(w http.ResponseWriter) {
 	format.WriteTextError(w, http.StatusNotFound, "not found: this repository serves <subdir>/"+repodataFile+", <subdir>/"+repodataFile+zstSuffix+" and the packages they list")
 }
 
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
-
 func refusedMessage(p packageRef, res policy.Result) string {
-	return "conda package " + p.path() + " is refused by stowhouse policy rule " + refusalText(res)
+	return "conda package " + p.path() + " is refused by stowhouse policy rule " + format.RefusalText(res)
 }
 
 // licences is a record's licence as policy and the licence report take it.

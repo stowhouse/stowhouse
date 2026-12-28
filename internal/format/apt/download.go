@@ -122,7 +122,7 @@ func (h *Handler) servePool(w http.ResponseWriter, r *http.Request, rt route) {
 	if refusal != nil {
 		h.auditDecision(ctx, req, *refusal)
 		format.WriteTextError(w, http.StatusForbidden, fmt.Sprintf("%s %s is refused by stowhouse policy rule %s",
-			refusal.Coordinates.Name, refusal.Coordinates.Version, refusalText(*refusal)))
+			refusal.Coordinates.Name, refusal.Coordinates.Version, format.RefusalText(*refusal)))
 		return
 	}
 	art, err := h.deps.Upstream.Artifact(ctx, upstream.ArtifactRequest{
@@ -305,14 +305,6 @@ func debCacheName(file string, e debEntry) string {
 // debCachePrefix starts the debCacheName of every content of the pool
 // path file.
 func debCachePrefix(file string) string { return file + "#sha256=" }
-
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
 
 // debFailed answers a failed pool file fetch. Bytes that did not match
 // the index stanza are audited as a refusal by IntegrityRule.

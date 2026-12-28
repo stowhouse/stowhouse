@@ -274,7 +274,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, p Path) {
 	hdr := w.Header()
 	checksumHeaders(hdr, f)
 	hdr.Set("Last-Modified", f.CreatedAt.UTC().Format(http.TimeFormat))
-	if noneMatch(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), hdr.Get("ETag")) {
 		// A client revalidating its copy still uses the file.
 		h.deps.Touch(h.repo, coords(f.Path))
 		w.WriteHeader(http.StatusNotModified)
@@ -507,17 +507,6 @@ func fileHeaders(hdr http.Header, f meta.HostedFile) {
 	hdr.Set("Content-Type", ct)
 	hdr.Set("Content-Length", strconv.FormatInt(f.Size, 10))
 	format.Sandbox(hdr)
-}
-
-// noneMatch reports whether an If-None-Match header value matches etag.
-func noneMatch(header, etag string) bool {
-	for v := range strings.SplitSeq(header, ",") {
-		v = strings.TrimPrefix(strings.TrimSpace(v), "W/")
-		if v == "*" || v == etag {
-			return true
-		}
-	}
-	return false
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -182,7 +182,7 @@ func (h *GroupHandler) serveProject(w http.ResponseWriter, r *http.Request, proj
 	h.g.SetMetadataCaching(hdr)
 	hdr.Set("ETag", etag)
 	setPageType(hdr, media)
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

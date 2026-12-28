@@ -349,7 +349,7 @@ func (h *Handler) allowed(w http.ResponseWriter, r *http.Request, c coord.Coordi
 			h.log.ErrorContext(ctx, "npm: audit decision", "repo", h.repo, "coords", c.String(), "err", err)
 		}
 		format.WriteJSONError(w, http.StatusForbidden,
-			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", c.Name, c.Version, refusalText(res)))
+			fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", c.Name, c.Version, format.RefusalText(res)))
 		return false
 	}
 	return true

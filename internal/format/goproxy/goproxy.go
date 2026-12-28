@@ -219,17 +219,9 @@ func (h *Handler) auditPage(ctx context.Context, req audit.Request, res policy.R
 	}
 }
 
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
-}
-
 // refusedMessage is the body of a 403 for a refused module version.
 func refusedMessage(mod, ver string, res policy.Result) string {
-	return fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", mod, ver, refusalText(res))
+	return fmt.Sprintf("%s@%s is refused by stowhouse policy rule %s", mod, ver, format.RefusalText(res))
 }
 
 // etag is a strong validator over parts, which together determine every
@@ -241,20 +233,6 @@ func etag(parts ...string) string {
 		h.Write([]byte{0})
 	}
 	return `"` + hex.EncodeToString(h.Sum(nil)[:16]) + `"`
-}
-
-// etagMatches implements If-None-Match's weak comparison against tag.
-func etagMatches(header, tag string) bool {
-	if header == "" {
-		return false
-	}
-	for t := range strings.SplitSeq(header, ",") {
-		t = strings.TrimSpace(t)
-		if t == "*" || strings.TrimPrefix(t, "W/") == tag {
-			return true
-		}
-	}
-	return false
 }
 
 // readDocument reads a cached upstream document whole; its size is already

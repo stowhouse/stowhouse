@@ -280,7 +280,7 @@ func (h *GroupHandler) writePackument(w http.ResponseWriter, r *http.Request, m 
 	} else {
 		hdr.Set("Content-Type", contentTypeJSON)
 	}
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

@@ -278,7 +278,7 @@ func (h *Handler) serveLatest(w http.ResponseWriter, r *http.Request, rt route) 
 	if alt == "" {
 		format.WriteTextError(w, http.StatusNotFound, fmt.Sprintf(
 			"%s: the upstream latest version %s is refused by stowhouse policy rule %s, and no other listed version is allowed",
-			what, inf.Version, refusalText(res)))
+			what, inf.Version, format.RefusalText(res)))
 		return
 	}
 	escAlt, err := module.EscapeVersion(alt)
@@ -324,7 +324,7 @@ func (h *Handler) writeMetadata(w http.ResponseWriter, r *http.Request, contentT
 	hdr.Set("ETag", tag)
 	hdr.Set("Content-Type", contentType)
 	hdr.Set("X-Content-Type-Options", "nosniff")
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

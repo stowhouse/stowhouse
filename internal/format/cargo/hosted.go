@@ -346,7 +346,7 @@ func hostedAllRefused(name string, versions []meta.HostedVersion, refused map[st
 		if i == maxRefusalExamples {
 			break
 		}
-		fmt.Fprintf(&b, "; %s: %s", v.Version, refusalText(refused[v.Version]))
+		fmt.Fprintf(&b, "; %s: %s", v.Version, format.RefusalText(refused[v.Version]))
 	}
 	return b.String()
 }

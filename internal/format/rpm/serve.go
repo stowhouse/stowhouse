@@ -154,7 +154,7 @@ func (h *site) serveFiltered(w http.ResponseWriter, r *http.Request, f *filtered
 	hdr := w.Header()
 	hdr.Set("ETag", tag)
 	hdr.Set("Cache-Control", immutableCaching)
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -220,7 +220,7 @@ func (h *site) serveData(w http.ResponseWriter, r *http.Request, d dataRef) {
 	} else {
 		hdr.Set("Cache-Control", "no-cache")
 	}
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
@@ -419,7 +419,7 @@ func (h *site) servePackageFile(w http.ResponseWriter, r *http.Request, e entry,
 	req := format.AuditRequest(r, h.repo, h.deps.TrustedProxies)
 	if res.Refused() {
 		h.auditDecision(ctx, req, res)
-		format.WriteTextError(w, http.StatusForbidden, fmt.Sprintf("%s %s is refused by stowhouse policy rule %s", e.name, c.Version, refusalText(res)))
+		format.WriteTextError(w, http.StatusForbidden, fmt.Sprintf("%s %s is refused by stowhouse policy rule %s", e.name, c.Version, format.RefusalText(res)))
 		return
 	}
 	art, err := h.deps.Upstream.Artifact(ctx, upstream.ArtifactRequest{
@@ -457,14 +457,6 @@ func (h *site) servePackageFile(w http.ResponseWriter, r *http.Request, e entry,
 	if err != nil {
 		h.log.ErrorContext(ctx, "rpm: audit serve", "repo", h.repo, "coords", c.String(), "err", err)
 	}
-}
-
-// refusalText is a refusal as shown to a client: "<rule>: <reason>".
-func refusalText(res policy.Result) string {
-	if res.Rule == "" {
-		return string(res.Verdict) + ": " + res.Reason
-	}
-	return res.Rule + ": " + res.Reason
 }
 
 // rpmFailed answers a failed .rpm fetch. Bytes that did not match the

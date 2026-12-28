@@ -153,7 +153,7 @@ func (h *GroupHandler) write(w http.ResponseWriter, r *http.Request, contentType
 	hdr.Set("ETag", tag)
 	hdr.Set("Content-Type", contentType)
 	hdr.Set("X-Content-Type-Options", "nosniff")
-	if etagMatches(r.Header.Get("If-None-Match"), tag) {
+	if format.ETagMatches(r.Header.Get("If-None-Match"), tag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
