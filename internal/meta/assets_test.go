@@ -525,6 +525,8 @@ func TestPostgresAssetSearchTimeout(t *testing.T) {
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// Nothing holds the next one up, but a busy machine may take 50 ms.
+	pg.searchTimeout = assetSearchTimeout
 	if got, err := pg.SearchAssets(ctx, q); err != nil || len(got) != 0 {
 		t.Errorf("the next search = %v, %v", got, err)
 	}

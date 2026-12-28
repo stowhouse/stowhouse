@@ -349,6 +349,8 @@ func TestPostgresComponentSearchTimeout(t *testing.T) {
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
+	// Nothing holds the next search up, but a busy machine may take 50 ms.
+	pg.componentTimeout = componentSearchTimeout
 	if got, err := pg.ListRepositoryComponents(ctx, f); err != nil || len(got) != 0 {
 		t.Errorf("the next search = %v, %v", got, err)
 	}
