@@ -922,6 +922,10 @@ func (m *Manager) begin(w http.ResponseWriter, r *http.Request, p provider, u me
 // beginWith is begin with more for the reason of the audit event.
 func (m *Manager) beginWith(w http.ResponseWriter, r *http.Request, p provider, u meta.User, role oidc.Role, detail string) bool {
 	ctx := r.Context()
+	// A session the browser already had is ended: the new one has a new ID.
+	if old, err := m.loadSession(r); err == nil {
+		m.dropSession(ctx, old.IDHash, "replaced")
+	}
 	if err := m.startSession(w, r, meta.Session{Subject: p.prefix + u.Subject, Name: u.DisplayName, Email: u.Email,
 		Role: string(role), UserID: u.ID}); err != nil {
 		m.fail(w, r, http.StatusInternalServerError, "sign-in: create session", err)
