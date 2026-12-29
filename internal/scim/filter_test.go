@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestParseFilter(t *testing.T) {
@@ -210,4 +211,88 @@ func FuzzParseFilter(f *testing.F) {
 			t.Fatalf("ParseFilter(%q) = %s, read back as %s", s, out, again)
 		}
 	})
+}
+
+// TestMatchesOrderAndAbsence: the comparisons TestMatches leaves out. Only
+// strings have an order; what a value lacks equals nothing.
+func TestMatchesOrderAndAbsence(t *testing.T) {
+	var v any
+	_ = json.Unmarshal([]byte(`{"value":"m@example.com","display":"","primary":false,"ref":null}`), &v)
+	for _, tc := range []struct {
+		filter string
+		want   bool
+	}{
+		{`value gt "a"`, true},
+		{`value gt "M@EXAMPLE.COM"`, false},
+		{`value ge "M@EXAMPLE.COM"`, true},
+		{`value lt "z"`, true},
+		{`value lt "m@example.com"`, false},
+		{`value le "m@example.com"`, true},
+		{`value le "a"`, false},
+		{`value co "@EXAMPLE."`, true},
+		{`value ew ".COM"`, true},
+		{`value sw "example"`, false},
+		{`value ne "M@example.com"`, false},
+
+		// A boolean has no order and no parts, also written as a string.
+		{`primary eq false`, true},
+		{`primary eq "false"`, true},
+		{`primary ne true`, true},
+		{`primary ne false`, false},
+		{`primary gt true`, false},
+		{`primary lt true`, false},
+		{`primary eq null`, false},
+		// A string is not the boolean it spells.
+		{`value eq true`, false},
+		{`value ne true`, true},
+		{`value gt 1`, false},
+
+		// Present is more than there: not null and not empty.
+		{`value pr`, true},
+		{`primary pr`, true},
+		{`display pr`, false},
+		{`ref pr`, false},
+		{`missing pr`, false},
+		{`ref eq null`, true},
+		{`ref ne null`, false},
+
+		// An attribute the value lacks equals nothing, null included.
+		{`missing eq "x"`, false},
+		{`missing eq null`, false},
+		{`missing ne "x"`, true},
+		{`missing co ""`, false},
+		{`not (missing eq "x")`, true},
+		{`missing eq "x" or value pr`, true},
+		{`missing ne "x" and display pr`, false},
+		// Names compare without case.
+		{`VALUE eq "m@example.com"`, true},
+		{`Primary eq false`, true},
+	} {
+		f, err := ParseFilter(tc.filter)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.filter, err)
+		}
+		if got := matches(f, v); got != tc.want {
+			t.Errorf("matches(%s) = %t, want %t", tc.filter, got, tc.want)
+		}
+	}
+}
+
+// TestFilterErrorShortensWhatItQuotes: a filter is a stranger's text, and an
+// error that quotes it does so in a few bytes of valid UTF-8.
+func TestFilterErrorShortensWhatItQuotes(t *testing.T) {
+	for _, tok := range []string{strings.Repeat("x", 500), strings.Repeat("é", 300), strings.Repeat("x", 19) + "日本語" + strings.Repeat("y", 100), "short"} {
+		_, err := ParseFilter("userName eq " + tok)
+		if !errors.Is(err, errFilter) {
+			t.Fatalf("ParseFilter(userName eq %.10s...) = %v, want errFilter", tok, err)
+		}
+		msg := err.Error()
+		// %q writes half a character as an escape such as \xe6.
+		if len(msg) > 200 || !utf8.ValidString(msg) || strings.Contains(msg, "\ufffd") || strings.Contains(msg, `\x`) {
+			t.Errorf("error of %d bytes for a token of %d: %q", len(msg), len(tok), msg)
+		}
+		if len(tok) <= 20 && !strings.Contains(msg, tok) {
+			t.Errorf("error %q does not name the token %q", msg, tok)
+		}
+	}
 }
