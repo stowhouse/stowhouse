@@ -517,7 +517,7 @@ func (s *Service) CreateProjectRepository(ctx context.Context, actor, key string
 		return Repository{}, err
 	}
 	if delegated {
-		if err := s.checkDelegated(ctx, spec, eff, nil); err != nil {
+		if err := s.checkDelegated(ctx, eff, nil); err != nil {
 			return Repository{}, err
 		}
 	}
@@ -569,7 +569,7 @@ func (s *Service) UpdateProjectRepository(ctx context.Context, actor, key, name 
 	if err != nil {
 		return Repository{}, err
 	}
-	if err := s.checkDelegated(ctx, spec, eff, &before); err != nil {
+	if err := s.checkDelegated(ctx, eff, &before); err != nil {
 		return Repository{}, err
 	}
 	return s.Update(ctx, actor, name, version, spec)
@@ -604,8 +604,10 @@ func (s *Service) delegatedRepository(ctx context.Context, key, name string) err
 }
 
 // guarded returns what of r a project's administrator may not set, as one
-// comparable value: r without everything they may.
+// comparable value: r without everything they may. It leaves out dry_run
+// and anonymous_read, which mayTakeBack compares.
 func guarded(r config.Repository) ([]byte, error) {
+	r.DryRun, r.AnonymousRead = nil, nil
 	r.Name, r.Hosted, r.Group, r.Policy, r.Retention, r.Quota, r.Cache, r.Trash = "", nil, nil, nil, nil, nil, nil, nil
 	u := &r.Upstream
 	u.URL, u.Timeout, u.MetadataTTL, u.MaxStale, u.NegativeTTL = "", 0, 0, 0, 0
@@ -623,7 +625,94 @@ func plain(spec config.Repository) config.Repository {
 			Exclude: u.Exclude, Offline: u.Offline}}
 }
 
-// checkDelegated holds spec, which validated to eff, to what a project's
+// filled returns r with its defaults applied, as validate does, without the
+// checks of its upstream's address and secrets.
+func (s *Service) filled(ctx context.Context, r config.Repository) (config.Repository, error) {
+	rs, err := s.currentRules(ctx)
+	if err != nil {
+		return config.Repository{}, err
+	}
+	if r.Type == config.TypeGroup && s.Enabled() {
+		if rs, err = s.currentMembers(ctx, rs); err != nil {
+			return config.Repository{}, err
+		}
+	}
+	return rs.cfg.MergeRuntimeRepository(r)
+}
+
+// onlyDefaults reports whether the guarded settings of r are the defaults:
+// what they come to when only what a project's administrator may set is given.
+func (s *Service) onlyDefaults(ctx context.Context, r config.Repository) (bool, error) {
+	got, err := guarded(r)
+	if err != nil {
+		return false, fmt.Errorf("admin: %w", err)
+	}
+	base, err := s.filled(ctx, plain(r))
+	if errors.Is(err, config.ErrInvalid) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	want, err := guarded(base)
+	if err != nil {
+		return false, fmt.Errorf("admin: %w", err)
+	}
+	return bytes.Equal(got, want), nil
+}
+
+// guardedKept reports whether eff leaves what an admin sets as it is in
+// before, the stored repository, or at the defaults for a create (before is
+// nil). Leaving a setting out is a change of it when another value is stored.
+func (s *Service) guardedKept(ctx context.Context, eff config.Repository, before *config.Repository) (bool, error) {
+	if before == nil {
+		if eff.DryRun != nil || eff.AnonymousRead != nil {
+			return false, nil
+		}
+		return s.onlyDefaults(ctx, eff)
+	}
+	if !mayTakeBack(before.DryRun, eff.DryRun) || !mayTakeBack(before.AnonymousRead, eff.AnonymousRead) {
+		return false, nil
+	}
+	// An older version may have stored it without a setting this one fills in.
+	stored, err := s.filled(ctx, *before)
+	switch {
+	case errors.Is(err, config.ErrInvalid):
+		stored = *before
+	case err != nil:
+		return false, err
+	}
+	was, err := guarded(stored)
+	if err != nil {
+		return false, fmt.Errorf("admin: %w", err)
+	}
+	got, err := guarded(eff)
+	if err != nil {
+		return false, fmt.Errorf("admin: %w", err)
+	}
+	if bytes.Equal(got, was) {
+		return true, nil
+	}
+	// Some defaults follow from the format or the upstream's URL. Where an
+	// admin set nothing, the new defaults may take the place of the old.
+	if ok, err := s.onlyDefaults(ctx, stored); err != nil || !ok {
+		return false, err
+	}
+	return s.onlyDefaults(ctx, eff)
+}
+
+// mayTakeBack reports whether a project's administrator may change a
+// repository's dry_run or anonymous_read from was to now: only a true an
+// admin set, which may be left out or set to false. Nil is the instance's
+// setting, so leaving out a stored false could open the repository.
+func mayTakeBack(was, now *bool) bool {
+	if was == nil || now == nil {
+		return was == now || was != nil && *was
+	}
+	return *was || !*now
+}
+
+// checkDelegated holds eff, a spec with its defaults applied, to what a project's
 // administrator may make of a repository (ADR 0156); before is the stored
 // repository of an update, nil for a create. The rules:
 //
@@ -645,12 +734,12 @@ func plain(spec config.Repository) config.Repository {
 //
 // For an update, a format, type or upstream that is the stored one is
 // accepted whatever the rules say, and the settings that are an admin's
-// are accepted when they are the stored ones or the defaults: a repository
-// an admin made and assigned can still be changed in what its
-// administrator may change, and what an admin opened may be closed again.
+// must be the stored ones (guardedKept): a repository an admin made and
+// assigned can still be changed in what its administrator may change. Only
+// a dry_run or anonymous_read an admin turned on may be taken back.
 // A group has no policy, so the third rule is its members'. Problems are
 // *config.FieldError.
-func (s *Service) checkDelegated(ctx context.Context, spec, eff config.Repository, before *config.Repository) error {
+func (s *Service) checkDelegated(ctx context.Context, eff config.Repository, before *config.Repository) error {
 	limits := s.cfg.Projects.Repositories
 	var errs []error
 	add := func(path, format string, args ...any) {
@@ -667,36 +756,14 @@ func (s *Service) checkDelegated(ctx context.Context, spec, eff config.Repositor
 		!same(func(r config.Repository) string { return r.Type + " " + r.Upstream.URL }) {
 		add("upstream.url", "%q is not among the upstreams a project's proxy may have (projects.repositories.upstreams)", eff.Upstream.URL)
 	}
-	got, err := guarded(eff)
+	ok, err := s.guardedKept(ctx, eff, before)
 	if err != nil {
-		return fmt.Errorf("admin: %w", err)
-	}
-	ok := false
-	if before != nil {
-		was, err := guarded(*before)
-		if err != nil {
-			return fmt.Errorf("admin: %w", err)
-		}
-		ok = bytes.Equal(got, was)
-	}
-	if !ok {
-		// What the settings an administrator may give come to, defaults
-		// included.
-		base, _, _, _, err := s.validate(ctx, plain(spec))
-		if err == nil {
-			var want []byte
-			if want, err = guarded(base); err == nil {
-				ok = bytes.Equal(got, want)
-			}
-		}
-		if err != nil && !errors.Is(err, config.ErrInvalid) {
-			return err
-		}
+		return err
 	}
 	if !ok {
 		add("name", "a project's administrator sets the name, format, type, upstream.url and the upstream's timeouts, sizes, breaker, include, exclude and offline, "+
 			"hosted, group, policy, retention, quota, cache and trash; every other setting (upstream credentials and proxies, artifact_hosts, certificates, "+
-			"a format's own block, dry_run, anonymous_read, replication) is an admin's: leave it as it is stored, or out")
+			"a format's own block, dry_run, anonymous_read, replication) is an admin's: leave it out of a new repository, and as it is stored in an update")
 	}
 	// A group applies no policy of its own: its members apply theirs.
 	required := limits.RequiredPolicy

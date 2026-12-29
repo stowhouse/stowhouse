@@ -394,6 +394,105 @@ func TestProjectsRepositoryLimits(t *testing.T) {
 	})
 }
 
+// TestProjectsGuardedSettingsStay: a setting that is an admin's cannot be
+// changed by leaving it out of an update, whatever the instance's own setting
+// or the default is.
+func TestProjectsGuardedSettingsStay(t *testing.T) {
+	edit := func(c string) string {
+		c = projectsConfig(c)
+		for _, r := range [][2]string{
+			{"anonymous_read: false", "anonymous_read: true"},
+			{"policy:\n  rules:\n", "policy:\n  dry_run: true\n  rules:\n"},
+			{"required_policy: [week]", "required_policy: []"},
+			{"formats: [npm, generic]", "formats: [npm, generic, oci]"},
+			{"upstreams: [", `upstreams: ["https://registry-1.docker.io", `},
+			// Docker Hub's name is not resolved.
+			{"runtime_repositories: {enabled: true, ", "runtime_repositories: {enabled: true, allow_private_upstreams: true, "},
+		} {
+			if !strings.Contains(c, r[0]) {
+				t.Fatalf("the configuration has no %q", r[0])
+			}
+			c = strings.Replace(c, r[0], r[1], 1)
+		}
+		return c
+	}
+	projectsStores(t, edit, func(t *testing.T, w *projectsWorld) {
+		w.seed(t)
+		const pa = projectsOwnAdmin
+		spec := func(name string, kv ...any) map[string]any {
+			out := projectsHosted(name)
+			for i := 0; i+1 < len(kv); i += 2 {
+				out[kv[i].(string)] = kv[i+1]
+			}
+			return out
+		}
+		proxy := func(name, format, url string, kv ...any) map[string]any {
+			out := map[string]any{"name": name, "format": format, "type": "proxy", "upstream": map[string]any{"url": url}}
+			for i := 0; i+1 < len(kv); i += 2 {
+				out[kv[i].(string)] = kv[i+1]
+			}
+			return out
+		}
+		create := func(who string, body map[string]any, want int) {
+			t.Helper()
+			w.refused(t, "create "+body["name"].(string), who, http.MethodPost, "/api/v1/projects/pay/repositories", body, want, "")
+		}
+		update := func(what string, body map[string]any, want int) {
+			t.Helper()
+			name, field := body["name"].(string), ""
+			if want == http.StatusBadRequest {
+				field = "name"
+			}
+			w.refused(t, what, pa, http.MethodPut, "/api/v1/projects/pay/repositories/"+name, body, want, field, "If-Match", w.version(t, name))
+		}
+		quota := map[string]any{"max_bytes": 1 << 20}
+
+		// Both are on for the instance, and an admin turned them off here.
+		create(projectsAdmin, spec("pay-closed", "anonymous_read", false, "dry_run", false), http.StatusCreated)
+		update("leave out both", spec("pay-closed"), http.StatusBadRequest)
+		update("leave out anonymous_read", spec("pay-closed", "dry_run", false), http.StatusBadRequest)
+		update("leave out dry_run", spec("pay-closed", "anonymous_read", false), http.StatusBadRequest)
+		update("null anonymous_read", spec("pay-closed", "anonymous_read", nil, "dry_run", false), http.StatusBadRequest)
+		update("turn anonymous_read on", spec("pay-closed", "anonymous_read", true, "dry_run", false), http.StatusBadRequest)
+		if r := w.do(t, http.MethodGet, "/repository/pay-closed/nothing", nil, nil); r.StatusCode != http.StatusUnauthorized {
+			t.Errorf("an anonymous read of pay-closed = %d %s", r.StatusCode, r.Body)
+		}
+		update("change the rest", spec("pay-closed", "anonymous_read", false, "dry_run", false, "quota", quota), http.StatusOK)
+		var got struct {
+			AnonymousRead bool `json:"anonymous_read"`
+			DryRun        bool `json:"dry_run"`
+		}
+		if err := decode(t, w.must(t, pa, http.MethodGet, "/api/v1/projects/pay/repositories/pay-closed", nil, http.StatusOK), &got); err != nil || got.AnonymousRead || got.DryRun {
+			t.Errorf("pay-closed = %+v, %v", got, err)
+		}
+
+		// What an admin turned on may be taken back, and not turned on again.
+		create(projectsAdmin, spec("pay-opened", "anonymous_read", true, "dry_run", true), http.StatusCreated)
+		update("take both back", spec("pay-opened", "anonymous_read", false, "dry_run", false), http.StatusOK)
+		update("turn both on again", spec("pay-opened", "anonymous_read", true, "dry_run", true), http.StatusBadRequest)
+		update("leave out both after", spec("pay-opened"), http.StatusBadRequest)
+
+		// A repository that has neither set.
+		create(pa, spec("pay-plain"), http.StatusCreated)
+		update("change a plain repository", spec("pay-plain", "quota", quota), http.StatusOK)
+
+		// A format's own block.
+		pins := map[string]any{"checksums": map[string]string{"tool.tgz": strings.Repeat("a", 64)}}
+		create(projectsAdmin, proxy("pay-files", "generic", publicUpstream, "generic", pins), http.StatusCreated)
+		update("leave out the pins", proxy("pay-files", "generic", publicUpstream), http.StatusBadRequest)
+		update("empty pins", proxy("pay-files", "generic", publicUpstream, "generic", map[string]any{}), http.StatusBadRequest)
+		update("keep the pins", proxy("pay-files", "generic", publicUpstream, "generic", pins, "quota", nil), http.StatusOK)
+
+		// A default that follows from the upstream's URL (artifact_hosts of
+		// Docker Hub) is no setting of an admin's.
+		create(pa, proxy("pay-images", "oci", "https://registry-1.docker.io"), http.StatusCreated)
+		update("move an upstream", proxy("pay-images", "oci", publicUpstream), http.StatusOK)
+		update("move it back", proxy("pay-images", "oci", "https://registry-1.docker.io"), http.StatusOK)
+		create(projectsAdmin, spec("pay-tags", "format", "oci", "oci", map[string]any{"immutable_tags": []string{"v*"}}), http.StatusCreated)
+		update("leave out immutable_tags", spec("pay-tags", "format", "oci"), http.StatusBadRequest)
+	})
+}
+
 // TestProjectsOff: with projects.enabled off, memberships stored earlier
 // give nothing, the routes answer 404, and everything else is as it was.
 func TestProjectsOff(t *testing.T) {
