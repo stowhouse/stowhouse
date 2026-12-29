@@ -7912,13 +7912,17 @@ stowhouse artifact props rm -apply -query 'properties.reviewed exists' reviewed
 stowhouse artifact props get libs app 1.0.0
 ```
 
-- `rm -query` and `props` **change nothing without `-apply`**. They touch at
-  most `-limit` files or versions (1000 for `rm`, 100 for `props`) and do
-  nothing at all when the query selects more.
+- `rm -query` and `props` **change nothing without `-apply`**. They take at
+  most `-limit` files or versions from the query (1000 for `rm`, 100 for
+  `props`) and do nothing at all when it selects more.
 - `rm -query` deletes a file of a generic repository by its path and, of any
   other hosted repository, the whole version a file belongs to, through the
   admin API (`ui.enabled`, and the rights a single delete takes). The trash can
-  and the audit log see each delete as they see a single one.
+  and the audit log see each delete as they see a single one. Its plan and its
+  report name every file of such a version: one the query did not select says
+  so (`"unselected": true` with `-json`) and does not count toward `-limit`.
+  A query for the one wheel over 10 MB names the source distribution beside
+  it before it deletes both.
 - `props` goes through `POST /api/v1/query/properties`: each version is
   changed as its caller, with the permission and the audit event of a single
   change, and one that the caller may read and not write is reported
@@ -8130,7 +8134,9 @@ To other repositories, publish with the format's own client.
   promotion is not.
 - **`-json`** prints one object. For `put`, `get` and `rm` each of its `files`
   has a `status`: `uploaded`, `replaced`, `downloaded`, `deleted`, `unchanged`,
-  `planned`, `failed` (with `error`) or `not_attempted`.
+  `planned`, `failed` (with `error`) or `not_attempted`. A file that `rm -query`
+  deletes with its version also has `package` and `version`, and `unselected`
+  when the query did not select it.
 - **`-parallel`** is how many files are transferred at a time, 4 by default and
   32 at most.
 - **Platforms.** The release binaries for Linux, macOS and Windows (amd64,

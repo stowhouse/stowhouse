@@ -180,8 +180,21 @@ func queryRemove(ctx context.Context, r *artifactRun) error {
 		return usageError{errors.New("-dry-run and -apply exclude each other")}
 	}
 	r.dryRun = !r.queried.apply
-	err := r.report(r.c.QueryRemove(ctx, client.QueryRemoveOptions{TransferOptions: r.transfer(), Where: r.queried.where, Limit: r.queried.limit}))
-	if r.dryRun && err == nil && !r.json {
+	results, err := r.c.QueryRemove(ctx, client.QueryRemoveOptions{TransferOptions: r.transfer(), Where: r.queried.where, Limit: r.queried.limit})
+	err = r.report(results, err)
+	if r.json {
+		return err
+	}
+	others := 0
+	for _, x := range results {
+		if x.Unselected {
+			others++
+		}
+	}
+	if others > 0 {
+		fmt.Fprintf(r.stderr, "stowhouse: %d of them the query does not select: a version is deleted whole\n", others)
+	}
+	if r.dryRun && err == nil {
 		fmt.Fprintln(r.stderr, "stowhouse: give -apply to delete them")
 	}
 	return err

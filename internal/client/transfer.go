@@ -45,7 +45,13 @@ type Result struct {
 	Local  string `json:"local,omitempty"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256,omitempty"`
-	Error  string `json:"error,omitempty"`
+	// Package and Version name the version a query deletes the file with:
+	// a version is deleted whole. Unselected says that the query did not
+	// select the file itself.
+	Package    string `json:"package,omitempty"`
+	Version    string `json:"version,omitempty"`
+	Unselected bool   `json:"unselected,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 // TransferOptions are what Put, Get and Remove have in common.
