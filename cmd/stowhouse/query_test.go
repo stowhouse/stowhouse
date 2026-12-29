@@ -60,6 +60,8 @@ func queryServer(t *testing.T) (asked func() []string) {
 				found = nil
 			case strings.Contains(q.Where, "generic"):
 				found = rows[:2]
+			case strings.Contains(q.Where, "tgz"):
+				found = rows[2:3]
 			case strings.Contains(q.Where, "bad"):
 				w.WriteHeader(http.StatusBadRequest)
 				fmt.Fprint(w, `{"error":"where: unknown field bad","code":"invalid","offset":0}`)
@@ -181,6 +183,49 @@ func TestArtifactQueryRemove(t *testing.T) {
 	if code != 1 || strings.Count(stdout, "deleted ") != 4 || !strings.Contains(stdout, "4 deleted, 1 failed") || !strings.Contains(stderr, "up/left-pad-1.3.0.tgz: it is cached") ||
 		!slices.Equal(deletes(), want) {
 		t.Errorf("with -apply: %d\n%s\n%s\n%v", code, stdout, stderr, deletes())
+	}
+}
+
+// TestArtifactQueryRemoveWholeVersion: a version is deleted whole, so a
+// query that selects one of its files names the others as well, before
+// and with -apply. The server answers the question for a version's files
+// with every row it has: only the version's own are added.
+func TestArtifactQueryRemoveWholeVersion(t *testing.T) {
+	asked := queryServer(t)
+	const (
+		query = "repository = libs and path ~ *.tgz"
+		tgz   = "libs/app/-/app-1.0.0.tgz (version app@1.0.0)\n"
+		sig   = "libs/app/-/app-1.0.0.sig (version app@1.0.0; not selected by the query)\n"
+	)
+	code, stdout, stderr := runArtifact(t, "", "rm", "-query", query)
+	if code != 0 || !strings.Contains(stdout, "planned "+tgz) || !strings.Contains(stdout, "planned "+sig) || !strings.Contains(stdout, "2 planned") ||
+		!strings.Contains(stderr, "1 of them the query does not select") {
+		t.Fatalf("without -apply: %d\n%s\n%s", code, stdout, stderr)
+	}
+	code, stdout, stderr = runArtifact(t, "", "rm", "-json", "-query", query)
+	var rep struct {
+		Files []struct {
+			Path, Package, Version string
+			Unselected             bool
+		}
+	}
+	if err := json.Unmarshal([]byte(stdout), &rep); err != nil || code != 0 || len(rep.Files) != 2 {
+		t.Fatalf("as JSON: %d, %v\n%s\n%s", code, err, stdout, stderr)
+	}
+	if a, b := rep.Files[0], rep.Files[1]; a.Path != "app/-/app-1.0.0.tgz" || a.Package != "app" || a.Version != "1.0.0" || a.Unselected ||
+		b.Path != "app/-/app-1.0.0.sig" || b.Package != "app" || b.Version != "1.0.0" || !b.Unselected {
+		t.Errorf("as JSON: %+v", rep.Files)
+	}
+	code, stdout, stderr = runArtifact(t, "", "rm", "-apply", "-query", query)
+	var deletes []string
+	for _, l := range asked() {
+		if strings.HasPrefix(l, "DELETE") {
+			deletes = append(deletes, l)
+		}
+	}
+	if code != 0 || !strings.Contains(stdout, "deleted "+tgz) || !strings.Contains(stdout, "deleted "+sig) || !strings.Contains(stdout, "2 deleted") ||
+		!slices.Equal(deletes, []string{"DELETE /api/v1/hosted/libs/packages/app/versions/1.0.0"}) {
+		t.Errorf("with -apply: %d\n%s\n%s\n%v", code, stdout, stderr, deletes)
 	}
 }
 

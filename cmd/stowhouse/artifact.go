@@ -45,8 +45,9 @@ A CONDITION is in the query language of a server with query.enabled, one argumen
 downloads the files of hosted repositories it selects, each below the name of its repository.
 rm -query and props name what they would delete or change, and do it only with -apply: a file
 of a generic repository is deleted by its path, a version of any other whole, as the server
-deletes them one by one (its permissions, trash can and audit log apply). -limit bounds how
-many files or versions one command touches; a query that selects more does nothing.
+deletes them one by one (its permissions, trash can and audit log apply). rm -query also names
+the files of such a version that the query does not select, and says so of each. -limit bounds
+how many files or versions the query may select; one that selects more does nothing.
 
 flags of every command:
   -url URL            the server, such as https://stowhouse.example.com (default $STOWHOUSE_URL)
@@ -297,6 +298,12 @@ func (r *artifactRun) transfer() client.TransferOptions {
 		name := x.Repo + "/" + x.Path
 		if x.Local != "" {
 			name += " (" + x.Local + ")"
+		}
+		switch {
+		case x.Unselected:
+			name += " (version " + x.Package + "@" + x.Version + "; not selected by the query)"
+		case x.Version != "":
+			name += " (version " + x.Package + "@" + x.Version + ")"
 		}
 		switch x.Status {
 		case client.Failed:

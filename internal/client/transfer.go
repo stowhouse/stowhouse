@@ -45,7 +45,13 @@ type Result struct {
 	Local  string `json:"local,omitempty"`
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256,omitempty"`
-	Error  string `json:"error,omitempty"`
+	// Package and Version name the version a query deletes the file with:
+	// a version is deleted whole. Unselected says that the query did not
+	// select the file itself.
+	Package    string `json:"package,omitempty"`
+	Version    string `json:"version,omitempty"`
+	Unselected bool   `json:"unselected,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 // TransferOptions are what Put, Get and Remove have in common.
@@ -323,7 +329,7 @@ func (c *Client) Get(ctx context.Context, o GetOptions) ([]Result, error) {
 }
 
 func (c *Client) get(ctx context.Context, t *target, d download, r *Result) error {
-	have, err := t.existing(ctx, d.name)
+	have, haveSize, err := t.existing(ctx, d.name)
 	if err != nil {
 		return err
 	}
@@ -357,7 +363,7 @@ func (c *Client) get(ctx context.Context, t *target, d download, r *Result) erro
 			if have == "" || d.listed {
 				return errors.New("the file changed while it was asked for: run the command again")
 			}
-			r.SHA256 = have
+			r.SHA256, r.Size = have, haveSize
 			return unchanged()
 		}
 		size := resp.ContentLength

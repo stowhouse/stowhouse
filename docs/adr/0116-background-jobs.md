@@ -104,7 +104,11 @@ background, and answers 202. It calls the function the timer calls:
 Only administrators may (`ActionJobs`); viewers may read the list, and people
 with roles on single repositories see none of it (ADR 0063). Each start is
 audited as `job_run` with who asked. In the UI the form has the CSRF token as
-every form, and a job that deletes content or audit events asks once more.
+every form, and a job that deletes content or audit events by a rule of its
+own asks once more: garbage collection and retention in delete mode, the trash
+purge and audit retention. Replication does not ask. It repeats what its source
+did, deletes among it, and a run started by hand does only what the next one
+would within `replication.interval`, so a second question would protect nothing.
 
 ### 4. What a failure shows
 

@@ -517,9 +517,9 @@ func (s *Postgres) LivePinCount(ctx context.Context) (int64, error) {
 // empty, and a delete run refuses with that reason.
 func (s *Postgres) GCState(ctx context.Context) (GCState, error) {
 	var st GCState
-	if err := s.pool.QueryRow(ctx, `SELECT install_id, epoch, marker_written, enforce, dangling,
+	if err := s.pool.QueryRow(ctx, `SELECT install_id, epoch, marker_written, enforce, dangling, dangling_seq,
 		(SELECT oid::text FROM pg_database WHERE datname = current_database()), current_schema()
-		FROM gc_state`).Scan(&st.InstallID, &st.Epoch, &st.MarkerWritten, &st.Enforce, &st.Dangling, &st.DatabaseOID, &st.Schema); err != nil {
+		FROM gc_state`).Scan(&st.InstallID, &st.Epoch, &st.MarkerWritten, &st.Enforce, &st.Dangling, &st.DanglingSeq, &st.DatabaseOID, &st.Schema); err != nil {
 		return GCState{}, fmt.Errorf("meta: gc state: %w", err)
 	}
 	var id int64
@@ -556,10 +556,22 @@ func (s *Postgres) SetGCEnforce(ctx context.Context, on bool) error {
 
 // SetGCDangling implements BlobGC.
 func (s *Postgres) SetGCDangling(ctx context.Context, reason string) error {
-	if !storable(reason) {
-		return invalid("gc: dangling reason is not storable")
+	if reason == "" || !storable(reason) {
+		return invalid("gc: dangling reason is empty or not storable")
 	}
-	return s.setGCState(ctx, "dangling", reason)
+	if _, err := s.pool.Exec(ctx, `UPDATE gc_state SET dangling = $1, dangling_seq = dangling_seq + 1`, reason); err != nil {
+		return fmt.Errorf("meta: gc state dangling: %w", err)
+	}
+	return nil
+}
+
+// ClearGCDangling implements BlobGC.
+func (s *Postgres) ClearGCDangling(ctx context.Context, seq int64) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE gc_state SET dangling = '' WHERE dangling <> '' AND dangling_seq = $1`, seq)
+	if err != nil {
+		return false, fmt.Errorf("meta: gc state: clear dangling: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
 }
 
 // setGCState sets one column of gc_state; column is a constant.

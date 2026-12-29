@@ -482,6 +482,20 @@ func TestGetVerifies(t *testing.T) {
 	}
 }
 
+// TestGetUnchangedReportsSize: a file that is there and right already is
+// reported with its size, also when it is the server's 304 that says so.
+func TestGetUnchangedReportsSize(t *testing.T) {
+	s := newFake(t, map[string]string{"d/good": "good"})
+	c, _ := newClient(t, s.URL)
+	dir := t.TempDir()
+	for _, want := range []Status{Downloaded, Unchanged} {
+		got, err := c.Get(t.Context(), GetOptions{Specs: specs(t, "files/d/good"), Dir: dir})
+		if err != nil || got[0].Status != want || got[0].Size != 4 || got[0].SHA256 != digest("good") {
+			t.Errorf("want it %s with 4 bytes: %+v, %v", want, got, err)
+		}
+	}
+}
+
 func TestGetStaysInTheTarget(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("makes symbolic links")

@@ -406,17 +406,15 @@ func (r *Run) preflight() error {
 	return nil
 }
 
-// enforce switches on the reference trigger (E-1), restarts sweep_delay
-// for every mark (marks taken while writers without the guard may have
-// run prove nothing), and waits for the transactions that began before
-// the switch to end, at most gc.enforce_drain_timeout. A timeout fails the
-// run before it deletes anything; enforcement stays on, so the next run
-// does not wait again.
+// enforce restarts sweep_delay for every mark (marks taken while writers
+// without the guard may have run prove nothing), switches on the reference
+// trigger (E-1), and waits for the transactions that began before the
+// switch to end, at most gc.enforce_drain_timeout. The marks go first: a
+// run that fails between the two leaves the switch off, so the next one
+// does both again, and only a run writes marks, which the GC lock keeps
+// out meanwhile. A timeout fails the run before it deletes anything;
+// enforcement stays on, so the next run does not wait again.
 func (g *GC) enforce(ctx context.Context) error {
-	if err := g.store.SetGCEnforce(ctx, true); err != nil {
-		return fmt.Errorf("gc: switching on reference enforcement: %w", err)
-	}
-	g.log.LogAttrs(ctx, slog.LevelWarn, "gc: blob reference enforcement is on: roll back to an older release only after stowhouse gc reset-enforce")
 	n, err := g.store.ClearMarkedCandidates(ctx)
 	if err != nil {
 		return fmt.Errorf("gc: restarting the marks: %w", err)
@@ -424,6 +422,10 @@ func (g *GC) enforce(ctx context.Context) error {
 	if n > 0 {
 		g.log.LogAttrs(ctx, slog.LevelInfo, "gc: marks taken before enforcement restart sweep_delay", slog.Int64("marks", n))
 	}
+	if err := g.store.SetGCEnforce(ctx, true); err != nil {
+		return fmt.Errorf("gc: switching on reference enforcement: %w", err)
+	}
+	g.log.LogAttrs(ctx, slog.LevelWarn, "gc: blob reference enforcement is on: roll back to an older release only after stowhouse gc reset-enforce")
 	// Read after the switch committed, so every transaction that began
 	// before it began before this.
 	since, err := g.store.GCClock(ctx)
@@ -892,14 +894,19 @@ func (g *GC) recordDangling(ctx context.Context, missing []blob.Digest, by strin
 }
 
 // Check is the full scan for dangling references: it Stats every digest a
-// registered column references. A clean scan clears an earlier dangling
-// block; a dirty one sets it. It returns the missing digests.
+// registered column references. A clean scan clears the dangling block
+// that was there when it began; a dirty one sets it. It returns the
+// missing digests.
 func (g *GC) Check(ctx context.Context) ([]blob.Digest, error) {
 	if g.blobs == nil {
 		return nil, ErrUnsupported
 	}
+	seq, err := g.danglingSeq(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var missing []blob.Digest
-	err := g.eachReferenced(ctx, blob.Digest{}, listPage, func(ds []blob.Digest) error {
+	err = g.eachReferenced(ctx, blob.Digest{}, listPage, func(ds []blob.Digest) error {
 		m, err := g.missing(ctx, ds)
 		missing = append(missing, m...)
 		return err
@@ -907,7 +914,17 @@ func (g *GC) Check(ctx context.Context) ([]blob.Digest, error) {
 	if err != nil {
 		return nil, err
 	}
-	return missing, g.settleDangling(ctx, missing)
+	return missing, g.settleDangling(ctx, missing, seq)
+}
+
+// danglingSeq reads which dangling block a full scan may clear. It is read
+// before the scan lists anything.
+func (g *GC) danglingSeq(ctx context.Context) (int64, error) {
+	st, err := g.store.GCState(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("gc: reading the GC state: %w", err)
+	}
+	return st.DanglingSeq, nil
 }
 
 // eachReferenced calls f with every digest a registered column references
@@ -929,8 +946,11 @@ func (g *GC) eachReferenced(ctx context.Context, after blob.Digest, page int, f 
 }
 
 // settleDangling sets the dangling block after a full scan that found
-// missing, or clears an earlier one after a scan that found nothing.
-func (g *GC) settleDangling(ctx context.Context, missing []blob.Digest) error {
+// missing. After one that found nothing it clears the block that was there
+// when the scan began, which seq names (danglingSeq). A block set since is
+// another scan's or a delete run's finding, which this scan may have
+// passed too early to see: it stays, and the scan fails with ErrDangling.
+func (g *GC) settleDangling(ctx context.Context, missing []blob.Digest, seq int64) error {
 	if len(missing) > 0 {
 		err := g.recordDangling(ctx, missing, "gc check")
 		if errors.Is(err, ErrDangling) {
@@ -938,17 +958,23 @@ func (g *GC) settleDangling(ctx context.Context, missing []blob.Digest) error {
 		}
 		return err
 	}
-	g.metrics.dangling(0)
+	cleared, err := g.store.ClearGCDangling(ctx, seq)
+	if err != nil {
+		return fmt.Errorf("gc: clearing the dangling block: %w", err)
+	}
+	if cleared {
+		g.metrics.dangling(0)
+		g.auditEvent(ctx, "system", "dangling-cleared", "gc check found no dangling reference")
+		return nil
+	}
 	st, err := g.store.GCState(ctx)
 	if err != nil {
 		return fmt.Errorf("gc: reading the GC state: %w", err)
 	}
 	if st.Dangling != "" {
-		if err := g.store.SetGCDangling(ctx, ""); err != nil {
-			return fmt.Errorf("gc: clearing the dangling block: %w", err)
-		}
-		g.auditEvent(ctx, "system", "dangling-cleared", "gc check found no dangling reference")
+		return fmt.Errorf("%w: %s; this scan found nothing missing, but that was recorded while it ran: check again", ErrDangling, st.Dangling)
 	}
+	g.metrics.dangling(0)
 	return nil
 }
 

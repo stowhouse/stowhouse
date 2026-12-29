@@ -9107,7 +9107,7 @@ components:
         setting: {type: [string, 'null'], description: The configuration key of the schedule; null for a fixed one.}
         interval: {type: [string, 'null'], description: 'The time between runs, such as 24h0m0s; null for a job without a single one.'}
         mode: {type: [string, 'null'], description: 'dry-run or delete, for a job that has modes.'}
-        deletes: {type: boolean, description: Whether a run may delete content or audit events.}
+        deletes: {type: boolean, description: 'Whether a run may delete content or audit events by a rule of its own; false for replication, which repeats its source.'}
         running: {type: [boolean, 'null'], description: Whether a replica holds the job's lock now; null for a job without one.}
         runnable: {type: boolean, description: Whether an admin can start it.}
         reason: {type: string, description: 'Why it is not runnable, or empty.'}

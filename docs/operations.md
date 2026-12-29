@@ -248,6 +248,14 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
+**Unreleased: `gc check` clears only the block it saw (migration 0081)**
+([ADR 0038](adr/0038-garbage-collection.md)). The migration adds the column
+`gc_state.dangling_seq`, which the previous release never reads, so replicas
+upgrade in any order. A replica of the previous release sets the dangling
+block without counting it and clears whatever block it finds, so run
+`stowhouse gc check` from this release once the rollout is finished. See
+[Blob garbage collection](#blob-garbage-collection), "Post-delete check".
+
 **Unreleased: the `huggingface` and `gitlfs` formats (migration 0076)**
 ([ADR 0147](adr/0147-hugging-face-repositories.md),
 [ADR 0148](adr/0148-git-lfs-repositories.md)). The migration adds the empty
@@ -7908,13 +7916,17 @@ stowhouse artifact props rm -apply -query 'properties.reviewed exists' reviewed
 stowhouse artifact props get libs app 1.0.0
 ```
 
-- `rm -query` and `props` **change nothing without `-apply`**. They touch at
-  most `-limit` files or versions (1000 for `rm`, 100 for `props`) and do
-  nothing at all when the query selects more.
+- `rm -query` and `props` **change nothing without `-apply`**. They take at
+  most `-limit` files or versions from the query (1000 for `rm`, 100 for
+  `props`) and do nothing at all when it selects more.
 - `rm -query` deletes a file of a generic repository by its path and, of any
   other hosted repository, the whole version a file belongs to, through the
   admin API (`ui.enabled`, and the rights a single delete takes). The trash can
-  and the audit log see each delete as they see a single one.
+  and the audit log see each delete as they see a single one. Its plan and its
+  report name every file of such a version: one the query did not select says
+  so (`"unselected": true` with `-json`) and does not count toward `-limit`.
+  A query for the one wheel over 10 MB names the source distribution beside
+  it before it deletes both.
 - `props` goes through `POST /api/v1/query/properties`: each version is
   changed as its caller, with the permission and the audit event of a single
   change, and one that the caller may read and not write is reported
@@ -8126,7 +8138,9 @@ To other repositories, publish with the format's own client.
   promotion is not.
 - **`-json`** prints one object. For `put`, `get` and `rm` each of its `files`
   has a `status`: `uploaded`, `replaced`, `downloaded`, `deleted`, `unchanged`,
-  `planned`, `failed` (with `error`) or `not_attempted`.
+  `planned`, `failed` (with `error`) or `not_attempted`. A file that `rm -query`
+  deletes with its version also has `package` and `version`, and `unselected`
+  when the query did not select it.
 - **`-parallel`** is how many files are transferred at a time, 4 by default and
   32 at most.
 - **Platforms.** The release binaries for Linux, macOS and Windows (amd64,
@@ -12166,12 +12180,13 @@ gc` run by hand uses the same values.
 
 **The first delete run deletes nothing and restarts the marks.** A dry
 run writes `marked` rows and its report, and never deletes a blob, writes
-a pin or touches a deletion in progress. The first delete run switches on
-blob reference enforcement (see "Rolling back"), then drops every
+a pin or touches a deletion in progress. The first delete run drops every
 `marked` row, because marks taken while writers without the guard may
-have been connected prove nothing, and waits up to
+have been connected prove nothing, then switches on blob reference
+enforcement (see "Rolling back") and waits up to
 `gc.enforce_drain_timeout` (default 2m) for transactions that began
-before the switch to end. If some are still open, the run fails with
+before the switch to end. A run that fails before the switch does both
+again the next time. If some transactions are still open, the run fails with
 nothing deleted, enforcement stays on, and the next run proceeds. Blobs
 are first deleted `sweep_delay` after that first delete run; from then on
 each delete run sweeps what has been unreferenced for `sweep_delay`, and
@@ -12215,7 +12230,10 @@ deleted, attempted or saw taken over within `gc.history` that a row now
 references. A missing one is a **dangling reference**: it raises
 `stowhouse_blob_gc_dangling` (alert on any non-zero value), is logged at
 error level and audited, and blocks delete runs until `stowhouse gc check`
-is clean again. Dry runs still work while blocked.
+is clean again. Dry runs still work while blocked. A check clears only the
+block that was there when it began: one that was already running when the
+block was set may have passed the digest too early, so it leaves the block,
+fails, and says to check again.
 
 **Ownership marker.** The blob store holds a small marker (S3, Azure, GCS:
 `<prefix>stowhouse-gc-owner`; FS: `<root>/gc-owner`) naming the

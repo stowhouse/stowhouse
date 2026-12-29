@@ -116,7 +116,9 @@ There is no endpoint that deletes by query. `stowhouse artifact rm -query`
 reads the answer and deletes each generic file by its path and each version
 through the admin API, so the server's delete paths, their permissions, the
 trash can and the audit log apply unchanged. It names what it would delete and
-deletes only with `-apply`. `artifact get -query` downloads, `artifact query`
+deletes only with `-apply`. A version goes whole, so before it deletes it asks
+for every file of each version the answer touches and names those the query
+did not select too, marked as such. `artifact get -query` downloads, `artifact query`
 prints a table or JSON, `artifact props get|set|rm` read and change properties.
 
 ### What a build used

@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"path/filepath"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/stowhouse/stowhouse/internal/config"
@@ -187,8 +189,10 @@ type QueryRemoveOptions struct {
 // way it is deleted one by one: a file of a generic repository by its path,
 // and of any other the whole version it belongs to, through the admin API.
 // So the server's permissions, its trash can and its audit log apply as
-// they do there. Everything is found before anything is deleted. With
-// DryRun the results say what would be deleted.
+// they do there. Everything is found before anything is deleted, also the
+// files of those versions that the query did not select: the results name
+// them after the others, Unselected. With DryRun the results say what would
+// be deleted.
 func (c *Client) QueryRemove(ctx context.Context, o QueryRemoveOptions) ([]Result, error) {
 	rows, err := c.artifacts(ctx, o.Where, o.Limit)
 	if err != nil {
@@ -203,6 +207,8 @@ func (c *Client) QueryRemove(ctx context.Context, o QueryRemoveOptions) ([]Resul
 		err  error
 	}
 	versions := map[[3]string]*version{}
+	var keys [][3]string
+	named := map[[2]string]bool{}
 	results := make([]Result, len(rows))
 	for i, a := range rows {
 		results[i] = Result{Repo: a.Repository, Path: a.Path, Size: a.Size, SHA256: a.SHA256}
@@ -212,8 +218,22 @@ func (c *Client) QueryRemove(ctx context.Context, o QueryRemoveOptions) ([]Resul
 		case a.Format != config.FormatGeneric && a.Version == "":
 			results[i].Status, results[i].Error = Failed, "it belongs to no version, and only versions and files of generic repositories are deleted"
 		case a.Format != config.FormatGeneric:
-			versions[[3]string{a.Repository, a.Package, a.Version}] = &version{}
+			k := [3]string{a.Repository, a.Package, a.Version}
+			if versions[k] == nil {
+				versions[k] = &version{}
+				keys = append(keys, k)
+			}
+			results[i].Package, results[i].Version = a.Package, a.Version
+			named[[2]string{a.Repository, a.Path}] = true
 		}
+	}
+	others, err := c.versionFiles(ctx, o.Parallel, keys, named)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range others {
+		rows = append(rows, a)
+		results = append(results, Result{Repo: a.Repository, Path: a.Path, Size: a.Size, SHA256: a.SHA256, Package: a.Package, Version: a.Version, Unselected: true})
 	}
 	return o.run(ctx, results, func(ctx context.Context, i int, r *Result) error {
 		a := rows[i]
@@ -247,6 +267,55 @@ func (c *Client) QueryRemove(ctx context.Context, o QueryRemoveOptions) ([]Resul
 		}
 		return err
 	}), nil
+}
+
+// versionFiles returns the files of the versions keys names (repository,
+// package, version) that named does not hold yet: what the delete of those
+// versions removes besides the files a query selected. It asks package by
+// package, for as many versions at a time as one condition takes.
+func (c *Client) versionFiles(ctx context.Context, parallel int, keys [][3]string, named map[[2]string]bool) ([]found, error) {
+	var packages [][2]string
+	of := map[[2]string][]string{}
+	wanted := map[[3]string]bool{}
+	for _, k := range keys {
+		p := [2]string{k[0], k[1]}
+		if of[p] == nil {
+			packages = append(packages, p)
+		}
+		of[p] = append(of[p], queryText(k[2]))
+		wanted[k] = true
+	}
+	var conditions []string
+	for _, p := range packages {
+		for vs := range slices.Chunk(of[p], meta.MaxQueryValues) {
+			conditions = append(conditions, "repository = "+queryText(p[0])+" and package = "+queryText(p[1])+" and version in ("+strings.Join(vs, ", ")+")")
+		}
+	}
+	answers, errs := make([][]found, len(conditions)), make([]error, len(conditions))
+	each(ctx, parallel, len(conditions), func(i int) bool {
+		answers[i], errs[i] = c.artifacts(ctx, conditions[i], MaxQueryActLimit)
+		return errs[i] == nil
+	})
+	if err := errors.Join(ctx.Err(), errors.Join(errs...)); err != nil {
+		return nil, fmt.Errorf("finding every file of the versions to delete: %w", err)
+	}
+	var out []found
+	for _, files := range answers {
+		for _, a := range files {
+			f := [2]string{a.Repository, a.Path}
+			if a.Type == proxyType || !wanted[[3]string{a.Repository, a.Package, a.Version}] || named[f] {
+				continue
+			}
+			named[f] = true
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+// queryText is s as a text of the query language, in quotes.
+func queryText(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
 // PropertiesChange sets and removes properties on the versions and files a

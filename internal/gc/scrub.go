@@ -436,15 +436,22 @@ type VerifyReport struct {
 // Verify is Check that also reads every referenced blob and compares its
 // content with its digest. It opens and closes the same findings as the
 // background scrub, whose position it leaves alone, and needs no lock: both
-// may run at once. Like Check it sets or clears the dangling block, unless
-// it was given digests; a blob that was unreadable leaves an earlier block
-// in place.
+// may run at once. Like Check it sets the dangling block or clears the one
+// that was there when it began, unless it was given digests; a blob that
+// was unreadable leaves an earlier block in place.
 func (g *GC) Verify(ctx context.Context, req VerifyRequest) (VerifyReport, error) {
 	if g.blobs == nil {
 		return VerifyReport{}, ErrUnsupported
 	}
 	if req.Principal == "" {
 		req.Principal = "system"
+	}
+	var seq int64
+	if len(req.Digests) == 0 {
+		var err error
+		if seq, err = g.danglingSeq(ctx); err != nil {
+			return VerifyReport{}, err
+		}
 	}
 	w, err := g.newWalk(ctx, g.newVerifier(req.BytesPerSecond))
 	if err != nil {
@@ -481,7 +488,7 @@ func (g *GC) Verify(ctx context.Context, req VerifyRequest) (VerifyReport, error
 	}
 	rep := VerifyReport{BlobScrubCounts: w.counts, Unreferenced: w.unreferenced}
 	if err == nil && len(req.Digests) == 0 && (len(missing) > 0 || rep.Unreadable == 0) {
-		err = g.settleDangling(ctx, missing)
+		err = g.settleDangling(ctx, missing, seq)
 	}
 	reason := fmt.Sprintf("verify digests=%d %s", len(req.Digests), countsText(rep.BlobScrubCounts))
 	if err != nil {
