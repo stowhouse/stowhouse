@@ -4,10 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -158,17 +156,11 @@ type chainStore struct {
 	tamper chainTamper
 }
 
-// chainOpenPostgres returns a Postgres store in a schema of the test's own,
-// and a connection to that schema.
+// chainOpenPostgres returns a Postgres store in a database of the test's
+// own, and a connection to its schema.
 func chainOpenPostgres(t *testing.T) (*meta.Postgres, chainPG) {
 	t.Helper()
-	dsn := os.Getenv("STOWHOUSE_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("STOWHOUSE_TEST_POSTGRES_DSN is unset")
-	}
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	schema := "auditchain_" + hex.EncodeToString(b)
+	dsn, schema := pgTemplate.Open(t, "auditchain")
 	ctx := context.Background()
 	s, err := meta.OpenPostgres(ctx, dsn, config.PostgresMetadata{Schema: schema, MaxConns: 8})
 	if err != nil {
@@ -180,9 +172,6 @@ func chainOpenPostgres(t *testing.T) (*meta.Postgres, chainPG) {
 	}
 	t.Cleanup(func() {
 		_ = s.Close()
-		if _, err := conn.Exec(ctx, "DROP SCHEMA IF EXISTS "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
-			t.Errorf("drop schema: %v", err)
-		}
 		_ = conn.Close(ctx)
 	})
 	if _, err := conn.Exec(ctx, "SET search_path TO "+pgx.Identifier{schema}.Sanitize()); err != nil {

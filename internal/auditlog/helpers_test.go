@@ -3,15 +3,12 @@ package auditlog
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/stowhouse/stowhouse/internal/audit"
 	"github.com/stowhouse/stowhouse/internal/config"
@@ -19,33 +16,35 @@ import (
 	"github.com/stowhouse/stowhouse/internal/meta"
 	"github.com/stowhouse/stowhouse/internal/metrics"
 	"github.com/stowhouse/stowhouse/internal/testutil"
+	"github.com/stowhouse/stowhouse/internal/testutil/pgtest"
 )
 
 const day = 24 * time.Hour
 
-// openStore returns a store in a schema of the test's own, and a function
-// that opens another one on it, as a second replica does.
+// pgTemplate is the migrated database the Postgres tests copy. TestMain
+// drops it.
+var pgTemplate = pgtest.Template{Migrate: func(ctx context.Context, dsn string) error {
+	s, err := meta.OpenPostgres(ctx, dsn, config.PostgresMetadata{Schema: pgtest.Schema})
+	if err != nil {
+		return err
+	}
+	return s.Close()
+}}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if err := pgTemplate.Drop(); err != nil {
+		fmt.Fprintf(os.Stderr, "drop template database: %v\n", err)
+		code = max(code, 1)
+	}
+	os.Exit(code)
+}
+
+// openStore returns a store in a database of the test's own, and a
+// function that opens another one on it, as a second replica does.
 func openStore(t *testing.T) (*meta.Postgres, func() *meta.Postgres) {
 	t.Helper()
-	dsn := os.Getenv("STOWHOUSE_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("STOWHOUSE_TEST_POSTGRES_DSN is unset")
-	}
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	schema := "auditlog_" + hex.EncodeToString(b)
-	t.Cleanup(func() {
-		ctx := context.Background()
-		conn, err := pgx.Connect(ctx, dsn)
-		if err != nil {
-			t.Errorf("drop schema: %v", err)
-			return
-		}
-		defer conn.Close(ctx)
-		if _, err := conn.Exec(ctx, "DROP SCHEMA IF EXISTS "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
-			t.Errorf("drop schema: %v", err)
-		}
-	})
+	dsn, schema := pgTemplate.Open(t, "auditlog")
 	open := func() *meta.Postgres {
 		s, err := meta.OpenPostgres(context.Background(), dsn, config.PostgresMetadata{Schema: schema, MaxConns: 4})
 		if err != nil {
