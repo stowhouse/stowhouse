@@ -122,12 +122,6 @@ func TrashFrom(ctx context.Context) (TrashIntent, bool, error) {
 	return i, true, nil
 }
 
-// WithoutTrash returns ctx carrying no intent, for a delete inside a
-// request that must not go to the trash.
-func WithoutTrash(ctx context.Context) context.Context {
-	return context.WithValue(ctx, trashIntentKey{}, nil)
-}
-
 // TrashContent is what an entry restores.
 type TrashContent struct {
 	// Version is the version's row as it was when the files were deleted,
