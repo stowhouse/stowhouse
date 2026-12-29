@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"go.yaml.in/yaml/v3"
@@ -32,6 +33,12 @@ func LoadSpec() (*Spec, error) {
 	}
 	return &Spec{doc: doc}, nil
 }
+
+// ReadSpec returns the embedded document parsed once for the whole test
+// binary, for callers that only read it: parsing it again for every
+// response a route helper checks took a quarter of this package's CPU
+// time. A test that changes the document calls LoadSpec for its own.
+var ReadSpec = sync.OnceValues(LoadSpec)
 
 // methods are the operation keys of a path item.
 var methods = []string{"get", "put", "post", "delete", "patch", "head", "options", "trace"}
