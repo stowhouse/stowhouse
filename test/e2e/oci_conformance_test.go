@@ -422,8 +422,8 @@ func readOCIConformanceResults(dir string) (map[string]string, error) {
 // tail returns the last n lines of b.
 func tail(b []byte, n int) string {
 	lines := 0
-	for i := len(b) - 1; i >= 0; i-- {
-		if b[i] == '\n' {
+	for i, v := range slices.Backward(b) {
+		if v == '\n' {
 			if lines++; lines > n {
 				return string(b[i+1:])
 			}
