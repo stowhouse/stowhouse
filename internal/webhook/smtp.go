@@ -181,7 +181,7 @@ func loopbackHost(h string) bool {
 }
 
 func hasWord(s, w string) bool {
-	for _, f := range strings.Fields(s) {
+	for f := range strings.FieldsSeq(s) {
 		if strings.EqualFold(f, w) {
 			return true
 		}

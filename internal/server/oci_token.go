@@ -378,7 +378,7 @@ func (q *ociRequest) requestedScopes(params []string) ([]auth.RegistryAccess, er
 	var out []auth.RegistryAccess
 	n := 0
 	for _, p := range params {
-		for _, scope := range strings.Fields(p) {
+		for scope := range strings.FieldsSeq(p) {
 			if n++; n > maxOCIScopes {
 				return nil, errors.New("too many scopes")
 			}

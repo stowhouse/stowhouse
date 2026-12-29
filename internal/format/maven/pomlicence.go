@@ -461,7 +461,7 @@ func clipText(s string) string {
 // plainParent reports whether k names one version literally: no range, no
 // property, no LATEST or RELEASE, and nothing left out.
 func plainParent(k pomKey) bool {
-	for _, s := range strings.Split(k.group, ".") {
+	for s := range strings.SplitSeq(k.group, ".") {
 		if !validGroupSegment(s) {
 			return false
 		}

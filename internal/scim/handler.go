@@ -302,7 +302,7 @@ func (c *call) query() (page, bool) {
 	p.start, p.count = max(p.start, 1), min(max(p.count, 0), maxCount)
 	list := func(name string) []string {
 		var out []string
-		for _, a := range strings.Split(q.Get(name), ",") {
+		for a := range strings.SplitSeq(q.Get(name), ",") {
 			if a = strings.TrimSpace(a); a != "" {
 				out = append(out, a)
 			}

@@ -525,7 +525,7 @@ func inVulnerable(rng, v string) bool {
 func comparators(alt string) []string {
 	var out []string
 	op := ""
-	for _, f := range strings.Fields(alt) {
+	for f := range strings.FieldsSeq(alt) {
 		if strings.Trim(f, "<>=") == "" {
 			op = f
 			continue

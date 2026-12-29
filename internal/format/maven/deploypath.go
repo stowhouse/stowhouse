@@ -14,7 +14,7 @@ const (
 // DeployVersion), none when all are usable.
 func CheckCoordinates(group, artifact, version string) []string {
 	var bad []string
-	for _, s := range strings.Split(group, ".") {
+	for s := range strings.SplitSeq(group, ".") {
 		if !validGroupSegment(s) {
 			bad = append(bad, DeployGroup)
 			break

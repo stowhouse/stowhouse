@@ -115,7 +115,7 @@ func migrateCmd(args []string, stdout, stderr io.Writer) int {
 	if o.OnConflict != bundle.ConflictSkip && o.OnConflict != bundle.ConflictReplace {
 		return usageError("-on-conflict %q is not skip or replace", onConflict)
 	}
-	for _, r := range strings.Split(repos, ",") {
+	for r := range strings.SplitSeq(repos, ",") {
 		if r = strings.TrimSpace(r); r != "" {
 			o.Repos = append(o.Repos, r)
 		}
