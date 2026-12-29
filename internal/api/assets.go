@@ -458,7 +458,7 @@ func ParseAssetQuery(q url.Values) (AssetQuery, error) {
 	}
 	get := func(name string) string { return strings.TrimSpace(q.Get(name)) }
 	return AssetQuery{SHA256: get("sha256"), SHA1: get("sha1"), Name: get("name"), Group: get("group"), Version: get("version"), Properties: q["property"],
-		Format: get("format"), Repo: q.Get("repo"), Sort: get("sort"), After: get("after"), Limit: int(limit)}, nil
+		Format: get("format"), Repo: q.Get("repo"), Sort: get("sort"), After: get("after"), Limit: clampInt(limit, MaxPageLimit)}, nil
 }
 
 // searchAssets answers GET /api/v1/search/assets.

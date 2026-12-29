@@ -674,7 +674,7 @@ func findingQuery(q url.Values, maxLimit int) (FindingQuery, error) {
 		return FindingQuery{}, err
 	}
 	fq := FindingQuery{Repo: q.Get("repo"), Severity: q.Get("severity"), Package: q.Get("package"), Version: q.Get("version"), Advisory: q.Get("advisory"), Kind: q.Get("kind"),
-		Offset: int(min(offset, int64(maxSearchOffset))), Limit: int(limit)}
+		Offset: clampInt(offset, maxSearchOffset), Limit: clampInt(limit, maxLimit)}
 	switch v := q.Get("fixable"); v {
 	case "", "false":
 	case "true":

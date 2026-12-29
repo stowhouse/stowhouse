@@ -238,23 +238,21 @@ func decode(encoded string) (Params, []byte, []byte, error) {
 	if len(fields) != 3 {
 		return p, nil, nil, ErrInvalidHash
 	}
-	var vals [3]uint64
-	for i, name := range []string{"m=", "t=", "p="} {
-		s, ok := strings.CutPrefix(fields[i], name)
+	parseParam := func(field, prefix string, bits int) (uint64, bool) {
+		s, ok := strings.CutPrefix(field, prefix)
 		if !ok || s == "" || len(s) > 10 {
-			return p, nil, nil, ErrInvalidHash
+			return 0, false
 		}
-		v, err := strconv.ParseUint(s, 10, 32)
-		if err != nil {
-			return p, nil, nil, ErrInvalidHash
-		}
-		vals[i] = v
+		v, err := strconv.ParseUint(s, 10, bits)
+		return v, err == nil
 	}
-	if vals[2] > 255 {
+	mem, ok1 := parseParam(fields[0], "m=", 32)
+	iter, ok2 := parseParam(fields[1], "t=", 32)
+	par, ok3 := parseParam(fields[2], "p=", 8)
+	if !ok1 || !ok2 || !ok3 {
 		return p, nil, nil, ErrInvalidHash
 	}
-	// ParseUint was given bitSize 32 and vals[2] is checked against 255 above.
-	p = Params{MemoryKiB: uint32(vals[0]), Iterations: uint32(vals[1]), Parallelism: uint8(vals[2])} //nolint:gosec // bounded as the comment says
+	p = Params{MemoryKiB: uint32(mem), Iterations: uint32(iter), Parallelism: uint8(par)} //nolint:gosec // ParseUint bit sizes match the target types.
 	if !p.valid() {
 		return Params{}, nil, nil, ErrInvalidHash
 	}

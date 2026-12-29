@@ -206,20 +206,18 @@ func parseList(q url.Values, now time.Time) (meta.AgentRunFilter, error) {
 			if on {
 				f.ActiveAt = now
 			}
-		case "before", "limit":
-			most := int64(MaxListLimit)
-			if k == "before" {
-				most = 1<<63 - 1
-			}
+		case "before":
 			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || n < 1 || n > most {
-				return f, invalid(k, "must be a number from 1 to %d", most)
+			if err != nil || n < 1 {
+				return f, invalid(k, "must be a number from 1 to %d", int64(1<<63-1))
 			}
-			if k == "before" {
-				f.BeforeID = n
-			} else {
-				f.Limit = int(n)
+			f.BeforeID = n
+		case "limit":
+			n, err := strconv.ParseInt(v, 10, 32)
+			if err != nil || n < 1 || n > MaxListLimit {
+				return f, invalid(k, "must be a number from 1 to %d", MaxListLimit)
 			}
+			f.Limit = int(n)
 		default:
 			return f, invalid("", "the parameters are agent_name, run_id, active, before and limit")
 		}

@@ -73,7 +73,7 @@ func pageQuery(r *http.Request) (int, error) {
 	if err == nil && limit == 0 && q.Has("limit") {
 		err = &InvalidError{Field: "limit", Msg: "must be between 1 and " + strconv.Itoa(MaxPageLimit)}
 	}
-	return int(min(limit, MaxPageLimit+1)), err
+	return boundedLimit(limit), err
 }
 
 // hostedPackages answers GET /api/v1/hosted/{repo}/packages: a page of

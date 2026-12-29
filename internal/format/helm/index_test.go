@@ -2,6 +2,8 @@ package helm
 
 import (
 	"bytes"
+	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -320,3 +322,28 @@ func zeros(n int64) io.Reader { return io.LimitReader(zeroReader{}, n) }
 type zeroReader struct{}
 
 func (zeroReader) Read(p []byte) (int, error) { clear(p); return len(p), nil }
+
+func TestRenderQuotesChartName(t *testing.T) {
+	r, err := render([]indexLine{{name: `bad"name\here`, entries: []byte(`[]`)}}, indexTail{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(r.gz))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	raw, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Entries map[string]json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("rendered index is not valid JSON: %v\n%s", err, raw)
+	}
+	if _, ok := doc.Entries[`bad"name\here`]; !ok {
+		t.Fatalf("missing escaped chart key in %v", doc.Entries)
+	}
+}

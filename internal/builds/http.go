@@ -263,8 +263,12 @@ func ParseList(r *http.Request) (ListFilter, error) {
 			f.Before, err = number(1<<63 - 1)
 		case "limit":
 			var n int64
-			n, err = number(MaxListLimit)
-			f.Limit = int(n)
+			n, err = strconv.ParseInt(vs[0], 10, 32)
+			if err != nil || n < 1 || n > MaxListLimit {
+				err = fail(ErrInvalid, "before must be a positive number and limit one from 1 to %d", MaxListLimit)
+			} else {
+				f.Limit = int(n)
+			}
 		default:
 			err = fail(ErrInvalid, "the parameters are name, repository, package, version, path, before and limit")
 		}
