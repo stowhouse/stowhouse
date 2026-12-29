@@ -69,6 +69,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -585,9 +586,7 @@ func (g *Group) Stream(w http.ResponseWriter, r *http.Request, m format.Member, 
 // decide anything.
 func (g *Group) Relay(w http.ResponseWriter, r *http.Request, resp *Response) {
 	hdr := w.Header()
-	for k, v := range resp.Header {
-		hdr[k] = v
-	}
+	maps.Copy(hdr, resp.Header)
 	format.StripInternalHeaders(hdr)
 	if resp.Status >= 500 {
 		hdr.Set("Cache-Control", "no-store")
@@ -1000,9 +999,7 @@ func (s *streamWriter) WriteHeader(code int) {
 	s.status = code
 	if code/100 == 2 || code == http.StatusNotModified || code == http.StatusTemporaryRedirect {
 		dst := s.w.Header()
-		for k, v := range s.hdr {
-			dst[k] = v
-		}
+		maps.Copy(dst, s.hdr)
 		format.StripInternalHeaders(dst)
 		s.w.WriteHeader(code)
 		s.committed = true

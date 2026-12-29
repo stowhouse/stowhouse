@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"time"
 
@@ -113,9 +114,7 @@ func (l indexLine) publish() *publishRequest {
 		p.RustVersion = &l.RustVersion
 	}
 	for _, fs := range []map[string][]string{l.Features, l.Features2} {
-		for k, v := range fs {
-			p.Features[k] = v
-		}
+		maps.Copy(p.Features, fs)
 	}
 	for _, d := range l.Deps {
 		pd := publishDep{Name: d.Name, VersionReq: d.Req, Features: d.Features, Optional: d.Optional,

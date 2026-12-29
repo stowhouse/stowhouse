@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
@@ -146,9 +147,7 @@ func (r *cacheRead) pull(ctx context.Context, rel string, hdr http.Header, cache
 	if err != nil {
 		return pulled{}, fmt.Errorf("promote: %s: request for %s: %w", r.src.Config.Name, rel, err)
 	}
-	for k, v := range hdr {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, hdr)
 	// The caller's address, for the proxy's audit events. A handler
 	// believes forwarding headers only from a trusted peer, and this
 	// request carries none.

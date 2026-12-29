@@ -13,6 +13,7 @@ import (
 	"hash/crc32"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -342,9 +343,7 @@ func (s *cloudStore) send(ctx context.Context, r cloudRequest) (*http.Response, 
 		return nil, 0, fmt.Errorf("%s %s: cannot build the request", s.name, r.op)
 	}
 	req.ContentLength = r.size
-	for k, v := range r.header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, r.header)
 	req.Header.Set("User-Agent", s.userAgent)
 	// The bytes stored are the blob: no transport may decompress them (see
 	// S3.do).

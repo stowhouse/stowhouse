@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -324,9 +325,7 @@ func (s *S3) do(ctx context.Context, client *http.Client, method, key, rawQuery 
 	if size == 0 {
 		req.Body = http.NoBody
 	}
-	for k, v := range header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, header)
 	creds, err := s.creds.Retrieve(ctx)
 	if err != nil {
 		return nil, err

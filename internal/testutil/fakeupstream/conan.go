@@ -56,9 +56,7 @@ func ConanRecipe(t testing.TB, conanfile string, exports, sources map[string]str
 	t.Helper()
 	list := map[string]string{"conanfile.py": conanfile}
 	out := ConanFiles{Files: map[string][]byte{"conanfile.py": []byte(conanfile)}}
-	for n, b := range exports {
-		list[n] = b
-	}
+	maps.Copy(list, exports)
 	for n, b := range sources {
 		list["export_source/"+n] = b
 	}

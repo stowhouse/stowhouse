@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -437,9 +438,7 @@ func (s *Store) DeleteHostedVersionIf(ctx context.Context, c meta.HostedVersionC
 		Tags: map[string]string{}}
 	st.LastAccessed, st.TrackingSince = s.accessOf(c.Repo, c.Name, c.Version)
 	st.ImportedAt = s.importedOf(c.Repo, c.Name, c.Version)
-	for tag, tv := range h.tags[hostedKey(c.Repo, c.Name)] {
-		st.Tags[tag] = tv
-	}
+	maps.Copy(st.Tags, h.tags[hostedKey(c.Repo, c.Name)])
 	for _, o := range h.versions {
 		if o.Repo == c.Repo && o.Name == c.Name {
 			st.Versions = append(st.Versions, meta.VersionTime{Version: o.Version, CreatedAt: o.CreatedAt})

@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"path"
 	"slices"
@@ -435,9 +436,7 @@ func (a *asker) ask(ctx context.Context, rel string, hdr http.Header, o inquiry.
 	if err != nil {
 		return asked{status: http.StatusNotFound, message: "not a path of the repository"}
 	}
-	for k, v := range hdr {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, hdr)
 	req.RemoteAddr = a.c.RemoteAddr
 	if a.c.Host != "" {
 		req.Host = a.c.Host

@@ -35,6 +35,7 @@ import (
 	"hash"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -415,9 +416,7 @@ func (h *Handler) serveInfo(w http.ResponseWriter, r *http.Request, info *repoIn
 		siblings[i] = f.sibling()
 	}
 	out := make(map[string]json.RawMessage, len(info.raw))
-	for k, v := range info.raw {
-		out[k] = v
-	}
+	maps.Copy(out, info.raw)
 	out["siblings"], _ = json.Marshal(siblings)
 	writeJSON(w, r, out)
 }
