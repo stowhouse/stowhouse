@@ -2,6 +2,7 @@ package api
 
 import (
 	"cmp"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -674,13 +675,21 @@ func (h *Handler) updateRepository(w http.ResponseWriter, r *http.Request, id se
 }
 
 func (h *Handler) deleteRepository(w http.ResponseWriter, r *http.Request, id session.Identity) {
-	err := Authorize(id, ActionWrite)
+	h.deleteNamed(w, r, id, ActionWrite, h.svc.DeleteRepository)
+}
+
+// deleteNamed answers the DELETE of the object the path names: it
+// authorizes action, reads the version to delete from If-Match and has del
+// delete it, answering 204 without a body.
+func (h *Handler) deleteNamed(w http.ResponseWriter, r *http.Request, id session.Identity, action Action,
+	del func(ctx context.Context, id session.Identity, name string, version int64) error) {
+	err := Authorize(id, action)
 	var version int64
 	if err == nil {
 		version, err = ifMatch(r)
 	}
 	if err == nil {
-		err = h.svc.DeleteRepository(r.Context(), id, r.PathValue("name"), version)
+		err = del(r.Context(), id, r.PathValue("name"), version)
 	}
 	if err != nil {
 		h.fail(w, r, err)
@@ -1015,20 +1024,7 @@ func (h *Handler) updateRule(w http.ResponseWriter, r *http.Request, id session.
 }
 
 func (h *Handler) deleteRule(w http.ResponseWriter, r *http.Request, id session.Identity) {
-	err := Authorize(id, ActionWrite)
-	var version int64
-	if err == nil {
-		version, err = ifMatch(r)
-	}
-	if err == nil {
-		err = h.svc.DeleteRule(r.Context(), id, r.PathValue("name"), version)
-	}
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusNoContent)
+	h.deleteNamed(w, r, id, ActionWrite, h.svc.DeleteRule)
 }
 
 func (h *Handler) ruleHistory(w http.ResponseWriter, r *http.Request, id session.Identity) {

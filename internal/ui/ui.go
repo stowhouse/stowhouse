@@ -784,23 +784,26 @@ func parseForm(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// repoPath returns the path of a repository's page, or of one of its
-// subpages.
-func repoPath(name string, sub ...string) string {
-	p := RepositoriesPath + "/" + url.PathEscape(name)
+// namedPath returns the path below base of the page of the object named
+// name, or of one of its subpages: the name is escaped, and sub is joined
+// as it is.
+func namedPath(base, name string, sub ...string) string {
+	p := base + "/" + url.PathEscape(name)
 	for _, s := range sub {
 		p += "/" + s
 	}
 	return p
 }
 
+// repoPath returns the path of a repository's page, or of one of its
+// subpages.
+func repoPath(name string, sub ...string) string {
+	return namedPath(RepositoriesPath, name, sub...)
+}
+
 // rulePath returns the path of a rule's page, or of one of its subpages.
 func rulePath(name string, sub ...string) string {
-	p := RulesPath + "/" + url.PathEscape(name)
-	for _, s := range sub {
-		p += "/" + s
-	}
-	return p
+	return namedPath(RulesPath, name, sub...)
 }
 
 // objectPath returns the page of the runtime object of kind (a

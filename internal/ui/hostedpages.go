@@ -71,11 +71,7 @@ func (h *Handler) hostedRoutes() []route {
 // hostedPath returns the path of a hosted repository's content page, or
 // of one of its subpages.
 func hostedPath(repo string, sub ...string) string {
-	p := HostedPath + "/" + url.PathEscape(repo)
-	for _, s := range sub {
-		p += "/" + s
-	}
-	return p
+	return namedPath(HostedPath, repo, sub...)
 }
 
 // promoteFilesPath returns the promote form of the generic repository repo,

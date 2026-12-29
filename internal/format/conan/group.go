@@ -64,22 +64,9 @@ func (h *GroupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // claims returns the names the hosted members have claimed.
 func (h *GroupHandler) claims(r *http.Request, members []format.Member) (map[string]bool, error) {
-	out := map[string]bool{}
-	var repos []string
-	for _, m := range members {
-		if m.Type != config.TypeProxy {
-			repos = append(repos, m.Name)
-		}
-	}
-	if h.deps.Hosted == nil || len(repos) == 0 {
-		return out, nil
-	}
-	claims, err := h.deps.Hosted.ListHostedClaimsIn(r.Context(), repos)
+	out, err := format.HostedClaims(r.Context(), h.deps.Hosted, members)
 	if err != nil {
 		return nil, fmt.Errorf("reading the members' claims: %w", err)
-	}
-	for _, c := range claims {
-		out[c.Name] = true
 	}
 	return out, nil
 }

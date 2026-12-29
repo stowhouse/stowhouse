@@ -335,17 +335,3 @@ func licences(l string) []string {
 	}
 	return []string{l}
 }
-
-// orderMembers returns a group's members as they are asked: every one that
-// is not a proxy first. One that is not served now counts as hosted, its
-// type being unknown.
-func orderMembers(all []format.Member) []format.Member {
-	rank := func(m format.Member) int {
-		if m.Type == config.TypeProxy {
-			return 1
-		}
-		return 0
-	}
-	slices.SortStableFunc(all, func(a, b format.Member) int { return rank(a) - rank(b) })
-	return all
-}
