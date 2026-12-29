@@ -140,7 +140,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, upstream.ErrNotFound) && format.GroupProbe(r, h.repo) {
 		// A repository without main is still here when it has the revision
 		// the group's client asked for.
-		if rev := r.URL.Query().Get(probeRevision); rev != "" && rev != rf.rev {
+		if rev, _ := r.Context().Value(groupRevisionKey{}).(string); rev != "" && rev != rf.rev {
 			info, err = h.info(r.Context(), rf, rev)
 		}
 	}
