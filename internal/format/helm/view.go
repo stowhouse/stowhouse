@@ -79,7 +79,11 @@ func render(lines []indexLine, tail indexTail) (*rendered, error) {
 		if i == 0 {
 			sep = "\n"
 		}
-		put([]byte(sep+`"`+l.name+`":`), l.entries)
+		key, err := json.Marshal(l.name)
+		if err != nil {
+			return nil, err
+		}
+		put([]byte(sep), key, []byte(":"), l.entries)
 	}
 	t, err := json.Marshal(tail)
 	if err != nil {

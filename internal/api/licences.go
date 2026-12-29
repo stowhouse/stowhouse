@@ -735,7 +735,7 @@ func ParseLicenceQuery(q url.Values) (LicenceQuery, error) {
 		return LicenceQuery{}, err
 	}
 	return LicenceQuery{Repo: q.Get("repo"), Licence: q.Get("licence"), Identifier: strings.TrimSpace(q.Get("identifier")), Status: q.Get("status"),
-		Source: q.Get("source"), After: q.Get("after"), Limit: int(limit)}, nil
+		Source: q.Get("source"), After: q.Get("after"), Limit: clampInt(limit, MaxPageLimit)}, nil
 }
 
 // licencePolicyJSON is what the repository's licence rules make of it.

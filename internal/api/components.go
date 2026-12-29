@@ -149,7 +149,7 @@ func (h *Handler) searchComponents(w http.ResponseWriter, r *http.Request, id se
 		return
 	}
 	page, err := h.svc.Components(r.Context(), id, ComponentQuery{Name: strings.TrimSpace(q.Get("name")), Version: strings.TrimSpace(q.Get("version")),
-		PURL: strings.TrimSpace(q.Get("purl")), Repo: q.Get("repo"), Sort: q.Get("sort"), Offset: int(min(offset, int64(maxSearchOffset))), Limit: int(limit)})
+		PURL: strings.TrimSpace(q.Get("purl")), Repo: q.Get("repo"), Sort: q.Get("sort"), Offset: clampInt(offset, maxSearchOffset), Limit: clampInt(limit, MaxPageLimit)})
 	if err != nil {
 		h.fail(w, r, err)
 		return
