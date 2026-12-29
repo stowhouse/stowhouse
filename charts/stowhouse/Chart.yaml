@@ -2,9 +2,9 @@ apiVersion: v2
 name: stowhouse
 description: Policy-enforcing package proxy (npm, PyPI, Go, Cargo, Maven) with stateless replicas on PostgreSQL and S3, Azure Blob Storage or Google Cloud Storage.
 type: application
-version: 0.10.1
+version: 0.10.2
 # The stowhouse release this chart version deploys; image.tag defaults to it.
-appVersion: "0.12.1"
+appVersion: "0.13.0"
 kubeVersion: ">=1.30.0-0"
 home: https://github.com/stowhouse/stowhouse
 sources:

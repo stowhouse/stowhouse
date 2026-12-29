@@ -11,12 +11,12 @@
 replicaCount: 3
 
 image:
-  # Pinned to the appVersion release (0.12.1). When you move tag or
+  # Pinned to the appVersion release (0.13.0). When you move tag or
   # appVersion, take the new digest from the release and cosign verify it
   # first (docs/helm.md, "Image digest"). requireDigest makes the chart
   # refuse an install that drops the digest.
-  tag: "0.12.1"
-  digest: sha256:9cae39840ca798c016425ee95b64779bdec12c6457a70693e7ed899b3fc04759
+  tag: "0.13.0"
+  digest: sha256:10abf15d18167130b9242514c6a3f07daf7148008c60bb10d4f054338ac32bb2
   requireDigest: true
 
 config:
