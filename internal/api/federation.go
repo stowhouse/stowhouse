@@ -248,20 +248,7 @@ func (h *Handler) updateFederation(w http.ResponseWriter, r *http.Request, id se
 }
 
 func (h *Handler) deleteFederation(w http.ResponseWriter, r *http.Request, id session.Identity) {
-	err := Authorize(id, ActionFederation)
-	var version int64
-	if err == nil {
-		version, err = ifMatch(r)
-	}
-	if err == nil {
-		err = h.svc.DeleteFederation(r.Context(), id, r.PathValue("name"), version)
-	}
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(http.StatusNoContent)
+	h.deleteNamed(w, r, id, ActionFederation, h.svc.DeleteFederation)
 }
 
 func (h *Handler) federationHistory(w http.ResponseWriter, r *http.Request, id session.Identity) {
