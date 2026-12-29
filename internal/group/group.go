@@ -70,6 +70,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"math"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -920,7 +921,7 @@ func (rec *recorder) WriteHeader(code int) {
 	// A declared length is buffered in one allocation, not by doubling, but
 	// only once the merge memory for it is reserved; when it is not, the
 	// first Write reports the same error.
-	if n, err := strconv.ParseInt(rec.hdr.Get("Content-Length"), 10, 64); err == nil && n > 0 &&
+	if n, err := strconv.ParseInt(rec.hdr.Get("Content-Length"), 10, 64); err == nil && n > 0 && n <= math.MaxInt32 &&
 		rec.buf.reserve(rec.ctx, n) == nil {
 		rec.body.Grow(int(n))
 	}

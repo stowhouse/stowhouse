@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -454,14 +455,25 @@ func queryInt(q url.Values, name string) (int64, error) {
 	return n, nil
 }
 
+// clampInt returns n as an int, clamped to [0, upper].
+func clampInt(n int64, upper int) int {
+	if n < 0 {
+		return 0
+	}
+	if n > math.MaxInt32 {
+		return min(upper, math.MaxInt32)
+	}
+	if n > int64(upper) {
+		return upper
+	}
+	return int(n)
+}
+
 // boundedLimit returns a parsed limit as an int. One above MaxPageLimit
 // becomes MaxPageLimit+1, which the service refuses, so that no value is
 // cut to a smaller one where an int has 32 bits.
 func boundedLimit(n int64) int {
-	if n > MaxPageLimit {
-		return MaxPageLimit + 1
-	}
-	return int(n)
+	return clampInt(n, MaxPageLimit+1)
 }
 
 type meJSON struct {
@@ -1105,7 +1117,7 @@ func (h *Handler) changes(w http.ResponseWriter, r *http.Request, id session.Ide
 		h.fail(w, r, err)
 		return
 	}
-	page, err := h.svc.Changes(r.Context(), id, ChangesQuery{Kind: q.Get("kind"), Before: before, Limit: int(min(limit, MaxPageLimit+1))})
+	page, err := h.svc.Changes(r.Context(), id, ChangesQuery{Kind: q.Get("kind"), Before: before, Limit: boundedLimit(limit)})
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -1132,7 +1144,7 @@ func (h *Handler) packages(w http.ResponseWriter, r *http.Request, id session.Id
 		return
 	}
 	name := r.PathValue("name")
-	page, err := h.svc.Packages(r.Context(), id, name, q.Get("prefix"), q.Get("after"), int(min(limit, MaxPageLimit+1)))
+	page, err := h.svc.Packages(r.Context(), id, name, q.Get("prefix"), q.Get("after"), boundedLimit(limit))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -1242,7 +1254,7 @@ func (h *Handler) audit(w http.ResponseWriter, r *http.Request, id session.Ident
 		err = &InvalidError{Field: "before", Msg: "must be a positive event ID"}
 	}
 	aq := AuditQuery{Repo: q.Get("repo"), Package: q.Get("package"), Decision: q.Get("decision"), Version: q.Get("version"),
-		Principal: q.Get("principal"), Action: q.Get("action"), Before: before, Limit: int(min(limit, MaxPageLimit+1)),
+		Principal: q.Get("principal"), Action: q.Get("action"), Before: before, Limit: boundedLimit(limit),
 		AgentName: q.Get("agent_name"), RunID: q.Get("run_id")}
 	if err == nil {
 		aq.AgentRun, err = ParseAgentRun(q.Get("agent_run"))

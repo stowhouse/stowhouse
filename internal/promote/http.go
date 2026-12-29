@@ -363,24 +363,21 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	f := meta.PromotionFilter{Repo: q.Get("repo"), Name: q.Get("package"), Limit: 50}
-	for _, p := range []struct {
-		name     string
-		dst      *int64
-		min, max int64
-	}{{"before", &f.BeforeID, 1, 1<<63 - 1}, {"limit", nil, 1, MaxListLimit}} {
-		if !q.Has(p.name) {
-			continue
-		}
-		n, err := strconv.ParseInt(q.Get(p.name), 10, 64)
-		if err != nil || n < p.min || n > p.max {
-			h.writeError(w, http.StatusBadRequest, p.name+": must be an integer from "+strconv.FormatInt(p.min, 10)+" to "+strconv.FormatInt(p.max, 10))
+	if q.Has("before") {
+		n, err := strconv.ParseInt(q.Get("before"), 10, 64)
+		if err != nil || n < 1 {
+			h.writeError(w, http.StatusBadRequest, "before: must be an integer from 1 to "+strconv.FormatInt(1<<63-1, 10))
 			return
 		}
-		if p.dst != nil {
-			*p.dst = n
-		} else {
-			f.Limit = int(n)
+		f.BeforeID = n
+	}
+	if q.Has("limit") {
+		n, err := strconv.ParseInt(q.Get("limit"), 10, 32)
+		if err != nil || n < 1 || n > MaxListLimit {
+			h.writeError(w, http.StatusBadRequest, "limit: must be an integer from 1 to "+strconv.Itoa(MaxListLimit))
+			return
 		}
+		f.Limit = int(n)
 	}
 	ps, next, err := h.svc.List(r.Context(), c, f)
 	if err != nil {

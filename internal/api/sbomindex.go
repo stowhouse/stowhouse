@@ -219,7 +219,7 @@ func (h *Handler) listSBOMs(w http.ResponseWriter, r *http.Request, id session.I
 		return
 	}
 	page, err := h.svc.SBOMs(r.Context(), id, SBOMQuery{Repo: q.Get("repo"), Format: q.Get("format"), Source: q.Get("source"),
-		Sort: q.Get("sort"), Offset: int(min(offset, int64(maxSearchOffset))), Limit: int(limit)})
+		Sort: q.Get("sort"), Offset: clampInt(offset, maxSearchOffset), Limit: clampInt(limit, MaxPageLimit)})
 	if err != nil {
 		h.fail(w, r, err)
 		return
