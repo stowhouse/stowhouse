@@ -141,21 +141,7 @@ const uploadMessage = "a provider is stored at " + providersDir + "<namespace>/<
 
 // beginUpload is what an upload checks before its body is read.
 func (h *HostedHandler) beginUpload(r *http.Request, f ref) error {
-	if err := h.hosted.Authorize(r, auth.ActionWrite, f.name); err != nil {
-		return err
-	}
-	if err := h.hosted.CheckWrite(); err != nil {
-		return err
-	}
-	if !h.hosted.Redeploy() {
-		if err := h.hosted.CheckQuota(r.Context(), cmp.Or(max(r.ContentLength, 0), meta.UnknownSize)); err != nil {
-			return err
-		}
-		if err := h.hosted.CheckAbsent(r.Context(), f.path()); err != nil {
-			return err
-		}
-	}
-	return h.hosted.CheckSize(r)
+	return h.hosted.BeginUpload(r, f.name, f.path())
 }
 
 // put answers a PUT of a provider or a module.

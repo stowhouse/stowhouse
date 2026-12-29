@@ -31,6 +31,7 @@
 package hosted
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha1" //nolint:gosec // npm and checksum headers carry SHA-1; SHA-256 stays the content address.
 	"crypto/sha256"
@@ -301,6 +302,31 @@ func OverQuota(qe *meta.QuotaError) *Error {
 func (h *Repo) TooLarge() *Error {
 	return &Error{Status: http.StatusRequestEntityTooLarge, Result: ResultTooLarge,
 		Msg: fmt.Sprintf("upload is larger than this repository's limit of %d bytes (hosted.max_upload_bytes)", h.maxUpload)}
+}
+
+// BeginUpload is what an upload of one file checks before its body is
+// read, in the order a handler otherwise does itself: that the principal
+// may write name (Authorize), that the repository takes writes
+// (CheckWrite), unless it redeploys that the declared length fits the
+// quota (CheckQuota) and that no file is at path yet (CheckAbsent), and
+// that the declared length is within the upload limit (CheckSize). The
+// error is the first of theirs, for FailUpload.
+func (h *Repo) BeginUpload(r *http.Request, name, path string) error {
+	if err := h.Authorize(r, auth.ActionWrite, name); err != nil {
+		return err
+	}
+	if err := h.CheckWrite(); err != nil {
+		return err
+	}
+	if !h.Redeploy() {
+		if err := h.CheckQuota(r.Context(), cmp.Or(max(r.ContentLength, 0), meta.UnknownSize)); err != nil {
+			return err
+		}
+		if err := h.CheckAbsent(r.Context(), path); err != nil {
+			return err
+		}
+	}
+	return h.CheckSize(r)
 }
 
 // CheckAbsent returns the 409 Error of a publish to path, a file that

@@ -2,7 +2,6 @@ package swift
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -222,21 +221,7 @@ func readRelease(v meta.HostedVersion) storedRelease {
 
 // beginUpload is what an upload checks before its body is read.
 func (h *HostedHandler) beginUpload(r *http.Request, f ref) error {
-	if err := h.hosted.Authorize(r, auth.ActionWrite, f.id()); err != nil {
-		return err
-	}
-	if err := h.hosted.CheckWrite(); err != nil {
-		return err
-	}
-	if !h.hosted.Redeploy() {
-		if err := h.hosted.CheckQuota(r.Context(), cmp.Or(max(r.ContentLength, 0), meta.UnknownSize)); err != nil {
-			return err
-		}
-		if err := h.hosted.CheckAbsent(r.Context(), f.archivePath()); err != nil {
-			return err
-		}
-	}
-	return h.hosted.CheckSize(r)
+	return h.hosted.BeginUpload(r, f.id(), f.archivePath())
 }
 
 // readPart reads a small part of the form.
