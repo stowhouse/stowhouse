@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -600,9 +601,7 @@ func TestHostedAptUpdateRacingPublishAcrossReplicas(t *testing.T) {
 		replica.ServeHTTP(rec, r)
 		reqs = append(reqs, name+": "+r.Method+" "+r.URL.Path+" -> "+http.StatusText(rec.Code))
 		mu.Unlock()
-		for k, v := range rec.Header() {
-			w.Header()[k] = v
-		}
+		maps.Copy(w.Header(), rec.Header())
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 	}))

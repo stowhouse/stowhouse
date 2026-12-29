@@ -51,9 +51,7 @@ func (x *web) RoundTrip(req *http.Request) (*http.Response, error) {
 	x.accept = append(x.accept, req.Header.Get("Accept-Encoding"))
 	rec := httptest.NewRecorder()
 	body, ok := x.files[u]
-	for k, v := range x.headers[u] {
-		rec.Header()[k] = v
-	}
+	maps.Copy(rec.Header(), x.headers[u])
 	etag := `"up-` + blob.Sum([]byte(body)).Hex()[:8] + `"`
 	switch to := x.redirects[u]; {
 	case to != "":

@@ -2,6 +2,7 @@ package ui_test
 
 import (
 	"html"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -248,9 +249,7 @@ func TestRuleFormScope(t *testing.T) {
 		`id="stage-download" name="stages" value="download">`, `id="stage-publish"`, `id="stage-promote"`, `name="packages"`)
 	form := func(set url.Values) url.Values {
 		v := url.Values{"csrf": {csrf}, "name": {"acme"}, "type": {"min-age"}, "min_age": {"24h"}}
-		for k, x := range set {
-			v[k] = x
-		}
+		maps.Copy(v, set)
 		return v
 	}
 	for what, tc := range map[string]struct {

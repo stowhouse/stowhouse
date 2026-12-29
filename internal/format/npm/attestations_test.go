@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	maps0 "maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -830,9 +831,7 @@ func TestHostedPublishProvenanceRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := newHostedEnv(t, false)
 			maps := tc.fail
-			for k, v := range maps {
-				e.store.fail[k] = v
-			}
+			maps0.Copy(e.store.fail, maps)
 			rec := e.putJSON(repoHosted, "/lib", tokWriter, tc.doc())
 			wantError(t, name, rec, tc.code, tc.msg)
 			if tc.code == http.StatusServiceUnavailable && rec.Header().Get("Retry-After") == "" {

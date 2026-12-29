@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"html"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -152,9 +153,7 @@ func (h *mfaHarness) password(t *testing.T, ret string) *http.Cookie {
 func (h *mfaHarness) code(t *testing.T, c *http.Cookie, code string, more url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	v := url.Values{CSRFField: {hashID([]byte("csrf\x00" + c.Value))}, fieldCode: {code}}
-	for k, x := range more {
-		v[k] = x
-	}
+	maps.Copy(v, more)
 	return h.post(t, 0, CodePath, v, c)
 }
 
@@ -450,9 +449,7 @@ func testMFARaces(t *testing.T, db auditStore) {
 		for i, c := range waiting {
 			wg.Go(func() {
 				v := url.Values{CSRFField: {hashID([]byte("csrf\x00" + c.Value))}, fieldCode: {code}}
-				for k, x := range with {
-					v[k] = x
-				}
+				maps.Copy(v, with)
 				rec := h.post(t, i%2, CodePath, v, c)
 				mu.Lock()
 				defer mu.Unlock()

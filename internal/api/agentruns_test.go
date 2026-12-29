@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -30,9 +31,7 @@ type agentRunReply struct {
 func (e *env) agentRun(t *testing.T, tok string, req map[string]any) agentRunReply {
 	t.Helper()
 	body := map[string]any{"agent_name": "bot", "run_id": "run-1"}
-	for k, v := range req {
-		body[k] = v
-	}
+	maps.Copy(body, req)
 	r := e.do(t, http.MethodPost, "/api/v1/agent-runs", bearer(tok), body)
 	var out agentRunReply
 	if expect(t, "create agent run", r, http.StatusCreated, ""); decode(t, r, &out) != nil || !strings.HasPrefix(out.Token, auth.RunTokenPrefix) ||

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -221,9 +222,7 @@ func TestM3ExitWorkloadIdentity(t *testing.T) {
 
 // withClaims returns c with extra on top.
 func withClaims(c, extra map[string]any) map[string]any {
-	for k, v := range extra {
-		c[k] = v
-	}
+	maps.Copy(c, extra)
 	return c
 }
 

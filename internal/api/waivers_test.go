@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -24,9 +25,7 @@ type waiverReply struct {
 func waive(t *testing.T, e *env, id string, edit map[string]any) {
 	t.Helper()
 	b := map[string]any{"id": id, "repository": "*", "package": "@acme/widget", "advisory": "ghsa-AAAA-bbbb-cccc", "reason": "=not called", "expires_in": "72h"}
-	for k, v := range edit {
-		b[k] = v
-	}
+	maps.Copy(b, edit)
 	expect(t, "waive", e.do(t, http.MethodPost, "/api/v1/approvals", admin(), b), http.StatusCreated, `"rules":[],"advisory":"`)
 }
 

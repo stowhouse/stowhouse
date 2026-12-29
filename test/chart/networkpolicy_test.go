@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -110,9 +111,7 @@ func helmTemplate(t *testing.T, upstream map[string]any) ([]egressRule, string, 
 	helm := helmBin(t, root)
 
 	up := map[string]any{"ports": []int{upstreamPort}}
-	for k, v := range upstream {
-		up[k] = v
-	}
+	maps.Copy(up, upstream)
 	values := map[string]any{
 		"networkPolicy": map[string]any{
 			"enabled": true,

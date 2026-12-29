@@ -5,6 +5,7 @@ import (
 	"crypto/sha1" //nolint:gosec // The checksum clients ask for.
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -23,16 +24,14 @@ func newFilesEnv(t *testing.T) *env {
 	t.Helper()
 	e := newEnv(t)
 	minAge := config.Rule{Name: "week", Type: "min-age", MinAge: config.Duration(7 * 24 * time.Hour), OnError: config.FailClosed}
-	for name, r := range map[string]Repository{
+	maps.Copy(e.repos, map[string]Repository{
 		"files-prod":   hostedRepo(t, e.store, "files-prod", config.FormatGeneric, config.DeployReadOnly, false, promoteGate(), testutil.PublishGateRule()),
 		"files-any":    hostedRepo(t, e.store, "files-any", config.FormatGeneric, config.DeployAllowRedeploy, false),
 		"files-aged":   hostedRepo(t, e.store, "files-aged", config.FormatGeneric, config.DeployDisableRedeploy, false, minAge),
 		"files-dry":    hostedRepo(t, e.store, "files-dry", config.FormatGeneric, config.DeployDisableRedeploy, true, promoteGate()),
 		"files-frozen": hostedRepo(t, e.store, "files-frozen", config.FormatGeneric, config.DeployReadOnly, false),
 		"files-proxy":  {Config: config.Repository{Name: "files-proxy", Format: config.FormatGeneric, Type: config.TypeProxy}},
-	} {
-		e.repos[name] = r
-	}
+	})
 	replica := hostedRepo(t, e.store, "files-replica", config.FormatGeneric, config.DeployReadOnly, false)
 	replica.Config.Replication = &config.Replication{SourceURL: "https://source.example"}
 	e.repos["files-replica"] = replica

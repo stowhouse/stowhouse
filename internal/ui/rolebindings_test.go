@@ -2,6 +2,7 @@ package ui_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -55,9 +56,7 @@ func TestRoleBindingPages(t *testing.T) {
 
 	form := func(more url.Values) url.Values {
 		v := url.Values{"csrf": {csrf}, "repository": {"npm2"}, "role": {"publisher"}}
-		for k, x := range more {
-			v[k] = x
-		}
+		maps.Copy(v, more)
 		return v
 	}
 	r = e.post(t, ui.NewRoleBindingPath, form(url.Values{"repository": {"gone"}, "claim_value": {hostile}, "user_id": {id(vic.ID)}}), sc)

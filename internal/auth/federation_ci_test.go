@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -184,9 +185,7 @@ auth:
 			}
 			mint := func(aud string, change map[string]any) string {
 				c := map[string]any{}
-				for k, v := range p.claims {
-					c[k] = v
-				}
+				maps.Copy(c, p.claims)
 				for k, v := range change {
 					if v == nil {
 						delete(c, k)

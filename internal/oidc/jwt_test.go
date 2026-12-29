@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -79,9 +80,7 @@ func TestParseJWTRefusals(t *testing.T) {
 	sig := b64([]byte("signature"))
 	withClaim := func(name string, v any) string {
 		c := map[string]any{}
-		for k, x := range good {
-			c[k] = x
-		}
+		maps.Copy(c, good)
 		if v == nil {
 			delete(c, name)
 		} else {

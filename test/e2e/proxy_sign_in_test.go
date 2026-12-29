@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -75,9 +76,7 @@ func enterByProxy(t *testing.T, b *browser, hdr map[string]string) page {
 		return p
 	}
 	h := map[string]string{"Origin": b.base}
-	for k, v := range hdr {
-		h[k] = v
-	}
+	maps.Copy(h, hdr)
 	return b.do(t, http.MethodPost, "/ui/auth/proxy", "application/x-www-form-urlencoded", url.Values{"csrf": {m[1]}}.Encode(), h)
 }
 

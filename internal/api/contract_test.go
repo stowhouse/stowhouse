@@ -9,6 +9,7 @@ package api
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"mime"
 	"reflect"
 	"slices"
@@ -412,9 +413,7 @@ func goFields(t reflect.Type, tag string) map[string]reflect.Type {
 			for ft.Kind() == reflect.Pointer {
 				ft = ft.Elem()
 			}
-			for k, v := range goFields(ft, tag) {
-				out[k] = v
-			}
+			maps.Copy(out, goFields(ft, tag))
 		case name == "" && tag == "yaml":
 			out[strings.ToLower(f.Name)] = f.Type
 		case name == "":

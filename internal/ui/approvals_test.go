@@ -1,6 +1,7 @@
 package ui_test
 
 import (
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -35,9 +36,7 @@ func TestApprovalsPage(t *testing.T) {
 	post := func(path string, f url.Values, csrf string, c *http.Cookie) reply {
 		t.Helper()
 		v := url.Values{"csrf": {csrf}}
-		for k, vs := range f {
-			v[k] = vs
-		}
+		maps.Copy(v, f)
 		return e.post(t, path, v, c)
 	}
 	expect(t, "viewer create", post(create, form, vcsrf, viewer), http.StatusForbidden)
@@ -55,9 +54,7 @@ func TestApprovalsPage(t *testing.T) {
 	bad.Set("expires", "14d")
 	expect(t, "invalid fields", post(create, bad, csrf, adminC), http.StatusBadRequest, "Not saved.", `id="id-error"`, `id="rules-error"`, `id="reason-error"`)
 	bad = url.Values{}
-	for k, v := range form {
-		bad[k] = v
-	}
+	maps.Copy(bad, form)
 	bad.Set("expires", "2020-01-01")
 	expect(t, "past expiry", post(create, bad, csrf, adminC), http.StatusBadRequest, `id="expires-error"`, "is not after now")
 
@@ -69,9 +66,7 @@ func TestApprovalsPage(t *testing.T) {
 		"lockfile pins it", "/ui/approvals/sec-1/edit", "/ui/approvals/sec-1/revoke", "from-file")
 	expect(t, "taken id", post(create, form, csrf, adminC), http.StatusConflict, "Not saved.", `id="id-error"`, "already exists")
 	fromFile := url.Values{}
-	for k, v := range form {
-		fromFile[k] = v
-	}
+	maps.Copy(fromFile, form)
 	fromFile.Set("id", "from-file")
 	expect(t, "the file's id", post(create, fromFile, csrf, adminC), http.StatusConflict, `id="id-error"`)
 
@@ -80,9 +75,7 @@ func TestApprovalsPage(t *testing.T) {
 	expect(t, "viewer edit form", e.get(t, edit, viewer), http.StatusForbidden)
 	expect(t, "edit form", e.get(t, edit, adminC), http.StatusOK, "Edit approval sec-1", `value="sec-1" readonly`, `value="1.0.0 2.0.0"`, "lockfile pins it")
 	changed := url.Values{}
-	for k, v := range form {
-		changed[k] = v
-	}
+	maps.Copy(changed, form)
 	changed.Set("id", "other")
 	changed.Set("versions", "3.0.0")
 	changed.Set("reason", "a newer pin")

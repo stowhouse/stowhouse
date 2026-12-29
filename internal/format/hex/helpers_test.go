@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -164,9 +165,7 @@ auth:
 func (e *env) request(method, repo, p, token string, body []byte, hdr http.Header) *httptest.ResponseRecorder {
 	e.t.Helper()
 	req := httptest.NewRequestWithContext(e.t.Context(), method, format.MountPath(repo)+p, bytes.NewReader(body))
-	for k, v := range hdr {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, hdr)
 	if token != "" {
 		req.Header.Set("Authorization", token)
 	}
