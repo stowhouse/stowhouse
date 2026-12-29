@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -32,15 +33,57 @@ const (
 	AlgEdDSA = "EdDSA"
 )
 
-// newOIDCKey generates a key for alg.
-func newOIDCKey(alg string, n int) *oidcKey {
+// oidcRSAKeys are the RSA keys no provider of this process holds. Making
+// one takes long (two thirds of the CPU time of the UI tests went there),
+// so a provider that ends hands its keys on to later ones. A key is here
+// only once the provider that had it has ended, so the keys of the
+// providers running at one time all differ, as do all the keys one
+// provider ever has: a rotation or a second issuer still means another
+// key.
+var oidcRSAKeys struct {
+	sync.Mutex
+	free []*rsa.PrivateKey
+}
+
+// rsaKey returns an RSA key no provider holds, which is p's until
+// releaseKeys. p.mu must be held.
+func (p *OIDCProvider) rsaKey() (*rsa.PrivateKey, error) {
+	oidcRSAKeys.Lock()
+	var k *rsa.PrivateKey
+	if n := len(oidcRSAKeys.free); n > 0 {
+		k, oidcRSAKeys.free = oidcRSAKeys.free[n-1], oidcRSAKeys.free[:n-1]
+	}
+	oidcRSAKeys.Unlock()
+	if k == nil {
+		var err error
+		if k, err = rsa.GenerateKey(rand.Reader, 2048); err != nil {
+			return nil, err
+		}
+	}
+	p.rsaKeys = append(p.rsaKeys, k)
+	return k, nil
+}
+
+// releaseKeys hands the RSA keys p had to the providers after it. It runs
+// when p's test ends, after its server closed.
+func (p *OIDCProvider) releaseKeys() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	oidcRSAKeys.Lock()
+	defer oidcRSAKeys.Unlock()
+	oidcRSAKeys.free = append(oidcRSAKeys.free, p.rsaKeys...)
+	p.rsaKeys = nil
+}
+
+// newKey makes a key for alg. p.mu must be held.
+func (p *OIDCProvider) newKey(alg string, n int) *oidcKey {
 	var (
 		s   crypto.Signer
 		err error
 	)
 	switch alg {
 	case AlgRS256:
-		s, err = rsa.GenerateKey(rand.Reader, 2048)
+		s, err = p.rsaKey()
 	case AlgES256:
 		s, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	case AlgEdDSA:
@@ -102,7 +145,7 @@ func (k *oidcKey) sign(input []byte) []byte {
 // first if there is none. p.mu must be held.
 func (p *OIDCProvider) currentKey() *oidcKey {
 	if len(p.keys) == 0 {
-		p.keys = append(p.keys, newOIDCKey(AlgRS256, 1))
+		p.keys = append(p.keys, p.newKey(AlgRS256, 1))
 	}
 	return p.keys[len(p.keys)-1]
 }
@@ -113,7 +156,7 @@ func (p *OIDCProvider) currentKey() *oidcKey {
 func (p *OIDCProvider) RotateKey(alg string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	k := newOIDCKey(alg, len(p.keys)+1)
+	k := p.newKey(alg, len(p.keys)+1)
 	p.keys = append(p.keys, k)
 	return k.kid
 }
@@ -125,7 +168,7 @@ func (p *OIDCProvider) ReplaceKey() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	old := p.currentKey()
-	k := newOIDCKey(old.alg, 0)
+	k := p.newKey(old.alg, 0)
 	k.kid = old.kid
 	p.keys[len(p.keys)-1] = k
 }

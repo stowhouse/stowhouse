@@ -82,7 +82,7 @@ func webhookCall(t *testing.T, f *fakeWebhooks, role oidc.Role, key, id, query s
 	r.SetPathValue("name", "ci")
 	w := httptest.NewRecorder()
 	fn(w, r, session.Identity{Principal: "alice", Role: role})
-	spec, err := LoadSpec()
+	spec, err := ReadSpec()
 	if err != nil {
 		t.Fatal(err)
 	}

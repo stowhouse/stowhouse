@@ -79,7 +79,7 @@ func runtimeWebhookCall(t *testing.T, ws Webhooks, role oidc.Role, key, query, b
 	r.SetPathValue("name", "ci")
 	w := httptest.NewRecorder()
 	fn(w, r, session.Identity{Principal: "alice", Role: role})
-	spec, err := LoadSpec()
+	spec, err := ReadSpec()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestAuditChainRoute(t *testing.T) {
 			if w.Code != tc.code || !strings.Contains(w.Body.String(), tc.want) {
 				t.Fatalf("%d %s, want %d with %q", w.Code, w.Body, tc.code, tc.want)
 			}
-			spec, err := LoadSpec()
+			spec, err := ReadSpec()
 			if err != nil {
 				t.Fatal(err)
 			}

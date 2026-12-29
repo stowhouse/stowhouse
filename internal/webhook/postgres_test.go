@@ -2,8 +2,7 @@ package webhook
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -13,37 +12,37 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/jobs"
 	"github.com/stowhouse/stowhouse/internal/meta"
+	"github.com/stowhouse/stowhouse/internal/testutil/pgtest"
 )
 
-// newSchema returns the test DSN and a schema of this test's own, dropped
-// when it ends; it skips the test without STOWHOUSE_TEST_POSTGRES_DSN.
+// pgTemplate is the migrated database the Postgres tests copy. TestMain
+// drops it.
+var pgTemplate = pgtest.Template{Migrate: func(ctx context.Context, dsn string) error {
+	s, err := meta.OpenPostgres(ctx, dsn, config.PostgresMetadata{Schema: pgtest.Schema})
+	if err != nil {
+		return err
+	}
+	return s.Close()
+}}
+
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if err := pgTemplate.Drop(); err != nil {
+		fmt.Fprintf(os.Stderr, "drop template database: %v\n", err)
+		code = max(code, 1)
+	}
+	os.Exit(code)
+}
+
+// newSchema returns the connection string and the schema of a store of
+// this test's own at the latest schema version, dropped when it ends; it
+// skips the test without STOWHOUSE_TEST_POSTGRES_DSN.
 func newSchema(t *testing.T) (dsn, schema string) {
 	t.Helper()
-	dsn = os.Getenv("STOWHOUSE_TEST_POSTGRES_DSN")
-	if dsn == "" {
-		t.Skip("STOWHOUSE_TEST_POSTGRES_DSN is unset")
-	}
-	b := make([]byte, 6)
-	_, _ = rand.Read(b)
-	schema = "webhook_" + hex.EncodeToString(b)
-	t.Cleanup(func() {
-		ctx := context.Background()
-		conn, err := pgx.Connect(ctx, dsn)
-		if err != nil {
-			t.Errorf("drop schema: %v", err)
-			return
-		}
-		defer conn.Close(ctx)
-		if _, err := conn.Exec(ctx, "DROP SCHEMA IF EXISTS "+pgx.Identifier{schema}.Sanitize()+" CASCADE"); err != nil {
-			t.Errorf("drop schema: %v", err)
-		}
-	})
-	return dsn, schema
+	return pgTemplate.Open(t, "webhook")
 }
 
 func openStore(t *testing.T, dsn, schema string) *meta.Postgres {
