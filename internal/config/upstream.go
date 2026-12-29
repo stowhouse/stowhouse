@@ -137,8 +137,7 @@ func (c *fieldChecker) checkEach(n *yaml.Node, t reflect.Type) error {
 }
 
 func fieldByTag(t reflect.Type, name string) (reflect.StructField, bool) {
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		tag, _, _ := strings.Cut(f.Tag.Get("yaml"), ",")
 		if tag == name && tag != "" && tag != "-" {
 			return f, true
