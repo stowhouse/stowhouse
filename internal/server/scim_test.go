@@ -1054,7 +1054,7 @@ func TestSCIMEndToEnd(t *testing.T) {
 // protocol's shape.
 func TestSCIMRateLimit(t *testing.T) {
 	w := startSCIM(t, 1)
-	for i := 0; i < 3*auth.DefaultFailureBurst; i++ {
+	for i := range 3 * auth.DefaultFailureBurst {
 		r := scimDo(t, w.a, "stw_guess-"+strconv.Itoa(i), "GET", "/Users", "")
 		if r.code == http.StatusTooManyRequests {
 			if r.header.Get("Retry-After") == "" {

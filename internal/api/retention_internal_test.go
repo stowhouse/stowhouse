@@ -60,8 +60,8 @@ func serveRetention(t *testing.T, f handlerFunc, method, target, body string, id
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
-	if i := strings.Index(target, "/runs/"); i >= 0 {
-		rest := target[i+len("/runs/"):]
+	if _, after, ok := strings.Cut(target, "/runs/"); ok {
+		rest := after
 		rest, _, _ = strings.Cut(rest, "/")
 		rest, _, _ = strings.Cut(rest, "?")
 		req.SetPathValue("id", rest)
