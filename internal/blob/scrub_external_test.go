@@ -18,36 +18,44 @@ import (
 // refuses or cuts off unreadable. A sound blob costs one GET and nothing
 // else, which is what the documentation tells operators to pay for.
 func TestScrubS3(t *testing.T) {
-	s, fake := blob.NewFakeS3Store(t)
-	store := testutil.NewStore()
-	testutil.Pin(s, store)
-	put := func(content string) blob.Digest {
+	// A store of two sound blobs, the first of which is returned, and what
+	// verifies them.
+	type verifyFunc func(ds ...blob.Digest) (gc.VerifyReport, string)
+	setup := func(t *testing.T) (*blob.S3, blob.FakeS3, blob.Digest, verifyFunc) {
 		t.Helper()
-		info, err := s.Put(t.Context(), strings.NewReader(content), blob.Digest{})
+		s, fake := blob.NewFakeS3Store(t)
+		store := testutil.NewStore()
+		testutil.Pin(s, store)
+		put := func(content string) blob.Digest {
+			t.Helper()
+			info, err := s.Put(t.Context(), strings.NewReader(content), blob.Digest{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.PutDocument(t.Context(), meta.Document{Repo: "npm", Key: content, FetchedAt: time.Now(), Digest: info.Digest, Size: info.Size, Pin: info.Pin}); err != nil {
+				t.Fatal(err)
+			}
+			return info.Digest
+		}
+		g, err := gc.New(gc.Options{Config: config.DefaultGC(), Store: store, Blobs: s})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := store.PutDocument(t.Context(), meta.Document{Repo: "npm", Key: content, FetchedAt: time.Now(), Digest: info.Digest, Size: info.Size, Pin: info.Pin}); err != nil {
-			t.Fatal(err)
+		verify := func(ds ...blob.Digest) (gc.VerifyReport, string) {
+			t.Helper()
+			var problem string
+			rep, err := g.Verify(t.Context(), gc.VerifyRequest{Digests: ds, Report: func(p gc.Problem) error { problem = p.Problem; return nil }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return rep, problem
 		}
-		return info.Digest
-	}
-	g, err := gc.New(gc.Options{Config: config.DefaultGC(), Store: store, Blobs: s})
-	if err != nil {
-		t.Fatal(err)
-	}
-	verify := func(ds ...blob.Digest) (gc.VerifyReport, string) {
-		t.Helper()
-		var problem string
-		rep, err := g.Verify(t.Context(), gc.VerifyRequest{Digests: ds, Report: func(p gc.Problem) error { problem = p.Problem; return nil }})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return rep, problem
+		d := put("content")
+		put("other content")
+		return s, fake, d, verify
 	}
 
-	d := put("content")
-	put("other content")
+	_, fake, _, verify := setup(t)
 	fake.Requests()
 	if rep, _ := verify(); rep.Blobs != 2 || rep.Bytes != int64(len("content")+len("other content")) || rep.Problems() != 0 {
 		t.Errorf("sound store: %+v", rep)
@@ -75,19 +83,25 @@ func TestScrubS3(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		do   func()
+		do   func(s *blob.S3, fake blob.FakeS3, d blob.Digest)
 		want string
 	}{
-		{"same length", func() { fake.SetBlob(s, d, []byte("CONTENT")) }, meta.BlobMismatch},
-		{"cut short", func() { fake.SetBlob(s, d, []byte("con")) }, meta.BlobMismatch},
-		{"deleted", func() { fake.DeleteBlob(s, d) }, meta.BlobMissing},
-		{"refused", func() { fake.SetBlob(s, d, []byte("content")); fake.Intercept(s, d, refuse) }, meta.BlobUnreadable},
-		{"cut off", func() { fake.Intercept(s, d, cut) }, meta.BlobUnreadable},
-		{"cut off once", func() { fake.Intercept(s, d, once(cut)) }, ""},
+		{"same length", func(s *blob.S3, fake blob.FakeS3, d blob.Digest) { fake.SetBlob(s, d, []byte("CONTENT")) }, meta.BlobMismatch},
+		{"cut short", func(s *blob.S3, fake blob.FakeS3, d blob.Digest) { fake.SetBlob(s, d, []byte("con")) }, meta.BlobMismatch},
+		{"deleted", func(s *blob.S3, fake blob.FakeS3, d blob.Digest) { fake.DeleteBlob(s, d) }, meta.BlobMissing},
+		{"refused", func(s *blob.S3, fake blob.FakeS3, d blob.Digest) { fake.Intercept(s, d, refuse) }, meta.BlobUnreadable},
+		{"cut off", func(s *blob.S3, fake blob.FakeS3, d blob.Digest) { fake.Intercept(s, d, cut) }, meta.BlobUnreadable},
+		{"cut off once", func(s *blob.S3, fake blob.FakeS3, d blob.Digest) { fake.Intercept(s, d, once(cut)) }, ""},
 	} {
-		tc.do()
-		if rep, got := verify(d); got != tc.want || rep.Problems() != int64(min(len(tc.want), 1)) {
-			t.Errorf("%s: problem %q (%+v), want %q", tc.name, got, rep, tc.want)
-		}
+		// A store for each, and all at once: a blob that fails is read
+		// again a second later, which is nearly all of a case's time.
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, fake, d, verify := setup(t)
+			tc.do(s, fake, d)
+			if rep, got := verify(d); got != tc.want || rep.Problems() != int64(min(len(tc.want), 1)) {
+				t.Errorf("problem %q (%+v), want %q", got, rep, tc.want)
+			}
+		})
 	}
 }
