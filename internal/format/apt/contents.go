@@ -127,16 +127,17 @@ func listDebFiles(open func() (io.ReadCloser, error)) ([]string, error) {
 	default:
 		return nil, contentsErr("unsupported data archive %q", name)
 	}
-	lr := &countingReader{r: tr}
+	lr := &countingReader{r: io.LimitReader(tr, maxDataTar+1)}
 	r := tar.NewReader(lr)
 	var files []string
 	for {
 		h, err := r.Next()
 		switch {
-		case errors.Is(err, io.EOF):
-			return files, nil
+		// First: a tar cut off inside a file's padding ends in io.EOF too.
 		case lr.n > maxDataTar:
 			return nil, contentsErr("the data archive is larger than %d bytes uncompressed", maxDataTar)
+		case errors.Is(err, io.EOF):
+			return files, nil
 		case err != nil:
 			return nil, contentsErr("the data archive does not read: %v", err)
 		}
