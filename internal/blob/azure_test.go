@@ -79,18 +79,40 @@ func TestAzureConcurrentBlocks(t *testing.T) {
 			}
 		})
 	}
+	// Writers of both part sizes race. A commit makes Azure drop every
+	// uncommitted block of the blob, so a writer whose blocks went with a
+	// commit of the other part size gets InvalidBlockList for its own and
+	// uploads again, at most maxUploadRestarts times (see uploadBlocks).
+	// With four writers of the other size it can lose that often in a row,
+	// and then its Put fails with InvalidBlockList, which
+	// TestAzureLostBlocks forces. What holds on every schedule: no Put
+	// fails in another way, one succeeds, since a commit is only refused
+	// after another was accepted and the first one sent finds all its
+	// blocks, and the blob is whole.
 	t.Run("many at once", func(t *testing.T) {
 		a, b, f := twoAzure(t, 1<<20, 1<<20+7)
 		var wg sync.WaitGroup
-		for i := range 8 {
+		errs := make([]error, 8)
+		for i := range errs {
 			s := []*Azure{a, b}[i%2]
 			wg.Go(func() {
-				if _, err := s.Put(WithRewrite(context.Background()), bytes.NewReader(content), d); err != nil {
-					t.Errorf("Put %d: %v", i, err)
-				}
+				_, errs[i] = s.Put(WithRewrite(context.Background()), bytes.NewReader(content), d)
 			})
 		}
 		wg.Wait()
+		stored := 0
+		for i, err := range errs {
+			var ce *CloudError
+			switch {
+			case err == nil:
+				stored++
+			case !errors.As(err, &ce) || ce.Code != "InvalidBlockList":
+				t.Errorf("Put %d: %v", i, err)
+			}
+		}
+		if stored == 0 {
+			t.Errorf("no Put succeeded: %v", errs)
+		}
 		if got, ok := f.Object(a.key(d)); !ok || !bytes.Equal(got, content) {
 			t.Error("object missing or wrong")
 		}
