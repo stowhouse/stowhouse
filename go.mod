@@ -7,7 +7,7 @@ require (
 	github.com/beevik/etree v1.8.1
 	github.com/cyberphone/json-canonicalization v0.0.0-20241213102144-19d51d7fe467
 	github.com/digitorus/timestamp v0.0.0-20231217203849-220c5c2851b7
-	github.com/fxamacker/cbor/v2 v2.9.1
+	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-openapi/runtime v0.33.6
 	github.com/google/certificate-transparency-go v1.5.0
 	github.com/jackc/pgx/v5 v5.13.0
