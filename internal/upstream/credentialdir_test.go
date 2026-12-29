@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -267,7 +266,7 @@ func TestCredentialCheck(t *testing.T) {
 }
 
 // TestCredentialDirFiles checks which files count, and that none is read
-// from outside the directory.
+// from outside the directory. TestCredentialDirPipe is about a pipe.
 func TestCredentialDirFiles(t *testing.T) {
 	outside := filepath.Join(t.TempDir(), "outside.yaml")
 	good := "hosts: [a.example]\ntoken: " + dirSecret
@@ -287,9 +286,6 @@ func TestCredentialDirFiles(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "sub.yaml"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := syscall.Mkfifo(filepath.Join(dir, "pipe.yaml"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	var log bytes.Buffer
 	d := openDir(t, dir, &log)
 	infos, _ := d.List()
@@ -297,7 +293,7 @@ func TestCredentialDirFiles(t *testing.T) {
 	for _, i := range infos {
 		got[i.Name] = i.Problem == ""
 	}
-	want := map[string]bool{"good": true, "in": true, "abs": false, "rel": false, "Upper": false, "large": false, "sub": false, "pipe": false}
+	want := map[string]bool{"good": true, "in": true, "abs": false, "rel": false, "Upper": false, "large": false, "sub": false}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("usable = %v, want %v", got, want)
 	}
