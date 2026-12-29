@@ -569,29 +569,3 @@ func (r *Recorder) Close(ctx context.Context) error {
 		return fmt.Errorf("audit: flush on close: %w", ctx.Err())
 	}
 }
-
-// MultiObserver returns an Observer that passes every event to each of obs
-// in order, skipping nil entries.
-func MultiObserver(obs ...Observer) Observer {
-	var m multiObserver
-	for _, o := range obs {
-		if o != nil {
-			m = append(m, o)
-		}
-	}
-	return m
-}
-
-type multiObserver []Observer
-
-func (m multiObserver) ObserveAuditDropped(n int) {
-	for _, o := range m {
-		o.ObserveAuditDropped(n)
-	}
-}
-
-func (m multiObserver) ObserveAuditStoreError() {
-	for _, o := range m {
-		o.ObserveAuditStoreError()
-	}
-}

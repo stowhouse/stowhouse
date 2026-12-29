@@ -241,24 +241,14 @@ func TestMultiObservers(t *testing.T) {
 	r := NewRegistry()
 	a, b := New(r), New(NewRegistry())
 	upstream.MultiObserver(a, nil, b).ObserveCache("npm", upstream.KindMetadata, upstream.CacheMiss)
-	policy.MultiObserver(a, nil, b).ObserveEvaluation(policy.EvaluationEvent{Repo: "npm", Result: policy.Result{Verdict: policy.Allow}})
-	osv.MultiObserver(a, nil, b).ObserveSync(osv.Result{Ecosystem: "npm", Outcome: osv.OutcomeFailed})
 	for _, m := range []*Metrics{a, b} {
 		if v := m.cacheResults.With("npm", "metadata", "miss").Value(); v != 1 {
 			t.Errorf("upstream multi: %v", v)
 		}
-		if v := m.policyCache.With("npm", "miss").Value(); v != 1 {
-			t.Errorf("policy multi: %v", v)
-		}
-		if v := m.osvSyncs.With("npm", "failed").Value(); v != 1 {
-			t.Errorf("osv multi: %v", v)
-		}
 	}
 	upstream.MultiObserver(a).ObserveRequest(upstream.RequestEvent{Repo: "npm", Kind: upstream.KindArtifact, Status: 200})
 	upstream.MultiObserver(a).ObserveBreaker("npm", upstream.BreakerClosed, upstream.BreakerOpen)
-	policy.MultiObserver(a).ObserveRule("npm", coord.Coordinates{}, policy.RuleResult{Rule: "r", Outcome: policy.Allow})
-	if a.upstreamRequests.With("npm", "artifact", "2xx").Value() != 1 || a.breakerState.With("npm").Value() != 1 ||
-		a.policyDecisions.With("npm", "r", "allow", "false").Value() != 1 {
+	if a.upstreamRequests.With("npm", "artifact", "2xx").Value() != 1 || a.breakerState.With("npm").Value() != 1 {
 		t.Error("multi observer did not forward every method")
 	}
 }

@@ -240,17 +240,3 @@ func TestRuleTypeNames(t *testing.T) {
 		t.Errorf("RuleTypeNames() = %v, not sorted", names)
 	}
 }
-
-// TestMultiObserver checks events reach every observer in order and nil
-// observers are skipped.
-func TestMultiObserver(t *testing.T) {
-	a, b := &recorder{}, &recorder{}
-	o := MultiObserver(a, nil, NopObserver{}, b)
-	o.ObserveRule("r", npm("x", "1"), RuleResult{Rule: "x"})
-	o.ObserveEvaluation(EvaluationEvent{Repo: "r"})
-	for _, r := range []*recorder{a, b} {
-		if len(r.rules) != 1 || len(r.evals) != 1 {
-			t.Errorf("observer got %d rules, %d evaluations", len(r.rules), len(r.evals))
-		}
-	}
-}

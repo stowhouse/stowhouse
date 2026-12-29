@@ -339,29 +339,3 @@ func (NopObserver) ObserveRule(string, coord.Coordinates, RuleResult) {}
 
 // ObserveEvaluation implements Observer.
 func (NopObserver) ObserveEvaluation(EvaluationEvent) {}
-
-// MultiObserver returns an Observer that passes every event to each of obs
-// in order, skipping nil entries.
-func MultiObserver(obs ...Observer) Observer {
-	var m multiObserver
-	for _, o := range obs {
-		if o != nil {
-			m = append(m, o)
-		}
-	}
-	return m
-}
-
-type multiObserver []Observer
-
-func (m multiObserver) ObserveRule(repo string, c coord.Coordinates, r RuleResult) {
-	for _, o := range m {
-		o.ObserveRule(repo, c, r)
-	}
-}
-
-func (m multiObserver) ObserveEvaluation(e EvaluationEvent) {
-	for _, o := range m {
-		o.ObserveEvaluation(e)
-	}
-}
