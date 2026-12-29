@@ -299,6 +299,8 @@ func TestWalkVisitorError(t *testing.T) {
 		{"the first key", "a", 1, []string{"a"}},
 		{"a key of a table", "t/b", 4, []string{"a", "[t]", "t/b"}},
 		{"an element of an array", "t/c/[]", 5, []string{"a", "[t]", "t/b", "t/c/[]"}},
+		{"a table", "[t]", 3, []string{"a", "[t]"}},
+		{"an array table", "[[u]]", 7, []string{"a", "[t]", "t/b", "t/c/[]", "t/c/[]", "[[u]]"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

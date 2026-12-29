@@ -152,12 +152,15 @@ func (p *parser) document() error {
 			}
 			p.i += len(closing)
 			table = path
+			header := p.i
 			if err := p.endOfLine(); err != nil {
 				return err
 			}
 			if p.visit.Table != nil {
-				if err := p.told(p.visit.Table(path, array)); err != nil {
-					return err
+				if err := p.visit.Table(path, array); err != nil {
+					// The line of the header, not the one after it.
+					p.i = header
+					return p.told(err)
 				}
 			}
 			continue
