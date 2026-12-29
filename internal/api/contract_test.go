@@ -402,8 +402,7 @@ func (s *Spec) checkGo(t reflect.Type, schema any, tag, at string, root bool) []
 // inlined structs flattened.
 func goFields(t reflect.Type, tag string) map[string]reflect.Type {
 	out := map[string]reflect.Type{}
-	for i := range t.NumField() {
-		f := t.Field(i)
+	for f := range t.Fields() {
 		name, opts, _ := strings.Cut(f.Tag.Get(tag), ",")
 		inline := (f.Anonymous && name == "") || strings.Contains(opts, "inline")
 		switch {
@@ -427,8 +426,8 @@ func goFields(t reflect.Type, tag string) map[string]reflect.Type {
 
 // hasTagged reports whether the struct t names any field with tag.
 func hasTagged(t reflect.Type, tag string) bool {
-	for i := range t.NumField() {
-		if _, ok := t.Field(i).Tag.Lookup(tag); ok {
+	for field := range t.Fields() {
+		if _, ok := field.Tag.Lookup(tag); ok {
 			return true
 		}
 	}

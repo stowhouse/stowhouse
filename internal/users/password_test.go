@@ -3,7 +3,7 @@ package users
 import (
 	"context"
 	"errors"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -241,7 +241,7 @@ func TestUnknownUserCostsAboutAWrongPassword(t *testing.T) {
 		unknown = append(unknown, time.Since(s))
 	}
 	med := func(d []time.Duration) time.Duration {
-		sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
+		slices.Sort(d)
 		return d[len(d)/2]
 	}
 	w, u := med(wrong), med(unknown)

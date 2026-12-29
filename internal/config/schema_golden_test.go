@@ -76,7 +76,7 @@ repositories:
 func renderSchema(t *testing.T) string {
 	t.Helper()
 	var lines []string
-	walkSchema(reflect.TypeOf(Config{}), "", nil, &lines)
+	walkSchema(reflect.TypeFor[Config](), "", nil, &lines)
 	for _, s := range []struct{ name, yaml string }{{"proxy", minimal}, {"hosted", hostedSample}} {
 		cfg := mustParse(t, s.yaml)
 		walkDefaults(reflect.ValueOf(cfg).Elem(), "", "default ", &lines)
@@ -109,7 +109,7 @@ func yamlKey(f reflect.StructField) (key string, inline, ok bool) {
 }
 
 func typeName(t reflect.Type) string {
-	if t == reflect.TypeOf(Duration(0)) {
+	if t == reflect.TypeFor[Duration]() {
 		return "duration"
 	}
 	if t.Kind() == reflect.Struct || t.Name() == "" {
@@ -136,15 +136,14 @@ func walkSchema(t reflect.Type, path string, stack []reflect.Type, out *[]string
 		walkSchema(t.Elem(), path+"{}", stack, out)
 		return
 	case reflect.Struct:
-		if t == reflect.TypeOf(Duration(0)) {
+		if t == reflect.TypeFor[Duration]() {
 			break
 		}
 		if slicesContains(stack, t) {
 			return
 		}
 		stack = append(stack[:len(stack):len(stack)], t)
-		for i := range t.NumField() {
-			f := t.Field(i)
+		for f := range t.Fields() {
 			key, inline, ok := yamlKey(f)
 			if !ok {
 				continue
@@ -163,7 +162,7 @@ func walkSchema(t reflect.Type, path string, stack []reflect.Type, out *[]string
 			}
 			switch ft.Kind() {
 			case reflect.Struct:
-				if ft != reflect.TypeOf(Duration(0)) {
+				if ft != reflect.TypeFor[Duration]() {
 					*out = append(*out, fmt.Sprintf("key %s block", p))
 				} else {
 					*out = append(*out, fmt.Sprintf("key %s duration", p))
@@ -173,7 +172,7 @@ func walkSchema(t reflect.Type, path string, stack []reflect.Type, out *[]string
 			default:
 				*out = append(*out, fmt.Sprintf("key %s %s", p, typeName(ft)))
 			}
-			if ft.Kind() == reflect.Struct && ft != reflect.TypeOf(Duration(0)) || ft.Kind() == reflect.Slice || ft.Kind() == reflect.Map {
+			if ft.Kind() == reflect.Struct && ft != reflect.TypeFor[Duration]() || ft.Kind() == reflect.Slice || ft.Kind() == reflect.Map {
 				walkSchema(ft, p, stack, out)
 			}
 		}
@@ -204,7 +203,7 @@ func walkDefaults(v reflect.Value, path, prefix string, out *[]string) {
 	}
 	switch v.Kind() {
 	case reflect.Struct:
-		if v.Type() == reflect.TypeOf(Duration(0)) {
+		if v.Type() == reflect.TypeFor[Duration]() {
 			break
 		}
 		t := v.Type()
