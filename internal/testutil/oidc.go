@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -59,6 +60,8 @@ type OIDCProvider struct {
 	keys       []*oidcKey
 	jwksCalls  int
 	jwksStatus int
+	// rsaKeys are the RSA keys taken so far, handed on when the test ends.
+	rsaKeys []*rsa.PrivateKey
 }
 
 // oidcGrant is an issued, not yet redeemed authorization code.
@@ -86,6 +89,8 @@ func NewOIDCProvider(t testing.TB, secret string, useTLS bool) *OIDCProvider {
 		p.srv = httptest.NewServer(mux)
 	}
 	p.URL = p.srv.URL
+	// Last, once nothing signs any more: cleanups run in reverse.
+	t.Cleanup(p.releaseKeys)
 	t.Cleanup(p.srv.Close)
 	return p
 }
