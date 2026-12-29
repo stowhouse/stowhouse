@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/stowhouse/stowhouse/internal/config"
@@ -123,12 +124,7 @@ func TestGrantsPerRepository(t *testing.T) {
 			a.set.Store(&tokenSet{byDigest: map[[sha256.Size]byte]*entry{e.digest: e}})
 			id := identity(t, a, secret)
 			has := func(repo string, action Action) bool {
-				for _, c := range tt.can[repo] {
-					if c == action {
-						return true
-					}
-				}
-				return false
+				return slices.Contains(tt.can[repo], action)
 			}
 			status := func(h http.Handler, method string) int {
 				return send(t, h, method, "Bearer "+secret).Code

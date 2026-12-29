@@ -189,12 +189,7 @@ func pathOrRoot(p string) string {
 }
 
 func slicesContains(s []reflect.Type, t reflect.Type) bool {
-	for _, x := range s {
-		if x == t {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, t)
 }
 
 // walkDefaults records the non-zero value of each scalar after Parse.

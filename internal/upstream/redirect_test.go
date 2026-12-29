@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -45,12 +46,7 @@ func (r *routes) RoundTrip(req *http.Request) (*http.Response, error) {
 func (r *routes) requested(u string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, s := range r.seen {
-		if s == u {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(r.seen, u)
 }
 
 // routesBase is the upstream URL of every routes-backed Client.
