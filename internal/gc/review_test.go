@@ -3,7 +3,10 @@ package gc
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,6 +42,56 @@ func TestPostDeleteCheckAfterPartialRun(t *testing.T) {
 	}
 	if st, _ := e.store.GCState(t.Context()); st.Dangling == "" {
 		t.Error("the dangling reference was not recorded")
+	}
+}
+
+// pausedList is a Store whose second page of referenced digests waits for
+// release: a scan that has checked its first page and has not finished.
+type pausedList struct {
+	*testutil.Store
+	calls   atomic.Int32
+	reached chan struct{}
+	release chan struct{}
+}
+
+func (p *pausedList) ListReferencedDigests(ctx context.Context, after blob.Digest, limit int) ([]blob.Digest, error) {
+	if p.calls.Add(1) == 2 {
+		close(p.reached)
+		<-p.release
+	}
+	return p.Store.ListReferencedDigests(ctx, after, limit)
+}
+
+// TestCheckKeepsBlockSetWhileItRan checks B-3 against a scan that began
+// before a blob went missing: it finds nothing, and does not clear the
+// block another scan set meanwhile.
+func TestCheckKeepsBlockSetWhileItRan(t *testing.T) {
+	e := newEnv(t, loose)
+	kept := e.put("kept")
+	e.reference("kept", kept.Digest, kept.Pin)
+	p := &pausedList{Store: e.store, reached: make(chan struct{}), release: make(chan struct{})}
+	release := sync.OnceFunc(func() { close(p.release) })
+	defer release()
+	older, err := New(Options{Config: e.cfg, Store: p, Blobs: e.blobs, Now: e.clk.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := older.Check(t.Context())
+		done <- err
+	}()
+	<-p.reached // the older scan saw the blob present
+	if err := e.blobs.FS.Delete(t.Context(), kept.Digest); err != nil {
+		t.Fatal(err)
+	}
+	if missing, err := e.gc.Check(t.Context()); err != nil || !slices.Equal(missing, []blob.Digest{kept.Digest}) {
+		t.Fatalf("Check = %v, %v", missing, err)
+	}
+	release()
+	<-done
+	if st, _ := e.store.GCState(t.Context()); st.Dangling == "" {
+		t.Fatal("a scan that began before the blob went missing cleared the block")
 	}
 }
 
