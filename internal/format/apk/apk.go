@@ -291,18 +291,6 @@ func CachedPath(filename string) (path string, ok bool) {
 	return path, ok
 }
 
-// FileOf returns where a hosted repository keeps the package that a proxy
-// cached as version vers of name under filename.
-func FileOf(name, vers, filename string) (string, bool) {
-	p, ok := CachedPath(filename)
-	if !ok {
-		return "", false
-	}
-	ref, _ := parsePackagePath(p)
-	ref.dir = ""
-	return ref.path(), HostedFilePath(name, vers, ref.path())
-}
-
 // relPath returns the request's path below mount. ok is false for a
 // request outside it or with an escaped '/'.
 func relPath(r *http.Request, mount string) (string, bool) {

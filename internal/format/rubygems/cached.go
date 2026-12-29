@@ -98,11 +98,3 @@ func (Format) DescribeCached(arts []meta.Artifact, open func(meta.Artifact) (io.
 	d.Description = cmp.Or(g.Summary, g.Description)
 	return d, nil
 }
-
-// PathOf returns where a hosted repository keeps a gem that another
-// registry has at p, by p's last segment. Which gem and version that is
-// only the gem says (ReadStored).
-func PathOf(p string) (path string, ok bool) {
-	path = gemsDir + p[strings.LastIndexByte(p, '/')+1:]
-	return path, parsePath(path).kind == routeGem
-}
