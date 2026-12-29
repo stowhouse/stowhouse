@@ -1208,6 +1208,13 @@ func (f *failing) SetGCDangling(ctx context.Context, reason string) error {
 	return f.Store.SetGCDangling(ctx, reason)
 }
 
+func (f *failing) ClearGCDangling(ctx context.Context, seq int64) (bool, error) {
+	if err := f.fail("ClearGCDangling"); err != nil {
+		return false, err
+	}
+	return f.Store.ClearGCDangling(ctx, seq)
+}
+
 func (f *failing) ListReferencedDigests(ctx context.Context, after blob.Digest, limit int) ([]blob.Digest, error) {
 	if err := f.fail("ListReferencedDigests"); err != nil {
 		return nil, err
@@ -1258,6 +1265,9 @@ func TestOtherFailures(t *testing.T) {
 		t.Errorf("Check = %v", err)
 	}
 	if _, err := newGC("GCState").Check(t.Context()); !errors.Is(err, boom) {
+		t.Errorf("Check = %v", err)
+	}
+	if _, err := newGC("ClearGCDangling").Check(t.Context()); !errors.Is(err, boom) {
 		t.Errorf("Check = %v", err)
 	}
 	if err := newGC("PurgeExpiredPins").PurgePins(t.Context()); !errors.Is(err, boom) {

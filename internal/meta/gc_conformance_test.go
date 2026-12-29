@@ -846,7 +846,8 @@ func testGCRuns(t *testing.T, s Store) {
 }
 
 // testGCState: the installation's state starts empty with an install id,
-// and each field is set on its own.
+// each field is set on its own, and the dangling block is cleared only by
+// the count it was set with.
 func testGCState(t *testing.T, s Store) {
 	ctx := context.Background()
 	st, err := s.GCState(ctx)
@@ -869,8 +870,29 @@ func testGCState(t *testing.T, s Store) {
 		t.Fatal(err)
 	}
 	got, err := s.GCState(ctx)
-	if err != nil || got.InstallID != st.InstallID || got.Epoch != 2 || !got.MarkerWritten || !got.Enforce || got.Dangling != "sha256:00 missing" {
+	if err != nil || got.InstallID != st.InstallID || got.Epoch != 2 || !got.MarkerWritten || !got.Enforce || got.Dangling != "sha256:00 missing" ||
+		got.DanglingSeq != st.DanglingSeq+1 {
 		t.Errorf("state = %+v, %v", got, err)
+	}
+	// A scan that began before the block was set does not clear it; one
+	// that began after it does, once.
+	if ok, err := s.ClearGCDangling(ctx, st.DanglingSeq); err != nil || ok {
+		t.Errorf("ClearGCDangling with the count from before the block = %t, %v", ok, err)
+	}
+	if kept, _ := s.GCState(ctx); kept.Dangling != got.Dangling || kept.DanglingSeq != got.DanglingSeq {
+		t.Errorf("state after a clear that was too old = %+v", kept)
+	}
+	if err := s.SetGCDangling(ctx, ""); !errors.Is(err, ErrInvalid) {
+		t.Errorf("SetGCDangling with no reason = %v, want ErrInvalid", err)
+	}
+	if ok, err := s.ClearGCDangling(ctx, got.DanglingSeq); err != nil || !ok {
+		t.Errorf("ClearGCDangling = %t, %v", ok, err)
+	}
+	if ok, err := s.ClearGCDangling(ctx, got.DanglingSeq); err != nil || ok {
+		t.Errorf("ClearGCDangling of no block = %t, %v", ok, err)
+	}
+	if after, _ := s.GCState(ctx); after.Dangling != "" || after.DanglingSeq != got.DanglingSeq {
+		t.Errorf("state after the clear = %+v", after)
 	}
 	if err := s.SetGCEnforce(ctx, false); err != nil {
 		t.Fatal(err)

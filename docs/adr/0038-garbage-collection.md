@@ -594,13 +594,18 @@ bug: that is the job of the predicates and their tests.
 
 **`stowhouse gc check`** is the full scan for dangling references: one
 Stat per referenced digest, run on demand. **It must be run, clean,
-before delete mode is first enabled.**
+before delete mode is first enabled.** A clean scan clears the block of
+step 5, but only the one that was there when the scan began:
+`gc_state.dangling_seq` counts the times the block is set, the scan reads
+it before it lists anything, and it clears on that count alone. A block
+set while the scan ran is a finding the scan may have passed too early to
+see, so it stays and the scan fails.
 
 | Predicate | Test |
 |---|---|
 | **B-1.** The brake uses the sweep-time eligible count and the window total; `--force` must equal the dry run's count. | `TestBrakeAtSweepTime`, `TestBrakeWindow`, `TestForceMustMatchCount` |
 | **B-2.** A dry run deletes no blob, writes no pin, and touches no `deleting` row; delete requires an explicit mode. | `TestDryRunDeletesNothing`, `TestCLIDeleteRequiresFlag`, `TestAPIDeleteRequiresMode` |
-| **B-3.** The post-delete check runs after every delete run, covers attempted, done and takeover digests over the whole history window, and blocks on a hit. | `TestPostDeleteCheckBlocksOnDangling`, `TestPostDeleteCheckCoversAttemptedAndTakeovers` |
+| **B-3.** The post-delete check runs after every delete run, covers attempted, done and takeover digests over the whole history window, and blocks on a hit. Only a scan that began after the block was set clears it. | `TestPostDeleteCheckBlocksOnDangling`, `TestPostDeleteCheckCoversAttemptedAndTakeovers`, `TestCheckKeepsBlockSetWhileItRan`, `TestVerifyKeepsBlockSetWhileItRan` |
 | **L-1.** List paging is correct and skips junk on FS and on the fake S3. | `TestFSList*`, `TestS3List*` |
 
 ### 5. Operations

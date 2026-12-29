@@ -248,6 +248,14 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
+**Unreleased: `gc check` clears only the block it saw (migration 0081)**
+([ADR 0038](adr/0038-garbage-collection.md)). The migration adds the column
+`gc_state.dangling_seq`, which the previous release never reads, so replicas
+upgrade in any order. A replica of the previous release sets the dangling
+block without counting it and clears whatever block it finds, so run
+`stowhouse gc check` from this release once the rollout is finished. See
+[Blob garbage collection](#blob-garbage-collection), "Post-delete check".
+
 **Unreleased: the `huggingface` and `gitlfs` formats (migration 0076)**
 ([ADR 0147](adr/0147-hugging-face-repositories.md),
 [ADR 0148](adr/0148-git-lfs-repositories.md)). The migration adds the empty
@@ -12212,7 +12220,10 @@ deleted, attempted or saw taken over within `gc.history` that a row now
 references. A missing one is a **dangling reference**: it raises
 `stowhouse_blob_gc_dangling` (alert on any non-zero value), is logged at
 error level and audited, and blocks delete runs until `stowhouse gc check`
-is clean again. Dry runs still work while blocked.
+is clean again. Dry runs still work while blocked. A check clears only the
+block that was there when it began: one that was already running when the
+block was set may have passed the digest too early, so it leaves the block,
+fails, and says to check again.
 
 **Ownership marker.** The blob store holds a small marker (S3, Azure, GCS:
 `<prefix>stowhouse-gc-owner`; FS: `<root>/gc-owner`) naming the

@@ -98,6 +98,9 @@ type GCState struct {
 	// Dangling, when not empty, blocks delete runs: the post-delete check
 	// found references to missing blobs.
 	Dangling string
+	// DanglingSeq counts the times Dangling was set. A scan reads it before
+	// it begins and passes it to ClearGCDangling.
+	DanglingSeq int64
 	// SystemIdentifier is pg_control_system().system_identifier, empty
 	// when the role may not read it; DatabaseOID and Schema identify the
 	// database and schema. The memstore reports fixed values.
@@ -249,10 +252,17 @@ type BlobGC interface {
 	GCState(ctx context.Context) (GCState, error)
 	// BumpGCEpoch increments the epoch and returns the new value.
 	BumpGCEpoch(ctx context.Context) (int64, error)
-	// SetGCMarkerWritten, SetGCEnforce and SetGCDangling set those fields.
+	// SetGCMarkerWritten and SetGCEnforce set those fields.
 	SetGCMarkerWritten(ctx context.Context, written bool) error
 	SetGCEnforce(ctx context.Context, on bool) error
+	// SetGCDangling sets the dangling block to reason, which is not empty,
+	// and counts it in DanglingSeq.
 	SetGCDangling(ctx context.Context, reason string) error
+	// ClearGCDangling clears the dangling block if DanglingSeq is still
+	// seq, and reports whether it cleared one. seq is what a scan read
+	// before it began: a block set since is a finding the scan may have
+	// passed too early to see, and stays.
+	ClearGCDangling(ctx context.Context, seq int64) (bool, error)
 	// GCSchemaVersion returns the schema's migration version and the
 	// latest migration this binary carries.
 	GCSchemaVersion(ctx context.Context) (current, latest int, err error)

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -220,6 +221,35 @@ func TestVerifyTellsProblemsApart(t *testing.T) {
 		t.Fatalf("all repaired: %+v, %v", rep, err)
 	}
 	e.wantFindings(nil)
+	if st, _ := e.store.GCState(t.Context()); st.Dangling != "" {
+		t.Errorf("a clean verify left the block: %q", st.Dangling)
+	}
+}
+
+// TestVerifyKeepsBlockSetWhileItRan: like Check, a verify that found
+// nothing missing clears only the block that was there when it began.
+func TestVerifyKeepsBlockSetWhileItRan(t *testing.T) {
+	e := newScrubEnv(t)
+	e.used("a", "a content")
+	var once sync.Once
+	e.blobs.onGet = func(blob.Digest) (io.ReadCloser, error) {
+		once.Do(func() {
+			if err := e.store.SetGCDangling(t.Context(), "post-delete check: found meanwhile"); err != nil {
+				t.Error(err)
+			}
+		})
+		return nil, nil
+	}
+	rep, _, err := e.verify()
+	if !errors.Is(err, ErrDangling) || !strings.Contains(err.Error(), "check again") || rep.Problems() != 0 {
+		t.Fatalf("verify = %+v, %v; want ErrDangling and to check again", rep, err)
+	}
+	if st, _ := e.store.GCState(t.Context()); st.Dangling == "" {
+		t.Fatal("a verify cleared a block set while it ran")
+	}
+	if rep, _, err := e.verify(); err != nil || rep.Problems() != 0 {
+		t.Fatalf("the next verify = %+v, %v", rep, err)
+	}
 	if st, _ := e.store.GCState(t.Context()); st.Dangling != "" {
 		t.Errorf("a clean verify left the block: %q", st.Dangling)
 	}

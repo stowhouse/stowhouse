@@ -575,10 +575,25 @@ func (s *MemStore) SetGCEnforce(_ context.Context, on bool) error {
 
 // SetGCDangling implements meta.BlobGC.
 func (s *MemStore) SetGCDangling(_ context.Context, reason string) error {
+	if reason == "" {
+		return fmt.Errorf("gc: dangling reason is empty: %w", meta.ErrInvalid)
+	}
 	s.gc.mu.Lock()
 	defer s.gc.mu.Unlock()
 	s.gc.state.Dangling = reason
+	s.gc.state.DanglingSeq++
 	return nil
+}
+
+// ClearGCDangling implements meta.BlobGC.
+func (s *MemStore) ClearGCDangling(_ context.Context, seq int64) (bool, error) {
+	s.gc.mu.Lock()
+	defer s.gc.mu.Unlock()
+	if s.gc.state.Dangling == "" || s.gc.state.DanglingSeq != seq {
+		return false, nil
+	}
+	s.gc.state.Dangling = ""
+	return true, nil
 }
 
 // GCSchemaVersion implements meta.BlobGC.

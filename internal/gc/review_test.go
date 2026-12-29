@@ -89,9 +89,25 @@ func TestCheckKeepsBlockSetWhileItRan(t *testing.T) {
 		t.Fatalf("Check = %v, %v", missing, err)
 	}
 	release()
-	<-done
+	if err := <-done; !errors.Is(err, ErrDangling) || !strings.Contains(err.Error(), "check again") {
+		t.Errorf("the older scan = %v, want ErrDangling and to check again", err)
+	}
 	if st, _ := e.store.GCState(t.Context()); st.Dangling == "" {
 		t.Fatal("a scan that began before the blob went missing cleared the block")
+	}
+	if !strings.Contains(e.metrics(), "stowhouse_blob_gc_dangling 1") {
+		t.Errorf("the older scan reset the dangling gauge:\n%s", e.metrics())
+	}
+	// A scan that begins after the block was set clears it.
+	e.put("kept")
+	if missing, err := e.gc.Check(t.Context()); err != nil || len(missing) != 0 {
+		t.Fatalf("Check after the restore = %v, %v", missing, err)
+	}
+	if st, _ := e.store.GCState(t.Context()); st.Dangling != "" {
+		t.Errorf("a clean check left the block: %q", st.Dangling)
+	}
+	if !strings.Contains(e.metrics(), "stowhouse_blob_gc_dangling 0") {
+		t.Errorf("the dangling gauge after a clean check:\n%s", e.metrics())
 	}
 }
 
