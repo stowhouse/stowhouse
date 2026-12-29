@@ -137,14 +137,21 @@ func (b *Balancer) Run(ctx context.Context) {
 	}
 }
 
-// Check checks every backend's /readyz once, concurrently.
+// Check checks every backend's /readyz once, concurrently. A backend whose
+// check fails because ctx ended stays as it was.
 func (b *Balancer) Check(ctx context.Context) {
 	b.mu.Lock()
 	list := slices.Clone(b.backends)
 	b.mu.Unlock()
 	var wg sync.WaitGroup
 	for _, x := range list {
-		wg.Go(func() { b.setReady(x, b.probe(ctx, x)) })
+		wg.Go(func() {
+			ready := b.probe(ctx, x)
+			if !ready && ctx.Err() != nil {
+				return
+			}
+			b.setReady(x, ready)
+		})
 	}
 	wg.Wait()
 }
