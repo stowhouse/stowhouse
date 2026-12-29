@@ -241,9 +241,6 @@ func validRepo(repo string) bool {
 	return true
 }
 
-// ValidRepo reports whether repo is a repository id: "name" or "org/name".
-func ValidRepo(repo string) bool { return validRepo(repo) }
-
 func validRevision(rev string) bool {
 	if rev == "" || len(rev) > maxRevisionLen || rev == "." || rev == ".." {
 		return false

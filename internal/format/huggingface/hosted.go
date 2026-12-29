@@ -443,18 +443,6 @@ func FrontMatterLicences(card []byte) []string {
 	return out
 }
 
-// CardDataLicences returns the licences of a description's cardData, the
-// JSON object the Hub's API gives.
-func CardDataLicences(cardData json.RawMessage) []string {
-	var c struct {
-		License json.RawMessage `json:"license"`
-	}
-	if json.Unmarshal(cardData, &c) != nil {
-		return nil
-	}
-	return cardLicences(c.License, nil)
-}
-
 func (h *HostedHandler) serveFile(w http.ResponseWriter, r *http.Request, rf ref, rev *revision, c coord.Coordinates, res policy.Result) {
 	ctx := r.Context()
 	i, found := slices.BinarySearchFunc(rev.files, rf.path, func(f file, p string) int { return strings.Compare(f.path, p) })

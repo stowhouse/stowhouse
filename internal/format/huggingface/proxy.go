@@ -341,10 +341,6 @@ func cardLicences(raw json.RawMessage, tags []string) []string {
 	return out
 }
 
-// CardLicences returns the licences a model card's metadata states, given
-// the JSON of its license member.
-func CardLicences(license json.RawMessage) []string { return cardLicences(license, nil) }
-
 // commitDate reads when commit was made, or zero when the Hub does not
 // say: min-age then counts from the time the repository first saw it.
 func (h *Handler) commitDate(ctx context.Context, rf ref, commit string) time.Time {
