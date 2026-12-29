@@ -43,19 +43,19 @@ func TestSchemaGolden(t *testing.T) {
 func lineDiff(want, got string) string {
 	set := func(s string) map[string]bool {
 		m := map[string]bool{}
-		for _, l := range strings.Split(s, "\n") {
+		for l := range strings.SplitSeq(s, "\n") {
 			m[l] = true
 		}
 		return m
 	}
 	w, g := set(want), set(got)
 	var b strings.Builder
-	for _, l := range strings.Split(want, "\n") {
+	for l := range strings.SplitSeq(want, "\n") {
 		if !g[l] {
 			fmt.Fprintf(&b, "- %s\n", l)
 		}
 	}
-	for _, l := range strings.Split(got, "\n") {
+	for l := range strings.SplitSeq(got, "\n") {
 		if !w[l] {
 			fmt.Fprintf(&b, "+ %s\n", l)
 		}
@@ -97,7 +97,7 @@ func yamlKey(f reflect.StructField) (key string, inline, ok bool) {
 	if name == "-" {
 		return "", false, false
 	}
-	for _, o := range strings.Split(opts, ",") {
+	for o := range strings.SplitSeq(opts, ",") {
 		if o == "inline" {
 			return "", true, true
 		}

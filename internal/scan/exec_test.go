@@ -167,7 +167,7 @@ func childEnv(t *testing.T, cfg config.Scan) map[string]string {
 	}
 	msg := err.Error()
 	got := map[string]string{}
-	for _, kv := range strings.Fields(msg[strings.Index(msg, "exit status 1")+len("exit status 1"):]) {
+	for kv := range strings.FieldsSeq(msg[strings.Index(msg, "exit status 1")+len("exit status 1"):]) {
 		if k, v, ok := strings.Cut(kv, "="); ok {
 			got[strings.TrimPrefix(k, ": ")] = v
 		}

@@ -42,7 +42,7 @@ func readLock(t *testing.T) (version, hash string) {
 	if err != nil && !*updateLock {
 		t.Fatalf("%s: %v (create it with -update-lock)", lockFile, err)
 	}
-	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n") {
 		k, v, _ := strings.Cut(line, " ")
 		switch k {
 		case "version":

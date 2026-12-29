@@ -399,7 +399,7 @@ func gunzip(t *testing.T, gz []byte) []byte {
 // progress line of a metadata refresh, and keeps the one-word answers.
 func onlyAnswers(out string) string {
 	var keep []string
-	for _, l := range strings.Split(out, "\n") {
+	for l := range strings.SplitSeq(out, "\n") {
 		if l = strings.TrimSpace(l); l != "" && len(strings.Fields(l)) == 1 {
 			keep = append(keep, l)
 		}

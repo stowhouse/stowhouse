@@ -87,7 +87,7 @@ func (s *Spec) Resolve(v any) map[string]any {
 			return m
 		}
 		var cur any = s.doc
-		for _, part := range strings.Split(strings.TrimPrefix(ref, "#/"), "/") {
+		for part := range strings.SplitSeq(strings.TrimPrefix(ref, "#/"), "/") {
 			cur = mapOf(cur)[part]
 		}
 		m = mapOf(cur)

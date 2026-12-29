@@ -150,7 +150,7 @@ func TestRoleBindingWhy(t *testing.T) {
 
 	row := func(body string, n int64) string {
 		t.Helper()
-		for _, tr := range strings.Split(mainContent(t, body), "<tr>") {
+		for tr := range strings.SplitSeq(mainContent(t, body), "<tr>") {
 			if strings.Contains(tr, `href="`+bindingPath(n)+`"`) {
 				return tr
 			}

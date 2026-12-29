@@ -300,7 +300,7 @@ func TestPersonalTokenAudit(t *testing.T) {
 		"minted-by-automation": `"principal":"automation","repositories"`,
 	}
 	seen := 0
-	for _, line := range strings.Split(e.auditLog.String(), "\n") {
+	for line := range strings.SplitSeq(e.auditLog.String(), "\n") {
 		var ev struct{ Action, Name string }
 		if json.Unmarshal([]byte(line), &ev) != nil || ev.Action != meta.ActionTokenCreate {
 			continue

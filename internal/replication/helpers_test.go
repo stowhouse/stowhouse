@@ -260,7 +260,7 @@ func (m *mirror) has(kind string, key ...string) bool {
 func lines(t *testing.T, body []byte) []record.Line {
 	t.Helper()
 	var out []record.Line
-	for _, raw := range bytes.Split(bytes.TrimSuffix(body, []byte("\n")), []byte("\n")) {
+	for raw := range bytes.SplitSeq(bytes.TrimSuffix(body, []byte("\n")), []byte("\n")) {
 		if len(raw) == 0 {
 			continue
 		}

@@ -174,7 +174,7 @@ func TestEvaluateRecordsNothing(t *testing.T) {
 	metrics := func() []string {
 		_, body := r.get(t, "/metrics")
 		var out []string
-		for _, l := range strings.Split(body, "\n") {
+		for l := range strings.SplitSeq(body, "\n") {
 			for _, p := range []string{"stowhouse_http_requests", "stowhouse_policy_", "stowhouse_group_member", "stowhouse_cache_", "stowhouse_download", "stowhouse_audit_"} {
 				// The requests of this test are the server's own routes'.
 				if strings.HasPrefix(l, p) && !strings.Contains(l, `repo=""`) {

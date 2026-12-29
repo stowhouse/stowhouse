@@ -32,7 +32,7 @@ func FuzzParsePath(f *testing.F) {
 			return
 		}
 		p := strings.TrimPrefix(in, "/")
-		for _, seg := range strings.Split(p, "/") {
+		for seg := range strings.SplitSeq(p, "/") {
 			if seg == "" || seg == "." || seg == ".." {
 				t.Fatalf("accepted %q with segment %q", in, seg)
 			}
@@ -82,7 +82,7 @@ func FuzzParseRoute(f *testing.F) {
 		if err != nil {
 			return
 		}
-		for _, seg := range strings.Split(strings.TrimPrefix(in, "/"), "/") {
+		for seg := range strings.SplitSeq(strings.TrimPrefix(in, "/"), "/") {
 			if seg == "" || seg == "." || seg == ".." {
 				t.Fatalf("accepted %q with segment %q", in, seg)
 			}

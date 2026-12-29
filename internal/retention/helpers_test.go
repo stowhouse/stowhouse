@@ -495,7 +495,7 @@ func (e *env) auditEvents(action string) []map[string]any {
 		e.t.Fatal(err)
 	}
 	var out []map[string]any
-	for _, line := range strings.Split(strings.TrimSpace(e.audit.String()), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(e.audit.String()), "\n") {
 		if line == "" {
 			continue
 		}

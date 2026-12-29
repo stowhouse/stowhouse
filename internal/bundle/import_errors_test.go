@@ -216,7 +216,7 @@ func TestImportConfigNeedsFlags(t *testing.T) {
 			t.Error(err)
 		}
 		audited := 0
-		for _, l := range strings.Split(tg.audit.String(), "\n") {
+		for l := range strings.SplitSeq(tg.audit.String(), "\n") {
 			if strings.Contains(l, `"action":"import"`) && strings.Contains(l, "federation_rule/ci") {
 				audited++
 			}

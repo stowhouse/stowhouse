@@ -58,7 +58,7 @@ func TestGroupFile(t *testing.T) {
 			t.Errorf("/metrics lacks %s", want)
 		}
 	}
-	for _, line := range strings.Split(r.logs.String(), "\n") {
+	for line := range strings.SplitSeq(r.logs.String(), "\n") {
 		if strings.Contains(line, `"path":"/repository/allfiles/dist/extra.tgz"`) && !strings.Contains(line, `"repo":"allfiles"`) {
 			t.Errorf("access log names another repository: %s", line)
 		}

@@ -42,7 +42,7 @@ func record(ctx context.Context, t *testing.T, principal string) (string, []meta
 // they were, and so are their rows (threat model row 12).
 func TestOwnerAttribute(t *testing.T) {
 	plain, plainRows := record(t.Context(), t, "ada-laptop")
-	for _, line := range strings.Split(strings.TrimSpace(plain), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(plain), "\n") {
 		if strings.Contains(line, `"owner"`) {
 			t.Errorf("an event without an owner has one: %s", line)
 		}
