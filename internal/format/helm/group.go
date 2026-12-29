@@ -102,38 +102,14 @@ func (h *GroupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // proxy first. One that is not served now counts as hosted, its type being
 // unknown.
 func (h *GroupHandler) ordered() []format.Member {
-	all := h.g.Members()
-	slices.SortStableFunc(all, func(a, b format.Member) int {
-		pa, pb := a.Type == config.TypeProxy, b.Type == config.TypeProxy
-		switch {
-		case pa == pb:
-			return 0
-		case pb:
-			return -1
-		}
-		return 1
-	})
-	return all
+	return format.HostedFirst(h.g.Members())
 }
 
 // claims returns the chart names the hosted members have claimed.
 func (h *GroupHandler) claims(r *http.Request, members []format.Member) (map[string]bool, *group.Response) {
-	out := map[string]bool{}
-	var repos []string
-	for _, m := range members {
-		if m.Type != config.TypeProxy {
-			repos = append(repos, m.Name)
-		}
-	}
-	if h.deps.Hosted == nil || len(repos) == 0 {
-		return out, nil
-	}
-	claims, err := h.deps.Hosted.ListHostedClaimsIn(r.Context(), repos)
+	out, err := format.HostedClaims(r.Context(), h.deps.Hosted, members)
 	if err != nil {
 		return nil, h.internal(r, fmt.Errorf("reading the members' claims: %w", err))
-	}
-	for _, c := range claims {
-		out[c.Name] = true
 	}
 	return out, nil
 }

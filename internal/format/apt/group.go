@@ -35,6 +35,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"path"
 	"regexp"
@@ -823,7 +824,6 @@ func (h *GroupHandler) internal(r *http.Request, err error) *group.Response {
 // distribution).
 func (h *GroupHandler) ownedNames(r *http.Request, members []*groupMember, stanzas map[indexPair][][]packageStanza) (map[string]bool, error) {
 	owned := map[string]bool{}
-	var repos []string
 	for mi, m := range members {
 		if !m.hosted {
 			continue
@@ -834,20 +834,10 @@ func (h *GroupHandler) ownedNames(r *http.Request, members []*groupMember, stanz
 			}
 		}
 	}
-	for _, m := range h.g.Members() {
-		if m.Type != config.TypeProxy {
-			repos = append(repos, m.Name)
-		}
-	}
-	if h.deps.Hosted == nil || len(repos) == 0 {
-		return owned, nil
-	}
-	claims, err := h.deps.Hosted.ListHostedClaimsIn(r.Context(), repos)
+	claims, err := format.HostedClaims(r.Context(), h.deps.Hosted, h.g.Members())
 	if err != nil {
 		return nil, fmt.Errorf("apt: group %s: reading the members' claims: %w", h.repo, err)
 	}
-	for _, c := range claims {
-		owned[c.Name] = true
-	}
+	maps.Copy(owned, claims)
 	return owned, nil
 }

@@ -145,22 +145,9 @@ func (h *GroupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // claims returns the package names the hosted members have claimed.
 func (h *GroupHandler) claims(r *http.Request, members []format.Member) (map[string]bool, *group.Response) {
-	out := map[string]bool{}
-	var repos []string
-	for _, m := range members {
-		if m.Type != config.TypeProxy {
-			repos = append(repos, m.Name)
-		}
-	}
-	if h.deps.Hosted == nil || len(repos) == 0 {
-		return out, nil
-	}
-	claims, err := h.deps.Hosted.ListHostedClaimsIn(r.Context(), repos)
+	out, err := format.HostedClaims(r.Context(), h.deps.Hosted, members)
 	if err != nil {
 		return nil, h.internal(r, fmt.Errorf("reading the members' claims: %w", err))
-	}
-	for _, c := range claims {
-		out[c.Name] = true
 	}
 	return out, nil
 }
@@ -254,7 +241,7 @@ func (h *GroupHandler) serveIndex(w http.ResponseWriter, r *http.Request, dir, a
 	if !h.g.AuthorizeRead(w, r, "") {
 		return
 	}
-	members := orderMembers(h.g.Members())
+	members := format.HostedFirst(h.g.Members())
 	claims, fail := h.claims(r, members)
 	if fail != nil {
 		h.g.Relay(w, r, fail)
@@ -409,7 +396,7 @@ func (h *GroupHandler) servePackage(w http.ResponseWriter, r *http.Request, p pa
 	if !h.g.AuthorizeRead(w, r, p.name) {
 		return
 	}
-	members := orderMembers(h.g.Members())
+	members := format.HostedFirst(h.g.Members())
 	claims, fail := h.claims(r, members)
 	if fail != nil {
 		h.g.Relay(w, r, fail)

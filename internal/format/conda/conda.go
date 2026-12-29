@@ -25,7 +25,6 @@ import (
 	"errors"
 	"net/http"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/config"
@@ -311,21 +310,4 @@ func licences(l string) []string {
 		return nil
 	}
 	return []string{l}
-}
-
-// orderMembers returns a group's members as they are asked: every one that
-// is not a proxy first. One that is not served now counts as hosted, its
-// type being unknown.
-func orderMembers(all []format.Member) []format.Member {
-	slices.SortStableFunc(all, func(a, b format.Member) int {
-		pa, pb := a.Type == config.TypeProxy, b.Type == config.TypeProxy
-		switch {
-		case pa == pb:
-			return 0
-		case pb:
-			return -1
-		}
-		return 1
-	})
-	return all
 }
