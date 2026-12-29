@@ -11,7 +11,7 @@ require (
 	github.com/go-openapi/runtime v0.33.6
 	github.com/google/certificate-transparency-go v1.5.0
 	github.com/jackc/pgx/v5 v5.13.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/notaryproject/notation-core-go v1.3.0
 	github.com/notaryproject/notation-go v1.3.2
 	github.com/notaryproject/tspclient-go v1.0.0
