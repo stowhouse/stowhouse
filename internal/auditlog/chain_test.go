@@ -557,6 +557,41 @@ func TestChainAnchorInMemory(t *testing.T) {
 	}
 }
 
+// TestChainExpectAtAnchor: a hash kept elsewhere for the anchor's link is
+// compared with the anchor's checkpoint, whether or not links follow it.
+func TestChainExpectAtAnchor(t *testing.T) {
+	for _, later := range []int{0, 3} {
+		t.Run(fmt.Sprintf("%d later links", later), func(t *testing.T) {
+			s := testutil.NewStore()
+			keys, _ := chainBuild(t, s)
+			st, err := s.AdvanceAuditAnchor(context.Background(), time.Now().Add(time.Hour))
+			if err != nil || st.AnchorSeq != 15 {
+				t.Fatalf("anchor = %+v, %v", st, err)
+			}
+			cps, err := s.AuditCheckpoints(context.Background(), 15, 1)
+			if err != nil || len(cps) != 1 {
+				t.Fatalf("checkpoints = %+v, %v", cps, err)
+			}
+			if later > 0 {
+				appendN(t, s, later)
+				if _, err := s.SealAudit(context.Background(), 0, 10); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, h := range []string{cps[0].Hash, strings.ToUpper(cps[0].Hash)} {
+				rep := chainVerify(t, VerifyOptions{Store: s, Keys: keys, Expect: map[int64]string{15: h}})
+				if !rep.OK || rep.Verified != int64(later) {
+					t.Errorf("with the anchor's hash %s: %+v (break %+v)", h, rep, rep.Break)
+				}
+			}
+			rep := chainVerify(t, VerifyOptions{Store: s, Keys: keys, Expect: map[int64]string{15: strings.Repeat("ab", 32)}})
+			if rep.OK || rep.Break == nil || rep.Break.Kind != BreakExpected || rep.Break.Seq != 15 {
+				t.Errorf("with another hash: %+v (break %+v), want %s at 15", rep, rep.Break, BreakExpected)
+			}
+		})
+	}
+}
+
 // TestChainCheckpointEvent: a checkpoint is also an audit event, which is
 // chained and forwarded like any other.
 func TestChainCheckpointEvent(t *testing.T) {
