@@ -296,8 +296,7 @@ func EscapePath(p string) string {
 // fail answers r with err.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var limited *auth.RateLimitedError
-	var denied *auth.DeniedError
-	if errors.As(err, &denied) {
+	if denied, ok := errors.AsType[*auth.DeniedError](err); ok {
 		// Logged and counted as a repository's refusal is. The repository
 		// may not exist; the answer does not say.
 		_, served := h.o.Repository(denied.Repo)

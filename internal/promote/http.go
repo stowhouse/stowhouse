@@ -298,8 +298,7 @@ func (h *Handler) promoteFiles(w http.ResponseWriter, r *http.Request) {
 			var status int
 			status, j.Error = Status(f.Err)
 			j.Code = formatpkg.ErrorCode(status)
-			var re *RefusedError
-			if errors.As(f.Err, &re) {
+			if re, ok := errors.AsType[*RefusedError](f.Err); ok {
 				j.Code, j.Rule, j.Reason, j.Stage = CodeRefused, re.Rule, re.Reason, re.Stage
 			}
 			h.logInternal(r, status, f.Err)
@@ -407,8 +406,7 @@ func readRequest[T any](w http.ResponseWriter, r *http.Request, decode func([]by
 	}
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
 	if err != nil {
-		var mb *http.MaxBytesError
-		if errors.As(err, &mb) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return req, http.StatusRequestEntityTooLarge, errors.New("the body is larger than 64 KiB")
 		}
 		return req, http.StatusBadRequest, errors.New("the body could not be read")
@@ -467,8 +465,7 @@ func Status(err error) (int, string) {
 // fail answers an error from Service.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	status, msg := Status(err)
-	var re *RefusedError
-	if errors.As(err, &re) {
+	if re, ok := errors.AsType[*RefusedError](err); ok {
 		writeJSON(w, status, struct {
 			Error  string `json:"error"`
 			Code   string `json:"code"`

@@ -141,8 +141,7 @@ func (s *Service) RestoreTrash(ctx context.Context, id session.Identity, repo st
 		return meta.TrashRestored{}, err
 	}
 	res, err := s.trash.Restore(ctx, id.Principal, repo, entry)
-	var qe *meta.QuotaError
-	if errors.As(err, &qe) {
+	if qe, ok := errors.AsType[*meta.QuotaError](err); ok {
 		return meta.TrashRestored{}, fmt.Errorf("%w: %s", ErrTrashOverQuota, qe.Error())
 	}
 	return res, err

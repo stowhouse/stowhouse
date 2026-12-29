@@ -167,8 +167,7 @@ func patchUser(doc object, ops []patchOp) error {
 		}
 		for j, p := range paths {
 			if err := patchAttribute(doc, op.Op, p, values[j]); err != nil {
-				var pe *patchError
-				if errors.As(err, &pe) {
+				if pe, ok := errors.AsType[*patchError](err); ok {
 					return patchErrorf(pe.scimType, "operation %d: %s", i, pe.msg)
 				}
 				return err

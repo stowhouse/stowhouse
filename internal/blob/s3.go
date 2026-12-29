@@ -549,8 +549,7 @@ func (s *S3) putMultipart(ctx context.Context, key string, f *os.File, size int6
 			err = parseCompleteMultipart(key, resp.status, resp.body)
 			// An error inside a 200 answer is built here, after
 			// callOnce: it needs the signing key too, for ExpiredToken.
-			var se *S3Error
-			if errors.As(err, &se) {
+			if se, ok := errors.AsType[*S3Error](err); ok {
 				se.accessKeyID = resp.accessKeyID
 			}
 		}

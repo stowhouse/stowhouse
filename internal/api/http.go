@@ -389,8 +389,7 @@ func readJSONBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
 	}
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
 	if err != nil {
-		var mb *http.MaxBytesError
-		if errors.As(err, &mb) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return nil, &bodyError{status: http.StatusRequestEntityTooLarge, msg: "the body is larger than 64 KiB"}
 		}
 		return nil, &bodyError{status: http.StatusBadRequest, msg: "the body could not be read"}
@@ -407,8 +406,7 @@ type bodyError struct {
 func (e *bodyError) Error() string { return e.msg }
 
 func (h *Handler) failBody(w http.ResponseWriter, r *http.Request, err error) {
-	var be *bodyError
-	if errors.As(err, &be) {
+	if be, ok := errors.AsType[*bodyError](err); ok {
 		writeError(w, Problem{Status: be.status, Message: be.msg})
 		return
 	}

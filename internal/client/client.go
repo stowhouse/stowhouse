@@ -307,13 +307,11 @@ func failure(ctx context.Context, err, cause error) error {
 	if errors.Is(cause, errIdle) {
 		return &retryError{err: errIdle}
 	}
-	var redirected *redirectError
-	if errors.As(err, &redirected) {
+	if redirected, ok := errors.AsType[*redirectError](err); ok {
 		return redirected
 	}
 	// url.Error repeats the URL.
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		err = ue.Err
 	}
 	var badCertificate *tls.CertificateVerificationError

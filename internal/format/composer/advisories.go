@@ -60,8 +60,7 @@ func readAudit(w http.ResponseWriter, r *http.Request) (map[string]bool, bool) {
 		form = r.URL.Query()
 	case http.MethodPost:
 		b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxAuditBody))
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the request may have at most %d bytes", maxAuditBody))
 			return nil, false
 		}
@@ -235,8 +234,7 @@ func (h *Handler) askAdvisories(ctx context.Context, names map[string]bool) (adv
 		return advisories{}, nil
 	}
 	if err := h.checkHost(up.advisories.APIURL); err != nil {
-		var he *hostError
-		if errors.As(err, &he) {
+		if he, ok := errors.AsType[*hostError](err); ok {
 			return nil, malformed("its security advisories are on %s, which is neither its own host nor in upstream.artifact_hosts", he.host)
 		}
 		return nil, err

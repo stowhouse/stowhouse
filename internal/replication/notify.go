@@ -166,8 +166,7 @@ func (rc *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxNotifyBody))
 	if err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			rc.Metrics.notifyRejected(rejectTooLarge)
 			writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("a notification is at most %d bytes", maxNotifyBody))
 			return
@@ -568,8 +567,7 @@ func notifyError(err error) error {
 	if errors.Is(err, netguard.ErrBlocked) {
 		return errNotifyBlocked
 	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		if ue.Timeout() {
 			return errors.New("the request timed out")
 		}

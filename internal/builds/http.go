@@ -415,8 +415,7 @@ func (h *Handler) versions(r *http.Request, ps []Promoted) (out []versionJSON, d
 			var status int
 			status, j.Error = h.promoteStatus(r, v.Err)
 			j.Code = format.ErrorCode(status)
-			var re *promote.RefusedError
-			if errors.As(v.Err, &re) {
+			if re, ok := errors.AsType[*promote.RefusedError](v.Err); ok {
 				j.Code, j.Rule, j.Reason, j.Stage = promote.CodeRefused, re.Rule, re.Reason, re.Stage
 			}
 		}

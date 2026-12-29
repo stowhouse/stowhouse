@@ -677,8 +677,7 @@ func callError(ctx, cctx context.Context, fn string, err error, timeout time.Dur
 	// The error's first line ("wasm error: unreachable"), without the
 	// wasm stack trace that follows.
 	msg, _, _ := strings.Cut(err.Error(), "\n")
-	var exit *sys.ExitError
-	if errors.As(err, &exit) {
+	if exit, ok := errors.AsType[*sys.ExitError](err); ok {
 		msg = fmt.Sprintf("exited with code %d", exit.ExitCode())
 	}
 	return &pluginError{

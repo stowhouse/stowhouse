@@ -719,8 +719,7 @@ func ValidateRetention(r Repository) error {
 	v := &validator{}
 	v.repositoryRetention("", &r)
 	for _, e := range v.errs {
-		var fe *FieldError
-		if errors.As(e, &fe) {
+		if fe, ok := errors.AsType[*FieldError](e); ok {
 			fe.Path = strings.TrimPrefix(fe.Path, ".")
 		}
 	}

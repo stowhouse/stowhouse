@@ -1176,8 +1176,7 @@ func parseUpstreamManifest(body []byte) (Manifest, error) {
 
 // errText is the client-safe text of a parse error.
 func errText(err error) string {
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e.Message
 	}
 	return "unreadable manifest"

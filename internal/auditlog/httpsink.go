@@ -145,8 +145,7 @@ func sendError(err error) error {
 	if errors.Is(err, netguard.ErrBlocked) {
 		return errBlocked
 	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		if ue.Timeout() {
 			return errors.New("the receiver did not answer in time")
 		}

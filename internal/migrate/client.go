@@ -270,8 +270,7 @@ func (c *Client) open(ctx context.Context, r request) (*http.Response, error) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		var re *retryError
-		if !errors.As(err, &re) {
+		if _, ok := errors.AsType[*retryError](err); !ok {
 			return nil, err
 		}
 		last = err
@@ -314,8 +313,7 @@ func (c *Client) send(ctx context.Context, r request) (*http.Response, error) {
 		}
 		// url.Error quotes the URL, a redirect target's signature
 		// included: only what it wraps is kept.
-		var ue *url.Error
-		if errors.As(err, &ue) {
+		if ue, ok := errors.AsType[*url.Error](err); ok {
 			err = ue.Err
 		}
 		return nil, &retryError{err: fmt.Errorf("%s: %w", r.path, err)}
@@ -337,8 +335,7 @@ func (c *Client) send(ctx context.Context, r request) (*http.Response, error) {
 }
 
 func redirectError(err error) error {
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		return ue.Err
 	}
 	return err
@@ -359,8 +356,7 @@ func retryAfter(v string) time.Duration {
 func backoff(attempt int, last error) time.Duration {
 	d := min(500*time.Millisecond<<min(attempt-1, 10), maxBackoff)
 	d = d/2 + rand.N(d/2+1) //nolint:gosec // Jitter needs no unpredictability.
-	var re *retryError
-	if errors.As(last, &re) {
+	if re, ok := errors.AsType[*retryError](last); ok {
 		d = max(d, re.after)
 	}
 	return d

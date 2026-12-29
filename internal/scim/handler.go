@@ -249,8 +249,7 @@ func (c *call) body() (object, []byte, bool) {
 	}
 	b, err := io.ReadAll(http.MaxBytesReader(c.w, c.r.Body, maxBodyBytes))
 	if err != nil {
-		var mb *http.MaxBytesError
-		if errors.As(err, &mb) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			c.fail(http.StatusRequestEntityTooLarge, "", fmt.Sprintf("the body is larger than %d MiB", maxBodyBytes>>20))
 		} else {
 			c.fail(http.StatusBadRequest, "invalidSyntax", "the body could not be read")

@@ -371,8 +371,7 @@ func (s *cloudStore) send(ctx context.Context, r cloudRequest) (*http.Response, 
 	resp, err := client.Do(req) //nolint:gosec // G704: the endpoint is the operator's setting.
 	if err != nil {
 		// Without the URL, whose query may authorize an upload.
-		var ue *url.Error
-		if errors.As(err, &ue) {
+		if ue, ok := errors.AsType[*url.Error](err); ok {
 			err = ue.Err
 		}
 		if holdsSecret(req, err.Error()) {
