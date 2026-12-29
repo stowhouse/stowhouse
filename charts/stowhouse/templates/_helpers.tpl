@@ -62,8 +62,8 @@ the key, so the chart omits it for them. The schema follows the binary that
 runs, which the chart can only infer:
 - image.configSchema "legacy" or "current" decides it outright; use it for a
   tag that is not a release version.
-- Otherwise a release tag of 0.6.0 or older is legacy, including the default
-  tag (the chart's appVersion), and any other tag is current.
+- Otherwise a release tag of 0.6.0 or older is legacy. The default appVersion
+  and other newer release tags use the current schema.
 - A digest with no tag is current: the digest selects the binary, and the
   appVersion fallback names a release it need not be. Set image.tag or
   image.configSchema to pin such a digest to a legacy image.
