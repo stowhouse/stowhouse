@@ -842,7 +842,7 @@ func (h *ProxyHandler) upstreamTags(ctx context.Context, name string) ([]string,
 	seen := map[string]bool{}
 	tags := []string{}
 	cursor := ""
-	for page := 0; page < maxTagPages; page++ {
+	for page := range maxTagPages {
 		raw, err := h.tagPage(ctx, name, cursor)
 		if errors.Is(err, upstream.ErrNotFound) && page > 0 {
 			break
