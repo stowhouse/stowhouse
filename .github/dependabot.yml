@@ -22,6 +22,16 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+  # containerd's client library, which the end-to-end test pulls and pushes
+  # with (ADR 0005). test/conformance has no entry: its go.mod pins the OCI
+  # conformance suite at one commit on purpose (ADR 0021), and
+  # examples/policy-plugin requires nothing.
+  - package-ecosystem: gomod
+    directory: /test/containerd
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
   - package-ecosystem: npm
     directory: /clients/typescript
     schedule:
