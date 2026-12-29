@@ -6,7 +6,6 @@ import (
 	"slices"
 
 	"github.com/stowhouse/stowhouse/internal/blob"
-	"github.com/stowhouse/stowhouse/internal/coord"
 	"github.com/stowhouse/stowhouse/internal/format"
 )
 
@@ -17,9 +16,6 @@ import (
 // ErrTarball is wrapped by the errors of ReadStored that are about the
 // tarball, not about the blob store.
 var ErrTarball = errTarball
-
-// Coordinates are those of version vers of the package name.
-func Coordinates(name, vers string) coord.Coordinates { return coords(name, vers) }
 
 // HostedFilePath reports whether path, below the repository root, is where
 // a hosted repository keeps the tarball of version vers of name.
