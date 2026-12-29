@@ -72,29 +72,6 @@ func StoredLicences(metadata []byte) []string {
 	return readStoredMetadata(metadata).Metadata.licences()
 }
 
-// CheckNames returns what is wrong with a collection's name and a version
-// that a person typed, by part.
-func CheckNames(name, vers string) map[string]string {
-	out := map[string]string{}
-	if name == "" {
-		out[PartName] = "Required."
-	} else if _, _, ok := SplitName(name); !ok {
-		out[PartName] = "Not a collection: use namespace.name, each of lowercase letters, digits and '_', starting with a letter."
-	}
-	if vers == "" {
-		out[PartVersion] = "Required."
-	} else if !validVersion(vers) {
-		out[PartVersion] = "Not a version: use a semantic version such as 1.4.0 or 2.0.0-beta.1."
-	}
-	return out
-}
-
-// PartName and PartVersion are what CheckNames finds a problem with.
-const (
-	PartName    = "name"
-	PartVersion = "version"
-)
-
 var (
 	_ format.CachedPackager  = Format{}
 	_ format.Describer       = Format{}

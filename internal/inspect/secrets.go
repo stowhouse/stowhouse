@@ -22,10 +22,6 @@ const (
 	RuleNPMLegacyToken = "npm-legacy-token" //nolint:gosec // G101: the name of a rule.
 )
 
-// Rules lists the rules, in the order they are documented.
-var Rules = []string{RulePrivateKey, RuleAWSAccessKey, RuleGitHubToken, RuleGitHubPAT, RuleGitLabToken,
-	RuleSlackToken, RuleSlackWebhook, RuleNPMToken, RuleNPMLegacyToken}
-
 // secretRule is one rule: where anchors says a match may be, re finds it.
 type secretRule struct {
 	id string

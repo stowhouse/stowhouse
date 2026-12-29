@@ -302,12 +302,9 @@ func (idx *primaryIndex) lookupCoords(c coord.Coordinates) (entry, bool) {
 	return idx.entries[i], true
 }
 
-// parsePrimary reads decompressed primary metadata into a primaryIndex.
-// An entry listed with a SHA-1 checksum only is unusable.
-func parsePrimary(r io.Reader) (*primaryIndex, error) { return parsePrimaryWith(r, false) }
-
-// parsePrimaryWith is parsePrimary; with allowSHA1 an entry listed with a
-// SHA-1 checksum only is usable, held to that SHA-1.
+// parsePrimaryWith reads decompressed primary metadata into a primaryIndex.
+// An entry listed with a SHA-1 checksum only is unusable, unless allowSHA1:
+// it is then held to that SHA-1.
 func parsePrimaryWith(r io.Reader, allowSHA1 bool) (*primaryIndex, error) {
 	idx := &primaryIndex{byHref: map[string]int{}}
 	_, err := walkPrimary(r, nil, nil, 0, func(i int, e entry) {

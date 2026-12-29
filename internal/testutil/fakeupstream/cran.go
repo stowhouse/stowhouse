@@ -248,13 +248,6 @@ func (c *CRAN) Hits(path string) int {
 	return c.hits[path]
 }
 
-// Index is the PACKAGES of dir, sorted by package.
-func (c *CRAN) Index(dir string) string {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.index(dir)
-}
-
 func (c *CRAN) index(dir string) string {
 	names := make([]string, 0, len(c.dirs[dir]))
 	for n := range c.dirs[dir] {

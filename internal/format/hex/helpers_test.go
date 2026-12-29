@@ -28,6 +28,18 @@ import (
 	"github.com/stowhouse/stowhouse/internal/upstream"
 )
 
+// versionsOf reads the versions of a package of Versions.
+func versionsOf(raw []byte) []string {
+	var out []string
+	_ = fields(raw, func(f protowire.Number, t protowire.Type, v []byte, _ uint64) error {
+		if f == 2 && t == protowire.BytesType {
+			out = append(out, string(v))
+		}
+		return nil
+	})
+	return out
+}
+
 // Tokens of the test configuration.
 const (
 	tokWriter  = "stw_hex_writer"  // read, write on every repository

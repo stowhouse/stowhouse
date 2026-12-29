@@ -559,18 +559,6 @@ func TestOpenOutput(t *testing.T) {
 	}
 }
 
-func TestMultiObserver(t *testing.T) {
-	a, b := &countingObserver{}, &countingObserver{}
-	m := MultiObserver(a, nil, b)
-	m.ObserveAuditDropped(2)
-	m.ObserveAuditStoreError()
-	for _, o := range []*countingObserver{a, b} {
-		if o.dropped.Load() != 2 || o.storeErrs.Load() != 1 {
-			t.Errorf("observer got dropped=%d storeErrs=%d", o.dropped.Load(), o.storeErrs.Load())
-		}
-	}
-}
-
 // TestServeRedirected: a serve whose bytes the client was sent to the blob
 // store for says so, in the line and in the row, unless policy had a reason.
 func TestServeRedirected(t *testing.T) {

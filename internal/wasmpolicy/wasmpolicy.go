@@ -302,15 +302,6 @@ func (p *pool) unref() {
 	}
 }
 
-// CompiledModules returns how many compiled modules this process holds:
-// one per distinct module and memory limit that a reachable Module uses
-// (or a Load is compiling).
-func CompiledModules() int {
-	cache.mu.Lock()
-	defer cache.mu.Unlock()
-	return len(cache.m)
-}
-
 // OpenPoolsNamed returns how many open pools belong to the caller identity
 // name (Options.Pool): one per module, memory limit and cap it uses.
 func OpenPoolsNamed(name string) int {

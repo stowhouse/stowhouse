@@ -347,7 +347,8 @@ func FuzzParseBootstrap(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if ValidateUsername(b.Username) != nil || ParseHash(b.Hash) != nil {
+		_, _, _, hashErr := decode(b.Hash)
+		if ValidateUsername(b.Username) != nil || hashErr != nil {
 			t.Fatalf("ParseBootstrap(%q) accepted an invalid pair %+v", s, b)
 		}
 	})

@@ -122,13 +122,9 @@ type ref struct {
 
 func (f ref) coords() coord.Coordinates { return coords(f.name, f.version) }
 
-// listingPath, versionPath, advisoriesPath and archivePath are where a
-// repository serves what they name.
+// listingPath, advisoriesPath and archivePath are where a repository
+// serves what they name.
 func listingPath(name string) string { return "api/packages/" + name }
-
-func versionPath(name, vers string) string {
-	return "api/packages/" + name + "/versions/" + vers
-}
 
 func advisoriesPath(name string) string { return "api/packages/" + name + "/advisories" }
 

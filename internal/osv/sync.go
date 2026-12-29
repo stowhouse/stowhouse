@@ -122,26 +122,6 @@ type NopObserver struct{}
 // ObserveSync implements Observer.
 func (NopObserver) ObserveSync(Result) {}
 
-// MultiObserver returns an Observer that passes every result to each of obs
-// in order, skipping nil entries.
-func MultiObserver(obs ...Observer) Observer {
-	var m multiObserver
-	for _, o := range obs {
-		if o != nil {
-			m = append(m, o)
-		}
-	}
-	return m
-}
-
-type multiObserver []Observer
-
-func (m multiObserver) ObserveSync(r Result) {
-	for _, o := range m {
-		o.ObserveSync(r)
-	}
-}
-
 // Options configure a Syncer.
 type Options struct {
 	// Config is the osv block, which must have passed config.Validate.

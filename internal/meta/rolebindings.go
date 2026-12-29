@@ -278,13 +278,10 @@ type SignInRoles struct {
 	Bound BoundRoles
 }
 
-// NewSignInRoles builds a SignInRoles from the bindings that apply to the
-// person: those on their claim values and those on their user. For stores.
-func NewSignInRoles(bindings []RoleBinding) SignInRoles { return NewMappedSignInRoles(bindings, nil) }
-
-// NewMappedSignInRoles is NewSignInRoles for a person whose claim values
-// mapped are named by mappings of groups; bindings include those on the
-// groups the person is in.
+// NewMappedSignInRoles builds a SignInRoles from the bindings that apply
+// to the person: those on their claim values, those on their user and those
+// on the groups they are in. mapped are the claim values that mappings of
+// groups name. For stores.
 func NewMappedSignInRoles(bindings []RoleBinding, mapped []string) SignInRoles {
 	values := slices.Clone(mapped)
 	for _, b := range bindings {

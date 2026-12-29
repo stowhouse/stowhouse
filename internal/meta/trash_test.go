@@ -192,7 +192,7 @@ func testTrashNoIntent(t *testing.T, s Store) {
 	if _, err := s.DeleteHostedFile(ctx, "npm", "a/-/a-2.tgz"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DeleteHostedPackage(WithoutTrash(trashCtx(TrashCauseClient)), "npm", "b"); err != nil {
+	if _, err := s.DeleteHostedPackage(ctx, "npm", "b"); err != nil {
 		t.Fatal(err)
 	}
 	if es := trashList(t, s, TrashFilter{}); len(es) != 0 {

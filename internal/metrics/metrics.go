@@ -604,12 +604,6 @@ func (r *Registry) NewGaugeFunc(name, help string, f func() float64) {
 	r.register(&funcFamily{d: desc{name: name, help: help, typ: "gauge"}, f: f})
 }
 
-// NewCounterFunc registers an unlabelled counter whose value f returns at
-// scrape time; f must never return less than it did before.
-func (r *Registry) NewCounterFunc(name, help string, f func() float64) {
-	r.register(&funcFamily{d: desc{name: name, help: help, typ: "counter"}, f: f})
-}
-
 // durationBuckets are histogram bounds in seconds for network calls, from
 // 5ms to 1m.
 var durationBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60}

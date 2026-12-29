@@ -41,18 +41,6 @@ func SourcePath(name, vers string) (string, bool) {
 	return ref{dir: dir{path: srcDir, ext: extSource}, name: name, version: vers}.path(), true
 }
 
-// StoredPath returns where the one file of a hosted repository's version
-// vers of name is: a source package, or a binary for what the version
-// names.
-func StoredPath(name, vers string) (string, bool) {
-	v, target := SplitVersion(vers)
-	d, ok := dirOfTarget(target)
-	if !ok || !validName(name) || !validVersion(v) {
-		return "", false
-	}
-	return ref{dir: d, name: name, version: v}.path(), true
-}
-
 // UploadPath returns where file, named "<package>_<version>" with the
 // ending of a source package, a Windows or a macOS binary, is uploaded to.
 // rVersion is the "x.y" of R a binary was built for and platform the name

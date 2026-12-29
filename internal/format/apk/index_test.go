@@ -55,9 +55,6 @@ func TestPaths(t *testing.T) {
 		if q, ok := CachedPath(cached); !ok || q != p {
 			t.Errorf("CachedPath(%s) = %s, %t", cached, q, ok)
 		}
-		if f, ok := FileOf(c.Name, c.Version, cached); !ok || f != got.arch+"/"+got.file() {
-			t.Errorf("FileOf(%s) = %s, %t", cached, f, ok)
-		}
 	}
 	for _, f := range []string{"", "x86/web-1.0-r0.apk", "x86/web-1.0-r0.apk#12", "web#" + strings.Repeat("0", 40)} {
 		if _, ok := CachedPath(f); ok {

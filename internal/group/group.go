@@ -212,11 +212,6 @@ func (g *Group) MemberURL(r *http.Request, member string) string {
 	return format.RepoURL(r, g.baseURL, g.trusted, member)
 }
 
-// WriteError writes an error response in the format's convention.
-func (g *Group) WriteError(w http.ResponseWriter, status int, msg string) {
-	g.writeError(w, status, msg)
-}
-
 // Log is the group's logger.
 func (g *Group) Log() *slog.Logger { return g.log }
 

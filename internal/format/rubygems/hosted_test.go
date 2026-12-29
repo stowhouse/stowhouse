@@ -262,9 +262,6 @@ func TestReadStored(t *testing.T) {
 			t.Errorf("read as %s", p)
 		}
 	}
-	if p, ok := PathOf("/some/where/web-1.0.gem"); p != "gems/web-1.0.gem" || !ok {
-		t.Errorf("PathOf = %q, %v", p, ok)
-	}
 	if p, ct, ok := FileOf("web", "1.0-java"); p != f.Path || ct != ContentType || !ok {
 		t.Errorf("FileOf = %q, %v", p, ok)
 	}

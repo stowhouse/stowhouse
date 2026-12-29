@@ -30,9 +30,6 @@ func TestParsePath(t *testing.T) {
 			if d, ok := dirOfTarget(f.dir.target); !ok || d != f.dir {
 				t.Errorf("%s: dirOfTarget(%q) = %+v, %v", p, f.dir.target, d, ok)
 			}
-			if sp, ok := StoredPath(f.name, f.storedVersion()); !ok || sp != f.path() {
-				t.Errorf("%s: StoredPath = %q, %v", p, sp, ok)
-			}
 		}
 		if got != want {
 			t.Errorf("%s: %q, want %q", p, got, want)

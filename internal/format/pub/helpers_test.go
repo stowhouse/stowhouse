@@ -27,6 +27,11 @@ import (
 	"github.com/stowhouse/stowhouse/internal/upstream"
 )
 
+// versionPath is where a repository serves version vers of name.
+func versionPath(name, vers string) string {
+	return "api/packages/" + name + "/versions/" + vers
+}
+
 // Tokens of the test configuration.
 const (
 	tokWriter  = "stw_dart_writer"  // read, write on every repository

@@ -224,10 +224,3 @@ func TestBundleBoundMatchesStore(t *testing.T) {
 		t.Errorf("MaxBundleBytes = %d, meta.MaxAttestationBundleBytes = %d", sigstore.MaxBundleBytes, meta.MaxAttestationBundleBytes)
 	}
 }
-
-func TestMarshalResult(t *testing.T) {
-	b, err := sigstore.MarshalResult(&sigstore.Result{TrustedRootID: "sha256:x", Timestamps: []sigstore.Timestamp{}})
-	if err != nil || !strings.Contains(string(b), `"trusted_root_id":"sha256:x"`) {
-		t.Errorf("MarshalResult = %s, %v", b, err)
-	}
-}

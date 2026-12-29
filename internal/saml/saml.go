@@ -360,9 +360,3 @@ func (p *Provider) Metadata() []byte {
 	b.WriteString(`" index="0" isDefault="true"/></md:SPSSODescriptor></md:EntityDescriptor>` + "\n")
 	return []byte(b.String())
 }
-
-// EntityID returns this service provider's entity ID.
-func (p *Provider) EntityID() string { return p.entityID }
-
-// ACSURL returns the assertion consumer service URL.
-func (p *Provider) ACSURL() string { return p.acs }

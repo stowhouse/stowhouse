@@ -168,10 +168,6 @@ func validShares(project string, with []string) error {
 	return nil
 }
 
-// NormalizeProjectKeys returns keys sorted and without duplicates, nil
-// when empty.
-func NormalizeProjectKeys(keys []string) []string { return claimValueSet(keys) }
-
 // ProjectMember gives a user or a group of users a role in a project: on
 // every repository the project has, now and later.
 //

@@ -274,30 +274,6 @@ func (id Identity) BoundRepositories() []string {
 // an administrator of the project key. It does not look at Role.
 func (id Identity) AdministersProject(key string) bool { return id.Projects[key].Admin }
 
-// AdministeredProjects returns the keys of the projects the caller
-// administers, sorted.
-func (id Identity) AdministeredProjects() []string {
-	out := []string{}
-	for key, p := range id.Projects {
-		if p.Admin {
-			out = append(out, key)
-		}
-	}
-	slices.Sort(out)
-	return out
-}
-
-// AdministeredProjectOf returns the key of the project the caller
-// administers that the repository repo is in now, or "".
-func (id Identity) AdministeredProjectOf(repo string) string {
-	for key, p := range id.Projects {
-		if p.Admin && slices.Contains(p.Repositories, repo) {
-			return key
-		}
-	}
-	return ""
-}
-
 // HasBindings reports whether some binding of the caller grants something
 // now, if only on some paths or on a pattern no repository matches yet.
 func (id Identity) HasBindings() bool { return len(id.RepositoryRoles) > 0 || len(id.Grants) > 0 }
@@ -557,9 +533,6 @@ func New(o Options) (*Manager, error) {
 	m.certPrincipals = m.cert != nil || len(o.Config.Auth.ClientCertificates) > 0
 	return m, nil
 }
-
-// CookieName returns the session cookie's name for this deployment.
-func (m *Manager) CookieName() string { return m.cookieName }
 
 // Mount registers the sign-in routes through mount (pattern, handler), so
 // the server can wrap them like its other endpoints.

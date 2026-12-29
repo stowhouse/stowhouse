@@ -268,12 +268,6 @@ func decode(encoded string) (Params, []byte, []byte, error) {
 	return p, salt, key, nil
 }
 
-// ParseHash reports whether encoded is a PHC string this package accepts.
-func ParseHash(encoded string) error {
-	_, _, _, err := decode(encoded)
-	return err
-}
-
 // Bootstrap is the first local admin, read from the operator's
 // configuration.
 type Bootstrap struct {
