@@ -127,7 +127,8 @@ func readTarball(open func() (io.ReadCloser, error), strict bool) (*tarball, err
 		contents                    bool
 	)
 	outer := sha256.New()
-	err := eachEntry(open, outer, func(name string, size int64, r io.Reader) error {
+	var outerSize countingWriter
+	err := eachEntry(open, io.MultiWriter(outer, &outerSize), func(name string, size int64, r io.Reader) error {
 		var into *[]byte
 		limit := int64(64)
 		switch name {
@@ -187,7 +188,11 @@ func readTarball(open func() (io.ReadCloser, error), strict bool) (*tarball, err
 		if name != "contents.tar.gz" {
 			return nil
 		}
-		_, err := io.Copy(inner, r)
+		// No file in the tarball is larger than all of it.
+		n, err := io.Copy(inner, io.LimitReader(r, int64(outerSize)+1))
+		if err == nil && n > int64(outerSize) {
+			return badTarball("its contents.tar.gz is larger than the tarball")
+		}
 		return err
 	})
 	if err != nil {
@@ -237,6 +242,13 @@ func eachEntry(open func() (io.ReadCloser, error), sum io.Writer, each func(name
 		if hdr.Typeflag != tar.TypeReg {
 			return badTarball("its entry %.80q is no regular file", hdr.Name)
 		}
+		// A few bytes can stand for a sparse file of any size. Hex writes
+		// none.
+		for k := range hdr.PAXRecords {
+			if strings.HasPrefix(k, "GNU.sparse.") {
+				return badTarball("its entry %.80q is a sparse file", hdr.Name)
+			}
+		}
 		if err := each(hdr.Name, hdr.Size, tr); err != nil {
 			return bad(err)
 		}
@@ -246,6 +258,14 @@ func eachEntry(open func() (io.ReadCloser, error), sum io.Writer, each func(name
 		return bad(err)
 	}
 	return nil
+}
+
+// countingWriter counts the bytes written to it.
+type countingWriter int64
+
+func (c *countingWriter) Write(p []byte) (int, error) {
+	*c += countingWriter(len(p))
+	return len(p), nil
 }
 
 // errReader keeps the first error of r that is not io.EOF.

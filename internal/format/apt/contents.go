@@ -22,14 +22,15 @@ import (
 const (
 	// maxDataMember bounds the data.tar member as stored.
 	maxDataMember = 1 << 30
-	// maxDataTar bounds the data archive once decompressed, tar headers
-	// included.
-	maxDataTar = 4 << 30
 	// maxContentsFiles bounds the entries listed for one package.
 	maxContentsFiles = 200_000
 	// maxContentsName bounds one file name of the listing.
 	maxContentsName = 1024
 )
+
+// maxDataTar bounds the data archive once decompressed, tar headers
+// included. It is a variable for the tests.
+var maxDataTar int64 = 4 << 30
 
 // errContents is wrapped by every error about a .deb whose files cannot be
 // listed.
@@ -126,16 +127,17 @@ func listDebFiles(open func() (io.ReadCloser, error)) ([]string, error) {
 	default:
 		return nil, contentsErr("unsupported data archive %q", name)
 	}
-	lr := &countingReader{r: tr}
+	lr := &countingReader{r: io.LimitReader(tr, maxDataTar+1)}
 	r := tar.NewReader(lr)
 	var files []string
 	for {
 		h, err := r.Next()
 		switch {
+		// First: a tar cut off inside a file's padding ends in io.EOF too.
+		case lr.n > maxDataTar:
+			return nil, contentsErr("the data archive is larger than %d bytes uncompressed", maxDataTar)
 		case errors.Is(err, io.EOF):
 			return files, nil
-		case lr.n > maxDataTar:
-			return nil, contentsErr("the data archive is larger than %d bytes uncompressed", int64(maxDataTar))
 		case err != nil:
 			return nil, contentsErr("the data archive does not read: %v", err)
 		}

@@ -5417,7 +5417,11 @@ printf 'Authorization: Bearer %s\n' "$STOWHOUSE_TOKEN" | curl -fsS -H @- \
 - A token's `paths` match the name: `acme/*`, `datasets/acme/*`.
 
 **Group.** A hosted member is asked first. A name published to a hosted member
-is never taken from a proxy, also after it was deleted.
+is never taken from a proxy, also after it was deleted, and whatever its
+revisions are called: without a `main`, the group answers 404 for `main`. Of
+the proxies, the first that has a name answers for it alone: a file or revision
+it lacks is a 404, not a later proxy's. While a proxy does not answer, a later
+one is not asked, since nobody can tell whether the first has the name.
 
 **Content inspection** (`inspect.enabled`) reads hosted files like those of any
 hosted repository, up to `inspect.max_artifact_bytes` (4 GiB by default; larger

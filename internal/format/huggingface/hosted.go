@@ -297,6 +297,11 @@ func (h *HostedHandler) read(w http.ResponseWriter, r *http.Request, rf ref) {
 	}
 	rev := find(revs, rf.rev)
 	if rev == nil {
+		// Tells a group that the name is internal, although the revision
+		// is not here: its probe asks for main, which need not exist.
+		if format.GroupRead(r, h.repo) {
+			format.SetClaimed(w.Header())
+		}
 		writeError(w, http.StatusNotFound, codeRevision, "not found: "+name+" has no revision "+rf.rev)
 		return
 	}

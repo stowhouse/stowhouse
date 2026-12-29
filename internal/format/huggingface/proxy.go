@@ -137,6 +137,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	info, err := h.info(r.Context(), rf, rf.rev)
+	if errors.Is(err, upstream.ErrNotFound) && format.GroupProbe(r, h.repo) {
+		// A repository without main is still here when it has the revision
+		// the group's client asked for.
+		if rev, _ := r.Context().Value(groupRevisionKey{}).(string); rev != "" && rev != rf.rev {
+			info, err = h.info(r.Context(), rf, rev)
+		}
+	}
 	if err != nil {
 		h.infoFailed(w, r, rf, err)
 		return

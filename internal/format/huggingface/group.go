@@ -9,6 +9,7 @@ package huggingface
 // members. Writes go to writable_member.
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -16,6 +17,10 @@ import (
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/group"
 )
+
+// groupRevisionKey is the context key of the revision a group's client asked
+// for, which the group's probe of a proxy carries: see Handler.ServeHTTP.
+type groupRevisionKey struct{}
 
 // GroupHandler serves one huggingface group repository. It is safe for
 // concurrent use.
@@ -58,6 +63,12 @@ func (h *GroupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A member is asked whether it has the repository at all, not the
 	// revision or the file: a hosted model lacking a file must not be
-	// completed from the public one of the same name.
-	h.g.Serve(w, r, "/"+rest, &group.Probe{Name: rf.name(), Sub: "/api/" + rf.api() + "/" + rf.repo + "?"})
+	// completed from the public one of the same name, nor one proxy's from
+	// another's.
+	r = r.WithContext(context.WithValue(r.Context(), groupRevisionKey{}, rf.rev))
+	h.g.Serve(w, r, "/"+rest, &group.Probe{
+		Name:     rf.name(),
+		Sub:      "/api/" + rf.api() + "/" + rf.repo + "?",
+		OneProxy: true,
+	})
 }
