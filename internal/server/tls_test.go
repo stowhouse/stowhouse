@@ -314,6 +314,9 @@ func (g *gatedBlobs) open(ctx context.Context, c config.Blob) (blob.Store, error
 func TestTLSShutdown(t *testing.T) {
 	for _, h2 := range []bool{false, true} {
 		t.Run(fmt.Sprintf("h2=%t", h2), func(t *testing.T) {
+			// Both protocols at once: each waits out HTTP/2's second
+			// below, on a server, upstreams and certificates of its own.
+			t.Parallel()
 			const drain = 300 * time.Millisecond
 			ca := testutil.NewCA(t)
 			dir := t.TempDir()
