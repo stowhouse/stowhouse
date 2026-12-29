@@ -50,8 +50,6 @@ const (
 	EventChangeCreated = "created"
 	EventChangeUpdated = "updated"
 	EventChangeDeleted = "deleted"
-	EventChangeAdded   = "added"
-	EventChangeRemoved = "removed"
 )
 
 // ConfigEventData is the data of repository.* and policy.rule_changed: a
