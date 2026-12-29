@@ -164,10 +164,6 @@ func sameDistribution(a, b string) bool {
 	return distributionKey(a) == distributionKey(b)
 }
 
-// DistributionKey is equal for two file names of one release exactly when
-// they are the same distribution (SameFile).
-func DistributionKey(filename string) string { return distributionKey(filename) }
-
 func distributionKey(filename string) string {
 	lower := strings.ToLower(filename)
 	if strings.HasSuffix(lower, ".whl") {
