@@ -94,7 +94,7 @@ func landlockHandledFS(abi int) uint64 {
 
 // sandboxExec confines this thread and executes the scanner argv[0] with
 // argv and this process's environment (ADR 0051): no_new_privs, no core
-// dump, and a Landlock domain allowing read and execute beneath the system
+// dump, no capability, and a Landlock domain allowing read and execute beneath the system
 // paths, the scanner's directory and p.read, read and write (not execute)
 // beneath p.write, TCP connections to p.ports only and no TCP bind (ABI
 // 4), and neither abstract unix sockets nor signals out of the domain (ABI
@@ -113,8 +113,56 @@ func sandboxExec(p sandboxPolicy, argv []string) error {
 	if err := landlockRestrict(p, argv[0]); err != nil && (p.required || !errors.Is(err, errLandlockUnavailable)) {
 		return err
 	}
+	// Last, since dropping the bounding set needs CAP_SETPCAP.
+	if err := dropCapabilities(); err != nil && (p.required || !errors.Is(err, errCapabilitiesKept)) {
+		return err
+	}
 	if err := unix.Exec(argv[0], argv, os.Environ()); err != nil {
 		return fmt.Errorf("exec %s: %w", argv[0], err)
+	}
+	return nil
+}
+
+// errCapabilitiesKept is dropCapabilities being unable to take a
+// capability from the bounding set of a root process.
+var errCapabilitiesKept = errors.New("the scanner would keep capabilities")
+
+// dropCapabilities takes every capability from this thread and from what
+// it executes (ADR 0051). A scanner needs none, and a holder of
+// CAP_SYS_ADMIN or CAP_PERFMON reads /proc/<stowhouse>/environ whatever
+// its Landlock domain. That is stowhouse run as root with its
+// capabilities, or in a privileged container.
+//
+// The ambient set is cleared, then the bounding set, from which execve
+// would otherwise fill the permitted set of a root process again, then
+// the thread's own sets. Clearing the bounding set needs CAP_SETPCAP. A
+// process other than root without it keeps its bounding set, which gives
+// it nothing: no_new_privs is set and its other sets are empty. For root
+// without it the error wraps errCapabilitiesKept.
+func dropCapabilities() error {
+	if err := unix.Prctl(unix.PR_CAP_AMBIENT, unix.PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0); err != nil {
+		return fmt.Errorf("clear ambient capabilities: %w", err)
+	}
+	for c := 0; ; c++ {
+		held, err := unix.PrctlRetInt(unix.PR_CAPBSET_READ, uintptr(c), 0, 0, 0)
+		if err != nil {
+			break // EINVAL: past the kernel's last capability.
+		}
+		if held == 0 {
+			continue
+		}
+		err = unix.Prctl(unix.PR_CAPBSET_DROP, uintptr(c), 0, 0, 0)
+		if errors.Is(err, unix.EPERM) && os.Geteuid() != 0 && os.Getuid() != 0 {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("%w: drop capability %d from the bounding set: %w", errCapabilitiesKept, c, err)
+		}
+	}
+	hdr := unix.CapUserHeader{Version: unix.LINUX_CAPABILITY_VERSION_3}
+	var none [2]unix.CapUserData
+	if err := unix.Capset(&hdr, &none[0]); err != nil {
+		return fmt.Errorf("capset: %w", err)
 	}
 	return nil
 }
