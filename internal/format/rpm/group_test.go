@@ -15,8 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ulikunitz/xz"
+
 	"github.com/stowhouse/stowhouse/internal/auth"
 	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/decompress"
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/hosted"
 	"github.com/stowhouse/stowhouse/internal/pgp"
@@ -340,5 +343,110 @@ func TestSplitPackages(t *testing.T) {
 		if _, err := splitPackages(strings.NewReader(bad), "metadata", func([]byte, xml.StartElement) error { return nil }); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// replaceDoc returns the files of a one-package repository whose document
+// of type typ is body, served with the suffix ext.
+func replaceDoc(t *testing.T, typ, ext string, body []byte) map[string][]byte {
+	t.Helper()
+	files := repo(rpmPkg{"acme", "0", "1.0", "1"})
+	old, err := parseRepomd(files[repomdFile])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var md xmlWriter
+	md.raw(`<repomd xmlns="` + nsRepo + `"><revision>100</revision>`)
+	for _, mt := range mergedTypes {
+		ref, _ := old.byType(mt.typ)
+		if mt.typ == typ {
+			ref.href, ref.digest, ref.size = "repodata/"+typ+ext, sha256.Sum256(body), int64(len(body))
+			files[ref.href] = body
+		}
+		md.data(mt.typ, ref.href, "100", ref.digest[:], int(ref.size), ref.openDigest[:], ref.openSize)
+	}
+	md.raw("</repomd>")
+	files[repomdFile] = md.Bytes()
+	return files
+}
+
+// wideZstd is doc in one raw block of a zstd frame that declares a window of
+// decompress.MaxWindow.
+func wideZstd(doc string) []byte {
+	block := uint32(len(doc))<<3 | 1                                                                        //nolint:gosec // A raw block, the last; a test document is short.
+	head := []byte{0x28, 0xb5, 0x2f, 0xfd, 0x00, 16 << 3, byte(block), byte(block >> 8), byte(block >> 16)} //nolint:gosec // The 24 bits, one byte each.
+	return append(head, doc...)
+}
+
+// wideXZ is doc as xz with a dictionary of decompress.MaxWindow.
+func wideXZ(t *testing.T, doc string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	w, err := xz.WriterConfig{DictCap: decompress.MaxWindow}.NewWriter(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(w, doc); err != nil || w.Close() != nil {
+		t.Fatal("xz failed")
+	}
+	return b.Bytes()
+}
+
+// A document refused before its end gives its decoder's share of the
+// process-wide memory budget back, in both passes of the merge: otherwise a
+// few requests block every later large-window decoder.
+func TestGroupReleasesDecoders(t *testing.T) {
+	// Longer than the XML decoder's buffer, so that the refusal of the root
+	// comes before the decompressor's end.
+	bad := "<other/>" + strings.Repeat(" ", 64<<10)
+	for ext, body := range map[string][]byte{".xml.zst": wideZstd(bad), ".xml.xz": wideXZ(t, bad)} {
+		for _, typ := range []string{"primary", "filelists"} { // pass 1, pass 2
+			t.Run(typ+ext, func(t *testing.T) {
+				f := newGroupFixture(t, ``)
+				f.hosted.set(replaceDoc(t, typ, ext, body))
+				for i := range decompress.DefaultBudget/decompress.MaxWindow + 2 {
+					done := make(chan *httptest.ResponseRecorder, 1)
+					go func() { done <- f.get(repomdFile) }()
+					select {
+					case rec := <-done:
+						if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "root is <other>") {
+							t.Fatalf("request %d = %d: %s", i, rec.Code, rec.Body.String())
+						}
+					case <-time.After(20 * time.Second):
+						// A fresh budget keeps the leak from later tests.
+						decompress.SetBudget(decompress.DefaultBudget)
+						t.Fatalf("request %d waits for memory the requests before it did not give back", i)
+					}
+				}
+			})
+		}
+	}
+}
+
+// The group decodes an xz document only once decompress.CheckXZ passed it.
+func TestGroupChecksXZ(t *testing.T) {
+	good := wideXZ(t, `<metadata xmlns="`+nsCommon+`"></metadata>`)
+	f := newGroupFixture(t, ``)
+	f.hosted.set(replaceDoc(t, "primary", ".xml.xz", good))
+	f.mustGet(repomdFile)
+
+	// The LZMA2 filter flags of the first block: id, properties size,
+	// dictionary size, which 40 makes 4 GiB.
+	wide := bytes.Clone(good)
+	wide[bytes.Index(wide[12:], []byte{0x21, 0x01})+12+2] = 40
+	for name, tc := range map[string]struct {
+		body []byte
+		want string
+	}{
+		"dictionary over the cap": {wide, "LZMA2 dictionary larger than 64 MiB"},
+		"stream padding":          {append(bytes.Clone(good), 0, 0, 0, 0), "no stream footer"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newGroupFixture(t, ``)
+			f.hosted.set(replaceDoc(t, "primary", ".xml.xz", tc.body))
+			if rec := f.get(repomdFile); rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), tc.want) {
+				t.Errorf("repomd.xml = %d: %s; want 502 with %q", rec.Code, rec.Body.String(), tc.want)
+			}
+		})
 	}
 }
