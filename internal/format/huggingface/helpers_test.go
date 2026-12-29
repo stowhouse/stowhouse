@@ -31,44 +31,50 @@ const (
 )
 
 const (
-	hubBase = "https://hub.example"
-	cdnBase = "https://cdn.example"
+	hubBase  = "https://hub.example"
+	hub2Base = "https://hub2.example"
+	cdnBase  = "https://cdn.example"
 )
 
 // hfRules are the policy rules of every test configuration.
 const hfRules = `{name: min-age, type: min-age, min_age: 7d}, {name: licences, type: licence, licence: {allow: [MIT, Apache-2.0], on_unknown: deny}},
     {name: deny-evil, type: package-list, package_list: {deny: [{ecosystem: huggingface, packages: ["evil/**", "datasets/evil/**"], reason: not here}]}}`
 
-// hubTransport serves the fake Hub at hubBase and its CDN at cdnBase, and
-// nothing else. It notes the Authorization of the last request to each.
+// hubTransport serves the fake Hub at hubBase, its CDN at cdnBase and a
+// second Hub at hub2Base, and nothing else. down takes the first Hub and
+// its CDN away.
 type hubTransport struct {
-	hub  *fakeupstream.HuggingFace
-	down bool
+	hub, hub2 *fakeupstream.HuggingFace
+	down      bool
 }
 
 func (x *hubTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if x.down {
+	base := req.URL.Scheme + "://" + req.URL.Host
+	hub := x.hub
+	if base == hub2Base {
+		hub = x.hub2
+	} else if x.down {
 		return nil, errors.New("connection refused")
 	}
-	base := req.URL.Scheme + "://" + req.URL.Host
-	if base != hubBase && base != cdnBase {
+	if base != hubBase && base != hub2Base && base != cdnBase {
 		return nil, fmt.Errorf("no such host %s", req.URL.Host)
 	}
 	if base == cdnBase && !strings.HasPrefix(req.URL.Path, "/lfs/") {
 		return nil, fmt.Errorf("the CDN serves no %s", req.URL.Path)
 	}
 	rec := httptest.NewRecorder()
-	x.hub.ServeHTTP(rec, req)
+	hub.ServeHTTP(rec, req)
 	resp := rec.Result()
 	resp.Request = req
 	return resp, nil
 }
 
 // env is a set of huggingface repositories behind the server's
-// authentication middleware, with a fake Hub.
+// authentication middleware, with two fake Hubs.
 type env struct {
 	t     *testing.T
 	hub   *fakeupstream.HuggingFace
+	hub2  *fakeupstream.HuggingFace
 	web   *hubTransport
 	store *testutil.Store
 	audit *testutil.SyncBuffer
@@ -91,7 +97,8 @@ func newEnv(t *testing.T, repos string) *env {
 	t.Helper()
 	hub := fakeupstream.NewHuggingFaceHandler(hubBase)
 	hub.CDN = cdnBase
-	e := &env{t: t, hub: hub, web: &hubTransport{hub: hub}, store: testutil.NewStore(), audit: &testutil.SyncBuffer{},
+	hub2 := fakeupstream.NewHuggingFaceHandler(hub2Base)
+	e := &env{t: t, hub: hub, hub2: hub2, web: &hubTransport{hub: hub, hub2: hub2}, store: testutil.NewStore(), audit: &testutil.SyncBuffer{},
 		now: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), h: map[string]http.Handler{}, types: map[string]string{}}
 	src := fmt.Sprintf(`version: 1
 file_definitions_enabled: true
