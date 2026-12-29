@@ -248,7 +248,7 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
-**Unreleased: `gc check` clears only the block it saw (migration 0081)**
+**v0.13.0: `gc check` clears only the block it saw (migration 0081)**
 ([ADR 0038](adr/0038-garbage-collection.md)). The migration adds the column
 `gc_state.dangling_seq`, which the previous release never reads, so replicas
 upgrade in any order. A replica of the previous release sets the dangling
@@ -256,7 +256,7 @@ block without counting it and clears whatever block it finds, so run
 `stowhouse gc check` from this release once the rollout is finished. See
 [Blob garbage collection](#blob-garbage-collection), "Post-delete check".
 
-**Unreleased: the `huggingface` and `gitlfs` formats (migration 0076)**
+**v0.13.0: the `huggingface` and `gitlfs` formats (migration 0076)**
 ([ADR 0147](adr/0147-hugging-face-repositories.md),
 [ADR 0148](adr/0148-git-lfs-repositories.md)). The migration adds the empty
 table `gitlfs_locks` and changes nothing that exists. Nothing changes until a
@@ -266,7 +266,7 @@ only once every replica runs this release; the Helm chart refuses both formats
 with an older image tag. See [Hugging Face repositories](#hugging-face-repositories)
 and [Git LFS repositories](#git-lfs-repositories).
 
-**Unreleased: projects (migration 0079)**
+**v0.13.0: projects (migration 0079)**
 ([ADR 0156](adr/0156-projects-and-delegated-administration.md)). The migration
 adds the empty tables `projects`, `project_repositories` and `project_members`
 and the nullable column `robot_tokens.project`; nothing existing is touched.
@@ -275,7 +275,7 @@ release refuses a configuration with a `projects` block and gives a
 membership nothing, so turn it on once every replica runs this release; the
 Helm chart refuses the key with an older image tag. See [Projects](#projects).
 
-**Unreleased: SCIM provisioning (migration 0073)**
+**v0.13.0: SCIM provisioning (migration 0073)**
 ([ADR 0141](adr/0141-scim-provisioning.md)). The migration adds the empty
 table `scim_users` and the nullable columns `users.provisioned_by` and
 `user_groups.managed_by`; nothing existing is touched. Nothing changes until
@@ -288,7 +288,7 @@ rollback: the previous release ignores the columns and the table, and the
 the token out of the file first. See
 [Provisioning with SCIM](#provisioning-with-scim).
 
-**Unreleased: replication notifications and lag (migration 0074)**
+**v0.13.0: replication notifications and lag (migration 0074)**
 ([ADR 0143](adr/0143-event-driven-replication.md)). The migration adds two
 columns to `replication_state` (`source_head`, with a default, and
 `caught_up_at`): instant, and the previous release ignores them, so nothing
@@ -301,7 +301,7 @@ notification with 404, which the source counts as `failed` and retries at
 growing distances; its interval pulls go on. Upgrade targets first, as
 always. See [Change notifications](#change-notifications).
 
-**Unreleased: user groups, custom roles and role bindings with a scope
+**v0.13.0: user groups, custom roles and role bindings with a scope
 (migration 0069)**
 ([ADR 0139](adr/0139-groups-custom-roles-and-scoped-bindings.md)). The
 migration adds four empty tables (`custom_roles`, `user_groups`,
@@ -315,17 +315,17 @@ them once every replica runs this release. Nothing needs removing before a
 rollback: the previous release ignores what it does not know. See
 [User groups, custom roles and scopes](#user-groups-custom-roles-and-scopes).
 
-**Unreleased: the MCP server** ([ADR 0133](adr/0133-mcp-server.md), no
+**v0.12.0: the MCP server** ([ADR 0133](adr/0133-mcp-server.md), no
 migration). Nothing changes until `mcp.enabled` is set. The previous release refuses
 a configuration file with `mcp`, so set it once every replica runs this release, and
 remove it before a rollback. See [Agents (MCP)](#agents-mcp).
 
-**Unreleased: sandbox profiles**
+**v0.12.0: sandbox profiles**
 ([ADR 0135](adr/0135-sandbox-profiles.md), no migration). The previous release
 refuses a configuration file with `profiles`: add it when every replica runs this
 release, and remove it before a rollback. See [Agent sandboxes](#agent-sandboxes).
 
-**Unreleased: SBOMs of upstream images**
+**v0.12.0: SBOMs of upstream images**
 ([ADR 0131](adr/0131-upstream-image-sboms.md), no migration). Nothing changes
 until an oci proxy has `oci.index_upstream_sboms`. Set it once every replica runs
 this release: the previous one refuses a configuration file with the key, does not
@@ -335,7 +335,7 @@ a rollback, remove the key and then the SBOMs, with
 `DELETE FROM sboms WHERE source = 'oci-upstream'`. See
 [SBOMs of upstream images](#sboms-of-upstream-images).
 
-**Unreleased: releases (migration 0065)**
+**v0.12.0: releases (migration 0065)**
 ([ADR 0127](adr/0127-releases.md)). The migration adds four empty tables and
 touches no other. A replica of the previous release answers 404 at
 `/api/v1/releases` and does not read the tables, so make releases once every
@@ -345,20 +345,20 @@ replica runs this release, and remove them before a rollback. What was promoted
 stays, and releases are there again after the next upgrade. See
 [Releases](#releases).
 
-**Unreleased: whole folders of generic repositories**
+**v0.12.0: whole folders of generic repositories**
 ([ADR 0018](adr/0018-hosted-repositories.md), amendment, no migration). The
 previous release ignores `?archive=` and `?recursive=1` on a `GET` and answers
 200 with the JSON listing of one level, so a script could save that as an
 archive. It refuses a `DELETE` of a folder. Use the parameters when every
 replica runs this release.
 
-**Unreleased: background jobs (migration `job_runs`)**
+**v0.12.0: background jobs (migration `job_runs`)**
 ([ADR 0116](adr/0116-background-jobs.md)). The migration adds one small table
 that the previous release never reads, so replicas upgrade in any order.
 Until the last old replica is gone, its runs are missing from the list. See
 [Background jobs](#background-jobs).
 
-**Unreleased: generic files are promoted by path (no migration)**
+**v0.12.0: generic files are promoted by path (no migration)**
 ([ADR 0119](adr/0119-generic-file-promotion.md)). The previous release does not
 have the route, and its retention counts the age of a promoted file from its
 upload and not from its promotion: with `older_than` on a target, promote files
@@ -367,7 +367,7 @@ delete files that were promoted lately and uploaded long ago.
 A build's promotion now takes generic repositories in `promotions`; one in
 `skip` is skipped as before.
 
-**Unreleased: moving the blobs to another store**
+**v0.12.0: moving the blobs to another store**
 ([ADR 0121](adr/0121-moving-blobs-between-stores.md), no migration). Nothing
 changes until `storage.blob_move` is set. The previous release refuses a file
 with it, and does not know the marker that stops a replica with an incomplete
@@ -375,68 +375,68 @@ store. So begin a move when every replica runs this release, and finish it, or
 go back, before a rollback. `application_name` has a new part, `/b...`, before
 `/hz1`: adapt monitoring that compares the whole name.
 
-**Unreleased: a blob integrity scrub (migration `blob_scrub`)**
+**v0.12.0: a blob integrity scrub (migration `blob_scrub`)**
 ([ADR 0080](adr/0080-blob-integrity-scrub.md)). The migration adds two small
 tables that the previous release never reads, so replicas upgrade in any
 order. The scrub is off until `gc.scrub.enabled` is set; the previous release
 refuses a file with a `gc.scrub` block, so remove it before a rollback. See
 [Blob integrity scrub](#blob-integrity-scrub).
 
-**Unreleased: the `nuget` format** ([ADR 0073](adr/0073-nuget-repositories.md),
+**v0.12.0: the `nuget` format** ([ADR 0073](adr/0073-nuget-repositories.md),
 no migration). The previous release refuses a configuration file with
 `format: nuget` and does not serve such a repository created at runtime.
 Add the first one when every replica runs this release, upgrade a
 replication or bundle target before its source has one, and remove them
 before a rollback.
 
-**Unreleased: the `helm` format** ([ADR 0067](adr/0067-helm-chart-repositories.md),
+**v0.12.0: the `helm` format** ([ADR 0067](adr/0067-helm-chart-repositories.md),
 no migration). The previous release refuses a configuration file with
 `format: helm` and does not serve such a repository created at runtime.
 Add the first one when every replica runs this release, upgrade a
 replication or bundle target before its source has one, and remove them
 before a rollback.
 
-**Unreleased: the `conda` format** ([ADR 0092](adr/0092-conda-channels.md),
+**v0.12.0: the `conda` format** ([ADR 0092](adr/0092-conda-channels.md),
 no migration). The same holds as for `helm` above: the previous release
 refuses a file with `format: conda`, so add the first one when every replica
 runs this release, upgrade a replication or bundle target before its source,
 and remove them before a rollback. A proxy of a large channel needs room for
 temporary files: see [Conda channels](#conda-channels).
 
-**Unreleased: the `rubygems` format** ([ADR 0100](adr/0100-rubygems-repositories.md),
+**v0.12.0: the `rubygems` format** ([ADR 0100](adr/0100-rubygems-repositories.md),
 no migration). The same holds as for `helm` above: the previous release
 refuses a file with `format: rubygems`, so add the first one when every
 replica runs this release, upgrade a replication or bundle target before its
 source, and remove them before a rollback. See
 [RubyGems repositories](#rubygems-repositories) for the memory it takes.
 
-**Unreleased: the `terraform` format** ([ADR 0097](adr/0097-terraform-registry.md),
+**v0.12.0: the `terraform` format** ([ADR 0097](adr/0097-terraform-registry.md),
 no migration). The same holds: the previous release refuses a file with
 `format: terraform`, `server.terraform_repository` or `auth.download_links`.
 Links are valid on replicas with the same key only, so turn them on when every
 replica runs this release. See
 [Terraform and OpenTofu](#terraform-and-opentofu).
 
-**Unreleased: the `composer` format** ([ADR 0102](adr/0102-composer-repositories.md),
+**v0.12.0: the `composer` format** ([ADR 0102](adr/0102-composer-repositories.md),
 no migration). The same holds: the previous release refuses a file with
 `format: composer`, so add the first one when every replica runs this release,
 upgrade a replication or bundle target before its source, and remove them
 before a rollback. See [Composer (PHP)](#composer-php).
 
-**Unreleased: the `conan` format** ([ADR 0110](adr/0110-conan-repositories.md),
+**v0.12.0: the `conan` format** ([ADR 0110](adr/0110-conan-repositories.md),
 no migration). The same holds: the previous release refuses a file with
 `format: conan`, so add the first one when every replica runs this release,
 upgrade a replication or bundle target before its source, and remove them
 before a rollback. See [Conan (C/C++)](#conan-cc).
 
-**Unreleased: the `apk` format** ([ADR 0118](adr/0118-alpine-apk-repositories.md),
+**v0.12.0: the `apk` format** ([ADR 0118](adr/0118-alpine-apk-repositories.md),
 no migration). The same holds: the previous release refuses a file with
 `format: apk`, and cannot use an RSA key in `signing_keys`, so add the first
 when every replica runs this release, upgrade a replication or bundle target before its
 source, and remove them before a rollback. See
 [Alpine apk repositories](#alpine-apk-repositories).
 
-**Unreleased: the `pub` and `swift` formats**
+**v0.13.0: the `pub` and `swift` formats**
 ([ADR 0150](adr/0150-pub-repositories.md),
 [ADR 0149](adr/0149-swift-package-registry.md), no migration). The same holds:
 the previous release refuses a file with `format: pub` or `format: swift`, so
@@ -445,28 +445,28 @@ or bundle target before its source, and remove them before a rollback. See
 [Pub repositories](#pub-repositories-dart-and-flutter) and
 [Swift package registries](#swift-package-registries).
 
-**Unreleased: the `ansible` format**
+**v0.13.0: the `ansible` format**
 ([ADR 0153](adr/0153-ansible-galaxy-collections.md), no migration). The same
 holds: the previous release refuses a file with `format: ansible`, so add the
 first one when every replica runs this release, upgrade a replication or
 bundle target before its source, and remove them before a rollback. See
 [Ansible Galaxy collections](#ansible-galaxy-collections).
 
-**Unreleased: the `hex` format**
+**v0.13.0: the `hex` format**
 ([ADR 0152](adr/0152-hex-repositories.md), no migration). The same holds: the
 previous release refuses a file with `format: hex` or a `hex` block, so add
 the first one when every replica runs this release, upgrade a replication or
 bundle target before its source, and remove them before a rollback. See
 [Hex repositories](#hex-repositories).
 
-**Unreleased: the `cran` format**
+**v0.13.0: the `cran` format**
 ([ADR 0151](adr/0151-cran-repositories.md), no migration). The same holds: the
 previous release refuses a file with `format: cran`, so add the first one when
 every replica runs this release, upgrade a replication or bundle target before
 its source, and remove them before a rollback. See
 [R package repositories (CRAN)](#r-package-repositories-cran).
 
-**Unreleased: rules for some stages and packages (no migration)**
+**v0.12.0: rules for some stages and packages (no migration)**
 ([ADR 0113](adr/0113-rule-stages-and-packages.md)). Rules may have `stages` and
 `packages`. Nothing changes for rules without them, cached decisions included.
 The previous release refuses a configuration file with either key, does not
@@ -475,7 +475,7 @@ apply a stored runtime rule that has one, and cannot import a bundle that does.
 replication before its source. Remove the keys before a rollback. See
 [Rules for some stages and packages](#rules-for-some-stages-and-packages).
 
-**Unreleased: apt and rpm groups serve source packages, advisories and
+**v0.12.0: apt and rpm groups serve source packages, advisories and
 package groups (no migration)**
 ([ADR 0123](adr/0123-group-sources-advisories-and-paths.md)). Existing groups
 gain `Sources`, `updateinfo` and `comps` without a setting, and so take more
@@ -490,7 +490,7 @@ memory while they merge ("apt and rpm groups" below). Three things to know:
   after every replica is upgraded: an older one refuses the file, and does
   not serve such a group created at runtime.
 
-**Unreleased: two signing keys for apt and rpm**
+**v0.12.0: two signing keys for apt and rpm**
 ([ADR 0111](adr/0111-signing-key-rotation.md), no migration). For a
 repository with `signing_key_env` only the armor of the signatures changes: it
 now has its checksum line, without which dnf on EL 8 and EL 9 refused
@@ -500,7 +500,7 @@ and does not serve a runtime repository that has `signing_key`: add the first
 when every replica runs this release, and remove them before a rollback. See
 [Replacing a signing key](#replacing-a-signing-key).
 
-**Unreleased: build records (migration 0061)**
+**v0.12.0: build records (migration 0061)**
 ([ADR 0112](adr/0112-build-records.md)). The migration adds three empty tables
 and touches no other. A replica of the previous release answers 404 at
 `/api/v1/builds` and does not read the tables, so let CI jobs record builds
@@ -511,7 +511,7 @@ remove it before a rollback. **Set `dry_run: true` in the block when you remove
 it**, since the versions it protected may then be deleted. See
 [Build records](#build-records).
 
-**Unreleased: PyPI's JSON API** ([ADR 0104](adr/0104-pypi-json-api.md), no
+**v0.12.0: PyPI's JSON API** ([ADR 0104](adr/0104-pypi-json-api.md), no
 migration). `/pypi/<project>/json` and `/pypi/<project>/<version>/json` were a
 404 on every PyPI repository and are now answered, to whoever may read the
 project; nothing has to be set. A proxy's `/simple/` stays a 404 without
@@ -521,41 +521,41 @@ them before a rollback. The document of one release that a licence rule reads
 from the upstream may now have 16 MiB at most. See
 [PyPI's JSON API](#pypis-json-api).
 
-**Unreleased: `/v2/_catalog` and cloud registry credentials**
+**v0.12.0: `/v2/_catalog` and cloud registry credentials**
 ([ADR 0079](adr/0079-oci-catalog-and-cloud-registry-credentials.md), no
 migration). `GET /v2/_catalog` was a 404 and now lists the images the caller
 may pull. The previous release refuses a configuration file with `aws_ecr`,
 `google_artifact_registry` or `azure_acr`: add the first when every replica
 runs this release, and remove them before a rollback.
 
-**Unreleased: TLS without a proxy** ([ADR 0093](adr/0093-native-tls-listener.md),
+**v0.12.0: TLS without a proxy** ([ADR 0093](adr/0093-native-tls-listener.md),
 no migration). Nothing changes without `server.tls`. The previous release
 refuses a configuration file that has it: add it when every replica runs this
 release, and remove it before a rollback. Clients, probes, Prometheus and
 proxies in front must change to https with it, since the listener then takes
 nothing else. See [TLS](#tls).
 
-**Unreleased: a title and a banner in the web UI**
+**v0.12.0: a title and a banner in the web UI**
 ([ADR 0096](adr/0096-title-and-banner.md), no migration). Nothing changes
 without `ui.title` and `ui.banner`. The previous release refuses a
 configuration file that has either: add them when every replica runs this
 release, and remove them before a rollback. Both are public
 ([ui.md](ui.md#title-and-banner)).
 
-**Unreleased: a command line client** ([ADR 0106](adr/0106-client-command-line.md),
+**v0.12.0: a command line client** ([ADR 0106](adr/0106-client-command-line.md),
 no migration). `stowhouse artifact` uses routes that were there: `put`, `get`
 and `ls` of generic repositories and `promote` also work against a server of
 the previous release. Nothing changes on the server. See
 [Files from the command line](#files-from-the-command-line).
 
-**Unreleased: folders on the Files tab** ([ADR 0103](adr/0103-folder-browsing.md),
+**v0.12.0: folders on the Files tab** ([ADR 0103](adr/0103-folder-browsing.md),
 no migration). `/ui/hosted/<repo>/files` opens at the root folder in place of
 the list of all files, which is one link away; addresses with `prefix` or
 `after` open the list as before. The API has the new route
 `GET /api/v1/hosted/{repo}/tree`, which a replica of the previous release
 answers with 404. See [ui.md](ui.md#folders).
 
-**Unreleased: licences from Maven POMs and SBOMs**
+**v0.12.0: licences from Maven POMs and SBOMs**
 ([ADR 0090](adr/0090-licences-from-poms-and-sboms.md), no migration). Nothing
 changes for a licence rule without `licence.sources`: a Maven version or an
 image is still of unknown licence, and only the reason for a Maven version
@@ -565,7 +565,7 @@ replica runs this release, upgrade a replication or bundle target before its
 source has such a rule, and remove them before a rollback. Try the rule with
 `dry_run: true` first.
 
-**Unreleased: Azure Blob Storage and Google Cloud Storage**
+**v0.12.0: Azure Blob Storage and Google Cloud Storage**
 ([ADR 0082](adr/0082-azure-and-google-cloud-blob-stores.md), no migration).
 Nothing changes for `fs` and `s3`. The previous release refuses a
 configuration file with `storage.blob.type: azure` or `gcs`, or with either
@@ -573,21 +573,21 @@ block, and cannot read those stores: to roll back after a move, copy the
 blobs back to a store it knows. `stowhouse_blob_store_retries_total` is new
 and also counts S3's retries; `stowhouse_s3_retries_total` stays.
 
-**Unreleased: OpenPGP and npm registry signatures in `signature` rules**
+**v0.12.0: OpenPGP and npm registry signatures in `signature` rules**
 ([ADR 0115](adr/0115-maven-pgp-and-npm-registry-signatures.md), no migration).
 Nothing changes for a rule without the `pgp` or `npm_registry` block. The
 previous release refuses a configuration file, and a rule created at
 runtime, that has either: add the first when every replica runs
 this release, and remove them before a rollback.
 
-**Unreleased: S3 server-side encryption settings**
+**v0.12.0: S3 server-side encryption settings**
 ([ADR 0086](adr/0086-s3-server-side-encryption.md), no migration). Without
 `storage.blob.s3.sse` the requests to S3 are the same as before. The previous
 release refuses a configuration file that has it: add it when every replica
 runs this release, and remove it before a rollback. The previous release reads
 the blobs written with it.
 
-**Unreleased: `maven.version_policy` and SNAPSHOTs through a proxy**
+**v0.12.0: `maven.version_policy` and SNAPSHOTs through a proxy**
 ([ADR 0078](adr/0078-maven-version-policy.md), no migration). Nothing
 changes for a repository that does not set the key: a proxy still serves
 releases only, hosted repositories and groups both kinds. The previous
@@ -595,7 +595,7 @@ release refuses a configuration file, and a repository created at runtime,
 that sets it: add it when every replica runs this release, and remove it
 before a rollback.
 
-**Unreleased: `retention.release_type` in a repository's block**
+**v0.12.0: `retention.release_type` in a repository's block**
 ([ADR 0040](adr/0040-retention.md) as amended, no migration). Nothing
 changes for a block that does not set the key: it selects the same versions
 and stays armed. The previous release refuses a configuration file, and a
@@ -604,7 +604,7 @@ this release, and remove it before a rollback. To remove it, remove the whole
 retention block, or set `dry_run: true` in it: without the key, the criteria
 left behind apply to releases and pre-releases alike.
 
-**Unreleased: `retention.versions` in a repository's block**
+**v0.12.0: `retention.versions` in a repository's block**
 ([ADR 0129](adr/0129-retention-version-patterns.md), no migration). Nothing
 changes for a block that does not set the key: it selects the same versions
 and stays armed. The previous release refuses a configuration file, and a
@@ -613,7 +613,7 @@ this release, and remove it before a rollback. To remove it, remove the whole
 retention block, or set `dry_run: true` in it: without the key, the criteria
 left behind apply to every version.
 
-**Unreleased: admin and viewer tokens with `paths` are refused**
+**v0.12.0: admin and viewer tokens with `paths` are refused**
 ([ADR 0046](adr/0046-admin-api-contract.md)). The admin API ignores path
 patterns, so a token with the `admin` or `viewer` scope may no longer have
 `paths`: a configuration that sets both fails validation at startup, and a
@@ -621,7 +621,7 @@ stored workload-identity federation rule with `admin` and `paths` is
 disabled after the upgrade (it is listed with a problem and fails closed).
 Remove `paths` from such tokens and rules before upgrading.
 
-**Unreleased: apt proxy package files are dated per pool path (migration
+**v0.12.0: apt proxy package files are dated per pool path (migration
 0034)** ([ADR 0037](adr/0037-apt-proxy.md) as amended). The migration adds
 one table, `path_dates`, and scans the artifact index once for apt pool
 paths that had two contents cached within one second; replicas of the
@@ -640,7 +640,7 @@ policy of their `apt:<Package>@<Version>`: a `deb-src` line that got 404
 before now works, and nothing else changes for existing repositories.
 New key `apt.flat` (flat repositories).
 
-**Unreleased: Go and apt `min-age` counts from the first-seen time
+**v0.12.0: Go and apt `min-age` counts from the first-seen time
 (migration 0026)** ([ADR 0011](adr/0011-go-proxy-verifies-against-the-checksum-database.md)
 as amended). The migration adds one table and is instant; replicas of
 the previous release ignore it and keep judging by the claimed publish
@@ -652,7 +652,7 @@ refuse modules new to it for that long; a 7-day rule on a new or rarely
 used Go repository is a week before a new dependency resolves. `min-age`
 is now valid on apt proxies.
 
-**Unreleased: replication carries the promotions log and keeps its retry
+**v0.12.0: replication carries the promotions log and keeps its retry
 list (migration 0038)** ([ADR 0045](adr/0045-replication.md), amendment
 "the promotions log, the retry list and the target's access"). 0035 adds
 a trigger and columns only; replicas of the previous release run beside
@@ -663,7 +663,7 @@ are stored, so a restart or another replica does not ask the source for
 a missing blob again before its time. The access reporting keys are
 optional and off.
 
-**Unreleased: a replica's first pull is checked, and its repair is a
+**v0.12.0: a replica's first pull is checked, and its repair is a
 command (no migration)** ([ADR 0045](adr/0045-replication.md), amendment
 "re-seed in place"). Four things change for replication:
 
@@ -693,7 +693,7 @@ command (no migration)** ([ADR 0045](adr/0045-replication.md), amendment
   that are stuck below its horizon
   (`stowhouse_replication_feed_old_target_total`).
 
-**Unreleased: OCI image names are claimed (migrations 0027 and 0028)**
+**v0.12.0: OCI image names are claimed (migrations 0027 and 0028)**
 ([ADR 0041](adr/0041-oci-group-repositories.md) as amended). 0027
 claims every image name a hosted oci repository holds: it reads the
 manifests, blob links and upload sessions once and writes one row per
@@ -716,7 +716,7 @@ short, since the table holds only the open sessions. Two orders matter:
   source was upgraded first, upgrade the target; replication carries on
   from its cursor.
 
-**Unreleased: `library/` in dependency-confusion rules is Docker Hub's**
+**v0.12.0: `library/` in dependency-confusion rules is Docker Hub's**
 ([ADR 0041](adr/0041-oci-group-repositories.md), amendment of
 2026-12-19). `hosted_claims: true` on an oci proxy whose upstream is not
 Docker Hub no longer refuses `library/<name>` for a claimed `<name>`; if
@@ -726,7 +726,7 @@ refuses the one-component spelling it names (`alpine` refuses
 `<proxy>/alpine`). Cached policy decisions of Docker Hub proxies are
 judged again once after the upgrade.
 
-**Unreleased: hosted apt repositories take several distributions and
+**v0.12.0: hosted apt repositories take several distributions and
 components, and share their indexes between replicas (migration
 `hosted_indexes`)** ([ADR 0054](adr/0054-apt-hosted-distributions.md)). The
 migration adds one empty table and is instant; replicas of the previous
@@ -741,7 +741,7 @@ most 64 MiB per distribution of the ones a publish replaced, for about an
 hour; it is not part of bundles or replication. New key `apt.components`;
 `apt.distributions` of a hosted repository may list more than one.
 
-**Unreleased: the `scan_generation` sequence is dropped (migration
+**v0.12.0: the `scan_generation` sequence is dropped (migration
 0031)** ([ADR 0042](adr/0042-vulnerability-rescans.md) as amended). The
 scan generation has lived in the `scan_state` row since v0.5.0, the first
 release with vulnerability scans; the sequence beside it was unused and
@@ -756,7 +756,7 @@ gone. Nothing of stowhouse reads the sequence afterwards; drop any query
 or dashboard of your own that does (`SELECT generation FROM scan_state`
 gives the value).
 
-**Unreleased: SBOMs in more serialisations (migration `sbom_encoding`)**
+**v0.12.0: SBOMs in more serialisations (migration `sbom_encoding`)**
 ([ADR 0036](adr/0036-sboms.md) as amended). The migration adds one
 column with a default to `sboms`, which is instant, and every stored SBOM
 reads as JSON, as it is. Nothing changes for JSON uploads. Once a
@@ -772,7 +772,7 @@ tag-value, RDF/XML or CycloneDX XML SBOM is stored:
   until it is upgraded, and `stowhouse import` refuses the bundle. Records
   of JSON SBOMs, SPDX 3 included, are unchanged.
 
-**Unreleased: findings are indexed (migration 0036)**
+**v0.12.0: findings are indexed (migration 0036)**
 ([ADR 0055](adr/0055-fleet-wide-findings.md)). The migration adds the
 `scan_findings` and `scan_finding_counts` tables with a trigger on
 `scan_results` that keeps them, three columns on `scan_state`, and a
@@ -838,13 +838,13 @@ lock on `audit_log` for an instant and gives up after 5 seconds
 `pg_dump`, makes the node fail to start and the restart tries again.
 Replicas of the previous release keep reading and writing the table; the
 rows they write have no owner (their log lines do, from v0.10.0 on).
-**Unreleased: `anonymous_read` per repository (no migration)**
+**v0.12.0: `anonymous_read` per repository (no migration)**
 ([ADR 0070](adr/0070-anonymous-read-per-repository.md)). Nothing changes
 until a repository sets it. Set it only after every replica is upgraded: an
 older replica refuses a file that has the key, and does not serve a runtime
 repository stored with it.
 
-**Unreleased: generic proxies, and generic paths are claimed (migration
+**v0.12.0: generic proxies, and generic paths are claimed (migration
 0046)** ([ADR 0066](adr/0066-generic-proxy-repositories.md)). A `generic`
 repository may be a proxy, and a generic group may have proxy members and
 `exclusive`. So that a proxy never supplies a path that was internal once,
@@ -865,7 +865,7 @@ deleted before the upgrade are not claimed. Two orders matter:
   cursor, until the target is upgraded, and `stowhouse import` refuses the
   bundle.
 
-**Unreleased: download counts (the `download_counts` migration)**
+**v0.12.0: download counts (the `download_counts` migration)**
 ([ADR 0081](adr/0081-download-counts.md)). The migration adds two columns to
 `access` and one to `access_state`. It rewrites no table, needs an exclusive
 lock on both for an instant and gives up after 5 seconds (`lock_timeout`);
@@ -894,7 +894,7 @@ who are not admins, and any created with `grants`, without rights (403)
 until it is back on. Set-up and
 rollback: "Roles per repository".
 
-**Unreleased: npm login and npm audit (migration 0048)**
+**v0.12.0: npm login and npm audit (migration 0048)**
 ([ADR 0069](adr/0069-npm-login-and-audit.md)). The migration adds one empty
 table, `npm_logins`, with a foreign key to `users`: it needs a lock on `users`
 for an instant and gives up after 5 seconds, as 0042 does. **npm runs an audit
@@ -905,7 +905,7 @@ the internal ones: read "npm login, logout and audit" and check
 rollout before telling people about `npm login`: a replica of the previous
 release makes npm ask for a password.
 
-**Unreleased: search by checksum and version (migrations 0051 and 0052)**
+**v0.12.0: search by checksum and version (migrations 0051 and 0052)**
 ([ADR 0075](adr/0075-asset-search.md)). 0051 adds the empty column
 `artifacts.sha1` and a trigger; it gives up after 5 seconds if it cannot lock
 the table, and the node tries again when it restarts. 0052 builds eight
@@ -927,7 +927,7 @@ blob store, one package at a time; the log says how many (`search: indexed
 packages stored before`). Files cached before the upgrade, or by a replica of
 the previous release during it, are found by SHA-256 and not by SHA-1.
 
-**Unreleased: custom properties (migration 0057)**
+**v0.12.0: custom properties (migration 0057)**
 ([ADR 0098](adr/0098-custom-properties.md)). The migration adds an empty column
 to `hosted_versions` and `hosted_files` and an index on each that has no entries
 yet. It gives up after 5 seconds if it cannot lock a table, and the node tries
@@ -941,7 +941,7 @@ upgraded later misses the properties set in between, until the version changes
 again or it is [re-seeded](#replication). A bundle that has properties is
 refused by an earlier `stowhouse import`; one without is read.
 
-**Unreleased: refused versions (migration 0060)**
+**v0.12.0: refused versions (migration 0060)**
 ([ADR 0105](adr/0105-refused-versions.md)). The migration adds the nullable
 column `audit_log.listed`, with no default and no index: it rewrites nothing,
 needs a lock on `audit_log` for an instant and gives up after 5 seconds, as
@@ -950,7 +950,7 @@ or by a replica of the previous release, do not say whether a client asked for
 the version: `/ui/refused` counts them as "unrecorded" and shows a version that
 has no others only with the listed ones.
 
-**Unreleased: waivers and VEX (migration 0059)**
+**v0.12.0: waivers and VEX (migration 0059)**
 ([ADR 0101](adr/0101-vulnerability-waivers-and-vex.md)). The migration adds two
 columns to the approvals and an empty table, and rewrites nothing. **Finish the
 rollout, then add waivers**: a replica of the previous release ignores a waiver
@@ -961,7 +961,7 @@ columns at the end, `waived` to `waiver_expires` in both and `vex_status` to
 `vex_detail` in the one of scan findings, and every SARIF result has
 `suppressions`, empty when there are none.
 
-**Unreleased: conditions of the vulnerability rules (migration 0058)**
+**v0.12.0: conditions of the vulnerability rules (migration 0058)**
 ([ADR 0099](adr/0099-vulnerability-rule-conditions.md)). The migration adds the
 CVSS score to scan findings and OSV records, and tables for the exploit feeds
 and for when each advisory was first known. Rules already configured decide as
@@ -979,7 +979,7 @@ the upgrade only since its ecosystem's last sync before it, however old the
 advisory is. To avoid that, wait for the length of `grace` after the upgrade
 before you add it.
 
-**Unreleased: the licence report (migration 0056)**
+**v0.12.0: the licence report (migration 0056)**
 ([ADR 0089](adr/0089-licence-report.md)). The migration adds a table that it
 fills from the stored SBOMs, and an empty column to `artifacts`. Reads go on,
 but storing an SBOM waits until it is done: 6 seconds for 1 million
@@ -988,7 +988,7 @@ end. It gives up after 5 seconds if it cannot lock a table, and the node tries
 again when it restarts. Packages the proxies have cached show as "not recorded
 yet" until each is next downloaded.
 
-**Unreleased: component search (migration 0044)**
+**v0.12.0: component search (migration 0044)**
 ([ADR 0036](adr/0036-sboms.md) as amended). The migration builds two
 indexes on `sbom_components` with a plain `CREATE INDEX` inside its
 transaction. Reads go on, but storing an SBOM (an upload, an attestation,
@@ -1006,13 +1006,13 @@ migration keeps indexes of those names, so check first that neither is
 invalid (`SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid`),
 which an interrupted concurrent build leaves behind; drop such a one.
 
-**Unreleased: webhooks (migration `webhook_deliveries`)**
+**v0.12.0: webhooks (migration `webhook_deliveries`)**
 ([ADR 0068](adr/0068-webhooks.md)). The migration adds an empty table and
 locks nothing else. Nothing is sent until `webhooks.endpoints` lists a
 webhook. **Finish the rollout, then set the key**: a previous release refuses
 a file that has it, and what clients do on such a replica sends no event.
 
-**Unreleased: the audit log's retention and forwarding (migration
+**v0.12.0: the audit log's retention and forwarding (migration
 `audit_forwards`)** ([ADR 0077](adr/0077-audit-log-retention-and-forwarding.md)).
 The migration adds an empty table and locks nothing else. No row is deleted
 or sent until `audit.retention` or `audit.forward` is set. **Finish the
@@ -1020,7 +1020,7 @@ rollout, then set the keys**: a previous release refuses a file that has
 them. The first run with `audit.retention` deletes everything older, so
 export what you must keep first ([Audit log](#audit-log)).
 
-**Unreleased: users can be created, changed and deleted (migration 0045)**
+**v0.12.0: users can be created, changed and deleted (migration 0045)**
 ([ADR 0071](adr/0071-user-management.md)). The migration adds a column and a
 constraint to `users`; it gives up after 5 seconds if it cannot lock the
 table, and the node tries again when it restarts. Two things change without
@@ -1036,7 +1036,7 @@ A replica of the previous release treats a deleted user as a disabled one,
 and does not keep the last admin: finish the rollout before relying on that.
 After a rollback, deleted users stay disabled and cannot be enabled there.
 
-**Unreleased: token rotation and lifetime (migration `token_rotation`)**
+**v0.12.0: token rotation and lifetime (migration `token_rotation`)**
 ([ADR 0083](adr/0083-token-rotation-and-lifetime.md)). The migration adds three
 nullable columns and a check to `robot_tokens`, rewrites nothing, and gives up
 after 5 seconds if it cannot lock the table; the node tries again when it
@@ -1058,33 +1058,33 @@ has them. When you switch the maximum on:
   maximum, and requests for a longer one or `"never"` answer 400. Automation
   that creates tokens has to read `expires_at` in the answer and renew in time.
 
-**Unreleased: `stowhouse migrate` (no migration)**
+**v0.12.0: `stowhouse migrate` (no migration)**
 ([ADR 0074](adr/0074-migration-from-nexus-and-artifactory.md)). The command
 copies repositories and their content from a Nexus or an Artifactory
 ([migration.md](migration.md)). Nothing changes for an installation that does
 not run it.
 
-**Unreleased: policy evaluation (no migration)**
+**v0.12.0: policy evaluation (no migration)**
 ([ADR 0091](adr/0091-policy-evaluation.md)). `POST /api/v1/policy/evaluate` is
 served to every token that may read a repository, with or without the web UI. A
 replica of the previous release answers 404, so finish the rollout before CI
 jobs use it. See [Asking policy](#asking-policy).
 
-**Unreleased: more sign-in events in the audit log (no migration)**
+**v0.12.0: more sign-in events in the audit log (no migration)**
 ([ADR 0085](adr/0085-sign-in-audit-events.md)). `user_sign_in` is now recorded
 for single sign-ons too: **an alert on every `user_sign_in` should now match
 the name `local:<username>`**. New are `user_sign_in_refuse`, `user_lockout`,
 `user_sign_out` and `user_password_change_refuse`. A replica of the previous
 release records none of them, so the log is complete once the rollout is.
 
-**Unreleased: sign-in with LDAP or Active Directory (no migration)**
+**v0.12.0: sign-in with LDAP or Active Directory (no migration)**
 ([ADR 0087](adr/0087-ldap-sign-in.md)). Off until `ui.ldap` is set. The previous
 release refuses a file with that key: finish the rollout first, and remove the
 key before a rollback. After one, the directory's users cannot sign in, and
 their tokens go on. With the key set, `/ui/auth/login` leads to the directory's
 form; link to `/ui/auth/login?method=sso` where you want single sign-on.
 
-**Unreleased: request IDs, `log`, `profiling` and
+**v0.12.0: request IDs, `log`, `profiling` and
 `upstream.forward_traceparent` (no migration)**
 ([ADR 0117](adr/0117-observability.md)). Every response now has an
 `X-Request-Id` header, and log lines about a request have `request_id`. The
@@ -1092,7 +1092,7 @@ settings are off, or as before, until set. The previous release refuses a file
 with one of the keys: finish the rollout first, and remove them before a
 rollback.
 
-**Unreleased: several identity providers (no migration)**
+**v0.12.0: several identity providers (no migration)**
 ([ADR 0114](adr/0114-several-identity-providers.md)). Nothing changes until
 `ui.oidc_providers` is set. The previous release refuses a file with that key or
 with `ui.oidc.display_name`: finish the rollout first, and remove them before a
@@ -1100,7 +1100,7 @@ rollback. With several providers `/ui/auth/login` is a page to choose from. For
 every installation, a sign-in whose answer names another issuer (`iss`, RFC
 9207) is now refused.
 
-**Unreleased: SAML sign-in (no migration)**
+**v0.13.0: SAML sign-in (no migration)**
 ([ADR 0138](adr/0138-saml-single-sign-on.md)). Off until `ui.saml_providers` is
 set ([ui.md](ui.md#saml)). The previous release refuses a file with that key:
 finish the rollout first, and remove the key before a rollback. After one, the
@@ -1108,14 +1108,14 @@ providers' people cannot sign in, and their tokens go on. Assertions that were
 used are remembered in `login_states`, which the previous release cleans up as
 it does abandoned sign-ins.
 
-**Unreleased: sign-in by a reverse proxy (no migration)**
+**v0.12.0: sign-in by a reverse proxy (no migration)**
 ([ADR 0136](adr/0136-sign-in-by-a-reverse-proxy.md)). Off until
 `ui.proxy_sign_in` is set ([ui.md](ui.md#sign-in-by-a-reverse-proxy)). The
 previous release refuses a file with that key: finish the rollout first, and
 remove the key before a rollback. After one, the proxy's people cannot sign in,
 and their tokens go on.
 
-**Unreleased: two-step sign-in of local users (migration 0062)**
+**v0.12.0: two-step sign-in of local users (migration 0062)**
 ([ADR 0120](adr/0120-local-mfa.md)). Off until `ui.local_users.mfa.key_envs` names
 a key ([ui.md](ui.md#two-step-sign-in)). The migration adds a nullable column to
 `users` and one to `sessions` and three tables, rewrites nothing, and gives up after
@@ -1134,7 +1134,7 @@ a key ([ui.md](ui.md#two-step-sign-in)). The migration adds a nullable column to
   there. Remove the key from the file first. Replicas of it that are still running
   during a rollout sign people in with the password alone, as above.
 
-**Unreleased: sessions are listed and ended, and passwords can expire (migration
+**v0.12.0: sessions are listed and ended, and passwords can expire (migration
 0063)** ([ADR 0122](adr/0122-sessions-and-password-expiry.md)). The migration adds three
 columns to `sessions` and one to `users`. It rewrites `sessions`, which is small, and
 gives up after 5 seconds if it cannot lock the tables; the node tries again when it
@@ -1153,7 +1153,7 @@ restarts.
 - **Rollback.** The previous release does not start on the migrated database, as
   above. Remove the key from the file first.
 
-**Unreleased: taking over another installation's runtime configuration (migration
+**v0.12.0: taking over another installation's runtime configuration (migration
 0064)** ([ADR 0125](adr/0125-replicated-runtime-configuration.md)). Off until
 `replication.serve_config` is set at the source and `replication.config` at the
 target; replication as it was does not change. The migration adds a column with a
@@ -1171,19 +1171,19 @@ nothing.
 - **Rollback.** Remove the keys from the file first. As above, a rollback means
   restoring the backup.
 
-**Unreleased: request rate limits (no migration)**
+**v0.12.0: request rate limits (no migration)**
 ([ADR 0128](adr/0128-opt-in-request-rate-limits.md)). Nothing is limited until
 `server.rate_limits` is set. The previous release refuses a file that has it, so
 set it when every replica runs this release and remove it before a rollback. See
 [Request rate limits](#request-rate-limits).
 
-**Unreleased: `cargo search` on hosted repositories (no migration)**
+**v0.12.0: `cargo search` on hosted repositories (no migration)**
 ([ADR 0132](adr/0132-cargo-search.md)). It works against every hosted cargo
 repository with the tokens that read it, and without one where `anonymous_read`
 is on. There is nothing to set. A replica of the previous release answers 404. See
 [Hosted Cargo repositories](#hosted-cargo-repositories).
 
-**Unreleased: search finds promoted, replicated and imported packages (no
+**v0.12.0: search finds promoted, replicated and imported packages (no
 migration)** ([ADR 0026](adr/0026-package-search.md)). Until now a hosted
 package that came by promotion, replication or a bundle was not found by the
 search page and API, `npm search`, `cargo search` or a NuGet client's search until
@@ -1200,7 +1200,7 @@ nothing to set. See [Package search](#package-search).
 - What a replica of the previous release promotes or imports during the upgrade is
   indexed within the hour.
 
-**Unreleased: address ranges of tokens (migration 0067)**
+**v0.12.0: address ranges of tokens (migration 0067)**
 ([ADR 0130](adr/0130-source-address-ranges-of-tokens.md)). Tokens that exist work
 from every address, as before. The migration adds an empty column to `robot_tokens` and
 rewrites nothing.
@@ -1215,7 +1215,7 @@ rewrites nothing.
   `stowhouse_auth_failures_total` needs the new one, `address`.
 - `token_refuse` is a new action in the audit log.
 
-**Unreleased: tokens for agent runs (migration 0068)**
+**v0.12.0: tokens for agent runs (migration 0068)**
 ([ADR 0134](adr/0134-agent-runs.md)). Nothing changes until `auth.agent_runs.enabled` is
 set. The migration adds two tables and three empty columns to `audit_log`, and rewrites and
 indexes nothing that exists.
@@ -1226,7 +1226,7 @@ indexes nothing that exists.
 - The CSV export of the audit log has three more columns at its end.
 - `agent_run_create` and `agent_run_revoke` are new actions in the audit log.
 
-**Unreleased: trash can (migration 0070)**
+**v0.13.0: trash can (migration 0070)**
 ([ADR 0137](adr/0137-trash-can.md)). Nothing changes until `trash.enabled` is set, for
 the installation or for a repository: a delete is final, as before. The migration adds two
 empty tables and rewrites and indexes nothing that exists.
@@ -1243,7 +1243,7 @@ empty tables and rewrites and indexes nothing that exists.
 - `trash_move`, `trash_restore` and `trash_purge` are new actions in the audit log, and
   `trash-purge` is a new background job.
 
-**Unreleased: client certificates, and security keys of local users (migration 0072)**
+**v0.13.0: client certificates, and security keys of local users (migration 0072)**
 ([ADR 0142](adr/0142-client-certificates-and-webauthn.md)). Nothing changes until
 `server.tls.client_auth`, `auth.client_certificates`, `ui.certificate_sign_in` or
 `ui.local_users.mfa.security_keys.enabled` is set. The migration adds one table,
