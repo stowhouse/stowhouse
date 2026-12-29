@@ -8170,7 +8170,7 @@ Windows clients at it.
 What to know about the client there:
 
 - **Status of testing.** CI cross-compiles the Windows binary for both
-  architectures and runs `go vet` on the client's packages
+  architectures and runs `go vet` on every package, tests included
   (`make windows-check`). No test runs on Windows: the path handling is
   tested on Linux with the Windows rules as an argument. Treat the Windows
   binary as less proven than the others and report what breaks.

@@ -538,14 +538,14 @@ release-build: $(GORELEASER) ## Build the linux/amd64 and darwin/arm64 release b
 
 # The Windows build is the client commands only (ADR 0155), and nothing here
 # can run it: this is a compile check. Every package must build, since one
-# binary holds them all; go vet, which also compiles the tests, runs on the
-# packages the client commands are made of. The tests of the server's packages
-# use Unix system calls and are not meant to compile there.
-WINDOWS_CLIENT_PACKAGES := ./cmd/... ./internal/client/... ./internal/clientconfig/... ./internal/sandboxsetup/... ./internal/mcp/... ./internal/lockfile/...
-windows-check: ## Cross-compile for windows/amd64 and windows/arm64, and vet the client packages
+# binary holds them all, and go vet, which also compiles the tests, runs on
+# every package too: a test that needs a Unix system call goes in a
+# _unix_test.go file (//go:build unix), so that the rest of its package's
+# tests still compile there.
+windows-check: ## Cross-compile for windows/amd64 and windows/arm64, and vet every package for Windows
 	GOOS=windows GOARCH=amd64 $(GO) build ./...
 	GOOS=windows GOARCH=arm64 $(GO) build ./...
-	GOOS=windows GOARCH=amd64 $(GO) vet $(WINDOWS_CLIENT_PACKAGES)
+	GOOS=windows GOARCH=amd64 $(GO) vet ./...
 
 # The clients first, under the tag's version: .goreleaser.yaml attaches what
 # is in clients/dist. The release workflow makes them in a job of its own,
