@@ -260,8 +260,7 @@ func readRequest(w http.ResponseWriter, r *http.Request, req any) (status int, e
 	}
 	b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
 	if err != nil {
-		var mb *http.MaxBytesError
-		if errors.As(err, &mb) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return http.StatusRequestEntityTooLarge, errors.New("the body is larger than 1 MiB")
 		}
 		return http.StatusBadRequest, errors.New("the body could not be read")

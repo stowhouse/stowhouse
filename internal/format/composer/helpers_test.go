@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -271,9 +272,7 @@ func (e *env) install(repo, name, vers string) []byte {
 func (e *env) push(repo, name, vers string, manifest map[string]any) []byte {
 	e.t.Helper()
 	m := map[string]any{"name": name}
-	for k, v := range manifest {
-		m[k] = v
-	}
+	maps.Copy(m, manifest)
 	b := fakeupstream.ComposerZip(e.t, "", m)
 	e.want(http.StatusCreated, "", http.MethodPut, repo, distPath(name, vers, ""), tokWriter, b)
 	return b

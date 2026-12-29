@@ -147,8 +147,7 @@ func TestDocumentLifecycle(t *testing.T) {
 						t.Errorf("%s: stale document without UpstreamErr", s.name)
 					}
 				case errors.Is(s.wantErr, errStatus):
-					var se *StatusError
-					if !errors.As(err, &se) {
+					if _, ok := errors.AsType[*StatusError](err); !ok {
 						t.Fatalf("%s: err %v, want *StatusError", s.name, err)
 					}
 				default:

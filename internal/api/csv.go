@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -57,11 +58,9 @@ func csvFormat(q url.Values, paging ...string) (bool, error) {
 	default:
 		return false, &InvalidError{Field: "format", Msg: "must be json or csv"}
 	}
-	for _, p := range paging {
-		if q.Has(p) {
-			// Ignoring it would answer with more than was asked for.
-			return false, &InvalidError{Field: "format", Msg: "csv has no pages: leave out " + strings.Join(paging, " and ")}
-		}
+	if slices.ContainsFunc(paging, q.Has) {
+		// Ignoring it would answer with more than was asked for.
+		return false, &InvalidError{Field: "format", Msg: "csv has no pages: leave out " + strings.Join(paging, " and ")}
 	}
 	return true, nil
 }

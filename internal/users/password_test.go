@@ -3,7 +3,7 @@ package users
 import (
 	"context"
 	"errors"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -202,7 +202,7 @@ func TestConcurrentVerifiesAllSucceedUnderTheCap(t *testing.T) {
 	h := newHasher(t, 2, 10*time.Second)
 	enc, _ := h.Hash(context.Background(), goodPassword)
 	errs := make(chan error, 8)
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		go func() {
 			ok, _, err := h.Verify(context.Background(), goodPassword, enc)
 			if err == nil && !ok {
@@ -211,7 +211,7 @@ func TestConcurrentVerifiesAllSucceedUnderTheCap(t *testing.T) {
 			errs <- err
 		}()
 	}
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		if err := <-errs; err != nil {
 			t.Fatal(err)
 		}
@@ -232,7 +232,7 @@ func TestUnknownUserCostsAboutAWrongPassword(t *testing.T) {
 	enc, _ := h.Hash(ctx, goodPassword)
 	const n = 15
 	var wrong, unknown []time.Duration
-	for i := 0; i < n; i++ {
+	for range n {
 		s := time.Now()
 		_, _, _ = h.Verify(ctx, "not the password", enc)
 		wrong = append(wrong, time.Since(s))
@@ -241,7 +241,7 @@ func TestUnknownUserCostsAboutAWrongPassword(t *testing.T) {
 		unknown = append(unknown, time.Since(s))
 	}
 	med := func(d []time.Duration) time.Duration {
-		sort.Slice(d, func(i, j int) bool { return d[i] < d[j] })
+		slices.Sort(d)
 		return d[len(d)/2]
 	}
 	w, u := med(wrong), med(unknown)

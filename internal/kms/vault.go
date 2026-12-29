@@ -381,8 +381,7 @@ func (s *Signer) call(ctx context.Context, op, method, path string, body, out an
 // transportError describes err without the request's URL query (there is
 // none) and without unwrapping to something that could carry a header.
 func transportError(err error) string {
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		return ue.Op + " " + ue.URL + ": " + ue.Err.Error()
 	}
 	return err.Error()

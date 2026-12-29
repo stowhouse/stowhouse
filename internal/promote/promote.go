@@ -819,9 +819,8 @@ func (s *Service) refused(ctx context.Context, c Caller, to string, cs coord.Coo
 		return
 	}
 	attrs := []slog.Attr{slog.String("result", outcome(err))}
-	var re *RefusedError
 	rule := ""
-	if errors.As(err, &re) {
+	if re, ok := errors.AsType[*RefusedError](err); ok {
 		// The rule goes in the event itself, so the stored row names it
 		// too: the findings summary counts the promotions a vulnerability
 		// rule refused by it (ADR 0055).

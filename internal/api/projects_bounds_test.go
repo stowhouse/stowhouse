@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -275,9 +276,7 @@ func TestProjectsRepositoryLimits(t *testing.T) {
 		}
 		with := func(base map[string]any, kv ...any) map[string]any {
 			out := map[string]any{}
-			for k, v := range base {
-				out[k] = v
-			}
+			maps.Copy(out, base)
 			for i := 0; i+1 < len(kv); i += 2 {
 				out[kv[i].(string)] = kv[i+1]
 			}

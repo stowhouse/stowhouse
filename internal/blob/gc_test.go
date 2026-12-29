@@ -834,8 +834,7 @@ func TestSweepDeleteRechecksEachRetry(t *testing.T) {
 			if n := f.countRequests("DELETE"); n != tt.wantDeletes {
 				t.Errorf("DELETE sent %d times, want %d", n, tt.wantDeletes)
 			}
-			var s3err *S3Error
-			if errors.As(err, &s3err) {
+			if _, ok := errors.AsType[*S3Error](err); ok {
 				t.Errorf("error %v exposes the last attempt's S3Error", err)
 			}
 		})

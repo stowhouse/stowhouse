@@ -3,6 +3,7 @@ package inspect
 import (
 	"context"
 	"io"
+	"maps"
 	"strings"
 )
 
@@ -133,9 +134,7 @@ func Image(ctx context.Context, opt Options, layers []Layer) (*Inventory, error)
 			count += len(cs) - len(files[p])
 			files[p] = cs
 		}
-		for p, o := range addedOS {
-			release[p] = o
-		}
+		maps.Copy(release, addedOS)
 		if count > 4*opt.Limits.MaxComponents {
 			return nil, limitErr("more than %d components", opt.Limits.MaxComponents)
 		}

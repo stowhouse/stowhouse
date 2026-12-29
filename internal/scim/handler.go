@@ -249,8 +249,7 @@ func (c *call) body() (object, []byte, bool) {
 	}
 	b, err := io.ReadAll(http.MaxBytesReader(c.w, c.r.Body, maxBodyBytes))
 	if err != nil {
-		var mb *http.MaxBytesError
-		if errors.As(err, &mb) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			c.fail(http.StatusRequestEntityTooLarge, "", fmt.Sprintf("the body is larger than %d MiB", maxBodyBytes>>20))
 		} else {
 			c.fail(http.StatusBadRequest, "invalidSyntax", "the body could not be read")
@@ -303,7 +302,7 @@ func (c *call) query() (page, bool) {
 	p.start, p.count = max(p.start, 1), min(max(p.count, 0), maxCount)
 	list := func(name string) []string {
 		var out []string
-		for _, a := range strings.Split(q.Get(name), ",") {
+		for a := range strings.SplitSeq(q.Get(name), ",") {
 			if a = strings.TrimSpace(a); a != "" {
 				out = append(out, a)
 			}

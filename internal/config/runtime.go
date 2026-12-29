@@ -395,8 +395,7 @@ func (c *Config) ValidateRuntimeToken(t Token) error {
 	}
 	errs := make([]error, 0, len(v.errs))
 	for _, e := range v.errs {
-		var fe *FieldError
-		if errors.As(e, &fe) {
+		if fe, ok := errors.AsType[*FieldError](e); ok {
 			e = &FieldError{Path: strings.TrimPrefix(strings.TrimPrefix(fe.Path, "token[0]"), "."), Msg: fe.Msg}
 		}
 		errs = append(errs, e)

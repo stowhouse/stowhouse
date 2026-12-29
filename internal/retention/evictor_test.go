@@ -644,7 +644,7 @@ func TestEvictionRunMetrics(t *testing.T) {
 	if !strings.Contains(m, `stowhouse_cache_eviction_runs_total{trigger="evict",result="success"} 1`) {
 		t.Errorf("no eviction run counted:\n%s", m)
 	}
-	for _, line := range strings.Split(m, "\n") {
+	for line := range strings.SplitSeq(m, "\n") {
 		if strings.HasPrefix(line, "stowhouse_retention_last_success_timestamp_seconds{") ||
 			strings.HasPrefix(line, "stowhouse_retention_runs_total{") || strings.HasPrefix(line, "stowhouse_retention_run_duration_seconds_count{") {
 			t.Errorf("an eviction run counted as a retention run: %s", line)

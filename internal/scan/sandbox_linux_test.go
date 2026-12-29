@@ -43,7 +43,7 @@ func confined(t *testing.T, cfg config.Scan, checks ...string) map[string]string
 	}
 	_, report, _ := strings.Cut(err.Error(), "exit status 1: ")
 	got := map[string]string{}
-	for _, f := range strings.Fields(report) {
+	for f := range strings.FieldsSeq(report) {
 		k, v, _ := strings.Cut(f, "=")
 		got[k] = v
 	}

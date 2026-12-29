@@ -172,7 +172,7 @@ func (e *hostedEnv) get(repo, p string, want int) string {
 func lines(t *testing.T, body string) []indexLine {
 	t.Helper()
 	var out []indexLine
-	for _, l := range strings.Split(strings.TrimSuffix(body, "\n"), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSuffix(body, "\n"), "\n") {
 		var x indexLine
 		if err := json.Unmarshal([]byte(l), &x); err != nil {
 			t.Fatalf("index line %q: %v", l, err)

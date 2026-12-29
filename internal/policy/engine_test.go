@@ -235,7 +235,7 @@ func TestErrorsAreNotCached(t *testing.T) {
 	store := newFakeStore()
 	e, _ := newTestEngine(t, store, &clock{t: t0}, time.Hour, minAgeRule(time.Hour))
 	c := npm("x", "1.0.0")
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		res, _ := e.Evaluate(ctx, c, published(time.Time{}, nil))
 		if res.Verdict != Deny || res.FromCache || !res.ExpiresAt.IsZero() {
 			t.Fatalf("call %d = %+v", i, res)
@@ -249,7 +249,7 @@ func TestErrorsAreNotCached(t *testing.T) {
 func TestCacheDisabled(t *testing.T) {
 	store := newFakeStore()
 	e, _ := newTestEngine(t, store, &clock{t: t0}, 0, minAgeRule(time.Hour))
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if res, _ := e.Evaluate(context.Background(), npm("x", "1.0.0"), published(t0.Add(-2*time.Hour), nil)); res.FromCache {
 			t.Fatal("cache used with TTL 0")
 		}

@@ -67,9 +67,8 @@ func TestPersonalTokenScopeCap(t *testing.T) {
 	_, err = e.svc.CreateToken(ctx, "local:vic", TokenSpec{Name: "vic-write", Repositories: []string{"*"},
 		Scopes: []string{"read", "write", "delete", "admin", "replicate"}, OwnerUserID: viewer})
 	var paths []string
-	var fe *config.FieldError
 	for _, x := range unwrapAll(err) {
-		if errors.As(x, &fe) {
+		if fe, ok := errors.AsType[*config.FieldError](x); ok {
 			paths = append(paths, fe.Path)
 		}
 	}

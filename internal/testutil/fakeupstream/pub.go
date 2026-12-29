@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -184,9 +185,7 @@ func (r *Pub) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 		d := map[string]any{"name": name, "latest": vs[len(vs)-1], "versions": vs}
-		for k, x := range r.top[name] {
-			d[k] = x
-		}
+		maps.Copy(d, r.top[name])
 		doc = d
 	}
 	w.Header().Set("Content-Type", "application/vnd.pub.v2+json")

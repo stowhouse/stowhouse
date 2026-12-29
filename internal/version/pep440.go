@@ -60,7 +60,7 @@ func ParsePEP440(s string) (PEP440, error) {
 	if e := g("epoch"); e != "" {
 		v.Epoch = trimZeros(e)
 	}
-	for _, r := range strings.Split(g("release"), ".") {
+	for r := range strings.SplitSeq(g("release"), ".") {
 		v.Release = append(v.Release, trimZeros(r))
 	}
 	if l := strings.ToLower(g("pre_l")); l != "" {

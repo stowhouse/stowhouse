@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -186,10 +187,10 @@ func (h *HuggingFace) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveInfo(w, r, kind, id, commit, c)
 	case api && len(segs) == 2 && segs[0] == "commits":
 		var out []map[string]any
-		for i := len(repo.order) - 1; i >= 0; i-- {
-			if len(out) > 0 || repo.order[i] == commit {
-				out = append(out, map[string]any{"id": repo.order[i], "title": "commit", "message": "", "authors": []any{},
-					"date": repo.commits[repo.order[i]].date.UTC().Format("2006-01-02T15:04:05.000Z")})
+		for _, v := range slices.Backward(repo.order) {
+			if len(out) > 0 || v == commit {
+				out = append(out, map[string]any{"id": v, "title": "commit", "message": "", "authors": []any{},
+					"date": repo.commits[v].date.UTC().Format("2006-01-02T15:04:05.000Z")})
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")

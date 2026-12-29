@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -259,9 +260,7 @@ func (b *Balancer) forward(w http.ResponseWriter, r *http.Request, x *backend, b
 			return false, fmt.Errorf("%s: response cut short: %w", x.name, err)
 		}
 	}
-	for k, vs := range resp.Header {
-		w.Header()[k] = vs
-	}
+	maps.Copy(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 	if _, err := w.Write(head); err != nil {
 		return true, err

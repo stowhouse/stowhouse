@@ -337,8 +337,7 @@ func TestProjectsWalk(t *testing.T) {
 				}
 				// Those who may not first, so that they find what the
 				// others would change.
-				for i := len(projectsCallers) - 1; i >= 0; i-- {
-					who := projectsCallers[i]
+				for i, who := range slices.Backward(projectsCallers) {
 					req := projectsRequest{}
 					if tt.req != nil {
 						req = tt.req(t, w, who)

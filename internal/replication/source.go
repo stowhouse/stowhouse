@@ -149,8 +149,7 @@ func (s *Source) serveAccess(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAccessBody))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&rep); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("the report is larger than %d bytes", maxAccessBody))
 			return
 		}

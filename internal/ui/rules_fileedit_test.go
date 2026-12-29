@@ -1,6 +1,7 @@
 package ui_test
 
 import (
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -64,9 +65,7 @@ func TestFileRuleEdit(t *testing.T) {
 	}
 
 	dl := url.Values{}
-	for k, v := range valid {
-		dl[k] = v
-	}
+	maps.Copy(dl, valid)
 	dl.Set("download", "yaml")
 	r = e.post(t, "/ui/rules/cooldown/edit", dl, adminC)
 	expect(t, "download", r, http.StatusOK, "policy:", "name: cooldown", "min_age: 168h")

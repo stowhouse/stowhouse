@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -106,9 +107,7 @@ func (r *TUFRepository) Publish(trustedRoot []byte) error {
 			return err
 		}
 	}
-	for name, b := range files {
-		r.files[name] = b
-	}
+	maps.Copy(r.files, files)
 	r.timestamps[v] = files["timestamp.json"]
 	r.version = v
 	return nil

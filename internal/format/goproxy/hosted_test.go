@@ -147,9 +147,7 @@ func moduleZip(t *testing.T, mod, ver string, files map[string]string) []byte {
 
 func mapsWith(m map[string]string, k, v string) map[string]string {
 	out := map[string]string{k: v}
-	for a, b := range m {
-		out[a] = b
-	}
+	maps.Copy(out, m)
 	return out
 }
 

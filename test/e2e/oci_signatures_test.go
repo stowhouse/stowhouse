@@ -260,7 +260,7 @@ func TestOCISignatures(t *testing.T) {
 	if out, err := deploy.run(crane, "manifest", "--insecure", deploy.host+"/locked/copied@"+signed); err == nil {
 		t.Errorf("pull of a copied image before its signature: %s", out)
 	}
-	for _, s := range strings.Fields(sigs) {
+	for s := range strings.FieldsSeq(sigs) {
 		pusher.must(crane, "cp", "--insecure", ci.host+"/staging/signed@"+s, pusher.host+"/locked/copied@"+s)
 	}
 	if out, err := deploy.run(crane, "manifest", "--insecure", deploy.host+"/locked/copied@"+signed); err != nil {

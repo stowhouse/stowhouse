@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -113,12 +114,7 @@ func parseEntry(data []byte, ecosystem string) ([]meta.MaliciousRecord, int, err
 const maxSummary = 1024
 
 func containsString(list []string, s string) bool {
-	for _, l := range list {
-		if l == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 func affectedStorable(name string, versions []string, ranges []meta.Range) bool {

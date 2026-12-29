@@ -43,8 +43,7 @@ func retryableS3(ctx context.Context, err error) bool {
 	if errors.As(err, &ce) || errors.Is(err, ErrDeleteDeadline) {
 		return false
 	}
-	var te *transportError
-	if errors.As(err, &te) {
+	if _, ok := errors.AsType[*transportError](err); ok {
 		return true
 	}
 	var se *S3Error
@@ -70,9 +69,8 @@ func (s *S3) withRetriesGuarded(ctx context.Context, guard func() error, attempt
 		// Evaluated before the budget: a request that cannot be retried
 		// still drops credentials S3 refused, for the next request.
 		expired := s.credentialsExpired(ctx, err)
-		var se *S3Error
 		var after time.Duration
-		if errors.As(err, &se) {
+		if se, ok := errors.AsType[*S3Error](err); ok {
 			after = se.retryAfter
 		}
 		return expired || retryableS3(ctx, err), after

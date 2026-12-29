@@ -122,8 +122,7 @@ type remoteAPI struct{ c *client.Client }
 func (a remoteAPI) Do(ctx context.Context, r mcp.Request) ([]byte, error) {
 	var out []byte
 	err := a.c.Do(ctx, client.Call{Method: r.Method, Path: r.Path, Query: r.Query, Body: r.Body, Repeat: true, Timeout: mcp.ToolTimeout, MaxBytes: mcp.MaxAnswerBytes}, &out)
-	var se *client.StatusError
-	if errors.As(err, &se) {
+	if se, ok := errors.AsType[*client.StatusError](err); ok {
 		return nil, &mcp.APIError{Status: se.Status, Code: se.Code, Message: se.Message}
 	}
 	return out, err

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"crypto/sha256"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -56,9 +57,7 @@ func TestFederationBoundsClientStrings(t *testing.T) {
 		c := testutil.GitHubClaims("acme/app", "refs/heads/main")
 		now := time.Now()
 		c["iss"], c["aud"], c["iat"], c["exp"] = e.gh.URL, "stowhouse", now.Unix(), now.Add(5*time.Minute).Unix()
-		for k, v := range extra {
-			c[k] = v
-		}
+		maps.Copy(c, extra)
 		return c
 	}
 	for name, tok := range map[string]string{

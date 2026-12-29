@@ -1005,8 +1005,7 @@ func TestPromoteRefusals(t *testing.T) {
 			}
 			// A policy refusal's stored event names the rule, once in the
 			// log line too.
-			var re *RefusedError
-			if errors.As(err, &re) {
+			if re, ok := errors.AsType[*RefusedError](err); ok {
 				if err := e.rec.Flush(ctx); err != nil {
 					t.Fatal(err)
 				}

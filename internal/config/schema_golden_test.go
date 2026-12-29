@@ -43,19 +43,19 @@ func TestSchemaGolden(t *testing.T) {
 func lineDiff(want, got string) string {
 	set := func(s string) map[string]bool {
 		m := map[string]bool{}
-		for _, l := range strings.Split(s, "\n") {
+		for l := range strings.SplitSeq(s, "\n") {
 			m[l] = true
 		}
 		return m
 	}
 	w, g := set(want), set(got)
 	var b strings.Builder
-	for _, l := range strings.Split(want, "\n") {
+	for l := range strings.SplitSeq(want, "\n") {
 		if !g[l] {
 			fmt.Fprintf(&b, "- %s\n", l)
 		}
 	}
-	for _, l := range strings.Split(got, "\n") {
+	for l := range strings.SplitSeq(got, "\n") {
 		if !w[l] {
 			fmt.Fprintf(&b, "+ %s\n", l)
 		}
@@ -76,7 +76,7 @@ repositories:
 func renderSchema(t *testing.T) string {
 	t.Helper()
 	var lines []string
-	walkSchema(reflect.TypeOf(Config{}), "", nil, &lines)
+	walkSchema(reflect.TypeFor[Config](), "", nil, &lines)
 	for _, s := range []struct{ name, yaml string }{{"proxy", minimal}, {"hosted", hostedSample}} {
 		cfg := mustParse(t, s.yaml)
 		walkDefaults(reflect.ValueOf(cfg).Elem(), "", "default ", &lines)
@@ -97,7 +97,7 @@ func yamlKey(f reflect.StructField) (key string, inline, ok bool) {
 	if name == "-" {
 		return "", false, false
 	}
-	for _, o := range strings.Split(opts, ",") {
+	for o := range strings.SplitSeq(opts, ",") {
 		if o == "inline" {
 			return "", true, true
 		}
@@ -109,7 +109,7 @@ func yamlKey(f reflect.StructField) (key string, inline, ok bool) {
 }
 
 func typeName(t reflect.Type) string {
-	if t == reflect.TypeOf(Duration(0)) {
+	if t == reflect.TypeFor[Duration]() {
 		return "duration"
 	}
 	if t.Kind() == reflect.Struct || t.Name() == "" {
@@ -136,15 +136,14 @@ func walkSchema(t reflect.Type, path string, stack []reflect.Type, out *[]string
 		walkSchema(t.Elem(), path+"{}", stack, out)
 		return
 	case reflect.Struct:
-		if t == reflect.TypeOf(Duration(0)) {
+		if t == reflect.TypeFor[Duration]() {
 			break
 		}
 		if slicesContains(stack, t) {
 			return
 		}
 		stack = append(stack[:len(stack):len(stack)], t)
-		for i := range t.NumField() {
-			f := t.Field(i)
+		for f := range t.Fields() {
 			key, inline, ok := yamlKey(f)
 			if !ok {
 				continue
@@ -163,7 +162,7 @@ func walkSchema(t reflect.Type, path string, stack []reflect.Type, out *[]string
 			}
 			switch ft.Kind() {
 			case reflect.Struct:
-				if ft != reflect.TypeOf(Duration(0)) {
+				if ft != reflect.TypeFor[Duration]() {
 					*out = append(*out, fmt.Sprintf("key %s block", p))
 				} else {
 					*out = append(*out, fmt.Sprintf("key %s duration", p))
@@ -173,7 +172,7 @@ func walkSchema(t reflect.Type, path string, stack []reflect.Type, out *[]string
 			default:
 				*out = append(*out, fmt.Sprintf("key %s %s", p, typeName(ft)))
 			}
-			if ft.Kind() == reflect.Struct && ft != reflect.TypeOf(Duration(0)) || ft.Kind() == reflect.Slice || ft.Kind() == reflect.Map {
+			if ft.Kind() == reflect.Struct && ft != reflect.TypeFor[Duration]() || ft.Kind() == reflect.Slice || ft.Kind() == reflect.Map {
 				walkSchema(ft, p, stack, out)
 			}
 		}
@@ -189,12 +188,7 @@ func pathOrRoot(p string) string {
 }
 
 func slicesContains(s []reflect.Type, t reflect.Type) bool {
-	for _, x := range s {
-		if x == t {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, t)
 }
 
 // walkDefaults records the non-zero value of each scalar after Parse.
@@ -209,7 +203,7 @@ func walkDefaults(v reflect.Value, path, prefix string, out *[]string) {
 	}
 	switch v.Kind() {
 	case reflect.Struct:
-		if v.Type() == reflect.TypeOf(Duration(0)) {
+		if v.Type() == reflect.TypeFor[Duration]() {
 			break
 		}
 		t := v.Type()

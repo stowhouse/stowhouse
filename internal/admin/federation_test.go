@@ -183,8 +183,7 @@ func TestFederationCRUD(t *testing.T) {
 }
 
 func fieldOf(err error) string {
-	var fe *config.FieldError
-	if errors.As(err, &fe) {
+	if fe, ok := errors.AsType[*config.FieldError](err); ok {
 		return fe.Path
 	}
 	return ""

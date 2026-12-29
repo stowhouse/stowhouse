@@ -124,7 +124,7 @@ func (e *scrubEnv) wantMetric(line string) {
 
 func grep(s, sub string) string {
 	var out []string
-	for _, l := range strings.Split(s, "\n") {
+	for l := range strings.SplitSeq(s, "\n") {
 		if strings.Contains(l, sub) && !strings.HasPrefix(l, "#") {
 			out = append(out, l)
 		}

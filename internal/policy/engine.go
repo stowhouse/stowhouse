@@ -750,8 +750,7 @@ func (e *Engine) run(ctx context.Context, rules []boundRule, in *Input) (res Res
 			// The error itself names the repository, which may be a
 			// member of the group asked about.
 			rr.Missing = []string{"metadata of the version"}
-			var na *inquiry.NotAskedError
-			if errors.As(rerr, &na) {
+			if na, ok := errors.AsType[*inquiry.NotAskedError](rerr); ok {
 				rr.Missing[0] = na.What
 			}
 		}

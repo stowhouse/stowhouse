@@ -213,7 +213,7 @@ func (inv *Inventory) finish() {
 func cleanPath(p string) (string, bool) {
 	p = strings.ReplaceAll(p, "\\", "/")
 	var out []string
-	for _, seg := range strings.Split(p, "/") {
+	for seg := range strings.SplitSeq(p, "/") {
 		switch seg {
 		case "", ".":
 		case "..":

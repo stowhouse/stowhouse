@@ -335,7 +335,7 @@ func (f *fakeS3) checkSignature(r *http.Request) (code, msg string) {
 	check.URL.Path = r.URL.Path
 	check.URL.RawQuery = r.URL.RawQuery
 	check.Host = r.Host
-	for _, h := range strings.Split(signedPart, ";") {
+	for h := range strings.SplitSeq(signedPart, ";") {
 		if h == "host" {
 			continue
 		}

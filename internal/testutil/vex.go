@@ -39,8 +39,7 @@ func (s *Store) PutVEX(_ context.Context, d meta.VEXDocument) (meta.VEXDocument,
 		return x.Coordinates == d.Coordinates && x.ArtifactDigest == d.ArtifactDigest && x.CreatedBy == d.CreatedBy
 	}
 	n := 0
-	for i := len(v.rows) - 1; i >= 0; i-- { // Appended in ID order.
-		x := v.rows[i]
+	for _, x := range slices.Backward(v.rows) { // Appended in ID order.
 		if !same(x) {
 			continue
 		}
@@ -76,8 +75,7 @@ func (s *Store) ListVEX(_ context.Context, f meta.VEXFilter) ([]meta.VEXDocument
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	out := []meta.VEXDocument{}
-	for i := len(v.rows) - 1; i >= 0; i-- {
-		x := v.rows[i]
+	for _, x := range slices.Backward(v.rows) {
 		if x.Coordinates != f.Coordinates || !f.ArtifactDigest.IsZero() && x.ArtifactDigest != f.ArtifactDigest ||
 			f.CreatedBy != nil && !x.CountsFor(f.CreatedBy) || f.CreatedBy == nil && len(out) == meta.MaxVEXListed {
 			continue

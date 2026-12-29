@@ -500,9 +500,7 @@ func (m *merge) document(abbreviated bool) ([]byte, error) {
 		}
 	} else {
 		times := make(map[string]json.RawMessage, len(m.times)+2)
-		for k, v := range m.times {
-			times[k] = v
-		}
+		maps.Copy(times, m.times)
 		if m.created != "" {
 			times["created"], _ = json.Marshal(m.created)
 		}

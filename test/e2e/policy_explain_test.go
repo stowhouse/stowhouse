@@ -144,8 +144,7 @@ func TestPolicyExplain(t *testing.T) {
 		cmd.Stderr = &stderr
 		out, err := cmd.Output()
 		code := 0
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 			code = exit.ExitCode()
 		} else if err != nil {
 			t.Fatal(err)

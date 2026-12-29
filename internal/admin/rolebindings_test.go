@@ -128,8 +128,7 @@ func TestRoleBindingRefused(t *testing.T) {
 		_, err := e.svc.CreateRoleBinding(ctx, "ada", c.spec)
 		var paths []string
 		for _, x := range unwrapAll(err) {
-			var fe *config.FieldError
-			if errors.As(x, &fe) {
+			if fe, ok := errors.AsType[*config.FieldError](x); ok {
 				paths = append(paths, fe.Path)
 			}
 		}

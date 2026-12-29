@@ -85,8 +85,7 @@ func ReadReplayedZip(ctx context.Context, blobs blob.Store, d blob.Digest, mod, 
 
 // replayError is err as ErrReplay when an upload would be answered with it.
 func replayError(err error) error {
-	var he *hosted.Error
-	if errors.As(err, &he) {
+	if he, ok := errors.AsType[*hosted.Error](err); ok {
 		return fmt.Errorf("%w: %s", ErrReplay, he.Msg)
 	}
 	return err

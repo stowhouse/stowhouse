@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -271,9 +272,7 @@ func (e *env) get(t *testing.T, path string, hdr http.Header) (response, []byte)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range hdr {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, hdr)
 	resp, err := e.srv.Client().Do(req)
 	if err != nil {
 		t.Fatal(err)

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -276,9 +277,7 @@ func admin() map[string]string { return map[string]string{"Authorization": "Bear
 
 func with(h map[string]string, kv ...string) map[string]string {
 	out := map[string]string{}
-	for k, v := range h {
-		out[k] = v
-	}
+	maps.Copy(out, h)
 	for i := 0; i+1 < len(kv); i += 2 {
 		out[kv[i]] = kv[i+1]
 	}

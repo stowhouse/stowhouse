@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -223,9 +224,7 @@ func FuzzRepodata(f *testing.F) {
 		if err := json.Unmarshal(doc, &d); err != nil || !jsontext.Value(doc).IsValid() {
 			t.Fatalf("%v\n%s", err, doc)
 		}
-		for file, rec := range d.Packages {
-			d.Conda[file] = rec
-		}
+		maps.Copy(d.Conda, d.Packages)
 		if len(d.Conda) != len(want) {
 			t.Fatalf("served %v, want %v", d.Conda, want)
 		}

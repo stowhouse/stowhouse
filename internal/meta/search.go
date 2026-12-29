@@ -183,9 +183,9 @@ func SearchTerms(name string) string {
 // matches as its words in any order. Both stores use it, so they agree on
 // what a query means.
 func ParseSearchText(text string) (include, exclude []string) {
-	for _, tok := range strings.Fields(text) {
+	for tok := range strings.FieldsSeq(text) {
 		neg := strings.HasPrefix(tok, "-")
-		for _, w := range strings.Fields(SearchTerms(tok)) {
+		for w := range strings.FieldsSeq(SearchTerms(tok)) {
 			if neg {
 				exclude = append(exclude, w)
 			} else {

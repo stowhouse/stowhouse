@@ -73,7 +73,7 @@ func TestBlobScrub(t *testing.T) {
 
 	code, out, stderr := in.cli(t, "gc check -verify")
 	var got []string
-	for _, l := range strings.Split(strings.TrimSpace(out), "\n") {
+	for l := range strings.SplitSeq(strings.TrimSpace(out), "\n") {
 		var p struct{ Digest, Problem string }
 		if err := json.Unmarshal([]byte(l), &p); err != nil || p.Problem != "mismatch" {
 			t.Fatalf("line %q: %v", l, err)

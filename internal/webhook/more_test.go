@@ -546,7 +546,7 @@ func TestMailNotification(t *testing.T) {
 		t.Errorf("sender = %s", m.from)
 	}
 	headers, text := mailBody(t, m.data)
-	for _, line := range strings.Split(headers, "\r\n") {
+	for line := range strings.SplitSeq(headers, "\r\n") {
 		// The subject names the package, on its one line.
 		if strings.HasPrefix(strings.ToLower(line), "bcc:") || !strings.HasPrefix(line, "Subject: ") && (strings.Contains(line, "victim") || strings.Contains(line, "corp.example")) {
 			t.Errorf("a header holds what the event or the recipients held: %q", line)

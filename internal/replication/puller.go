@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -800,9 +801,7 @@ func (p *Puller) applyRetry(ctx context.Context, repo string) error {
 			// Every due record was held: these are all the pins.
 			p.retryPins, p.retryPinned = pins, now
 		} else {
-			for d, pin := range pins {
-				p.retryPins[d] = pin
-			}
+			maps.Copy(p.retryPins, pins)
 		}
 		if len(missing) > 0 {
 			ready, parked = p.park(ctx, repo, due, missing, now)

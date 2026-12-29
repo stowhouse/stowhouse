@@ -175,7 +175,7 @@ func wordsMatch(e meta.SearchEntry, include, exclude []string) bool {
 	}
 	words := map[string]bool{}
 	for _, s := range []string{e.Name, strings.Join(e.Keywords, " "), e.Description} {
-		for _, w := range strings.Fields(meta.SearchTerms(s)) {
+		for w := range strings.FieldsSeq(meta.SearchTerms(s)) {
 			words[w] = true
 		}
 	}

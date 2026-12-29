@@ -1,6 +1,7 @@
 package ui_test
 
 import (
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -246,9 +247,7 @@ func TestCreateFormsViewerAndCSRF(t *testing.T) {
 	for p, f := range forms {
 		with := func(token string) url.Values {
 			v := url.Values{}
-			for k, x := range f {
-				v[k] = x
-			}
+			maps.Copy(v, f)
 			if token != "" {
 				v.Set("csrf", token)
 			}

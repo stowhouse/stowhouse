@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -211,9 +212,7 @@ func TestTokenCreateRefusals(t *testing.T) {
 // with2 returns a copy of m with the key-value pairs kv set.
 func with2(m map[string]any, kv ...any) map[string]any {
 	out := map[string]any{}
-	for k, v := range m {
-		out[k] = v
-	}
+	maps.Copy(out, m)
 	for i := 0; i+1 < len(kv); i += 2 {
 		out[kv[i].(string)] = kv[i+1] //nolint:forcetypeassert // Test helper: keys are strings.
 	}

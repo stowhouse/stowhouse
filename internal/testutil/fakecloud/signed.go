@@ -42,7 +42,7 @@ func (o *objects) Refused() []string {
 func signedV4(r *http.Request, prefix, algorithm string, maxLife time.Duration, now time.Time) (toSign, credential string, signature []byte, problem string) {
 	var signed []string
 	var sig string
-	for _, p := range strings.Split(r.URL.RawQuery, "&") {
+	for p := range strings.SplitSeq(r.URL.RawQuery, "&") {
 		name, value, _ := strings.Cut(p, "=")
 		if name == prefix+"Signature" {
 			sig = value

@@ -807,8 +807,7 @@ func (h *HostedHandler) finish(r *http.Request, t target, manifest meta.HostedFi
 		}
 	}
 	if _, err = h.hosted.Publish(ctx, r, c, p, check); err != nil {
-		var exists *meta.ExistsError
-		if errors.As(err, &exists) {
+		if _, ok := errors.AsType[*meta.ExistsError](err); ok {
 			// Somebody else uploaded the same revision at the same time.
 			if stored, gerr := h.deps.Hosted.GetHostedFile(ctx, h.repo, manifest.Path); gerr == nil {
 				return h.again(ctx, t, stored, manifest)

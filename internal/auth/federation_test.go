@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -90,17 +91,13 @@ func newFedEnv(t *testing.T, anonymous bool, opts ...func(*Options)) *fedEnv {
 // ghToken mints a GitHub-shaped token for repo at ref, with claims on top.
 func (e *fedEnv) ghToken(repo, ref string, claims map[string]any) string {
 	c := testutil.GitHubClaims(repo, ref)
-	for k, v := range claims {
-		c[k] = v
-	}
+	maps.Copy(c, claims)
 	return e.gh.MintWorkloadToken("stowhouse", c)
 }
 
 func (e *fedEnv) k8sToken(claims map[string]any) string {
 	c := testutil.KubernetesClaims("ci", "builder")
-	for k, v := range claims {
-		c[k] = v
-	}
+	maps.Copy(c, claims)
 	return e.k8s.MintWorkloadToken("https://stowhouse.example.com", c)
 }
 
@@ -187,9 +184,7 @@ func TestFederationRefusals(t *testing.T) {
 	claimsOf := func(extra map[string]any) map[string]any {
 		c := testutil.GitHubClaims("acme/app", "refs/heads/main")
 		c["iss"], c["aud"], c["iat"], c["exp"] = e.gh.URL, "stowhouse", now.Unix(), now.Add(5*time.Minute).Unix()
-		for k, v := range extra {
-			c[k] = v
-		}
+		maps.Copy(c, extra)
 		return c
 	}
 	forgeHS256 := func(key []byte) string {

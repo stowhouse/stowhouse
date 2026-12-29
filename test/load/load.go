@@ -122,8 +122,7 @@ func Classify(err error) Outcome {
 	if errors.As(err, &se) && !se.Balancer {
 		return Failed
 	}
-	var me *MismatchError
-	if errors.As(err, &me) {
+	if _, ok := errors.AsType[*MismatchError](err); ok {
 		return Failed
 	}
 	return Ambiguous

@@ -52,7 +52,7 @@ func (e *hostedEnv) putSource(repo, name string, body []byte) *httptest.Response
 
 func sourcesOf(b []byte) []string {
 	var out []string
-	for _, para := range strings.Split(strings.TrimSpace(string(b)), "\n\n") {
+	for para := range strings.SplitSeq(strings.TrimSpace(string(b)), "\n\n") {
 		if para != "" {
 			out = append(out, strings.SplitN(para, "\n", 2)[0])
 		}

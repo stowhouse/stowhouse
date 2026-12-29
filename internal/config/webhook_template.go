@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"text/template"
 	"text/template/parse"
 )
@@ -42,10 +43,8 @@ func callsTemplate(n parse.Node) bool {
 		if n == nil {
 			return false
 		}
-		for _, c := range n.Nodes {
-			if callsTemplate(c) {
-				return true
-			}
+		if slices.ContainsFunc(n.Nodes, callsTemplate) {
+			return true
 		}
 	case *parse.IfNode:
 		return callsTemplate(n.List) || callsTemplate(n.ElseList)

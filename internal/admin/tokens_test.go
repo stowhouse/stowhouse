@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,12 +42,7 @@ type fakeAuthority struct {
 }
 
 func (f *fakeAuthority) FileTokenNamed(name string) bool {
-	for _, n := range f.fileNames {
-		if n == name {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(f.fileNames, name)
 }
 
 func (f *fakeAuthority) ApplyRobotTokens(context.Context) error {

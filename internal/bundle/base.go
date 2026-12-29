@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/blob"
@@ -155,9 +156,7 @@ func mergeBases(bases []*Base) (*Base, error) {
 			return nil, fmt.Errorf("bundle: export: base bundles %s and %s come from different installations", out.ID, b.ID)
 		}
 		out.ID, out.InstallID = b.ID, b.InstallID
-		for k, v := range b.lines {
-			out.lines[k] = v
-		}
+		maps.Copy(out.lines, b.lines)
 		for d := range b.blobs {
 			out.blobs[d] = true
 		}

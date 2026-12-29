@@ -440,9 +440,9 @@ func scanLines(rs []meta.ScanResult) []scanLine {
 				counts[f.Severity]++
 			}
 			var parts []string
-			for i := len(meta.Severities) - 1; i >= 0; i-- {
-				if n := counts[meta.Severities[i]]; n > 0 {
-					parts = append(parts, fmt.Sprintf("%d %s", n, meta.Severities[i]))
+			for _, v := range slices.Backward(meta.Severities) {
+				if n := counts[v]; n > 0 {
+					parts = append(parts, fmt.Sprintf("%d %s", n, v))
 				}
 			}
 			l.Text = strings.Join(parts, ", ")

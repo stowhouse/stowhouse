@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -104,9 +105,7 @@ func (r *Composer) Add(t testing.TB, name, version string, with map[string]any) 
 		case v == nil:
 			delete(m, k)
 		case ok && isMap && k == "dist":
-			for k, v := range d {
-				base[k] = v
-			}
+			maps.Copy(base, d)
 		default:
 			m[k] = v
 		}

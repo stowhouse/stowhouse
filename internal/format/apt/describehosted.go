@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/blob"
@@ -35,8 +36,8 @@ func (Format) DescribeHosted(ctx context.Context, p format.HostedPackage) (forma
 	}
 	d := format.Description{Name: p.Name, Version: p.Newest()}
 	var deb meta.HostedFile
-	for i := len(p.Versions) - 1; i >= 0; i-- {
-		f, ok := debs[p.Versions[i].Version]
+	for _, v := range slices.Backward(p.Versions) {
+		f, ok := debs[v.Version]
 		if ok {
 			d.Version, deb = f.Version, f
 			break

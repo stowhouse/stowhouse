@@ -247,7 +247,7 @@ func TestOCINotation(t *testing.T) {
 	if out, err := pusher.run(notation, "sign", "--insecure-registry", pusher.host+"/locked/copied@"+cose); err == nil || !strings.Contains(out, "403") {
 		t.Errorf("notation sign in the enforcing repository: %v\n%s", err, out)
 	}
-	for _, s := range strings.Fields(sigs) {
+	for s := range strings.FieldsSeq(sigs) {
 		pusher.must(crane, "cp", "--insecure", stagingRef("cose", s), pusher.host+"/locked/copied@"+s)
 	}
 	if out, err := deploy.run(crane, "manifest", "--insecure", deploy.host+"/locked/copied@"+cose); err != nil {

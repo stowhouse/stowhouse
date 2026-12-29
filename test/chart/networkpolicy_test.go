@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -110,9 +111,7 @@ func helmTemplate(t *testing.T, upstream map[string]any) ([]egressRule, string, 
 	helm := helmBin(t, root)
 
 	up := map[string]any{"ports": []int{upstreamPort}}
-	for k, v := range upstream {
-		up[k] = v
-	}
+	maps.Copy(up, upstream)
 	values := map[string]any{
 		"networkPolicy": map[string]any{
 			"enabled": true,
@@ -381,8 +380,7 @@ func TestNetworkPolicyInvalidUpstreamValues(t *testing.T) {
 			if err == nil {
 				t.Fatalf("helm template accepted %v, want an error naming %q", tt.upstream, tt.named)
 			}
-			var exit *exec.ExitError
-			if !errors.As(err, &exit) {
+			if _, ok := errors.AsType[*exec.ExitError](err); !ok {
 				t.Fatalf("helm template did not run: %v", err)
 			}
 			if !strings.Contains(stderr, tt.named) {

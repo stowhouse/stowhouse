@@ -121,8 +121,7 @@ func (x *xzReader) Read(p []byte) (int, error) {
 	n, err := x.r.Read(p)
 	if err != nil {
 		x.slot.release()
-		var dictErr *lzma.ErrDictSize
-		if errors.As(err, &dictErr) {
+		if _, ok := errors.AsType[*lzma.ErrDictSize](err); ok {
 			err = fmt.Errorf("%w: xz: %w", ErrWindow, err)
 		}
 	}

@@ -105,7 +105,7 @@ func disablePath(n int64) string { return "/ui/users/" + id(n) + "/disable" }
 // tableRow returns the table row of main content that links to href.
 func tableRow(t *testing.T, body, href string) string {
 	t.Helper()
-	for _, tr := range strings.Split(mainContent(t, body), "<tr>") {
+	for tr := range strings.SplitSeq(mainContent(t, body), "<tr>") {
 		if strings.Contains(tr, `<th scope="row"`) && strings.Contains(between(tr, "<th", "</th>"), `href="`+href+`"`) {
 			return tr
 		}

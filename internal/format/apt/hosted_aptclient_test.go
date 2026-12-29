@@ -2,6 +2,7 @@ package apt
 
 import (
 	"bytes"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -45,9 +46,7 @@ func TestHostedByHashAptUpdateRacingPublish(t *testing.T) {
 		e.handlers["debs"].ServeHTTP(rec, r)
 		reqs = append(reqs, r.Method+" "+r.URL.Path+" -> "+http.StatusText(rec.Code))
 		mu.Unlock()
-		for k, v := range rec.Header() {
-			w.Header()[k] = v
-		}
+		maps.Copy(w.Header(), rec.Header())
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 	}))
@@ -112,9 +111,7 @@ func TestHostedSourcesAptClient(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+tokRead)
 		rec := httptest.NewRecorder()
 		e.handlers["extras"].ServeHTTP(rec, r)
-		for k, v := range rec.Header() {
-			w.Header()[k] = v
-		}
+		maps.Copy(w.Header(), rec.Header())
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
 	}))

@@ -25,10 +25,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -188,12 +190,7 @@ func hasStatus(err error, status ...int) bool {
 	if !errors.As(err, &se) {
 		return false
 	}
-	for _, s := range status {
-		if se.Status == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(status, se.Status)
 }
 
 // retryError is a failure that another attempt may not have. after is how
@@ -264,9 +261,7 @@ func (c *Client) send(ctx context.Context, r request) (*http.Response, error) {
 		cancel(nil)
 		return nil, errors.New("the request cannot be made")
 	}
-	for k, v := range r.header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, r.header)
 	if body != nil {
 		req.ContentLength = r.size
 		if r.size >= expectBytes {
@@ -307,13 +302,11 @@ func failure(ctx context.Context, err, cause error) error {
 	if errors.Is(cause, errIdle) {
 		return &retryError{err: errIdle}
 	}
-	var redirected *redirectError
-	if errors.As(err, &redirected) {
+	if redirected, ok := errors.AsType[*redirectError](err); ok {
 		return redirected
 	}
 	// url.Error repeats the URL.
-	var ue *url.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*url.Error](err); ok {
 		err = ue.Err
 	}
 	var badCertificate *tls.CertificateVerificationError

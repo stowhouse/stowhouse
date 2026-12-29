@@ -2,6 +2,7 @@ package meta
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -389,9 +390,7 @@ func mergeRoles(a, b map[string]RepositoryRole) map[string]RepositoryRole {
 		return a
 	}
 	out := make(map[string]RepositoryRole, len(a)+len(b))
-	for n, r := range a {
-		out[n] = r
-	}
+	maps.Copy(out, a)
 	for n, r := range b {
 		if !out[n].AtLeast(r) {
 			out[n] = r

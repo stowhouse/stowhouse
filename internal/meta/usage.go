@@ -91,11 +91,11 @@ type NamespaceUsage struct {
 // no namespace and under no namespace limit. It is the usage_namespace
 // function of migration 0029_namespace_quotas.
 func HostedNamespace(name string) string {
-	if i := strings.IndexByte(name, '/'); i >= 0 {
-		return name[:i]
+	if before, _, ok := strings.Cut(name, "/"); ok {
+		return before
 	}
-	if i := strings.IndexByte(name, ':'); i >= 0 {
-		return name[:i]
+	if before, _, ok := strings.Cut(name, ":"); ok {
+		return before
 	}
 	return ""
 }
@@ -103,8 +103,8 @@ func HostedNamespace(name string) string {
 // OCINamespace is the fixed namespace of an OCI image name: its first
 // path segment, which is the whole name of an image without a slash.
 func OCINamespace(name string) string {
-	if i := strings.IndexByte(name, '/'); i >= 0 {
-		return name[:i]
+	if before, _, ok := strings.Cut(name, "/"); ok {
+		return before
 	}
 	return name
 }

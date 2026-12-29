@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/admin"
@@ -95,10 +96,8 @@ func oneOf(field, v string, allowed []string) error {
 	if v == "" {
 		return nil
 	}
-	for _, a := range allowed {
-		if v == a {
-			return nil
-		}
+	if slices.Contains(allowed, v) {
+		return nil
 	}
 	return &InvalidError{Field: field, Msg: fmt.Sprintf("must be one of %q", allowed)}
 }

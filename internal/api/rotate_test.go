@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -36,9 +37,7 @@ func TestRotateToken(t *testing.T) {
 	e := newEnv(t, true)
 	mint := func(name string, more map[string]any) tokenResp {
 		b := map[string]any{"name": name, "repositories": []string{"*"}, "scopes": []string{"read", "admin"}}
-		for k, v := range more {
-			b[k] = v
-		}
+		maps.Copy(b, more)
 		return decodeToken(t, "create "+name, e.do(t, http.MethodPost, "/api/v1/tokens", admin(), b), http.StatusCreated)
 	}
 	const path = "/api/v1/tokens/deployer/rotate"
@@ -171,9 +170,7 @@ func TestTokenLifetimeLimits(t *testing.T) {
 	})
 	create := func(name string, more map[string]any) *reply {
 		b := map[string]any{"name": name, "repositories": []string{"*"}, "scopes": []string{"admin"}}
-		for k, v := range more {
-			b[k] = v
-		}
+		maps.Copy(b, more)
 		return e.do(t, http.MethodPost, "/api/v1/tokens", admin(), b)
 	}
 	if tok := decodeToken(t, "default", create("a", nil), http.StatusCreated); !near(tok.ExpiresAt, 30*day) || tok.ExceedsMaxLifetime {
