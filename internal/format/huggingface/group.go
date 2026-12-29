@@ -10,12 +10,17 @@ package huggingface
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/group"
 )
+
+// probeRevision is the query parameter of a group's probe that names the
+// revision the client asked for: see Handler.ServeHTTP.
+const probeRevision = "revision"
 
 // GroupHandler serves one huggingface group repository. It is safe for
 // concurrent use.
@@ -58,6 +63,11 @@ func (h *GroupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// A member is asked whether it has the repository at all, not the
 	// revision or the file: a hosted model lacking a file must not be
-	// completed from the public one of the same name.
-	h.g.Serve(w, r, "/"+rest, &group.Probe{Name: rf.name(), Sub: "/api/" + rf.api() + "/" + rf.repo + "?"})
+	// completed from the public one of the same name, nor one proxy's from
+	// another's.
+	h.g.Serve(w, r, "/"+rest, &group.Probe{
+		Name:     rf.name(),
+		Sub:      "/api/" + rf.api() + "/" + rf.repo + "?" + url.Values{probeRevision: {rf.rev}}.Encode(),
+		OneProxy: true,
+	})
 }
