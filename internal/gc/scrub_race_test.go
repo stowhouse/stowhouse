@@ -33,10 +33,15 @@ type raceStore interface {
 // the in-memory store and on Postgres. Nothing is ever damaged, so any
 // problem is a false alarm.
 func TestScrubRacesGC(t *testing.T) {
+	// Set here and not by each store's run: the two run at the same time,
+	// and the first to end must not put the pause back under the other.
+	setVar(t, &scrubRetryDelay, 0)
 	t.Run("memory", func(t *testing.T) {
+		t.Parallel()
 		scrubRacesGC(t, testutil.NewStore())
 	})
 	t.Run("postgres", func(t *testing.T) {
+		t.Parallel()
 		scrubRacesGC(t, openTestPostgres(t))
 	})
 }
@@ -84,7 +89,6 @@ func (s slowStore) Get(ctx context.Context, d blob.Digest) (io.ReadCloser, blob.
 }
 
 func scrubRacesGC(t *testing.T, store raceStore) {
-	setVar(t, &scrubRetryDelay, 0)
 	fs, err := blob.NewFS(t.Context(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
