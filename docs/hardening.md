@@ -718,7 +718,7 @@ its own identity and no key. Check for that exact workflow and tag, so that a
 signature made by another workflow or for another version does not pass:
 
 ```sh
-VERSION=0.10.0
+VERSION=0.13.0
 IDENTITY="https://github.com/stowhouse/stowhouse/.github/workflows/release.yml@refs/tags/v$VERSION"
 ISSUER=https://token.actions.githubusercontent.com
 
