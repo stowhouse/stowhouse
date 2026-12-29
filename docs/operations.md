@@ -12162,12 +12162,13 @@ gc` run by hand uses the same values.
 
 **The first delete run deletes nothing and restarts the marks.** A dry
 run writes `marked` rows and its report, and never deletes a blob, writes
-a pin or touches a deletion in progress. The first delete run switches on
-blob reference enforcement (see "Rolling back"), then drops every
+a pin or touches a deletion in progress. The first delete run drops every
 `marked` row, because marks taken while writers without the guard may
-have been connected prove nothing, and waits up to
+have been connected prove nothing, then switches on blob reference
+enforcement (see "Rolling back") and waits up to
 `gc.enforce_drain_timeout` (default 2m) for transactions that began
-before the switch to end. If some are still open, the run fails with
+before the switch to end. A run that fails before the switch does both
+again the next time. If some transactions are still open, the run fails with
 nothing deleted, enforcement stays on, and the next run proceeds. Blobs
 are first deleted `sweep_delay` after that first delete run; from then on
 each delete run sweeps what has been unreferenced for `sweep_delay`, and

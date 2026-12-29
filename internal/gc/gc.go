@@ -406,17 +406,15 @@ func (r *Run) preflight() error {
 	return nil
 }
 
-// enforce switches on the reference trigger (E-1), restarts sweep_delay
-// for every mark (marks taken while writers without the guard may have
-// run prove nothing), and waits for the transactions that began before
-// the switch to end, at most gc.enforce_drain_timeout. A timeout fails the
-// run before it deletes anything; enforcement stays on, so the next run
-// does not wait again.
+// enforce restarts sweep_delay for every mark (marks taken while writers
+// without the guard may have run prove nothing), switches on the reference
+// trigger (E-1), and waits for the transactions that began before the
+// switch to end, at most gc.enforce_drain_timeout. The marks go first: a
+// run that fails between the two leaves the switch off, so the next one
+// does both again, and only a run writes marks, which the GC lock keeps
+// out meanwhile. A timeout fails the run before it deletes anything;
+// enforcement stays on, so the next run does not wait again.
 func (g *GC) enforce(ctx context.Context) error {
-	if err := g.store.SetGCEnforce(ctx, true); err != nil {
-		return fmt.Errorf("gc: switching on reference enforcement: %w", err)
-	}
-	g.log.LogAttrs(ctx, slog.LevelWarn, "gc: blob reference enforcement is on: roll back to an older release only after stowhouse gc reset-enforce")
 	n, err := g.store.ClearMarkedCandidates(ctx)
 	if err != nil {
 		return fmt.Errorf("gc: restarting the marks: %w", err)
@@ -424,6 +422,10 @@ func (g *GC) enforce(ctx context.Context) error {
 	if n > 0 {
 		g.log.LogAttrs(ctx, slog.LevelInfo, "gc: marks taken before enforcement restart sweep_delay", slog.Int64("marks", n))
 	}
+	if err := g.store.SetGCEnforce(ctx, true); err != nil {
+		return fmt.Errorf("gc: switching on reference enforcement: %w", err)
+	}
+	g.log.LogAttrs(ctx, slog.LevelWarn, "gc: blob reference enforcement is on: roll back to an older release only after stowhouse gc reset-enforce")
 	// Read after the switch committed, so every transaction that began
 	// before it began before this.
 	since, err := g.store.GCClock(ctx)

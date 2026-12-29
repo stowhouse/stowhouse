@@ -714,8 +714,11 @@ database fails safe.
 rows, but while enforcement is off a writer without the guard may have
 referenced a marked digest without removing its row, so those marks do
 not prove continuity (P-5). The first delete run therefore drops every
-`marked` row when it switches enforcement on, and deletes nothing; blobs
-are first deleted `sweep_delay` later. Operations.md says so.
+`marked` row before it switches enforcement on, and deletes nothing; blobs
+are first deleted `sweep_delay` later. In that order a run that fails
+between the two leaves enforcement off, and the next one drops the marks
+again (`TestFirstEnforceFailureStartsOver`); the run's lock keeps new
+marks out meanwhile. Operations.md says so.
 
 **Connection pooling.** Every protocol lock is transaction-scoped inside
 an explicit transaction (TX-1), so writers may connect through PgBouncer

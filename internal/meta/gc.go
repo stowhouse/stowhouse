@@ -211,9 +211,9 @@ type BlobGC interface {
 	// return for asOf without a limit, and their bytes.
 	CountEligibleBlobCandidates(ctx context.Context, asOf time.Time, sweepDelay time.Duration) (n, bytes int64, err error)
 	// ClearMarkedCandidates deletes every GCMarked candidate (never a
-	// GCDeleting one) and returns how many: when enforcement first switches
-	// on, marks taken while writers without the guard may have run restart
-	// their sweep_delay.
+	// GCDeleting one) and returns how many: before enforcement first
+	// switches on, marks taken while writers without the guard may have run
+	// restart their sweep_delay.
 	ClearMarkedCandidates(ctx context.Context) (int64, error)
 	// OlderTransactions counts the open transactions in this database,
 	// other than the caller's own session, that began before before: the
