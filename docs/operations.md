@@ -9700,7 +9700,9 @@ leave `proxy` out of `types`, or list the upstreams you accept. There is no
 setting for "any upstream". A project's administrator can never set upstream
 credentials, an egress proxy, artifact hosts, certificates, `anonymous_read`,
 `dry_run` or replication; create such a repository as an admin, assign it,
-and the project changes the rest. They add rules to a repository and remove
+and the project changes the rest. Their updates must repeat those settings as
+they are stored: one that leaves a stored setting out is refused, except that
+they may take back an `anonymous_read` or `dry_run` that is `true`. They add rules to a repository and remove
 none.
 
 **Making a project** (admin; `POST /api/v1/projects` or Projects in the web

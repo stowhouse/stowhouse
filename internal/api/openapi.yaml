@@ -1766,7 +1766,8 @@ paths:
       summary: Replace the settings of a runtime repository of a project; audited as the repository change.
       description: |
         As the create, and: what the stored repository has that a project's administrator may not
-        set stays as it is, and its policy keeps every rule it has, in their order. A repository of
+        set must be sent as it is stored (leaving it out is 400; an `anonymous_read` or `dry_run` that is
+        true may be left out or set to false), and its policy keeps every rule it has, in their order. A repository of
         the configuration file is 409 `read_only`.
       parameters:
         - {$ref: '#/components/parameters/IfMatch'}

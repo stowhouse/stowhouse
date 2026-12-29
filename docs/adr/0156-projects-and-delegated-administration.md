@@ -141,9 +141,15 @@ Beyond that, a project's administrator sets only the name, format, type,
 and the `hosted`, `group`, `policy`, `retention`, `quota`, `cache` and `trash`
 blocks. Everything else (upstream credentials, `proxy_url`,
 `artifact_hosts`, CA and client certificates, `anonymous_read`, `dry_run`,
-replication, a format's own block) must be absent or exactly what is stored,
-so what an admin set stays while the project changes the rest, and what an
-admin opened can be closed but not opened again. An update may add rules to
+replication, a format's own block) must be absent from a new repository, and
+in an update exactly what is stored,
+so what an admin set stays while the project changes the rest. Leaving a
+stored setting out is a change of it and is refused: an absent
+`anonymous_read` or `dry_run` means the instance's setting, which may be laxer
+than the `false` an admin stored. A `true` an admin stored in either can be
+taken back but not set again, so what an admin opened can be closed. Defaults
+that follow from the format or the upstream's URL may change with it where an
+admin set nothing. An update may add rules to
 the policy and reorder none: every rule stored stays, in order, so a project
 makes its repositories stricter and never laxer.
 
