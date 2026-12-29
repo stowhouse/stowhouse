@@ -263,8 +263,12 @@ func (q *Inquiry) Stale() bool {
 // which must be comparable. It is where a component keeps what it would
 // otherwise put in a cache it shares with clients' requests, so that an
 // Inquiry that judges a thousand versions still reads once: the value, an
-// error too, lives as long as the Inquiry.
+// error too, lives as long as the Inquiry. A nil Inquiry has nowhere to
+// keep it, and returns what load returns each time.
 func (q *Inquiry) Once(key any, load func() (any, error)) (any, error) {
+	if q == nil {
+		return load()
+	}
 	q.mu.Lock()
 	o := q.once[key]
 	if o == nil {
