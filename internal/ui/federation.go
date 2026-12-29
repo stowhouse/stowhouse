@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
 	"strconv"
 
@@ -58,11 +57,7 @@ func (h *Handler) federationRoutes() []route {
 // fedPath returns the path of a federation rule's page, or of one of its
 // subpages.
 func fedPath(name string, sub ...string) string {
-	p := FederationPath + "/" + url.PathEscape(name)
-	for _, s := range sub {
-		p += "/" + s
-	}
-	return p
+	return namedPath(FederationPath, name, sub...)
 }
 
 // fedFail answers an error from a federation Service call, with a plain
