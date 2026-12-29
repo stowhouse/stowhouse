@@ -26,8 +26,7 @@ func FuzzParseUpstreamManifest(f *testing.F) {
 	f.Fuzz(func(t *testing.T, body string) {
 		m, err := parseUpstreamManifest([]byte(body))
 		if err != nil {
-			var e *Error
-			if !errors.As(err, &e) {
+			if _, ok := errors.AsType[*Error](err); !ok {
 				t.Fatalf("error %v is not an *Error", err)
 			}
 			return

@@ -28,8 +28,7 @@ func FuzzParseRoute(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string) {
 		rt, err := ParseRoute(s)
 		if err != nil {
-			var e *Error
-			if !errors.As(err, &e) {
+			if _, ok := errors.AsType[*Error](err); !ok {
 				t.Fatalf("ParseRoute(%q) error %v is not an *Error", s, err)
 			}
 			return
@@ -49,8 +48,7 @@ func FuzzParseReference(f *testing.F) {
 	f.Fuzz(func(t *testing.T, s string) {
 		r, err := ParseReference(s)
 		if err != nil {
-			var e *Error
-			if !errors.As(err, &e) {
+			if _, ok := errors.AsType[*Error](err); !ok {
 				t.Fatalf("ParseReference(%q) error %v is not an *Error", s, err)
 			}
 			return
@@ -85,8 +83,7 @@ func FuzzParseManifest(f *testing.F) {
 	f.Fuzz(func(t *testing.T, contentType, body string) {
 		m, err := ParseManifest(contentType, []byte(body))
 		if err != nil {
-			var e *Error
-			if !errors.As(err, &e) {
+			if _, ok := errors.AsType[*Error](err); !ok {
 				t.Fatalf("ParseManifest error %v is not an *Error", err)
 			}
 			return

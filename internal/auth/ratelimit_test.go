@@ -185,8 +185,7 @@ func TestRateLimitCountsOnce(t *testing.T) {
 		if (err1 == nil) != (err2 == nil) {
 			t.Errorf("one request was both let through and refused: %v, %v", err1, err2)
 		}
-		var limited *RateLimitedError
-		if errors.As(err1, &limited) {
+		if _, ok := errors.AsType[*RateLimitedError](err1); ok {
 			w.WriteHeader(http.StatusTooManyRequests)
 		}
 	})

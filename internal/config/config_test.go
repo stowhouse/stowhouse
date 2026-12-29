@@ -353,8 +353,7 @@ func fieldPaths(err error) []string {
 			}
 			return
 		}
-		var fe *FieldError
-		if errors.As(e, &fe) {
+		if fe, ok := errors.AsType[*FieldError](e); ok {
 			paths = append(paths, fe.Path)
 		}
 	}
