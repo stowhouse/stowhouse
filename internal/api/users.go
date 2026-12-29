@@ -219,7 +219,7 @@ func (h *Handler) listUsers(w http.ResponseWriter, r *http.Request, id session.I
 		h.fail(w, r, &InvalidError{Field: "deleted", Msg: "must be true or false"})
 		return
 	}
-	page, err := h.svc.ListUsers(r.Context(), id, after, int(min(limit, MaxPageLimit+1)), deleted == "true")
+	page, err := h.svc.ListUsers(r.Context(), id, after, boundedLimit(limit), deleted == "true")
 	if err != nil {
 		h.fail(w, r, err)
 		return

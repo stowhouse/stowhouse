@@ -221,7 +221,7 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request, id session.Iden
 	}
 	page, err := h.svc.Search(r.Context(), id, SearchQuery{
 		Text: q.Get("q"), Format: q.Get("format"), Repo: q.Get("repo"), Sort: q.Get("sort"),
-		Offset: int(min(offset, int64(maxSearchOffset))), Limit: int(min(limit, MaxSearchLimit+1)),
+		Offset: clampInt(offset, maxSearchOffset), Limit: clampInt(limit, MaxSearchLimit+1),
 	})
 	if err != nil {
 		h.fail(w, r, err)
