@@ -14,17 +14,17 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/stowhouse/stowhouse/internal/blob"
 	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/testutil/pgtest"
 )
 
 // testDSNEnv names the environment variable holding the connection string of
 // a Postgres the integration tests may create and drop schemas in. CI sets
 // it; when it is unset the tests skip. When it is set, failing to connect is
 // a test failure, never a skip, so CI cannot silently stop running them.
-const testDSNEnv = "STOWHOUSE_TEST_POSTGRES_DSN"
+const testDSNEnv = pgtest.DSNEnv
 
 func testDSN(tb testing.TB) string {
 	tb.Helper()
@@ -72,82 +72,21 @@ func openTestPostgres(tb testing.TB, dsn, schema string) *Postgres {
 	return s
 }
 
-// templateSchema is the schema of the store in the template database, and so
-// in every copy of it.
-const templateSchema = "stowhouse_test"
-
 // testTemplate is the database newTestPostgres copies: one store's schema,
 // migrated once per test binary by OpenPostgres itself. TestMain drops it.
-var testTemplate struct {
-	once sync.Once
-	name string // empty when the role may not create databases
-	err  error
-}
-
-func testDatabaseName(prefix string) string {
-	var b [8]byte
-	_, _ = rand.Read(b[:])
-	return prefix + hex.EncodeToString(b[:])
-}
-
-// withDatabase returns dsn connecting to database instead. A commit in it
-// does not wait for the disk: a test database need not survive a crash.
-func withDatabase(dsn, database string) string {
-	if strings.HasPrefix(dsn, "postgres://") || strings.HasPrefix(dsn, "postgresql://") {
-		sep := "?"
-		if strings.Contains(dsn, "?") {
-			sep = "&"
-		}
-		return dsn + sep + "dbname=" + database + "&synchronous_commit=off"
-	}
-	return dsn + " dbname=" + database + " synchronous_commit=off"
-}
-
-func adminExec(ctx context.Context, dsn, sql string) error {
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
-	defer cancel()
-	conn, err := pgx.Connect(ctx, dsn)
+var testTemplate = pgtest.Template{Migrate: func(ctx context.Context, dsn string) error {
+	s, err := OpenPostgres(ctx, dsn, config.PostgresMetadata{Schema: pgtest.Schema})
 	if err != nil {
 		return err
 	}
-	defer conn.Close(ctx)
-	_, err = conn.Exec(ctx, sql)
-	return err
-}
-
-func makeTestTemplate(dsn string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	name := testDatabaseName("stowhouse_template_")
-	// A collation that sorts "a" before "Z", as an installation's database may
-	// have: an ORDER BY that must be by bytes and does not say so fails here,
-	// also where the server's own default is C. A server without ICU keeps
-	// its default.
-	err := adminExec(ctx, dsn, `CREATE DATABASE `+name+` TEMPLATE template0 LOCALE_PROVIDER icu ICU_LOCALE 'en-US'`)
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code != "42501" {
-		err = adminExec(ctx, dsn, `CREATE DATABASE `+name)
-	}
-	if err != nil {
-		if errors.As(err, &pe) && pe.Code == "42501" { // insufficient_privilege
-			return "", nil
-		}
-		return "", err
-	}
-	s, err := OpenPostgres(ctx, withDatabase(dsn, name), config.PostgresMetadata{Schema: templateSchema})
-	if err != nil {
-		return name, err
-	}
-	return name, s.Close()
-}
+	return s.Close()
+}}
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	if name := testTemplate.name; name != "" {
-		if err := adminExec(context.Background(), os.Getenv(testDSNEnv), `DROP DATABASE IF EXISTS `+name+` WITH (FORCE)`); err != nil {
-			fmt.Fprintf(os.Stderr, "drop template database %s: %v\n", name, err)
-			code = max(code, 1)
-		}
+	if err := testTemplate.Drop(); err != nil {
+		fmt.Fprintf(os.Stderr, "drop template database: %v\n", err)
+		code = max(code, 1)
 	}
 	os.Exit(code)
 }
@@ -162,24 +101,11 @@ func TestMain(m *testing.M) {
 func newTestPostgres(tb testing.TB) *Postgres {
 	tb.Helper()
 	dsn := testDSN(tb)
-	testTemplate.once.Do(func() { testTemplate.name, testTemplate.err = makeTestTemplate(dsn) })
-	if testTemplate.err != nil {
-		tb.Fatalf("template database: %v", testTemplate.err)
-	}
-	if testTemplate.name == "" {
+	copied, ok := testTemplate.Database(tb, dsn)
+	if !ok {
 		return openTestPostgres(tb, dsn, newTestSchema(tb, dsn))
 	}
-	name := testDatabaseName("stowhouse_test_")
-	// FILE_COPY: the default strategy writes the whole copy to the WAL.
-	if err := adminExec(context.Background(), dsn, `CREATE DATABASE `+name+` TEMPLATE `+testTemplate.name+` STRATEGY FILE_COPY`); err != nil {
-		tb.Fatalf("create database %s: %v", name, err)
-	}
-	tb.Cleanup(func() {
-		if err := adminExec(context.Background(), dsn, `DROP DATABASE IF EXISTS `+name+` WITH (FORCE)`); err != nil {
-			tb.Errorf("drop database %s: %v", name, err)
-		}
-	})
-	return openTestPostgres(tb, withDatabase(dsn, name), templateSchema)
+	return openTestPostgres(tb, copied, pgtest.Schema)
 }
 
 func TestPostgresStore(t *testing.T) {
