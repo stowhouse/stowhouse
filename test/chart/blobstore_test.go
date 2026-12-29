@@ -177,7 +177,7 @@ func TestCloudBlobStoreRefused(t *testing.T) {
 		want       string
 	}{
 		{"older image", azure + "}", []string{"--set", "image.tag=v0.11.0"}, "needs a Stowhouse image newer than 0.11.0"},
-		{"default image", gcs + ", key_file: /k/k}", []string{"--set", "image.tag="}, "needs a Stowhouse image newer than 0.11.0"},
+		{"older GCS image", gcs + ", key_file: /k/k}", []string{"--set", "image.tag=0.11.0"}, "needs a Stowhouse image newer than 0.11.0"},
 		{"azure temp dir", azure + ", temp_dir: /var/tmp}", nil, "config.storage.blob.azure.temp_dir"},
 		{"gcs temp dir", gcs + ", key_file: /k/k, temp_dir: /var/tmp}", nil, "config.storage.blob.gcs.temp_dir"},
 		{"persistence", azure + "}", []string{"--set", "persistence.enabled=true"}, "only for config.storage.blob.type fs"},

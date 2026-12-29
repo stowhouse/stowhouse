@@ -63,15 +63,15 @@ Runtime repository management remains off by default. When enabled, a token
 may name a valid repository name that will be created later.
 
 The chart omits the flag from the ConfigMap for images that use the older
-config schema, which are the released images through 0.6.0, and the default
-image is one of them. The chart infers the schema from the image reference:
+config schema, which are the released images through 0.6.0.
+The default image uses the current schema. The chart infers the schema from the image reference:
 a release tag of 0.6.0 or older is legacy and any other tag is current. A
 digest with no tag is current, because the digest selects the binary and
 the default tag only names the chart's `appVersion`. Set `image.tag` to the
 release, or `image.configSchema` to `legacy` or `current`, when the
 inference is wrong, for example for a legacy image behind a tag such as
-`stable`. To disable file definitions and provision with Terraform, select
-a compatible newer image. Layer the
+`stable`. To disable file definitions and provision with Terraform, use
+the default image or another compatible release. Layer the
 [Terraform values](../charts/stowhouse/examples/terraform.yaml) after your
 production and OIDC values and follow the
 [Terraform setup and migration guide](../examples/terraform/README.md).
@@ -183,8 +183,8 @@ digest names one image. Pin production by digest:
 
 ```yaml
 image:
-  tag: "0.6.0"
-  digest: sha256:186d9e050d3398198dedf9a92e8e47da954d4353f13c784f6b2d207f82c692c3
+  tag: "0.12.1"
+  digest: sha256:9cae39840ca798c016425ee95b64779bdec12c6457a70693e7ed899b3fc04759
   requireDigest: true
 ```
 
@@ -386,7 +386,7 @@ config:
 
 `config.storage.blob.s3.sse` asks S3 to encrypt with a key you name
 (docs/operations.md, "S3 encryption"). It needs a stowhouse image newer than
-0.11.0; the chart refuses an older release tag, its own default included.
+0.11.0; the chart refuses an older release tag.
 
 ```yaml
 config:
@@ -407,7 +407,7 @@ pods' role, or the user whose keys they have, needs permission to use the key.
 `config.storage.blob.signed_urls` and `oci.redirect_downloads` of a repository
 have clients fetch image layers from the store itself (docs/operations.md,
 "Downloads from the object store"). They need a stowhouse image newer than
-0.11.0; the chart refuses an older release tag, its own default included. Turn
+0.11.0; the chart refuses an older release tag. Turn
 them on in an upgrade of their own, after the one that brings the new image: a
 pod of the older release does not start with a key it does not know.
 
@@ -427,7 +427,7 @@ The clients, such as the nodes that pull the images, must reach that address.
 
 `config.profiles` names the repositories the clients of an agent sandbox are configured
 for (docs/operations.md, "Agent sandboxes"). It needs a stowhouse image newer than
-0.11.0; the chart refuses an older release tag, its own default included.
+0.11.0; the chart refuses an older release tag.
 
 ```yaml
 config:
@@ -467,15 +467,14 @@ DNS itself can carry data out; a policy cannot stop that.
 
 `oci.index_upstream_sboms` of an oci proxy indexes the SBOMs attached to the images
 it caches (docs/operations.md, "SBOMs of upstream images"). It needs a stowhouse
-image newer than 0.11.0; the chart refuses an older release tag, its own default
-included. Turn it on in an upgrade of its own, after the one that brings the new
+image newer than 0.11.0; the chart refuses an older release tag. Turn it on in an upgrade of its own, after the one that brings the new
 image.
 The pods need no other egress than before: they sign a URL and do not open it.
 
 ## Azure Blob Storage and Google Cloud Storage
 
 These need a stowhouse image newer than 0.11.0; the chart refuses an older
-release tag, its own default included. Set `s3: null` as well, because Helm
+release tag. Set `s3: null` as well, because Helm
 merges your values into the default S3 block. The container or bucket must
 exist; docs/operations.md, "Azure Blob Storage" and "Google Cloud Storage",
 has the permissions.

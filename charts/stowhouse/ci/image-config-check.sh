@@ -78,9 +78,10 @@ render() {
 	echo "image-config-check: $name: $expect, valid"
 }
 
-# The default image is the chart's appVersion: a legacy release.
-render default-image legacy default
-render default-image-terraform refused terraform
+# The default image is the chart's appVersion: a current release.
+render default-image current default
+render production-image-terraform current terraform
+render legacy-image-terraform refused terraform --set image.tag=0.6.0 --set image.digest= --set image.requireDigest=false
 
 # A modern release tag.
 render semver-legacy legacy default --set image.tag=0.6.0
@@ -88,7 +89,8 @@ render semver-modern current default --set image.tag=0.7.0
 render semver-modern-terraform current terraform --set image.tag=0.7.0
 
 # runtime_repositories.credential_env is newer than the legacy release too.
-render default-image-credential-env refused default --set 'config.runtime_repositories.credential_env={NPM_UPSTREAM_TOKEN}'
+render default-image-credential-env current default --set 'config.runtime_repositories.credential_env={NPM_UPSTREAM_TOKEN}'
+render legacy-image-credential-env refused default --set image.tag=0.6.0 --set 'config.runtime_repositories.credential_env={NPM_UPSTREAM_TOKEN}'
 render semver-modern-credential-env current default --set image.tag=0.7.0 --set 'config.runtime_repositories.credential_env={NPM_UPSTREAM_TOKEN}'
 
 # A modern digest with the default tag: the digest selects the binary.
