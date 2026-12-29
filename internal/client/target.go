@@ -89,36 +89,35 @@ func checkLocalName(name string, windows bool) error {
 // errExists is a file in the way.
 var errExists = errors.New("a file with other content is there; -overwrite replaces it")
 
-// existing returns the SHA-256 of the file at name, or "" when there is
-// none or it is one to replace.
-func (t *target) existing(ctx context.Context, name string) (string, error) {
+// existing returns the SHA-256 and the size of the file at name, or "" when
+// there is none or it is one to replace.
+func (t *target) existing(ctx context.Context, name string) (string, int64, error) {
 	info, err := t.root.Lstat(name)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return "", nil
+		return "", 0, nil
 	case err != nil:
-		return "", err
+		return "", 0, err
 	case info.IsDir():
-		return "", errors.New("a directory of that name is there")
+		return "", 0, errors.New("a directory of that name is there")
 	case !info.Mode().IsRegular():
 		if t.overwrite {
-			return "", nil // Renaming replaces a link, not what it names.
+			return "", 0, nil // Renaming replaces a link, not what it names.
 		}
-		return "", errors.New("a link or special file of that name is there; -overwrite replaces it")
+		return "", 0, errors.New("a link or special file of that name is there; -overwrite replaces it")
 	}
 	t.mu.Lock()
 	err = t.collides(name)
 	t.mu.Unlock()
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	f, err := t.root.Open(name)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer f.Close()
-	sum, _, err := hashOf(ctx, f)
-	return sum, err
+	return hashOf(ctx, f)
 }
 
 // present records that the file at name is right as it is.

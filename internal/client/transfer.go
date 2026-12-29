@@ -329,7 +329,7 @@ func (c *Client) Get(ctx context.Context, o GetOptions) ([]Result, error) {
 }
 
 func (c *Client) get(ctx context.Context, t *target, d download, r *Result) error {
-	have, err := t.existing(ctx, d.name)
+	have, haveSize, err := t.existing(ctx, d.name)
 	if err != nil {
 		return err
 	}
@@ -363,7 +363,7 @@ func (c *Client) get(ctx context.Context, t *target, d download, r *Result) erro
 			if have == "" || d.listed {
 				return errors.New("the file changed while it was asked for: run the command again")
 			}
-			r.SHA256 = have
+			r.SHA256, r.Size = have, haveSize
 			return unchanged()
 		}
 		size := resp.ContentLength
