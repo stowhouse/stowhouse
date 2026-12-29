@@ -61,7 +61,9 @@ type Job struct {
 	Disabled string
 	// Mode is the configured mode of a job with a dry-run mode.
 	Mode string
-	// Deletes says that a run may delete what somebody could still want.
+	// Deletes says that a run may delete, by a rule of the job's own, what
+	// somebody could still want. Replication is not such a job: it repeats
+	// what its source did, as its next run would anyway.
 	Deletes bool
 	// Lock is the cluster lock a run holds, empty for a job without one.
 	Lock string

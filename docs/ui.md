@@ -1369,8 +1369,10 @@ of theirs. The pages change nothing: make and promote releases with
   replicas: schedule and its configuration key, state (a disabled job names
   the setting), last run with its outcome, last success and the latest time of
   the next run. Admins can **Run now**: the run the schedule would start, in
-  the configured mode. A job that deletes content or audit events is confirmed
-  on its own page first. Schedules are changed in the configuration file.
+  the configured mode. A job that deletes content or audit events by a rule of
+  its own is confirmed on its own page first; replication, which repeats its
+  source's deletes at every interval anyway, is not. Schedules are changed in
+  the configuration file.
 - **Webhooks** (`/ui/webhooks`, ADR 0068) lists the configured webhooks with
   how many deliveries wait or are dead, then the deliveries, newest first,
   filtered by webhook, event and state. Of a URL only the scheme and host are
