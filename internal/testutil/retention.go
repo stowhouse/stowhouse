@@ -35,9 +35,7 @@ type retentionMem struct {
 	arming   map[string]armRow
 	// trackingOff is whether access tracking was last recorded as off.
 	trackingOff bool
-	// preRetention is what PreRetentionSessions reports.
-	preRetention []string
-	initOnce     sync.Once
+	initOnce    sync.Once
 }
 
 type retentionItemRow struct {
@@ -1041,18 +1039,10 @@ func (s *Store) ArmRetention(_ context.Context, repo, hash string, now time.Time
 	return dbTime(now), nil
 }
 
-// SetPreRetentionSessions sets what PreRetentionSessions reports.
-func (s *Store) SetPreRetentionSessions(names ...string) {
-	s.ret.mu.Lock()
-	defer s.ret.mu.Unlock()
-	s.ret.preRetention = names
-}
-
-// PreRetentionSessions implements meta.Retention.
+// PreRetentionSessions implements meta.Retention: the fake has no session
+// of a server from before retention.
 func (s *Store) PreRetentionSessions(context.Context) ([]string, error) {
-	s.ret.mu.Lock()
-	defer s.ret.mu.Unlock()
-	return append([]string{}, s.ret.preRetention...), nil
+	return []string{}, nil
 }
 
 // SetAccessTracking implements meta.Retention.

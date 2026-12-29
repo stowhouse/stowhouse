@@ -21,15 +21,6 @@ type vulnerabilities struct {
 	// known is when each advisory identifier, in lower case, was first
 	// stored.
 	known map[string]time.Time
-	// lookups counts VulnerabilitiesFor calls.
-	lookups int
-}
-
-// VulnerabilityLookups returns how often VulnerabilitiesFor was called.
-func (s *MemStore) VulnerabilityLookups() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.vulns.lookups
 }
 
 // ReplaceVulnerabilities implements the meta method of that name.
@@ -70,7 +61,6 @@ func (s *MemStore) VulnerableNames(_ context.Context, eco string) ([]string, err
 func (s *MemStore) VulnerabilitiesFor(_ context.Context, eco, name string) ([]meta.VulnerabilityRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.vulns.lookups++
 	out := []meta.VulnerabilityRecord{}
 	for _, r := range s.vulns.records[eco] {
 		if r.Name == name {

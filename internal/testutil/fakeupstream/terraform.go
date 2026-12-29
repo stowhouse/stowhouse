@@ -155,11 +155,6 @@ func (r *Terraform) SetDown(down bool) {
 	r.down = down
 }
 
-// DownloadPath is where the registry describes a provider's zip.
-func (*Terraform) DownloadPath(provider, version, platform string) string {
-	return "/v1/providers/" + provider + "/" + version + "/download/" + strings.Replace(platform, "_", "/", 1)
-}
-
 // SumsPath is where a version's list of checksums is; its signature has
 // ".sig" added.
 func (*Terraform) SumsPath(provider, version string) string {
