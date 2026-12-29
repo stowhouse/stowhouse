@@ -236,7 +236,7 @@ func (r *running) waitReady(t *testing.T) {
 		if code == http.StatusOK {
 			return
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("not ready after 30s: %s\nlogs: %s", body, r.logs.String())
 }
