@@ -391,8 +391,7 @@ jobs:
 
   # The macOS job (runs-on: macos-latest) stays off for now: it ran everything
   # except the Postgres integration tests (macOS runners have no service
-  # containers, so its e2e ran in-process on an in-memory store). It can be
-  # restored from git history (parent of c6304838).
+  # containers, so its e2e ran in-process on an in-memory store).
 
   # Run vet here so it overlaps with the race-enabled coverage and E2E tests.
   checks:
@@ -518,9 +517,7 @@ jobs:
       - name: make release-build (linux/amd64 and darwin/arm64 binaries)
         if: steps.snapshot.outputs.full != 'true'
         run: make release-build
-      # As in the unit job: only main saves, after every check passed. The
-      # key was computed before the v0.6.0 checkout above added its go.mod
-      # and go.sum to the workspace.
+      # As in the unit job: only main saves, after every check passed.
       - name: Save Go modules and build output
         if: github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
