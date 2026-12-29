@@ -113,20 +113,5 @@ func (g *NegativeGC) CollectOnce(ctx context.Context) (removed int64, ran bool, 
 // Run collects every Interval until ctx is done. Failures are logged and
 // retried on the next tick.
 func (g *NegativeGC) Run(ctx context.Context) {
-	t := time.NewTicker(g.interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		removed, _, err := g.CollectOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			g.log.LogAttrs(ctx, slog.LevelWarn, "negative cache GC failed", slog.String("error", err.Error()))
-		case removed > 0:
-			g.log.LogAttrs(ctx, slog.LevelInfo, "negative cache GC", slog.Int64("removed", removed))
-		}
-	}
+	jobs.RunCollector(ctx, g.interval, g.log, "negative cache GC", g.CollectOnce)
 }

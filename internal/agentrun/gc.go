@@ -74,20 +74,5 @@ func (g *GC) CollectOnce(ctx context.Context) (removed int64, ran bool, err erro
 // Run collects every Interval until ctx is done. Failures are logged and
 // retried on the next tick.
 func (g *GC) Run(ctx context.Context) {
-	t := time.NewTicker(g.o.Interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		removed, _, err := g.CollectOnce(ctx)
-		switch {
-		case err != nil && ctx.Err() == nil:
-			g.o.Logger.LogAttrs(ctx, slog.LevelWarn, "agent run GC failed", slog.String("error", err.Error()))
-		case removed > 0:
-			g.o.Logger.LogAttrs(ctx, slog.LevelInfo, "agent run GC", slog.Int64("removed", removed))
-		}
-	}
+	jobs.RunCollector(ctx, g.o.Interval, g.o.Logger, "agent run GC", g.CollectOnce)
 }
