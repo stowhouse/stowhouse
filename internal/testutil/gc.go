@@ -121,12 +121,7 @@ func (s *MemStore) SetGCDeleteHook(f func(d blob.Digest)) {
 // refExists reports whether any table references d. MemStore knows its
 // documents and artifacts; Store adds its own tables through refsHook.
 func (s *MemStore) refExists(d blob.Digest) bool {
-	for _, x := range s.referenced() {
-		if x == d {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s.referenced(), d)
 }
 
 // referenced lists every digest a table references, with repeats.

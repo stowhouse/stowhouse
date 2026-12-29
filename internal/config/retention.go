@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	pathpkg "path"
+	"slices"
 	"strings"
 	"time"
 
@@ -340,12 +341,7 @@ func (p RetentionProtect) ProtectsDistTag(tag string) bool {
 	if p.AllDistTags() {
 		return true
 	}
-	for _, t := range p.DistTags.Tags {
-		if t == tag {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(p.DistTags.Tags, tag)
 }
 
 // ProtectsPromoted reports whether versions promoted into the repository

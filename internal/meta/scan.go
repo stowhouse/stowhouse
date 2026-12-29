@@ -331,10 +331,8 @@ func (f ScanFinding) validate() error {
 			return errString("identifier " + quote(s) + " is empty, too long, not valid UTF-8 or contains NUL")
 		}
 	}
-	for _, s := range f.FixedVersions {
-		if s == "" {
-			return errString("empty fixed version")
-		}
+	if slices.Contains(f.FixedVersions, "") {
+		return errString("empty fixed version")
 	}
 	for _, s := range append([]string{f.Package, f.Version, f.PURL}, f.FixedVersions...) {
 		if len(s) > MaxScanStringBytes || !storable(s) {

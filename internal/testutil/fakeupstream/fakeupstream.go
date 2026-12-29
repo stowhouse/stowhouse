@@ -421,12 +421,7 @@ func (x *PyPI) page(project string) ([]byte, bool) {
 }
 
 func contains(s []string, v string) bool {
-	for _, e := range s {
-		if e == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, v)
 }
 
 // OSV is a fake OSV bulk data bucket serving <URL>/<ecosystem>/all.zip.

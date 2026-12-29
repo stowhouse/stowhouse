@@ -30,6 +30,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -189,12 +190,7 @@ func hasStatus(err error, status ...int) bool {
 	if !errors.As(err, &se) {
 		return false
 	}
-	for _, s := range status {
-		if se.Status == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(status, se.Status)
 }
 
 // retryError is a failure that another attempt may not have. after is how
