@@ -43,6 +43,7 @@ import (
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/decompress"
 	"github.com/stowhouse/stowhouse/internal/format"
 	"github.com/stowhouse/stowhouse/internal/group"
 	"github.com/stowhouse/stowhouse/internal/hosted"
@@ -480,13 +481,36 @@ func splitPackages(r io.Reader, root string, fn func(raw []byte, start xml.Start
 	return n, nil
 }
 
-// open returns a reader of d's decompressed bytes.
-func (d memberDoc) open() (io.Reader, error) {
+// open returns a reader of d's decompressed bytes, however many. The caller
+// must Close it: the decoder may hold a share of the process-wide memory
+// budget until then.
+func (d memberDoc) open() (io.ReadCloser, error) {
+	if strings.HasSuffix(d.href, ".xz") {
+		err := decompress.CheckXZ(func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(d.body)), nil })
+		if err != nil {
+			return nil, decompressErr(d.href, err)
+		}
+	}
 	zr, err := decompressor(d.href, bytes.NewReader(d.body))
 	if err != nil {
 		return nil, err
 	}
-	return io.LimitReader(zr, maxGroupDocBytes), nil
+	if rc, ok := zr.(io.ReadCloser); ok {
+		return rc, nil
+	}
+	return io.NopCloser(zr), nil
+}
+
+// eachPackage calls splitPackages with d's decompressed bytes, up to
+// maxGroupDocBytes of them.
+func (d memberDoc) eachPackage(root string, fn func(raw []byte, start xml.StartElement) error) error {
+	rd, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer rd.Close()
+	_, err = splitPackages(io.LimitReader(rd, maxGroupDocBytes), root, fn)
+	return err
 }
 
 // nevra identifies a package; its epoch is "0" when it has none.
@@ -510,11 +534,7 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 	items := make([][]item, len(members))
 	hostedNames := map[string]bool{}
 	for mi, m := range members {
-		rd, err := m.docs["primary"].open()
-		if err != nil {
-			return nil, h.g.Failure(m.Member, http.StatusBadGateway, "member "+m.Name+" served primary metadata this group cannot read: "+err.Error())
-		}
-		_, err = splitPackages(rd, "metadata", func(raw []byte, _ xml.StartElement) error {
+		err := m.docs["primary"].eachPackage("metadata", func(raw []byte, _ xml.StartElement) error {
 			var e entry
 			wrapped := io.MultiReader(strings.NewReader("<metadata>"), bytes.NewReader(raw), strings.NewReader("</metadata>"))
 			if _, err := walkPrimary(wrapped, nil, nil, 0, func(_ int, got entry) { e = got }); err != nil {
@@ -590,12 +610,8 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 				if !ok {
 					continue
 				}
-				rd, err := d.open()
-				if err != nil {
-					return err
-				}
 				i := 0
-				_, err = splitPackages(rd, t.root, func(raw []byte, start xml.StartElement) error {
+				err := d.eachPackage(t.root, func(raw []byte, start xml.StartElement) error {
 					defer func() { i++ }()
 					if t.typ == "primary" {
 						if i >= len(items[mi]) || !items[mi][i].keep {

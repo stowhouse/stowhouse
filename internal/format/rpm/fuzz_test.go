@@ -120,6 +120,9 @@ func FuzzDecompress(f *testing.F) {
 			}
 			return
 		}
+		if c, ok := dr.(io.Closer); ok {
+			defer c.Close() // The reads below may stop before the end.
+		}
 		n, err := io.Copy(io.Discard, io.LimitReader(newCheckedReader(dr, ref), 2<<20))
 		if ref.openSize >= 0 && n > ref.openSize {
 			t.Fatalf("read %d bytes past the listed %d", n, ref.openSize)

@@ -25,7 +25,6 @@ package rpm
 // down, or refuses, fails the request, as for the other metadata.
 
 import (
-	"bytes"
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
@@ -38,7 +37,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/stowhouse/stowhouse/internal/decompress"
 	"github.com/stowhouse/stowhouse/internal/group"
 	"github.com/stowhouse/stowhouse/internal/hosted"
 )
@@ -238,20 +236,12 @@ func (q *quotaReader) Read(p []byte) (int, error) {
 // another namespace than the root are left out. An error wraps
 // errMalformed or errUnsupported, or is fn's.
 func (d memberDoc) eachElement(root string, limit int64, fn func(*element) error) error {
-	if strings.HasSuffix(d.href, ".xz") {
-		err := decompress.CheckXZ(func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(d.body)), nil })
-		if err != nil {
-			return decompressErr(d.href, err)
-		}
-	}
-	zr, err := decompressor(d.href, bytes.NewReader(d.body))
+	rd, err := d.open()
 	if err != nil {
 		return err
 	}
-	if c, ok := zr.(io.Closer); ok {
-		defer c.Close()
-	}
-	q := &quotaReader{r: zr, left: limit, element: maxElementBytes}
+	defer rd.Close()
+	q := &quotaReader{r: rd, left: limit, element: maxElementBytes}
 	dec := xml.NewDecoder(q)
 	var rootSpace string
 	var open []*element // below the root
