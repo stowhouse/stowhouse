@@ -2,6 +2,7 @@ package version
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -126,8 +127,7 @@ func mavenTokenOf(sep byte, raw string, beforeDigit bool) mavenToken {
 // trimMaven drops the null tokens at the end and before each '-' token.
 func trimMaven(toks []mavenToken) []mavenToken {
 	out := make([]mavenToken, 0, len(toks))
-	for i := len(toks) - 1; i >= 0; i-- {
-		t := toks[i]
+	for _, t := range slices.Backward(toks) {
 		if t.null() && (len(out) == 0 || out[len(out)-1].sep == '-') {
 			continue
 		}

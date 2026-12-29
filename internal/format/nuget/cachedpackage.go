@@ -3,6 +3,7 @@ package nuget
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/config"
@@ -85,8 +86,8 @@ func describe(rels []*release) (format.Description, bool) {
 // release, else the highest listed pre-release, else nil.
 func newest(rels []*release) *release {
 	var pre *release
-	for i := len(rels) - 1; i >= 0; i-- {
-		switch r := rels[i]; {
+	for _, r := range slices.Backward(rels) {
+		switch {
 		case !r.listed:
 		case !r.parsed.Prerelease():
 			return r

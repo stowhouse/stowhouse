@@ -427,9 +427,9 @@ func compareVersions(a, b string) int {
 func latestOf(vs []string) string {
 	vs = slices.Clone(vs)
 	slices.SortFunc(vs, compareVersions)
-	for i := len(vs) - 1; i >= 0; i-- {
-		if sv, err := version.ParseSemVer(vs[i]); err == nil && len(sv.Pre) == 0 {
-			return vs[i]
+	for _, v := range slices.Backward(vs) {
+		if sv, err := version.ParseSemVer(v); err == nil && len(sv.Pre) == 0 {
+			return v
 		}
 	}
 	return vs[len(vs)-1]

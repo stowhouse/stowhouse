@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	pathpkg "path"
+	"slices"
 	"strings"
 )
 
@@ -63,9 +64,9 @@ func MatchPathPattern(pattern, name string) bool {
 	// the pattern has.
 	ok := make([]bool, len(ns)+1)
 	ok[len(ns)] = true
-	for i := len(ps) - 1; i >= 0; i-- {
+	for _, p := range slices.Backward(ps) {
 		next := make([]bool, len(ns)+1)
-		if ps[i] == AnySegments {
+		if p == AnySegments {
 			// "**" matches none (ok[j]) or ns[j] then more (next[j+1]).
 			next[len(ns)] = ok[len(ns)]
 			for j := len(ns) - 1; j >= 0; j-- {
@@ -74,7 +75,7 @@ func MatchPathPattern(pattern, name string) bool {
 		} else {
 			for j := range len(ns) {
 				if ok[j+1] {
-					m, _ := pathpkg.Match(ps[i], ns[j])
+					m, _ := pathpkg.Match(p, ns[j])
 					next[j] = m
 				}
 			}

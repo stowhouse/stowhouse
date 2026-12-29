@@ -3,6 +3,7 @@ package testutil
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -56,9 +57,9 @@ func (s *SyncBuffer) WaitLine(t testing.TB, timeout time.Duration, match func(ma
 	deadline := time.Now().Add(timeout)
 	for {
 		lines := s.Lines(t)
-		for i := len(lines) - 1; i >= 0; i-- {
-			if match(lines[i]) {
-				return lines[i]
+		for _, line := range slices.Backward(lines) {
+			if match(line) {
+				return line
 			}
 		}
 		if time.Now().After(deadline) {

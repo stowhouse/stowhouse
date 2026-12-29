@@ -2,6 +2,7 @@ package ui
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/stowhouse/stowhouse/internal/api"
 	"github.com/stowhouse/stowhouse/internal/config"
@@ -59,8 +60,8 @@ func (h *Handler) proxiedVulnerabilities(w http.ResponseWriter, r *http.Request,
 	}
 	p := proxiedVulnerabilitiesPage{Enabled: page.Enabled, Feeds: page.Feeds, Query: fq, Filtered: filtered(fq),
 		CSVURL: findingsCSV("vulnerabilities/proxied", fq)}
-	for i := len(meta.Severities) - 1; i >= 0; i-- {
-		p.Severities = append(p.Severities, meta.Severities[i])
+	for _, v := range slices.Backward(meta.Severities) {
+		p.Severities = append(p.Severities, v)
 	}
 	// The first of a name is the one served, as on the findings page.
 	byName := map[string]config.Repository{}
