@@ -94,6 +94,38 @@ func TestFirstEnforceClearsMarks(t *testing.T) {
 	}
 }
 
+// TestFirstEnforceFailureStartsOver checks a first delete run that fails
+// while it switches enforcement on leaves the switch off, so the next run
+// still restarts the marks taken before enforcement and deletes nothing.
+func TestFirstEnforceFailureStartsOver(t *testing.T) {
+	boom := errors.New("db down")
+	for _, method := range []string{"ClearMarkedCandidates", "SetGCEnforce"} {
+		t.Run(method, func(t *testing.T) {
+			e := firstEnforce(t)
+			d := e.unreferenced("garbage")
+			e.expirePins()
+			e.ready() // marked while enforcement was off
+			g, err := New(Options{Config: e.cfg, Store: &failing{Store: e.store, method: method, err: boom}, Blobs: e.blobs, Now: e.clk.Now})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := g.Do(t.Context(), Request{Mode: meta.GCModeDelete}); !errors.Is(err, boom) {
+				t.Fatalf("first delete run = %v, want %v", err, boom)
+			}
+			if st, _ := e.store.GCState(t.Context()); st.Enforce {
+				t.Error("enforcement is on after a switch that failed")
+			}
+			rep := e.mustRun(meta.GCModeDelete, 0)
+			if rep.Deleted != 0 || !e.exists(d) {
+				t.Fatalf("the run after the failure = %+v; a mark from before enforcement was swept", rep)
+			}
+			if st, _ := e.store.GCState(t.Context()); !st.Enforce {
+				t.Error("enforcement is off after a delete run that passed")
+			}
+		})
+	}
+}
+
 // TestFirstEnforceWaitsForOlderTransactions checks E-1's switch waits for
 // transactions that began before it, and refuses the run on timeout,
 // leaving enforcement on for the next run.
