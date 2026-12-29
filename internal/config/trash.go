@@ -49,10 +49,6 @@ func defaultTrash() Trash {
 	return Trash{Retention: Duration(defaultTrashRetention), PurgeInterval: Duration(defaultTrashPurge)}
 }
 
-// DefaultTrash returns the trash block's defaults, as a configuration
-// file that omits the block has them.
-func DefaultTrash() Trash { return defaultTrash() }
-
 // TrashCovers reports whether the trash can hold what is deleted from
 // repo: a hosted repository of any format but oci that is no replication
 // target. A proxy's cache fills again from its upstream, a group holds
