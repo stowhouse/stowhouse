@@ -1,8 +1,8 @@
-# Fuzzing: every fuzz target in the module for a few minutes each (`make fuzz`).
+# Fuzzing: every fuzz target in the module for a minute each (`make fuzz`).
 # It runs weekly, at night (Sunday 01:23 UTC), and on demand. It is not a pull
-# request gate: ~70 targets at 3 minutes each take about 3.5 hours. Plain `go
-# test` in ci.yml still replays each target's seeds and saved testdata/fuzz
-# cases on every pull request.
+# request gate: ~170 targets at 1 minute each take about 3 hours, and the job
+# is stopped after 5.5. Plain `go test` in ci.yml still replays each target's
+# seeds and saved testdata/fuzz cases on every pull request.
 #
 # When a target finds a failing input, `go test -fuzz` writes it under the
 # package's testdata/fuzz/<Target>/. The last step prints those files, so the
@@ -20,7 +20,7 @@ on:
     inputs:
       fuzztime:
         description: Time per fuzz target (a Go duration)
-        default: 3m
+        default: 1m
         type: string
   schedule:
     - cron: "23 1 * * 0"
@@ -51,7 +51,7 @@ jobs:
           cache: false
       - run: make fuzz FUZZTIME="${FUZZTIME}"
         env:
-          FUZZTIME: ${{ inputs.fuzztime || '3m' }}
+          FUZZTIME: ${{ inputs.fuzztime || '1m' }}
       - name: Print the failing inputs
         if: failure()
         run: |

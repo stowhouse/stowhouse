@@ -211,7 +211,7 @@ jobs:
       # Includes the server integration test (internal/server) and the
       # Postgres store tests against the service container.
       - run: make cover
-      # Fuzzing (`make fuzz`) is not run here: ~70 targets cost over half an
+      # Fuzzing (`make fuzz`) is not run here: ~170 targets cost about an
       # hour of every test job. fuzz.yml runs it weekly at night. Plain `go
       # test` above still replays each target's seeds and saved testdata/fuzz
       # cases.
