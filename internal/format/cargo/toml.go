@@ -7,12 +7,6 @@ import (
 	"github.com/stowhouse/stowhouse/internal/toml"
 )
 
-// maxTOMLDepth bounds the nesting of a Cargo.toml manifestLicence reads,
-// and errTOML is wrapped by its errors.
-const maxTOMLDepth = toml.MaxDepth
-
-var errTOML = toml.ErrSyntax
-
 // manifestLicence returns the package.license string of a Cargo.toml, or
 // "" when it has none. A "license" inside a multi-line string or another
 // table is never mistaken for the key, and one given twice is an error, as

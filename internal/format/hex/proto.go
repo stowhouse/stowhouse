@@ -158,18 +158,6 @@ func versionsEntry(name string, versions []string, retired []int) entry {
 	return entry{name: name, raw: b}
 }
 
-// versionsOf reads the versions of a package of Versions.
-func versionsOf(raw []byte) []string {
-	var out []string
-	_ = fields(raw, func(f protowire.Number, t protowire.Type, v []byte, _ uint64) error {
-		if f == 2 && t == protowire.BytesType {
-			out = append(out, string(v))
-		}
-		return nil
-	})
-	return out
-}
-
 // Retirement reasons, the values of RetirementReason.
 var retirementReasons = []string{"other", "invalid", "security", "deprecated", "renamed"}
 

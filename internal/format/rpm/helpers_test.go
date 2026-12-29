@@ -26,6 +26,10 @@ import (
 	"github.com/stowhouse/stowhouse/internal/upstream"
 )
 
+// parsePrimary reads decompressed primary metadata into a primaryIndex.
+// An entry listed with a SHA-1 checksum only is unusable.
+func parsePrimary(r io.Reader) (*primaryIndex, error) { return parsePrimaryWith(r, false) }
+
 const testRepo = "fedora"
 
 // uses counts what a handler records: downloads, and uses that are none.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/stowhouse/stowhouse/internal/audit"
 	"github.com/stowhouse/stowhouse/internal/config"
+	"github.com/stowhouse/stowhouse/internal/toml"
 )
 
 func TestManifestLicence(t *testing.T) {
@@ -85,19 +86,19 @@ func TestManifestLicenceErrors(t *testing.T) {
 		{"unclosed array", "[package]\nx = [1, 2\n", `expected "," or "]" in an array`},
 		{"bad inline table", "[package]\nx = {a = 1 b = 2}\n", `expected "," or "}" in an inline table`},
 		{"bad inline key", "[package]\nx = {= 1}\n", "expected a key"},
-		{"too deep", "[package]\nx = " + strings.Repeat("[", maxTOMLDepth+2) + strings.Repeat("]", maxTOMLDepth+2) + "\n", "nested deeper"},
+		{"too deep", "[package]\nx = " + strings.Repeat("[", toml.MaxDepth+2) + strings.Repeat("]", toml.MaxDepth+2) + "\n", "nested deeper"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := manifestLicence(tc.doc)
-			if !errors.Is(err, errTOML) || !strings.Contains(err.Error(), tc.msg) {
-				t.Errorf("err = %v, want errTOML containing %q", err, tc.msg)
+			if !errors.Is(err, toml.ErrSyntax) || !strings.Contains(err.Error(), tc.msg) {
+				t.Errorf("err = %v, want toml.ErrSyntax containing %q", err, tc.msg)
 			}
 		})
 	}
 }
 
 // FuzzManifestLicence checks the Cargo.toml reader never panics or loops,
-// fails only with errTOML, and finds a licence that a well-formed
+// fails only with toml.ErrSyntax, and finds a licence that a well-formed
 // [package] table states however the document around it is written.
 func FuzzManifestLicence(f *testing.F) {
 	for _, s := range []string{
@@ -112,8 +113,8 @@ func FuzzManifestLicence(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, doc string) {
 		_, err := manifestLicence(doc)
-		if err != nil && !errors.Is(err, errTOML) {
-			t.Fatalf("manifestLicence(%q) error does not wrap errTOML: %v", doc, err)
+		if err != nil && !errors.Is(err, toml.ErrSyntax) {
+			t.Fatalf("manifestLicence(%q) error does not wrap toml.ErrSyntax: %v", doc, err)
 		}
 		if err != nil || strings.Contains(doc, "license") {
 			return
