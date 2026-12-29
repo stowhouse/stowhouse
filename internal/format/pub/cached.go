@@ -36,9 +36,6 @@ func CachedPath(name, vers, filename string) (path string, ok bool) {
 	return archivePath(name, vers), validName(name) && validVersion(vers) && filename == archiveName(name, vers)
 }
 
-// ListingPath returns where a repository serves the versions of name.
-func ListingPath(name string) (path string, ok bool) { return listingPath(name), validName(name) }
-
 // ReadStored checks that the stored archive d can be kept as version vers of
 // name, and returns the metadata a hosted repository stores with it: its
 // pubspec as JSON.
@@ -51,16 +48,6 @@ func ReadStored(ctx context.Context, blobs blob.Store, d blob.Digest, name, vers
 		return nil, badArchive("its %s says it is %s %s, not %s %s", pubspecName, spec.str("name"), spec.str("version"), name, vers)
 	}
 	return json.Marshal(spec)
-}
-
-// ReadNames returns the name and the version in the pubspec of the stored
-// archive d.
-func ReadNames(ctx context.Context, blobs blob.Store, d blob.Digest) (name, vers string, err error) {
-	spec, err := readStored(ctx, blobs, d)
-	if err != nil {
-		return "", "", err
-	}
-	return spec.str("name"), spec.str("version"), nil
 }
 
 // SameVersion reports whether the client takes the versions a and b for
@@ -126,29 +113,6 @@ func (Format) DescribeHosted(ctx context.Context, p format.HostedPackage) (forma
 	var spec pubspec
 	err = json.Unmarshal(v.Metadata, &spec)
 	return spec.describe(p.Name, v.Version), true, err
-}
-
-// PartName and PartVersion are what CheckNames finds a problem with.
-const (
-	PartName    = "name"
-	PartVersion = "version"
-)
-
-// CheckNames returns what is wrong with a name and a version that a person
-// typed, by part.
-func CheckNames(name, vers string) map[string]string {
-	out := map[string]string{}
-	if name == "" {
-		out[PartName] = "Required."
-	} else if !validName(name) {
-		out[PartName] = "Not a package name: use letters, digits and '_', not starting with a digit."
-	}
-	if vers == "" {
-		out[PartVersion] = "Required."
-	} else if !validVersion(vers) {
-		out[PartVersion] = "Not a version: use one such as 1.4.0 or 2.0.0-dev.1."
-	}
-	return out
 }
 
 // ArchiveFile reads the package and the version out of the name pub.dev
