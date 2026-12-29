@@ -2,7 +2,6 @@ package sigstore
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -279,6 +278,3 @@ func verifyKeyed(b *Bundle, artifactOpt func() verify.ArtifactPolicyOption, keys
 	}
 	return nil, "", fmt.Errorf("%w: no policy key verifies the bundle: %w", ErrUnverified, errors.Join(errs...))
 }
-
-// MarshalResult returns r as the JSON object stored with an attestation.
-func MarshalResult(r *Result) ([]byte, error) { return json.Marshal(r) }
