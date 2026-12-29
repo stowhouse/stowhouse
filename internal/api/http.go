@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"mime"
 	"net/http"
 	"net/url"
@@ -460,6 +461,9 @@ func queryInt(q url.Values, name string) (int64, error) {
 func clampInt(n int64, upper int) int {
 	if n < 0 {
 		return 0
+	}
+	if n > math.MaxInt32 {
+		return min(upper, math.MaxInt32)
 	}
 	if n > int64(upper) {
 		return upper
