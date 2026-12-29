@@ -305,6 +305,10 @@ func Verify(ctx context.Context, o VerifyOptions) (Report, error) {
 		t := cp.Time
 		rep.AnchorTime = &t
 		prev = cp.Hash
+		// The walk starts after the anchor, so nothing below compares it.
+		if h, ok := o.Expect[st.AnchorSeq]; ok && !strings.EqualFold(h, cp.Hash) {
+			return brk(BreakExpected, st.AnchorSeq, 0, "expected the hash %s at the anchor, the checkpoint says %s", h, cp.Hash)
+		}
 		switch {
 		case o.Keep == 0:
 			rep.Warnings = append(rep.Warnings, "rows before the anchor were deleted, though audit.retention is off now")
@@ -381,9 +385,6 @@ func Verify(ctx context.Context, o VerifyOptions) (Report, error) {
 		if at <= st.AnchorSeq && at != st.AnchorSeq {
 			rep.Warnings = append(rep.Warnings, fmt.Sprintf("the expected link %d is before the anchor and was not checked", at))
 		}
-	}
-	if h, ok := o.Expect[st.AnchorSeq]; ok && st.AnchorSeq > 0 && !strings.EqualFold(h, prev) && rep.Verified == 0 {
-		return brk(BreakExpected, st.AnchorSeq, 0, "expected the hash %s at the anchor", h)
 	}
 
 	if _, rep.Unchained, err = o.Store.AuditUnchained(ctx, st.AnchorID, st.LowID); err != nil {
