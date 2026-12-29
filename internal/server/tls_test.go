@@ -417,7 +417,7 @@ func TestTLSStartup(t *testing.T) {
 }
 
 // TestTLSFiles checks the key's permissions are looked at through a link,
-// a pipe does not block, and one file may hold both.
+// and one file may hold both. TestTLSFilesPipe is about a pipe.
 func TestTLSFiles(t *testing.T) {
 	certPEM, keyPEM := testutil.NewCA(t).Issue(t, time.Now().Add(time.Hour), "stowhouse.example")
 	dir := t.TempDir()
@@ -442,13 +442,6 @@ func TestTLSFiles(t *testing.T) {
 		if _, err := newCertificate(t.Context(), &c, newJSONLogger(logs)); err != nil || strings.Contains(logs.String(), shared) != want {
 			t.Errorf("mode %o: %v, log %s", mode, err, logs)
 		}
-	}
-	pipe := filepath.Join(dir, "pipe")
-	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := DescribeTLS(config.TLS{CertFile: both, KeyFile: pipe}); err == nil || !strings.Contains(err.Error(), "is not a regular file") {
-		t.Errorf("a pipe: %v", err)
 	}
 	p, err := loadKeyPair(c, nil)
 	if err != nil {
