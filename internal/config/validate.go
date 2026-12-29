@@ -1424,6 +1424,13 @@ func (c *Config) reservedSecretEnv() map[string]string {
 	for _, w := range c.Webhooks.Endpoints {
 		add(w.SecretEnv, fmt.Sprintf("signing secret of webhook %q (webhooks.endpoints[].secret_env)", w.Name))
 	}
+	for _, name := range c.Webhooks.Runtime.KeyEnvs {
+		add(name, "key of the runtime webhooks' signing secrets (webhooks.runtime.key_envs)")
+	}
+	add(c.Notifications.SMTP.PasswordEnv, "mail server password (notifications.smtp.password_env)")
+	for _, name := range c.Audit.Chain.SigningKeyEnvs {
+		add(name, "audit chain signing key (audit.chain.signing_key_envs)")
+	}
 	for _, s := range c.Audit.Forward {
 		add(s.AuthorizationEnv, fmt.Sprintf("credential of audit sink %q (audit.forward[].authorization_env)", s.Name))
 	}
@@ -1447,6 +1454,15 @@ func (c *Config) reservedSecretEnv() map[string]string {
 			for _, name := range r.RPM.SigningKeyEnvs {
 				add(name, fmt.Sprintf("signing key of repository %q (rpm.signing_key_envs)", r.Name))
 			}
+		}
+		if r.APK != nil {
+			add(r.APK.SigningKeyEnv, fmt.Sprintf("signing key of repository %q (apk.signing_key_env)", r.Name))
+			for _, name := range r.APK.SigningKeyEnvs {
+				add(name, fmt.Sprintf("signing key of repository %q (apk.signing_key_envs)", r.Name))
+			}
+		}
+		if r.Hex != nil {
+			add(r.Hex.SigningKeyEnv, fmt.Sprintf("signing key of repository %q (hex.signing_key_env)", r.Name))
 		}
 		if r.Terraform != nil {
 			add(r.Terraform.SigningKeyEnv, fmt.Sprintf("signing key of repository %q (terraform.signing_key_env)", r.Name))
