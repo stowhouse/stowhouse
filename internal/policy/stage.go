@@ -169,9 +169,12 @@ type versionFacts struct {
 	// seen is the version's first-seen time when the batch it is judged in
 	// has read it already (EvaluateMany), or zero.
 	seen time.Time
-	done bool
-	info VersionInfo
-	err  error
+	// malicious shares what osv-malicious reads with the rest of the batch;
+	// nil outside one.
+	malicious *maliciousReads
+	done      bool
+	info      VersionInfo
+	err       error
 	// missing is what an inquiry's Provider call could not find out,
 	// which every rule that reads the facts then lacks.
 	missing []string

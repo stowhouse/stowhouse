@@ -338,3 +338,69 @@ func TestCachedDryRunFindings(t *testing.T) {
 		t.Errorf("stored findings %v", d.DryRunFindings)
 	}
 }
+
+// A listing reads its package's advisories once, not for each version, and
+// does not keep a failed read or anything past the call.
+func TestEvaluateManyReadsAdvisoriesOnce(t *testing.T) {
+	ctx := context.Background()
+	store := newFakeStore()
+	syncedFeed(store, "npm", `"e1"`, allVersions("evil", "MAL-1"))
+	e, err := New(Options{Repo: "npmjs", Rules: []config.Rule{osvRule("osv")}, Store: store, Concurrency: 1, Now: func() time.Time { return t0 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cs []coord.Coordinates
+	for i := range 50 {
+		cs = append(cs, npm("evil", fmt.Sprintf("1.%d.0", i)), npm("good", fmt.Sprintf("1.%d.0", i)))
+	}
+	judge := func(wantReads int, want map[string]Verdict) {
+		t.Helper()
+		store.maliciousGets = 0
+		res, err := e.EvaluateMany(ctx, cs, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, r := range res {
+			if r.Verdict != want[cs[i].Name] {
+				t.Fatalf("%s: %s, want %s", cs[i], r.Verdict, want[cs[i].Name])
+			}
+		}
+		if store.maliciousGets != wantReads {
+			t.Errorf("read the advisories %d times, want %d", store.maliciousGets, wantReads)
+		}
+	}
+	judge(2, map[string]Verdict{"evil": Deny, "good": Allow})
+	store.malicious["npm"] = []meta.MaliciousRecord{allVersions("good", "MAL-2")}
+	judge(2, map[string]Verdict{"evil": Allow, "good": Deny})
+	store.maliciousErr = errors.New("db down")
+	judge(len(cs), map[string]Verdict{"evil": Deny, "good": Deny})
+}
+
+// Versions whose keys differ, whatever their order, are looked up under
+// their own.
+func TestEvaluateManyKeysInTurn(t *testing.T) {
+	ctx := context.Background()
+	store := newFakeStore()
+	approval := Approval{ID: "a1", Repo: AllRepos, Package: "x", Versions: []string{"2.0.0"}, Rules: []string{"age"}, Reason: "r", Expires: t0.Add(24 * time.Hour)}
+	e, err := New(Options{Repo: "npmjs", Rules: []config.Rule{minAgeRule(7 * 24 * time.Hour)}, Store: store, DecisionCacheTTL: time.Hour,
+		Approvals: StaticApprovals{approval}, Now: func() time.Time { return t0 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := []coord.Coordinates{npm("x", "1.0.0"), npm("x", "2.0.0"), npm("x", "3.0.0")}
+	for _, cached := range []bool{false, true} {
+		res, err := e.EvaluateMany(ctx, cs, published(t0.Add(-time.Hour), nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, want := range []Verdict{Deny, Allow, Deny} {
+			if res[i].Verdict != want || res[i].FromCache != cached {
+				t.Errorf("%s: %s, cached %t; want %s, %t", cs[i], res[i].Verdict, res[i].FromCache, want, cached)
+			}
+		}
+	}
+	single, err := e.Evaluate(ctx, cs[2], published(t0.Add(-time.Hour), nil))
+	if err != nil || !single.FromCache {
+		t.Errorf("Evaluate does not find what EvaluateMany cached: %+v, %v", single, err)
+	}
+}

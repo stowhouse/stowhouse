@@ -31,6 +31,9 @@ type fakeStore struct {
 	batchPuts int
 	// batchSeen counts FirstSeenMany calls.
 	batchSeen int
+	// maliciousGets counts MaliciousFor calls, which fail with maliciousErr.
+	maliciousGets int
+	maliciousErr  error
 }
 
 func newFakeStore() *fakeStore {
@@ -201,6 +204,10 @@ func (s *fakeStore) MaliciousNames(_ context.Context, eco string) ([]string, err
 func (s *fakeStore) MaliciousFor(_ context.Context, eco, name string) ([]meta.MaliciousRecord, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.maliciousGets++
+	if s.maliciousErr != nil {
+		return nil, s.maliciousErr
+	}
 	out := []meta.MaliciousRecord{}
 	for _, r := range s.malicious[eco] {
 		if r.Name == name {

@@ -124,7 +124,7 @@ func (r *osvMalicious) Evaluate(ctx context.Context, in *Input) (Outcome, error)
 	if st.LastSuccess.IsZero() {
 		return Outcome{}, fmt.Errorf("%w: %s", ErrFeedNotSynced, eco)
 	}
-	recs, err := r.store.MaliciousFor(ctx, eco, osv.NormalizeName(eco, in.Coordinates.Name))
+	recs, err := in.facts.malicious.get(ctx, r.store, st, eco, osv.NormalizeName(eco, in.Coordinates.Name))
 	if err != nil {
 		return Outcome{}, fmt.Errorf("look up OSV advisories: %w", err)
 	}
@@ -153,6 +153,48 @@ func (r *osvMalicious) Evaluate(ctx context.Context, in *Input) (Outcome, error)
 		Verdict: Allow,
 		Reason:  fmt.Sprintf("no OSV malicious-package advisory (%s feed synced %s)", eco, st.LastSuccess.UTC().Format(time.RFC3339)),
 	}, nil
+}
+
+// maliciousReads keeps the advisories of the packages one EvaluateMany
+// judges, so that a listing of thousands of versions does not read its
+// package's for each. They are kept under the feed state read before them, so
+// that no version is judged by records older than the state its reason names.
+// A failed read is not kept, and workers that ask at once may each read. A nil
+// maliciousReads reads every time.
+type maliciousReads struct {
+	mu   sync.Mutex
+	recs map[maliciousPackage][]meta.MaliciousRecord
+}
+
+type maliciousPackage struct {
+	feed      meta.FeedState
+	eco, name string
+}
+
+// get is store.MaliciousFor, asked after feed was read. The caller must not
+// modify the records.
+func (m *maliciousReads) get(ctx context.Context, store meta.Malicious, feed meta.FeedState, eco, name string) ([]meta.MaliciousRecord, error) {
+	if m == nil {
+		return store.MaliciousFor(ctx, eco, name)
+	}
+	k := maliciousPackage{feed, eco, name}
+	m.mu.Lock()
+	recs, ok := m.recs[k]
+	m.mu.Unlock()
+	if ok {
+		return recs, nil
+	}
+	recs, err := store.MaliciousFor(ctx, eco, name)
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.recs == nil {
+		m.recs = map[maliciousPackage][]meta.MaliciousRecord{}
+	}
+	m.recs[k] = recs
+	return recs, nil
 }
 
 // affected reports whether rec covers any of versions, the versions one

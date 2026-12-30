@@ -44,6 +44,8 @@ func CheckCoordinates(c coord.Coordinates) error {
 //   - with a FirstSeenProvider, the first-seen times min-age counts from
 //     are read, and recorded, with one call for all misses, and with rules
 //     that cost less than a cached decision none is read or written,
+//   - the malicious-package advisories of a package are read once for its
+//     versions, not for each,
 //   - the new decisions are written with one meta.Decisions.PutDecisions
 //     call.
 //
@@ -122,11 +124,12 @@ func (e *Engine) evaluateMany(ctx context.Context, cs []coord.Coordinates, p Pro
 	}
 
 	seen := e.firstSeenMany(ctx, cs, misses, p, now)
+	malicious := &maliciousReads{}
 	evalDur := make([]time.Duration, n)
 	cacheable := make([]bool, n)
 	err := e.forEach(ctx, misses, func(ctx context.Context, i int) error {
 		t := time.Now()
-		res, ok, err := e.evaluate(ctx, cs[i], &versionFacts{p: p, seen: seen[cs[i]]}, now, StageMetadata, approvals[i])
+		res, ok, err := e.evaluate(ctx, cs[i], &versionFacts{p: p, seen: seen[cs[i]], malicious: malicious}, now, StageMetadata, approvals[i])
 		if err != nil {
 			return err
 		}
@@ -228,47 +231,47 @@ func (e *Engine) firstSeenMany(ctx context.Context, cs []coord.Coordinates, miss
 func (e *Engine) lookupMany(ctx context.Context, cs []coord.Coordinates, now time.Time, approvals [][]Approval,
 	keys []string, results []Result, hit []bool, cacheErrs []error,
 ) {
-	groups := map[string][]int{}
-	var order []string
+	batch := make([]coord.Coordinates, 0, len(cs)) // those with a key
+	one := true                                    // whether they share it
+	var state, key string                          // of the version before
 	for i, c := range cs {
-		k, err := e.cacheKey(ctx, c, StageMetadata, approvals[i])
+		st, err := e.keyState(ctx, c, StageMetadata, approvals[i])
 		if err != nil {
 			cacheErrs[i] = err
 			continue
 		}
-		keys[i] = k
-		if _, ok := groups[k]; !ok {
-			order = append(order, k)
+		if key == "" || st != state {
+			one = one && key == ""
+			state, key = st, e.stateKey(st)
 		}
-		groups[k] = append(groups[k], i)
+		keys[i] = key
+		batch = append(batch, c)
 	}
-	if len(order) == 0 {
+	if len(batch) == 0 {
 		return
 	}
-	found := map[meta.DecisionKey]meta.Decision{}
+	var find func(i int) (meta.Decision, bool)
 	var err error
-	if len(order) == 1 {
+	if one {
 		// The usual case: one key for the whole listing.
-		k := order[0]
-		batch := make([]coord.Coordinates, len(groups[k]))
-		for j, i := range groups[k] {
-			batch[j] = cs[i]
-		}
-		var ds map[coord.Coordinates]meta.Decision
-		ds, err = e.store.GetDecisions(ctx, batch, k, now)
-		for c, d := range ds {
-			found[meta.DecisionKey{Coordinates: c, RuleSetHash: k}] = d
-		}
+		var found map[coord.Coordinates]meta.Decision
+		found, err = e.store.GetDecisions(ctx, batch, key, now)
+		find = func(i int) (meta.Decision, bool) { d, ok := found[cs[i]]; return d, ok }
 	} else {
 		// Versions under different approvals, or with per-version state
 		// tokens, have a key each: still one query.
-		refs := make([]meta.DecisionKey, 0, len(cs))
+		refs := make([]meta.DecisionKey, 0, len(batch))
 		for i, c := range cs {
 			if keys[i] != "" {
 				refs = append(refs, meta.DecisionKey{Coordinates: c, RuleSetHash: keys[i]})
 			}
 		}
+		var found map[meta.DecisionKey]meta.Decision
 		found, err = e.store.GetDecisionsKeyed(ctx, refs, now)
+		find = func(i int) (meta.Decision, bool) {
+			d, ok := found[meta.DecisionKey{Coordinates: cs[i], RuleSetHash: keys[i]}]
+			return d, ok
+		}
 	}
 	if err != nil {
 		err = fmt.Errorf("policy: read decision cache: %w", err)
@@ -280,8 +283,11 @@ func (e *Engine) lookupMany(ctx context.Context, cs []coord.Coordinates, now tim
 		return
 	}
 	for i, c := range cs {
-		d, ok := found[meta.DecisionKey{Coordinates: c, RuleSetHash: keys[i]}]
-		if keys[i] == "" || !ok {
+		if keys[i] == "" {
+			continue
+		}
+		d, ok := find(i)
+		if !ok {
 			continue
 		}
 		res, err := resultFromDecision(c, d)
