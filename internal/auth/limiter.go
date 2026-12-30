@@ -193,10 +193,3 @@ func (l *tokenBuckets[K]) makeRoom(now time.Time) {
 		delete(l.buckets, k)
 	}
 }
-
-// size returns the number of tracked keys.
-func (l *tokenBuckets[K]) size() int {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return len(l.buckets)
-}

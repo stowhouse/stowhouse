@@ -103,9 +103,6 @@ func (x *cacheIndexer) work() {
 	}
 }
 
-// wait blocks until every package queued has been described.
-func (x *cacheIndexer) wait() { x.wg.Wait() }
-
 // close drops what waits, cancels what runs, and blocks until it has finished.
 func (x *cacheIndexer) close() {
 	x.mu.Lock()
