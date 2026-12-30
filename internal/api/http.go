@@ -456,6 +456,20 @@ func queryInt(q url.Values, name string) (int64, error) {
 	return n, nil
 }
 
+// queryLimit parses the limit parameter of a listing that returns at most
+// upper, the default, answering 400 when it is not 1 to upper.
+func queryLimit(w http.ResponseWriter, q url.Values, upper int) (int, bool) {
+	if !q.Has("limit") {
+		return upper, true
+	}
+	n, err := queryInt(q, "limit")
+	if err != nil || n < 1 || n > int64(upper) {
+		writeError(w, Problem{Status: http.StatusBadRequest, Message: fmt.Sprintf("limit must be 1 to %d", upper), Field: "limit"})
+		return 0, false
+	}
+	return int(n), true
+}
+
 // clampInt returns n as an int, clamped to [0, upper].
 func clampInt(n int64, upper int) int {
 	if n < 0 {

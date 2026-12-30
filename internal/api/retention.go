@@ -169,16 +169,11 @@ func (h *Handler) listRetentionRuns(w http.ResponseWriter, r *http.Request, id s
 		h.fail(w, r, err)
 		return
 	}
-	limit := int64(maxRetentionRuns)
-	if r.URL.Query().Has("limit") {
-		n, err := queryInt(r.URL.Query(), "limit")
-		if err != nil || n < 1 || n > maxRetentionRuns {
-			writeError(w, Problem{Status: http.StatusBadRequest, Message: "limit must be 1 to 100", Field: "limit"})
-			return
-		}
-		limit = n
+	limit, ok := queryLimit(w, r.URL.Query(), maxRetentionRuns)
+	if !ok {
+		return
 	}
-	runs, err := h.retention.Runs(r.Context(), int(limit))
+	runs, err := h.retention.Runs(r.Context(), limit)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -251,14 +246,9 @@ func (h *Handler) listRetentionItems(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	q := r.URL.Query()
-	f := meta.RetentionItemFilter{RunID: runID, Repo: q.Get("repo"), Action: q.Get("action"), Limit: maxRetentionItems}
-	if q.Has("limit") {
-		n, err := queryInt(q, "limit")
-		if err != nil || n < 1 || n > maxRetentionItems {
-			writeError(w, Problem{Status: http.StatusBadRequest, Message: "limit must be 1 to 1000", Field: "limit"})
-			return
-		}
-		f.Limit = int(n)
+	f := meta.RetentionItemFilter{RunID: runID, Repo: q.Get("repo"), Action: q.Get("action")}
+	if f.Limit, ok = queryLimit(w, q, maxRetentionItems); !ok {
+		return
 	}
 	if q.Has("after") {
 		n, err := queryInt(q, "after")
