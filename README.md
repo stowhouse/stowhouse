@@ -27,7 +27,7 @@ your machine, with an npm and a PyPI proxy:
 
 ```sh
 git clone https://github.com/stowhouse/stowhouse.git && cd stowhouse
-image=ghcr.io/stowhouse/stowhouse:0.13.0
+image=ghcr.io/stowhouse/stowhouse:0.13.1
 set -- $(docker run --rm "$image" token new); TOKEN=$1   # the token, then its sha256
 (umask 077; printf 'POSTGRES_PASSWORD=%s\nSTOWHOUSE_TOKEN_SHA256=%s\n' \
   "$(openssl rand -hex 32)" "$2" > examples/.env)
@@ -224,7 +224,7 @@ Verify a release with the command below. It accepts only a signature made by the
 release workflow for that version's tag.
 
 ```sh
-VERSION=0.13.0
+VERSION=0.13.1
 cosign verify-blob \
   --bundle checksums.txt.sigstore.json \
   --certificate-identity "https://github.com/stowhouse/stowhouse/.github/workflows/release.yml@refs/tags/v$VERSION" \

@@ -116,7 +116,7 @@ Images are pinned by digest. It needs Docker Compose 2.23.1 or later. From a
 checkout of this repository:
 
 ```sh
-image=ghcr.io/stowhouse/stowhouse:0.13.0
+image=ghcr.io/stowhouse/stowhouse:0.13.1
 set -- $(docker run --rm "$image" token new)   # the token, then its sha256
 (umask 077; printf 'POSTGRES_PASSWORD=%s\nSTOWHOUSE_TOKEN_SHA256=%s\n' \
   "$(openssl rand -hex 32)" "$2" > examples/.env)
