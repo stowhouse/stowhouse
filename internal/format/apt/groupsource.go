@@ -363,6 +363,12 @@ func eachStanza(r io.Reader, fn func([]byte) error) error {
 func parseSourceStanza(block []byte, file func(string) (string, bool)) (s sourcePackage, ok bool) {
 	fields := map[string]string{}
 	cur := ""
+	var read []byte // the value of cur, when sourceField(cur)
+	end := func() {
+		if sourceField(cur) {
+			fields[cur] = string(read)
+		}
+	}
 	for line := range bytes.SplitSeq(bytes.TrimSuffix(block, []byte("\n")), []byte("\n")) {
 		if len(line) == 0 || bytes.ContainsFunc(line, func(r rune) bool { return r < ' ' && r != '\t' || r == 0x7f }) {
 			return s, false
@@ -372,10 +378,11 @@ func parseSourceStanza(block []byte, file func(string) (string, bool)) (s source
 				return s, false
 			}
 			if sourceField(cur) {
-				fields[cur] += "\n" + string(bytes.TrimSpace(line))
+				read = append(append(read, '\n'), bytes.TrimSpace(line)...)
 			}
 			continue
 		}
+		end()
 		name, value, found := bytes.Cut(line, []byte(":"))
 		cur = strings.ToLower(string(name))
 		if _, dup := fields[cur]; !found || cur == "" || strings.ContainsAny(cur, " \t#") || dup {
@@ -383,9 +390,10 @@ func parseSourceStanza(block []byte, file func(string) (string, bool)) (s source
 		}
 		fields[cur] = ""
 		if sourceField(cur) {
-			fields[cur] = string(bytes.TrimSpace(value))
+			read = append(read[:0], bytes.TrimSpace(value)...)
 		}
 	}
+	end()
 	s.pkg, s.version = fields["package"], fields["version"]
 	if !validOwner(s.pkg, s.version) {
 		return s, false

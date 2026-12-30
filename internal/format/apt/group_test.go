@@ -2,12 +2,16 @@ package apt
 
 import (
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/auth"
@@ -360,5 +364,26 @@ func TestSplitStanzas(t *testing.T) {
 	}
 	if !strings.Contains(string(got[0].raw), "Description: x\n y\n") {
 		t.Errorf("a continuation line was lost: %q", got[0].raw)
+	}
+}
+
+// The pieces an index is read in do not show: a stanza over the end of one,
+// or larger than one, is read as in the whole.
+func TestReadStanzas(t *testing.T) {
+	var b strings.Builder
+	for i := range 9000 {
+		fmt.Fprintf(&b, "Package: p%d\nVersion: 1\nArchitecture: amd64\nFilename: pool/p%d.deb\nDescription: x\n %s\n\n", i, i, strings.Repeat("y", i%700))
+		if i%4000 == 10 {
+			fmt.Fprintf(&b, "\n\nPackage: large%d\nVersion: 1\nArchitecture: all\nFilename: pool/l.deb\nDepends: %s\n\n\n", i, strings.Repeat("z", 3*indexChunk))
+		}
+	}
+	whole := strings.TrimRight(b.String(), "\n") // The last stanza has no end.
+	want := splitStanzas([]byte(whole))
+	got, err := readStanzas(iotest.HalfReader(strings.NewReader(whole)))
+	if err != nil || len(want) != 9003 || !reflect.DeepEqual(got, want) {
+		t.Errorf("readStanzas = %d stanzas, %v; splitStanzas has %d", len(got), err, len(want))
+	}
+	if _, err := readStanzas(io.MultiReader(strings.NewReader(whole), iotest.ErrReader(io.ErrUnexpectedEOF))); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("a failed read = %v", err)
 	}
 }
