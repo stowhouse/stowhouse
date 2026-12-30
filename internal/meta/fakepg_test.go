@@ -193,7 +193,19 @@ func (f *fakePG) serve(c net.Conn) error {
 		case *pgproto3.Terminate:
 			return nil
 		case *pgproto3.Query:
-			if err := f.reply(b, m.String, &status); err != nil {
+			// pgx sends a batch as one query, its statements joined by
+			// semicolons; as in a real server, an error ends it.
+			for q := range strings.SplitSeq(strings.TrimSuffix(m.String, ";"), ";") {
+				ok, err := f.reply(b, q, &status)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					break
+				}
+			}
+			b.Send(&pgproto3.ReadyForQuery{TxStatus: status})
+			if err := b.Flush(); err != nil {
 				return err
 			}
 		default:
@@ -202,10 +214,10 @@ func (f *fakePG) serve(c net.Conn) error {
 	}
 }
 
-// reply answers q; status is the connection's transaction status, which
-// BEGIN, COMMIT, ROLLBACK and errors inside a transaction change as a real
-// server's do.
-func (f *fakePG) reply(b *pgproto3.Backend, q string, status *byte) error {
+// reply answers the statement q, and reports whether it succeeded; status is
+// the connection's transaction status, which BEGIN, COMMIT, ROLLBACK and
+// errors inside a transaction change as a real server's do.
+func (f *fakePG) reply(b *pgproto3.Backend, q string, status *byte) (ok bool, err error) {
 	f.mu.Lock()
 	f.queries = append(f.queries, q)
 	n := f.countLocked(q)
@@ -220,7 +232,7 @@ func (f *fakePG) reply(b *pgproto3.Backend, q string, status *byte) error {
 		r = defaultReply(q, readOnly)
 	}
 	if r.drop {
-		return errFakeDrop
+		return false, errFakeDrop
 	}
 	if len(r.cols) > 0 {
 		fields := make([]pgproto3.FieldDescription, len(r.cols))
@@ -247,7 +259,7 @@ func (f *fakePG) reply(b *pgproto3.Backend, q string, status *byte) error {
 		b.Send(&pgproto3.ErrorResponse{Severity: severity, Code: r.code, Message: "injected " + r.code})
 		if r.fatal {
 			_ = b.Flush()
-			return errFakeDrop
+			return false, errFakeDrop
 		}
 	case len(r.cols) == 0 && r.tag == "":
 		b.Send(&pgproto3.EmptyQueryResponse{})
@@ -262,8 +274,7 @@ func (f *fakePG) reply(b *pgproto3.Backend, q string, status *byte) error {
 	case r.code != "" && *status == 'T':
 		*status = 'E'
 	}
-	b.Send(&pgproto3.ReadyForQuery{TxStatus: *status})
-	return b.Flush()
+	return r.code == "", nil
 }
 
 // countLocked returns how many times q itself has been received,
