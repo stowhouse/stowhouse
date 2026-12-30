@@ -226,15 +226,10 @@ func (s *Service) Assets(ctx context.Context, id session.Identity, q AssetQuery)
 	if err != nil {
 		return AssetPage{}, err
 	}
-	names, groups, err := s.searchRepositories(ctx, id, q.Repo)
+	names, groups, byName, err := s.searchRepositories(ctx, id, q.Repo)
 	if err != nil {
 		return AssetPage{}, err
 	}
-	all, err := s.admin.List(ctx)
-	if err != nil {
-		return AssetPage{}, fmt.Errorf("api: search assets: %w", err)
-	}
-	byName := repositoriesByName(all)
 	add := func(to []meta.SBOMRepo, name string) []meta.SBOMRepo {
 		r, ok := byName[name]
 		if !ok || r.Config.Type == config.TypeGroup || q.Format != "" && r.Config.Format != q.Format {

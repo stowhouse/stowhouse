@@ -43,7 +43,7 @@ type vexTrust struct {
 
 // vexTrust reads it from the rules and repositories as they are now.
 func (s *Service) vexTrust(ctx context.Context) (*vexTrust, error) {
-	rules, err := s.admin.ListRules(ctx)
+	rules, err := s.admin.ListRuleConfigs(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("api: vex: %w", err)
 	}

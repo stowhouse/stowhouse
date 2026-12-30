@@ -358,8 +358,17 @@ func (s *Service) ListRepositories(ctx context.Context, id session.Identity) ([]
 		return nil, err
 	}
 	all, err := s.admin.List(ctx)
-	if err != nil || !Limited(id) {
+	if err != nil {
 		return all, err
+	}
+	return listedRepositories(id, all), nil
+}
+
+// listedRepositories returns those of all (admin.Service.List) that
+// ListRepositories shows id, as it shows them.
+func listedRepositories(id session.Identity, all []admin.Repository) []admin.Repository {
+	if !Limited(id) {
+		return all
 	}
 	out, seen := []admin.Repository{}, map[string]bool{}
 	for _, r := range all {
@@ -369,7 +378,7 @@ func (s *Service) ListRepositories(ctx context.Context, id session.Identity) ([]
 			out = append(out, limitedRepository(r))
 		}
 	}
-	return out, nil
+	return out
 }
 
 // GetRepository returns one repository; a Limited caller gets its name,

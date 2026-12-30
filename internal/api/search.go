@@ -80,7 +80,7 @@ func (s *Service) Search(ctx context.Context, id session.Identity, q SearchQuery
 	if err != nil {
 		return SearchPage{}, err
 	}
-	repos, groups, err := s.searchRepositories(ctx, id, q.Repo)
+	repos, groups, _, err := s.searchRepositories(ctx, id, q.Repo)
 	if err != nil {
 		return SearchPage{}, err
 	}
@@ -124,20 +124,23 @@ func (s *Service) Search(ctx context.Context, id session.Identity, q SearchQuery
 // (ADR 0063), so for a Limited caller the groups it may read come back in
 // groups, to be searched under their own names, and repos has only what it
 // may read directly.
-func (s *Service) searchRepositories(ctx context.Context, id session.Identity, repo string) (repos []string, groups []meta.SearchGroup, err error) {
+//
+// byName has every repository, those id may not read too, as
+// repositoriesByName returns them.
+func (s *Service) searchRepositories(ctx context.Context, id session.Identity, repo string) (repos []string, groups []meta.SearchGroup, byName map[string]admin.Repository, err error) {
 	if err := authorizeSome(id); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if repo != "" {
 		if err := AuthorizeRepository(id, ActionRead, repo); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
 	all, err := s.admin.List(ctx)
 	if err != nil {
-		return nil, nil, fmt.Errorf("api: search: %w", err)
+		return nil, nil, nil, fmt.Errorf("api: search: %w", err)
 	}
-	byName := repositoriesByName(all)
+	byName = repositoriesByName(all)
 	limited := Limited(id)
 	covered := map[string]bool{}
 	add := func(r admin.Repository) {
@@ -165,7 +168,7 @@ func (s *Service) searchRepositories(ctx context.Context, id session.Identity, r
 			add(byName[r.Name])
 		}
 	case !ok:
-		return nil, nil, fmt.Errorf("api: search: %w: %q", admin.ErrNotFound, repo)
+		return nil, nil, nil, fmt.Errorf("api: search: %w: %q", admin.ErrNotFound, repo)
 	default:
 		add(r)
 		if r.Config.Type == config.TypeGroup && r.Config.Group != nil && !limited {
@@ -177,7 +180,7 @@ func (s *Service) searchRepositories(ctx context.Context, id session.Identity, r
 		}
 	}
 	slices.Sort(repos)
-	return repos, groups, nil
+	return repos, groups, byName, nil
 }
 
 // repositoriesByName indexes all (admin.Service.List: the file's

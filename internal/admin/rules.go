@@ -166,6 +166,21 @@ func (s *Service) ListRules(ctx context.Context) ([]Rule, error) {
 	return out, nil
 }
 
+// ListRuleConfigs is ListRules without UsedBy, for a caller that needs what
+// the rules say and not who names them: it reads no repository, where
+// ListRules decodes the specification of every runtime one.
+func (s *Service) ListRuleConfigs(ctx context.Context) ([]Rule, error) {
+	rs, err := s.currentRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Rule, 0, len(s.cfg.Policy.Rules)+len(rs.rules))
+	for _, r := range s.cfg.Policy.Rules {
+		out = append(out, Rule{Name: r.Name, Source: SourceFile, Config: r})
+	}
+	return append(out, rs.rules...), nil
+}
+
 // GetRule returns one rule, or an error wrapping ErrRuleNotFound. A file
 // rule hides a runtime rule of the same name.
 func (s *Service) GetRule(ctx context.Context, name string) (Rule, error) {
