@@ -18,7 +18,7 @@ import (
 // image.requireDigest refuses a release without one.
 
 const (
-	digestA = "sha256:9cae39840ca798c016425ee95b64779bdec12c6457a70693e7ed899b3fc04759"
+	digestA = "sha256:10abf15d18167130b9242514c6a3f07daf7148008c60bb10d4f054338ac32bb2"
 	imageRe = "ghcr.io/stowhouse/stowhouse"
 )
 
@@ -71,11 +71,11 @@ func TestImageReference(t *testing.T) {
 		values []string
 		want   string
 	}{
-		{"chart default", nil, imageRe + ":0.12.1"},
+		{"chart default", nil, imageRe + ":0.13.0"},
 		{"tag only", []string{"--set", "image.tag=0.5.0"}, imageRe + ":0.5.0"},
-		{"digest only", []string{"--set", "image.digest=" + digestA}, imageRe + ":0.12.1@" + digestA},
+		{"digest only", []string{"--set", "image.digest=" + digestA}, imageRe + ":0.13.0@" + digestA},
 		{"tag and digest", []string{"--set", "image.tag=0.5.0", "--set", "image.digest=" + digestA}, imageRe + ":0.5.0@" + digestA},
-		{"digest required and set", []string{"--set", "image.requireDigest=true", "--set", "image.digest=" + digestA}, imageRe + ":0.12.1@" + digestA},
+		{"digest required and set", []string{"--set", "image.requireDigest=true", "--set", "image.digest=" + digestA}, imageRe + ":0.13.0@" + digestA},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestProductionExamplePinsDigest(t *testing.T) {
 	if len(images) != 1 {
 		t.Fatalf("images = %v, want one", images)
 	}
-	if want := imageRe + ":0.12.1@" + digestA; images[0] != want {
+	if want := imageRe + ":0.13.0@" + digestA; images[0] != want {
 		t.Errorf("production image = %q, want %q", images[0], want)
 	}
 }
