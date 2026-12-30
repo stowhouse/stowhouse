@@ -32,7 +32,7 @@ func TestConfigReplicationImage(t *testing.T) {
 // with a release that does not know them: the source's list of targets to
 // notify, and a replicated repository's notification secret.
 func TestReplicationNotifyImage(t *testing.T) {
-	const old = "image.tag=0.11.0"
+	const old = "image.tag=0.12.1"
 	for key, set := range map[string][]string{
 		"replication.notify": {"config.replication.source=true", "config.replication.notify[0].name=eu", "config.replication.notify[0].url=https://eu.example.com",
 			"config.replication.notify[0].repositories[0]=npm", "config.replication.notify[0].secret_env=NOTIFY_SECRET"},
@@ -44,10 +44,10 @@ func TestReplicationNotifyImage(t *testing.T) {
 		for _, s := range set {
 			args = append(args, "--set", s)
 		}
-		if _, stderr, err := renderBlobChart(t, append(args, "--set", old)...); err == nil || !strings.Contains(stderr, "config."+key+" needs a Stowhouse image newer than 0.11.0") {
+		if _, stderr, err := renderBlobChart(t, append(args, "--set", old)...); err == nil || !strings.Contains(stderr, "config."+key+" needs a Stowhouse image newer than 0.12.1") {
 			t.Errorf("%s, older image: %v\n%s", key, err, stderr)
 		}
-		if out, stderr, err := renderBlobChart(t, append(args, "--set", "image.tag=0.12.0")...); err != nil || !strings.Contains(out, "NOTIFY_SECRET") {
+		if out, stderr, err := renderBlobChart(t, append(args, "--set", "image.tag=0.13.0")...); err != nil || !strings.Contains(out, "NOTIFY_SECRET") {
 			t.Errorf("%s, newer image: %v\n%s", key, err, stderr)
 		}
 	}

@@ -22,7 +22,7 @@ const samlValues = "config.server.base_url=https://stowhouse.example.com,config.
 func TestSAMLProviders(t *testing.T) {
 	const file = samlValues + "config.ui.saml_providers[0].idp_metadata_file=/etc/stowhouse/saml/idp.xml"
 	const url = samlValues + "config.ui.saml_providers[0].idp_metadata_url=https://idp.example.com/metadata"
-	out, stderr, err := renderBlobChart(t, "--set", file+",config.ui.saml_providers[0].clock_skew=30s,config.ui.saml_providers[0].allow_idp_initiated=false", "--set", "image.tag=0.12.0")
+	out, stderr, err := renderBlobChart(t, "--set", file+",config.ui.saml_providers[0].clock_skew=30s,config.ui.saml_providers[0].allow_idp_initiated=false", "--set", "image.tag=0.13.0")
 	if err != nil {
 		t.Fatalf("a SAML provider: %v\n%s", err, stderr)
 	}
@@ -36,11 +36,11 @@ func TestSAMLProviders(t *testing.T) {
 		t.Error("an OIDC client secret is rendered for a SAML-only UI")
 	}
 	for set, want := range map[string]string{
-		file + ",image.tag=0.11.0": "config.ui.saml_providers needs a Stowhouse image newer than 0.11.0",
-		file + ",config.ui.saml_providers[0].idp_metadata=x,image.tag=0.12.0":              "idp_metadata",
-		samlValues + "image.tag=0.12.0":                                                    "saml_providers",
-		file + ",config.ui.saml_providers[0].idp_metadata_file=relative,image.tag=0.12.0":  "idp_metadata_file",
-		file + ",config.ui.saml_providers[0].request_signing_key_env=a b,image.tag=0.12.0": "request_signing_key_env",
+		file + ",image.tag=0.12.1": "config.ui.saml_providers needs a Stowhouse image newer than 0.12.1",
+		file + ",config.ui.saml_providers[0].idp_metadata=x,image.tag=0.13.0":              "idp_metadata",
+		samlValues + "image.tag=0.13.0":                                                    "saml_providers",
+		file + ",config.ui.saml_providers[0].idp_metadata_file=relative,image.tag=0.13.0":  "idp_metadata_file",
+		file + ",config.ui.saml_providers[0].request_signing_key_env=a b,image.tag=0.13.0": "request_signing_key_env",
 	} {
 		if _, stderr, err := renderBlobChart(t, "--set", set); err == nil || !strings.Contains(stderr, want) {
 			t.Errorf("%s: err %v, want one with %q\n%s", set, err, want, stderr)
@@ -49,16 +49,16 @@ func TestSAMLProviders(t *testing.T) {
 	// The default egress reaches a public identity provider. With that
 	// closed, the metadata address needs a rule of its own.
 	const closed = "networkPolicy.egress.upstream.cidrs=null"
-	if _, stderr, err := renderBlobChart(t, "--set", url+",image.tag=0.12.0"); err != nil {
+	if _, stderr, err := renderBlobChart(t, "--set", url+",image.tag=0.13.0"); err != nil {
 		t.Errorf("a metadata address with the default egress: %v\n%s", err, stderr)
 	}
-	if _, stderr, err := renderBlobChart(t, "--set", url+",image.tag=0.12.0", "--set", closed); err == nil || !strings.Contains(stderr, "networkPolicy.egress.extra") {
+	if _, stderr, err := renderBlobChart(t, "--set", url+",image.tag=0.13.0", "--set", closed); err == nil || !strings.Contains(stderr, "networkPolicy.egress.extra") {
 		t.Errorf("a metadata address no egress rule reaches: %v\n%s", err, stderr)
 	}
-	if _, stderr, err := renderBlobChart(t, "--set", url+",image.tag=0.12.0", "--set", closed, "--set", "networkPolicy.egress.extra[0].to[0].ipBlock.cidr=203.0.113.7/32"); err != nil {
+	if _, stderr, err := renderBlobChart(t, "--set", url+",image.tag=0.13.0", "--set", closed, "--set", "networkPolicy.egress.extra[0].to[0].ipBlock.cidr=203.0.113.7/32"); err != nil {
 		t.Errorf("a metadata address with an egress rule: %v\n%s", err, stderr)
 	}
-	if _, stderr, err := renderBlobChart(t, "--set", file+",image.tag=0.12.0", "--set", closed); err != nil {
+	if _, stderr, err := renderBlobChart(t, "--set", file+",image.tag=0.13.0", "--set", closed); err != nil {
 		t.Errorf("a metadata file needs no egress: %v\n%s", err, stderr)
 	}
 }

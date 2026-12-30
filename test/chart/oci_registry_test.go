@@ -15,16 +15,16 @@ func TestOCIRegistryImage(t *testing.T) {
 		{"config.oci.token_auth.key_file=/etc/stowhouse/registry/key,config.oci.token_auth.challenge=both", "challenge: both"},
 		{"config.oci.hosts[0].host=images.example.com,config.oci.hosts[0].repository=images", "host: images.example.com"},
 	} {
-		if _, stderr, err := renderBlobChart(t, "--set", c.set, "--set", "image.tag=0.11.0"); err == nil ||
-			!strings.Contains(stderr, "config.oci needs a Stowhouse image newer than 0.11.0") {
+		if _, stderr, err := renderBlobChart(t, "--set", c.set, "--set", "image.tag=0.12.1"); err == nil ||
+			!strings.Contains(stderr, "config.oci needs a Stowhouse image newer than 0.12.1") {
 			t.Errorf("%s with the older image: %v\n%s", c.set, err, stderr)
 		}
-		out, stderr, err := renderBlobChart(t, "--set", c.set, "--set", "image.tag=0.12.0")
+		out, stderr, err := renderBlobChart(t, "--set", c.set, "--set", "image.tag=0.13.0")
 		if err != nil || !strings.Contains(out, c.want) {
 			t.Errorf("%s with the newer image: %v\n%s", c.set, err, stderr)
 		}
 	}
-	if _, stderr, err := renderBlobChart(t, "--set", "image.tag=0.11.0"); err != nil {
+	if _, stderr, err := renderBlobChart(t, "--set", "image.tag=0.12.1"); err != nil {
 		t.Errorf("without the key: %v\n%s", err, stderr)
 	}
 }
