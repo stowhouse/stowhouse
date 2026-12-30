@@ -96,9 +96,11 @@ func scrubRacesGC(t *testing.T, store raceStore) {
 	// Pins and marks last far longer than the time between two reads of
 	// a blob, as in production, but short enough to see many deletions.
 	const pinTTL, sweepDelay = 150 * time.Millisecond, 400 * time.Millisecond
-	fs.SetPinner(blob.PinnerFunc(func(ctx context.Context, d blob.Digest) (blob.PinID, bool, error) {
-		return store.PinBlob(ctx, d, pinTTL)
-	}))
+	pinFor := func(ttl time.Duration) {
+		fs.SetPinner(blob.PinnerFunc(func(ctx context.Context, d blob.Digest) (blob.PinID, bool, error) {
+			return store.PinBlob(ctx, d, ttl)
+		}))
+	}
 	cfg := config.DefaultGC()
 	cfg.MinAge, cfg.SweepDelay = config.Duration(time.Nanosecond), config.Duration(sweepDelay)
 	cfg.MaxDeleteFraction, cfg.MaxWindowFraction = 1, 1e9
@@ -118,7 +120,9 @@ func scrubRacesGC(t *testing.T, store raceStore) {
 			stop()
 		}
 	}
-	// Blobs in constant use, so that a walk takes over a second.
+	// Blobs in constant use, so that a walk takes over a second. Nothing
+	// collects yet, so their pins may last long enough for any machine.
+	pinFor(time.Minute)
 	for i := range 40 {
 		info, err := fs.Put(ctx, strings.NewReader(fmt.Sprint("kept ", i)), blob.Digest{})
 		if err != nil {
@@ -128,6 +132,7 @@ func scrubRacesGC(t *testing.T, store raceStore) {
 			t.Fatal(err)
 		}
 	}
+	pinFor(pinTTL)
 	// Writers: each owns a few contents and references them half the time.
 	for w := range 6 {
 		wg.Go(func() {
