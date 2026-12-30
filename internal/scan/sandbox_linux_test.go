@@ -52,7 +52,8 @@ func confined(t *testing.T, cfg config.Scan, checks ...string) map[string]string
 
 // TestSandboxConfinesFiles (ADR 0051): a sandboxed scanner reads its
 // document, the allowed paths and its run's TMPDIR, and is denied a file
-// elsewhere, a write outside its run and the parent's /proc environ.
+// elsewhere, a write outside its run and the parent's /proc environ and
+// mem, and holds no capability, whatever stowhouse runs with.
 func TestSandboxConfinesFiles(t *testing.T) {
 	requireLandlock(t)
 	outside := t.TempDir()
@@ -67,10 +68,15 @@ func TestSandboxConfinesFiles(t *testing.T) {
 	cfg := fakeConfig(t, config.ScanDriverTrivy, "confine", "")
 	cfg.Sandbox = config.ScanSandboxRequired
 	cfg.SandboxAllowRead = []string{allowed}
-	got := confined(t, cfg, "r:sbom", "r:"+allowedFile, "w:tmp", "r:"+secret, "w:"+filepath.Join(outside, "planted"), "r:parent-environ")
+	got := confined(t, cfg, "r:sbom", "r:"+allowedFile, "w:tmp", "r:"+secret, "w:"+filepath.Join(outside, "planted"),
+		"r:parent-environ", "r:parent-mem", "caps:held")
 	want := map[string]string{
 		"r:sbom": "ok", "r:" + allowedFile: "ok", "w:tmp": "ok",
-		"r:" + secret: "denied", "w:" + filepath.Join(outside, "planted"): "denied", "r:parent-environ": "denied",
+		"r:" + secret: "denied", "w:" + filepath.Join(outside, "planted"): "denied",
+		"r:parent-environ": "denied", "r:parent-mem": "denied",
+		// No capability, or CAP_SYS_ADMIN and CAP_PERFMON would pass the
+		// check that guards the two files above, whatever the domain.
+		"caps:held": "ok",
 	}
 	for k, v := range want {
 		if got[k] != v {

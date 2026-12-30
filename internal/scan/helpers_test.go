@@ -98,8 +98,9 @@ func fakeScanner(prefix, mode string, args []string) int {
 	case "confine":
 		// Try each access in FAKE_CHECKS (r:PATH reads, w:PATH writes,
 		// c:HOST:PORT connects; PATH sbom is the document, tmp a file in
-		// TMPDIR, parent-environ the environment of the process that ran
-		// it) and report each as ok or denied, then fail so the report
+		// TMPDIR, parent-environ and parent-mem the environment and the
+		// memory of the process that ran it; caps:held checks that it
+		// holds no capability) and report each as ok or denied, then fail so the report
 		// surfaces.
 		var out []string
 		for check := range strings.SplitSeq(os.Getenv(prefix+"FAKE_CHECKS"), ",") {
@@ -111,9 +112,24 @@ func fakeScanner(prefix, mode string, args []string) int {
 				target = filepath.Join(os.Getenv("TMPDIR"), "fake-tmp")
 			case "parent-environ":
 				target = fmt.Sprintf("/proc/%d/environ", os.Getppid())
+			case "parent-mem":
+				target = fmt.Sprintf("/proc/%d/mem", os.Getppid())
 			}
 			var err error
 			switch op {
+			case "caps":
+				// The capability sets the fake runs with that are not
+				// empty; the bounding set counts for root only, whose
+				// next execve would fill the permitted set from it.
+				status, _ := os.ReadFile("/proc/self/status")
+				for line := range strings.SplitSeq(string(status), "\n") {
+					name, value, _ := strings.Cut(line, ":\t")
+					if !strings.HasPrefix(name, "Cap") || strings.Trim(value, "0") == "" ||
+						name == "CapBnd" && os.Geteuid() != 0 {
+						continue
+					}
+					err = errors.Join(err, errors.New(name+"="+value))
+				}
 			case "r":
 				_, err = os.ReadFile(target) //nolint:gosec // The test names what the fake tries.
 			case "w":

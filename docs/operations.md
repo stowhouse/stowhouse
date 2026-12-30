@@ -11210,8 +11210,8 @@ The scanner is trusted as much as stowhouse (it runs in the same
 container, as the same user), but the SBOMs it parses are not, so each
 run is confined (ADR 0051, `scan.sandbox`). On Linux stowhouse runs its
 own binary as a hidden helper, `stowhouse __scan-sandbox`, which sets
-no_new_privs, disables core dumps, restricts itself with Landlock and
-executes the scanner in its place (same pid and process group, so the
+no_new_privs, disables core dumps, restricts itself with Landlock, gives
+up its capabilities and executes the scanner in its place (same pid and process group, so the
 timeout still kills it). The scanner may then read and execute beneath
 the system directories (`/usr`, `/lib`, `/bin`, the CA bundles, name
 resolution files, `/proc`), its own directory and

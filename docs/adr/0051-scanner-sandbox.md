@@ -96,6 +96,16 @@ everything it executes.
   that check (`cmdline`, `status`, `stat`) stay readable; they hold no
   secret of stowhouse's (its command line names the configuration file,
   which the scanner cannot read).
+- **No capabilities.** The check the kernel makes as for ptrace passes
+  for a holder of CAP_SYS_ADMIN or CAP_PERFMON whatever its Landlock
+  domain, so a scanner that inherited one would read
+  `/proc/<stowhouse>/environ`. stowhouse holds them when it runs as root
+  with its capabilities or in a privileged container; the chart's pod
+  holds none. The helper therefore clears the ambient and bounding sets
+  and its own sets before it executes the scanner, which needs none. A
+  root process without CAP_SETPCAP cannot clear its bounding set: with
+  `required` the helper refuses to run the scanner, with `auto` it runs
+  it with what is left.
 - **Three modes, probed once.** `scan.sandbox` is `auto` (the default),
   `required` or `off`. Driver construction probes the ABI once in the
   stowhouse process, under the same kernel and seccomp profile the helper
