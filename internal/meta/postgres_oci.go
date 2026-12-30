@@ -72,30 +72,16 @@ func (s *Postgres) PutOCIManifest(ctx context.Context, p OCIManifestPut) (OCIPut
 		if err := setNamespaceQuotas(ctx, tx, m.Repo, p.NamespaceMaxBytes); err != nil {
 			return err
 		}
-		for _, r := range p.Refs {
-			q := `SELECT 1 FROM oci_blob_links WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`
-			if r.Kind == OCIRefManifest {
-				q = `SELECT 1 FROM oci_manifests WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`
-			}
-			var one int
-			err := tx.QueryRow(ctx, q, m.Repo, m.Name, r.Digest[:]).Scan(&one)
-			switch {
-			case errors.Is(err, pgx.ErrNoRows):
-				return fmt.Errorf("meta: %w", &OCIRefUnknownError{Repo: m.Repo, Name: m.Name, Ref: r})
-			case err != nil:
-				return fmt.Errorf("meta: %s: reference %s %s: %w", what, r.Kind, r.Digest, err)
-			}
+		if err := lockOCIRefs(ctx, tx, m, p.Refs, what); err != nil {
+			return err
 		}
 		tag, err := insertOCIManifest(ctx, tx, tok, m)
 		if err != nil {
 			return fmt.Errorf("meta: %s: %w", what, err)
 		}
 		if res.Created = tag.RowsAffected() == 1; res.Created {
-			for _, r := range p.Refs {
-				if _, err := tx.Exec(ctx, `INSERT INTO oci_manifest_refs (repo, name, parent, kind, child)
-					VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, m.Repo, m.Name, m.Digest[:], r.Kind, r.Digest[:]); err != nil {
-					return fmt.Errorf("meta: %s: reference %s %s: %w", what, r.Kind, r.Digest, err)
-				}
+			if err := insertOCIRefs(ctx, tx, m, p.Refs, what); err != nil {
+				return err
 			}
 		} else if err := lockOCIManifest(ctx, tx, m, what); err != nil {
 			return err
@@ -132,6 +118,51 @@ func (s *Postgres) PutOCIManifest(ctx context.Context, p OCIManifestPut) (OCIPut
 		return OCIPutResult{}, err
 	}
 	return res, nil
+}
+
+// lockOCIRefs checks that the image of m holds each of refs, in their order,
+// and locks its row FOR SHARE to the commit.
+func lockOCIRefs(ctx context.Context, tx pgx.Tx, m OCIManifest, refs []OCIRef, what string) error {
+	b := &pgx.Batch{}
+	for _, r := range refs {
+		if r.Kind == OCIRefManifest {
+			b.Queue(`SELECT 1 FROM oci_manifests WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`, m.Repo, m.Name, r.Digest[:])
+		} else {
+			b.Queue(shareOCIBlobLinkSQL, m.Repo, m.Name, r.Digest[:])
+		}
+	}
+	return sendBatch(ctx, tx, b, what, func(res pgx.BatchResults, n int) error {
+		r := refs[n]
+		var one int
+		err := res.QueryRow().Scan(&one)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("meta: %w", &OCIRefUnknownError{Repo: m.Repo, Name: m.Name, Ref: r})
+		case err != nil:
+			return fmt.Errorf("meta: %s: reference %s %s: %w", what, r.Kind, r.Digest, err)
+		}
+		return nil
+	})
+}
+
+// shareOCIBlobLinkSQL locks the link of blob $3 to image $2 of repository $1
+// FOR SHARE to the commit, which a delete of it waits for. It returns a row
+// if there is such a link.
+const shareOCIBlobLinkSQL = `SELECT 1 FROM oci_blob_links WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`
+
+// insertOCIRefs records refs as what m, just inserted, references.
+func insertOCIRefs(ctx context.Context, tx pgx.Tx, m OCIManifest, refs []OCIRef, what string) error {
+	b := &pgx.Batch{}
+	for _, r := range refs {
+		b.Queue(`INSERT INTO oci_manifest_refs (repo, name, parent, kind, child)
+			VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, m.Repo, m.Name, m.Digest[:], r.Kind, r.Digest[:])
+	}
+	return sendBatch(ctx, tx, b, what, func(res pgx.BatchResults, n int) error {
+		if _, err := res.Exec(); err != nil {
+			return fmt.Errorf("meta: %s: reference %s %s: %w", what, refs[n].Kind, refs[n].Digest, err)
+		}
+		return nil
+	})
 }
 
 // lockOCIManifest locks the existing row of m FOR SHARE to the commit, so
