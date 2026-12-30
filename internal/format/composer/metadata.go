@@ -451,20 +451,16 @@ func spdxWords(l string) string {
 // newest returns the highest version among vs, a release before anything
 // else, or "" when there is none that has a place in the order.
 func newest(vs []string) string {
-	best := ""
+	best, bestStable := "", false
+	var bv version.Composer
 	for _, v := range vs {
-		if best == "" {
-			if _, err := version.CompareComposer(v, v); err == nil {
-				best = v
-			}
-			continue
-		}
-		c, err := version.CompareComposer(v, best)
+		cv, err := version.ParseComposer(v)
 		if err != nil {
 			continue
 		}
-		if s, b := version.ComposerStable(v), version.ComposerStable(best); s && !b || s == b && c > 0 {
-			best = v
+		stable := version.ComposerStable(v)
+		if best == "" || stable && !bestStable || stable == bestStable && cv.Compare(bv) > 0 {
+			best, bestStable, bv = v, stable, cv
 		}
 	}
 	return best
