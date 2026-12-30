@@ -38,6 +38,39 @@ func NormalizeComposer(s string) (string, error) {
 	if s = strings.TrimSpace(s); len(s) > maxComposerVersion || s == "" {
 		return "", fmt.Errorf("%w %.100q: not a Composer version", ErrInvalid, orig)
 	}
+	if n, ok := normalizePlainComposer(s); ok {
+		return n, nil
+	}
+	return normalizeAnyComposer(s, orig)
+}
+
+// normalizePlainComposer normalizes a version of one to four numbers, with
+// or without a "v", as most releases have, and reports false for any other:
+// a listing normalizes each of its versions several times, and the regexps
+// take many times as long.
+func normalizePlainComposer(s string) (string, bool) {
+	if s[0] == 'v' || s[0] == 'V' {
+		s = s[1:]
+	}
+	d, rest := cutDigits(s)
+	if d == "" || len(d) > 5 {
+		return "", false
+	}
+	n := 1
+	for ; rest != ""; n++ {
+		if rest[0] != '.' || n == 4 {
+			return "", false
+		}
+		if d, rest = cutDigits(rest[1:]); d == "" {
+			return "", false
+		}
+	}
+	return s + ".0.0.0"[:2*(4-n)], true
+}
+
+// normalizeAnyComposer is NormalizeComposer for every version; orig is what
+// an error names.
+func normalizeAnyComposer(s, orig string) (string, error) {
 	s = strings.TrimSuffix(s, composerStable.FindString(s))
 	switch s {
 	case "master", "trunk", "default":
