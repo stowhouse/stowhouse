@@ -48,6 +48,23 @@ func runRewrite(t *testing.T, doc string, v *view) (string, *summary, error) {
 	return strings.TrimSuffix(out.String(), "\n"), sum, nil
 }
 
+// TestRewriteFlagNotBoolean checks a manifest flag with an object or an array
+// for its value: what is in the manifest after it must not be read as
+// versions, which policy never judged.
+func TestRewriteFlagNotBoolean(t *testing.T) {
+	for _, flag := range []string{"hasInstallScript", "_hasShrinkwrap", "gypfile"} {
+		for _, value := range []string{`{"x":1}`, `{}`, `[1]`, `["x",{"y":2}]`, `1`, `null`, `false`} {
+			doc := `{"name":"p","versions":{"1.0.0":{"version":"1.0.0","` + flag + `":` + value + `,"dist":{"shasum":"aa"},` +
+				`"8.8.8":{"version":"8.8.8","dist":{}}},"2.0.0":{"version":"2.0.0","dist":{}}}}`
+			want := `{"name":"p","versions":{"1.0.0":{"version":"1.0.0","dist":{"shasum":"aa","tarball":"https://stow.test/r/p/-/p-1.0.0.tgz"}},` +
+				`"2.0.0":{"version":"2.0.0","dist":{"tarball":"https://stow.test/r/p/-/p-2.0.0.tgz"}}}}`
+			if got, _, err := runRewrite(t, doc, testView(true)); err != nil || got != want {
+				t.Errorf("%s %s: %v\n got %s\nwant %s", flag, value, err, got, want)
+			}
+		}
+	}
+}
+
 func TestRewrite(t *testing.T) {
 	const timeAfter = `{"name":"p","dist-tags":{"latest":"1.2.0","next":"2.0.0-rc.1","old":"1.0.0"},` +
 		`"versions":{"1.0.0":{"name":"p","version":"1.0.0","dist":{"tarball":"https://up/p-1.0.0.tgz","shasum":"aa"}},` +
