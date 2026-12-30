@@ -95,6 +95,28 @@ func (s *Postgres) inTx(ctx context.Context, what string, fn func(tx pgx.Tx) err
 	return nil
 }
 
+// sendBatch sends the statements of b in tx in one round trip and calls read
+// for each, in order, to read its result (the nth statement's, from 0) from
+// res. The server runs them one after the other, each with a snapshot of its
+// own under READ COMMITTED, as if they were sent one by one; but it runs all
+// of them, so when read returns an error the caller must roll tx back. what
+// names the operation in errors.
+func sendBatch(ctx context.Context, tx pgx.Tx, b *pgx.Batch, what string, read func(res pgx.BatchResults, n int) error) error {
+	if b.Len() == 0 {
+		return nil
+	}
+	res := tx.SendBatch(ctx, b)
+	var err error
+	for n := 0; n < b.Len() && err == nil; n++ {
+		err = read(res, n)
+	}
+	// Closed whatever err is: tx is usable, if only to roll back, only then.
+	if closeErr := res.Close(); err == nil && closeErr != nil {
+		err = fmt.Errorf("meta: %s: %w", what, closeErr)
+	}
+	return err
+}
+
 // txAttempts is how many times inTxRetry runs a transaction.
 const txAttempts = 3
 

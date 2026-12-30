@@ -509,7 +509,8 @@ func inTxBodies(body *ast.BlockStmt) []*ast.BlockStmt {
 }
 
 // txStatements returns, in source order, the SQL of tx.Exec, tx.Query and
-// tx.QueryRow calls in body.
+// tx.QueryRow calls in body, and of the statements it queues in a batch
+// (Batch.Queue), which are sent in the order they are queued.
 func txStatements(body *ast.BlockStmt) []string {
 	var out []string
 	ast.Inspect(body, func(n ast.Node) bool {
@@ -519,6 +520,11 @@ func txStatements(body *ast.BlockStmt) []string {
 		}
 		sel, ok := c.Fun.(*ast.SelectorExpr)
 		if !ok || len(c.Args) < 2 {
+			return true
+		}
+		if sel.Sel.Name == "Queue" {
+			s, _ := concat(c.Args[0])
+			out = append(out, s)
 			return true
 		}
 		if id, ok := sel.X.(*ast.Ident); !ok || id.Name != "tx" {
