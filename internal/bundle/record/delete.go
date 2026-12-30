@@ -101,18 +101,14 @@ func EncodeDelete(d *Deleted) ([]byte, error) {
 		return nil, err
 	}
 	k, _, _ := LookupKind(d.kind)
-	body, err := marshal(d)
+	line, err := encodeEnvelope(k, OpDelete, d)
 	if err != nil {
 		return nil, fmt.Errorf("record: encode %s delete: %w", d.kind, err)
 	}
-	line, err := marshal(Envelope{Kind: k.Name, V: k.V, Op: OpDelete, Rec: body})
-	if err != nil {
-		return nil, fmt.Errorf("record: encode %s delete: %w", d.kind, err)
+	if n := len(line) - 1; n > MaxLine {
+		return nil, invalid("%s: delete line of %d bytes is over %d", ident(d.kind, d.Fields...), n, MaxLine)
 	}
-	if len(line) > MaxLine {
-		return nil, invalid("%s: delete line of %d bytes is over %d", ident(d.kind, d.Fields...), len(line), MaxLine)
-	}
-	return append(line, '\n'), nil
+	return line, nil
 }
 
 // EncodeLine encodes l: a put with Encode, a delete with EncodeDelete.
