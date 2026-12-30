@@ -1045,7 +1045,15 @@ func (s *Postgres) PutReplicationState(ctx context.Context, st ReplicationState)
 	if err := st.validate(); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `INSERT INTO replication_state
+	if err := upsertReplicationState(ctx, s.pool, st); err != nil {
+		return fmt.Errorf("meta: put replication state of %s: %w", st.Repo, err)
+	}
+	return nil
+}
+
+// upsertReplicationState stores st in db, the pool or a transaction.
+func upsertReplicationState(ctx context.Context, db execer, st ReplicationState) error {
+	_, err := db.Exec(ctx, `INSERT INTO replication_state
 		(repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at, bootstrap_horizon,
 			source_head, caught_up_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -1053,10 +1061,7 @@ func (s *Postgres) PutReplicationState(ctx context.Context, st ReplicationState)
 			last_success = $6, last_error = $7, updated_at = $8, bootstrap_horizon = $9, source_head = $10, caught_up_at = $11`,
 		st.Repo, st.SourceURL, st.SourceRepo, st.SourceInstallID, st.Cursor, nullTime(st.LastSuccess), st.LastError, toDB(st.UpdatedAt),
 		st.BootstrapHorizon, st.SourceHead, nullTime(st.CaughtUpAt))
-	if err != nil {
-		return fmt.Errorf("meta: put replication state of %s: %w", st.Repo, err)
-	}
-	return nil
+	return err
 }
 
 // PutReplicationProgress implements Replication.
@@ -1065,14 +1070,7 @@ func (s *Postgres) PutReplicationProgress(ctx context.Context, st ReplicationSta
 		return err
 	}
 	return s.inTx(ctx, "put replication progress of "+st.Repo, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO replication_state
-			(repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at, bootstrap_horizon,
-				source_head, caught_up_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-			ON CONFLICT (repo) DO UPDATE SET source_url = $2, source_repo = $3, source_install_id = $4, cursor = $5,
-				last_success = $6, last_error = $7, updated_at = $8, bootstrap_horizon = $9, source_head = $10, caught_up_at = $11`,
-			st.Repo, st.SourceURL, st.SourceRepo, st.SourceInstallID, st.Cursor, nullTime(st.LastSuccess), st.LastError, toDB(st.UpdatedAt),
-			st.BootstrapHorizon, st.SourceHead, nullTime(st.CaughtUpAt)); err != nil {
+		if err := upsertReplicationState(ctx, tx, st); err != nil {
 			return err
 		}
 		// A puller writes its progress every round; while its policy

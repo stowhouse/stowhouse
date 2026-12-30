@@ -204,26 +204,10 @@ func (s *Postgres) ListPolicyApprovals(ctx context.Context, f PolicyApprovalFilt
 
 // ListLivePolicyApprovals implements PolicyApprovals. The generation and
 // the rows are read in one repeatable-read transaction.
-func (s *Postgres) ListLivePolicyApprovals(ctx context.Context, now time.Time) (_ []PolicyApproval, _ int64, err error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list live policy approvals: %w", err)
-	}
-	defer func() { err = errors.Join(err, rollback(tx)) }()
-	var gen int64
-	if err := tx.QueryRow(ctx, `SELECT generation FROM policy_approval_generation`).Scan(&gen); err != nil {
-		return nil, 0, fmt.Errorf("meta: list live policy approvals: generation: %w", err)
-	}
-	rows, err := tx.Query(ctx, `SELECT `+policyApprovalColumns+` FROM policy_approvals
-		WHERE revoked_at IS NULL AND expires_at > $1 ORDER BY id`, toDB(now))
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list live policy approvals: %w", err)
-	}
-	out, err := collect(rows, scanPolicyApproval)
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list live policy approvals: %w", err)
-	}
-	return out, gen, nil
+func (s *Postgres) ListLivePolicyApprovals(ctx context.Context, now time.Time) ([]PolicyApproval, int64, error) {
+	return listAtGeneration(ctx, s, "list live policy approvals", "policy_approval_generation",
+		`SELECT `+policyApprovalColumns+` FROM policy_approvals
+			WHERE revoked_at IS NULL AND expires_at > $1 ORDER BY id`, scanPolicyApproval, toDB(now))
 }
 
 // PolicyApprovalGeneration implements PolicyApprovals.

@@ -2,7 +2,6 @@ package meta
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -121,25 +120,9 @@ func (s *Postgres) DecideHeldName(ctx context.Context, d HeldNameDecision) (Held
 
 // ListHeldNameDecisions implements HeldNames. The generation and the rows
 // are read in one repeatable-read transaction.
-func (s *Postgres) ListHeldNameDecisions(ctx context.Context) (_ []HeldName, _ int64, err error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list held name decisions: %w", err)
-	}
-	defer func() { err = errors.Join(err, rollback(tx)) }()
-	var gen int64
-	if err := tx.QueryRow(ctx, `SELECT generation FROM held_name_generation`).Scan(&gen); err != nil {
-		return nil, 0, fmt.Errorf("meta: list held name decisions: generation: %w", err)
-	}
-	rows, err := tx.Query(ctx, `SELECT `+heldNameColumns+` FROM held_names WHERE decision <> '' ORDER BY id`)
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list held name decisions: %w", err)
-	}
-	out, err := collect(rows, scanHeldName)
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list held name decisions: %w", err)
-	}
-	return out, gen, nil
+func (s *Postgres) ListHeldNameDecisions(ctx context.Context) ([]HeldName, int64, error) {
+	return listAtGeneration(ctx, s, "list held name decisions", "held_name_generation",
+		`SELECT `+heldNameColumns+` FROM held_names WHERE decision <> '' ORDER BY id`, scanHeldName)
 }
 
 // HeldNameGeneration implements HeldNames.

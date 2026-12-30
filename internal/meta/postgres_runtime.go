@@ -97,6 +97,31 @@ func collect[T any](rows pgx.Rows, scan func(pgx.Row) (T, error)) ([]T, error) {
 	return out, rows.Err()
 }
 
+// listAtGeneration reads the generation in table and the rows q selects in
+// one repeatable-read transaction, so the generation returned is exactly the
+// one the rows belong to; what names the read in errors. table and q are
+// constants.
+func listAtGeneration[T any](ctx context.Context, s *Postgres, what, table, q string, scan func(pgx.Row) (T, error), args ...any) (_ []T, _ int64, err error) {
+	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, 0, fmt.Errorf("meta: %s: %w", what, err)
+	}
+	defer func() { err = errors.Join(err, rollback(tx)) }()
+	var gen int64
+	if err := tx.QueryRow(ctx, `SELECT generation FROM `+table).Scan(&gen); err != nil {
+		return nil, 0, fmt.Errorf("meta: %s: generation: %w", what, err)
+	}
+	rows, err := tx.Query(ctx, q, args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("meta: %s: %w", what, err)
+	}
+	out, err := collect(rows, scan)
+	if err != nil {
+		return nil, 0, fmt.Errorf("meta: %s: %w", what, err)
+	}
+	return out, gen, nil
+}
+
 // runtimeSnapshot reads the generation, and the repositories and the rules
 // as asked, in one repeatable-read transaction, so the generation is
 // exactly the one the rows belong to; what names the read in errors.
