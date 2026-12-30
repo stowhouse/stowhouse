@@ -90,6 +90,20 @@ func TestNil(t *testing.T) {
 	if q.Allowed("r") || q.Stale() || q.Events() != nil {
 		t.Error("a nil Inquiry remembers something")
 	}
+
+	// Once has nowhere to keep a value, so every call loads, and the
+	// value and the error are load's own.
+	calls := 0
+	for i := 1; i <= 2; i++ {
+		v, err := q.Once("k", func() (any, error) { calls++; return calls, nil })
+		if v != i || err != nil || calls != i {
+			t.Errorf("call %d of Once on nil = %v, %v after %d loads; want %d, nil after %d", i, v, err, calls, i, i)
+		}
+	}
+	boom := errors.New("boom")
+	if v, err := q.Once("k", func() (any, error) { calls++; return "partial", boom }); v != "partial" || !errors.Is(err, boom) || calls != 3 {
+		t.Errorf("failing Once on nil = %v, %v after %d loads; want partial, boom after 3", v, err, calls)
+	}
 }
 
 func TestNotAskedError(t *testing.T) {
