@@ -536,9 +536,10 @@ func (e *exporter) holdNew(ctx context.Context, ds []blob.Digest) error {
 		return fmt.Errorf("bundle: export: pin %d blobs from %s: %w", len(ds), ds[0], err)
 	}
 	now := e.opts.now()
-	for _, d := range ds {
+	stats := blob.Lookup(len(ds), func(i int) (blob.Info, error) { return e.opts.Blobs.Stat(ctx, ds[i]) })
+	for i, d := range ds {
 		st := &blobState{pinnedAt: now}
-		info, err := e.opts.Blobs.Stat(ctx, d)
+		info, err := stats[i].Val, stats[i].Err
 		switch {
 		case errors.Is(err, blob.ErrNotFound):
 			st.missing = true

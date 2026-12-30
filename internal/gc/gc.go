@@ -863,12 +863,12 @@ func (r *Run) postDeleteCheck(ctx context.Context) error {
 // missing returns the digests of ds the blob store does not hold.
 func (g *GC) missing(ctx context.Context, ds []blob.Digest) ([]blob.Digest, error) {
 	var out []blob.Digest
-	for _, d := range ds {
-		ok, err := g.blobs.Exists(ctx, d)
-		if err != nil {
+	have := blob.Lookup(len(ds), func(i int) (bool, error) { return g.blobs.Exists(ctx, ds[i]) })
+	for i, d := range ds {
+		if err := have[i].Err; err != nil {
 			return nil, fmt.Errorf("gc: checking %s: %w", d, err)
 		}
-		if !ok {
+		if !have[i].Val {
 			out = append(out, d)
 		}
 	}
