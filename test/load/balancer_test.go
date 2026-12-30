@@ -165,6 +165,32 @@ func TestBalancerNewBackendWaitsForReadiness(t *testing.T) {
 	}
 }
 
+// A check cut short by its context says nothing about the backend, which
+// keeps its place in rotation.
+func TestBalancerCancelledCheckKeepsReady(t *testing.T) {
+	probing := make(chan struct{})
+	var hang atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		if hang.Load() {
+			close(probing)
+			<-r.Context().Done()
+		}
+	}))
+	t.Cleanup(srv.Close)
+	lb := NewBalancer(BalancerOptions{})
+	if err := lb.Add("a", srv.URL); err != nil {
+		t.Fatal(err)
+	}
+	lb.Check(t.Context())
+	hang.Store(true)
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() { <-probing; cancel() }()
+	lb.Check(ctx)
+	if got := lb.Ready(); !slices.Equal(got, []string{"a"}) || lb.Ejections() != 0 {
+		t.Errorf("after a cancelled check, Ready = %v, ejections %d", got, lb.Ejections())
+	}
+}
+
 func TestBalancerAddRejectsBadURL(t *testing.T) {
 	lb := NewBalancer(BalancerOptions{})
 	for _, u := range []string{"", "no-scheme", "http://"} {
