@@ -29,11 +29,11 @@ func testView(abbreviated bool, refused ...string) *view {
 }
 
 // runRewrite scans doc, sets latest as the handler does, and rewrites it.
-func runRewrite(t *testing.T, doc string, v *view) (string, *summary, error) {
+func runRewrite(t *testing.T, doc string, v *view) (string, error) {
 	t.Helper()
 	sum, err := scan(strings.NewReader(doc))
 	if err != nil {
-		return "", nil, err
+		return "", err
 	}
 	if len(v.refused) > 0 {
 		v.latest = pickLatest(sum.versions, v.refused)
@@ -43,9 +43,9 @@ func runRewrite(t *testing.T, doc string, v *view) (string, *summary, error) {
 	}
 	var out bytes.Buffer
 	if err := rewrite(strings.NewReader(doc), &out, v); err != nil {
-		return "", sum, err
+		return "", err
 	}
-	return strings.TrimSuffix(out.String(), "\n"), sum, nil
+	return strings.TrimSuffix(out.String(), "\n"), nil
 }
 
 // TestRewriteFlagNotBoolean checks a manifest flag with an object or an array
@@ -58,7 +58,7 @@ func TestRewriteFlagNotBoolean(t *testing.T) {
 				`"8.8.8":{"version":"8.8.8","dist":{}}},"2.0.0":{"version":"2.0.0","dist":{}}}}`
 			want := `{"name":"p","versions":{"1.0.0":{"version":"1.0.0","dist":{"shasum":"aa","tarball":"https://stow.test/r/p/-/p-1.0.0.tgz"}},` +
 				`"2.0.0":{"version":"2.0.0","dist":{"tarball":"https://stow.test/r/p/-/p-2.0.0.tgz"}}}}`
-			if got, _, err := runRewrite(t, doc, testView(true)); err != nil || got != want {
+			if got, err := runRewrite(t, doc, testView(true)); err != nil || got != want {
 				t.Errorf("%s %s: %v\n got %s\nwant %s", flag, value, err, got, want)
 			}
 		}
@@ -152,7 +152,7 @@ func TestRewrite(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, _, err := runRewrite(t, tc.doc, testView(tc.abbreviated, tc.refused...))
+			got, err := runRewrite(t, tc.doc, testView(tc.abbreviated, tc.refused...))
 			if err != nil {
 				t.Fatal(err)
 			}
