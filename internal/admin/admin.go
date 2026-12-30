@@ -712,30 +712,55 @@ func (s *Service) delete(ctx context.Context, actor, name string, version int64)
 // out, with a comment line after the list naming it, giving the reason and
 // its stored JSON, so one bad row never blocks the export of the others.
 func (s *Service) Export(ctx context.Context) ([]byte, error) {
-	var rs []config.Repository
-	var skipped []string
+	e := specExport[config.Repository]{kind: "repository", attr: "repo", parse: config.ParseRepositoryJSON, marshal: config.MarshalRepositoriesYAML}
 	if s.Enabled() {
 		stored, _, err := s.store.ListRuntimeRepositories(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("admin: export: %w", err)
 		}
 		for _, m := range stored {
-			spec, err := config.ParseRepositoryJSON(m.Spec)
-			if err != nil {
-				s.log.LogAttrs(ctx, slog.LevelWarn, "admin: export: runtime repository left out: its stored specification does not decode",
-					slog.String("repo", m.Name), slog.String("error", err.Error()))
-				skipped = append(skipped, fmt.Sprintf("# not exported: runtime repository %q: stored specification does not decode (%s); as stored: %s\n",
-					m.Name, oneLine(err.Error()), oneLine(string(m.Spec))))
-				continue
-			}
-			rs = append(rs, spec)
+			e.add(ctx, s.log, m.Name, m.Spec)
 		}
 	}
-	out, err := config.MarshalRepositoriesYAML(rs)
+	out, err := e.yaml()
 	if err != nil {
 		return nil, fmt.Errorf("admin: export: %w", err)
 	}
-	for _, line := range skipped {
+	return out, nil
+}
+
+// specExport gathers the stored specifications of one kind of runtime object
+// for an export (see Export).
+type specExport[T any] struct {
+	// kind names the objects in the log and the comment lines, and attr is
+	// the log attribute their name goes in.
+	kind, attr string
+	parse      func([]byte) (T, error)
+	marshal    func([]T) ([]byte, error)
+
+	specs []T
+	// skipped are the comment lines of the objects left out.
+	skipped []string
+}
+
+func (e *specExport[T]) add(ctx context.Context, log *slog.Logger, name string, spec []byte) {
+	t, err := e.parse(spec)
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelWarn, "admin: export: runtime "+e.kind+" left out: its stored specification does not decode",
+			slog.String(e.attr, name), slog.String("error", err.Error()))
+		e.skipped = append(e.skipped, fmt.Sprintf("# not exported: runtime %s %q: stored specification does not decode (%s); as stored: %s\n",
+			e.kind, name, oneLine(err.Error()), oneLine(string(spec))))
+		return
+	}
+	e.specs = append(e.specs, t)
+}
+
+func (e *specExport[T]) yaml() ([]byte, error) {
+	out, err := e.marshal(e.specs)
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range e.skipped {
 		out = append(out, line...)
 	}
 	return out, nil
