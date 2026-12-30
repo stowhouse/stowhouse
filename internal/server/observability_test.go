@@ -32,7 +32,13 @@ func TestRequestIdentity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// Read whole: a response that a closing client cuts off ends in a
+		// panic, past the access log.
+		_, err = io.Copy(io.Discard, resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
 		if got := resp.Header.Values("X-Request-Id"); resp.StatusCode != status || len(got) != 1 || got[0] != "job-17" {
 			t.Errorf("%s: %d, X-Request-Id %q", path, resp.StatusCode, got)
 		}

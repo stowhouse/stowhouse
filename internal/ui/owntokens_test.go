@@ -97,7 +97,8 @@ func TestOwnTokenPages(t *testing.T) {
 
 	r = e.get(t, "/ui/tokens", bob)
 	expect(t, "bob's list", r, http.StatusOK, `href="/ui/tokens/bob-ci"`, "<td>you</td>", `<td colspan="2"><code>npm</code>: read, write</td>`)
-	if strings.Contains(r.body, "svc") || strings.Contains(r.body, "alices") {
+	// By their links: the page's random CSRF token can have "svc" in it.
+	if strings.Contains(r.body, "/ui/tokens/svc") || strings.Contains(r.body, "/ui/tokens/alices") {
 		t.Errorf("bob sees others' tokens: %s", r.body)
 	}
 	r = e.get(t, "/ui/tokens/bob-ci", bob)
