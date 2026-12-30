@@ -1,6 +1,7 @@
 package bundle
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,8 +10,15 @@ import (
 	"testing"
 
 	"github.com/stowhouse/stowhouse/internal/bundle/record"
+	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/meta"
 )
+
+// noQuota is the QuotaChecker of a target without quotas.
+type noQuota struct{}
+
+// CheckImport implements QuotaChecker.
+func (noQuota) CheckImport(context.Context, config.Repository, int64, int64) error { return nil }
 
 // quotaRefusals returns the refusals of rep whose stage is quota, by repo.
 func quotaRefusals(rep *ImportReport) map[string]int {
@@ -59,7 +67,7 @@ func TestImportQuotaBindingInWrite(t *testing.T) {
 	b := fullExport(s)
 	tg := newTarget(t, importConfig(t, nil, map[string]string{"npm-internal": "quota: {max_bytes: 1}", "images": "quota: {max_bytes: 1}"}))
 	opts := tg.opts(s.pub)
-	opts.OnConflict, opts.SkipPublishPolicy, opts.Quota = ConflictSkip, true, NoQuota{}
+	opts.OnConflict, opts.SkipPublishPolicy, opts.Quota = ConflictSkip, true, noQuota{}
 	rep, err := tg.importBytes(b, opts)
 	if err != nil {
 		t.Fatal(err)

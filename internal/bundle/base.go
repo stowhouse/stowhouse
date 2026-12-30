@@ -34,12 +34,6 @@ type Base struct {
 	blobs map[blob.Digest]bool
 }
 
-// Records and Blobs are the sizes of what b remembers.
-func (b *Base) Records() int { return len(b.lines) }
-
-// Blobs is the number of blobs a target holding b is expected to hold.
-func (b *Base) Blobs() int { return len(b.blobs) }
-
 // baseKey identifies a record across bundles: its kind and key fields.
 func baseKey(kind string, key []string) string { return kind + "\x00" + strings.Join(key, "\x00") }
 

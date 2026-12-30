@@ -82,12 +82,6 @@ type QuotaChecker interface {
 // ErrOverQuota is what a QuotaChecker's refusal wraps.
 var ErrOverQuota = errors.New("over quota")
 
-// NoQuota is the QuotaChecker of a target without quotas.
-type NoQuota struct{}
-
-// CheckImport implements QuotaChecker.
-func (NoQuota) CheckImport(context.Context, config.Repository, int64, int64) error { return nil }
-
 // UsageQuota is the QuotaChecker over the store's usage: the repository's
 // committed usage, plus the batch's pending bytes, plus add, against its
 // quota.max_bytes. A unit that adds nothing is never refused; one that
