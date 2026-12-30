@@ -27,6 +27,7 @@ package rpm
 //   - PUT and DELETE go to writable_member.
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -37,6 +38,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -420,18 +422,36 @@ func relocate(raw []byte, href string) ([]byte, error) {
 	return append(out.b, raw[copied:]...), nil
 }
 
+// span is where an element is in a decompressed document.
+type span struct{ start, end int64 }
+
+// countedReader counts the bytes read from r.
+type countedReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countedReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
 // splitPackages reads the decompressed metadata document r, whose root
-// element is root, and calls fn with each <package> element: its bytes as
-// written and its start tag. It returns the number of elements. A
-// document that is not well-formed XML with that root holding only
-// <package> elements wraps errMalformed.
-func splitPackages(r io.Reader, root string, fn func(raw []byte, start xml.StartElement) error) (int, error) {
-	rc := &recorder{r: r, keep: true}
-	dec := xml.NewDecoder(rc)
+// element is root, and calls fn with where each <package> element is and
+// its start tag. pkg, when not nil, reads what is in the elements: it can
+// finish when fn is called. It returns the number of elements. A document
+// that is not well-formed XML with that root holding only <package>
+// elements wraps errMalformed.
+func splitPackages(r io.Reader, root string, pkg *entryParser, fn func(at span, start xml.StartElement) error) (int, error) {
+	src := &countedReader{r: r}
+	dec := xml.NewDecoder(src)
 	depth, n := 0, 0
 	rooted := false
 	var start xml.StartElement
-	var pkgStart int64
+	// done is where the last thing dealt with ends: what was read after it
+	// is what the decoder may hold.
+	var pkgStart, done int64
 	malformed := func(format string, a ...any) error {
 		return fmt.Errorf("%w: "+root+": "+format, append([]any{errMalformed}, a...)...)
 	}
@@ -444,7 +464,7 @@ func splitPackages(r io.Reader, root string, fn func(raw []byte, start xml.Start
 		if err != nil {
 			return n, malformed("%w", err)
 		}
-		if len(rc.buf) > maxPackageBytes || depth >= 2 && dec.InputOffset()-pkgStart > int64(maxPackageBytes) {
+		if src.n-done > int64(maxPackageBytes) || depth >= 2 && dec.InputOffset()-pkgStart > int64(maxPackageBytes) {
 			return n, malformed("package element %d larger than %d bytes", n, maxPackageBytes)
 		}
 		switch t := tok.(type) {
@@ -456,18 +476,29 @@ func splitPackages(r io.Reader, root string, fn func(raw []byte, start xml.Start
 					return n, malformed("root is <%s>", t.Name.Local)
 				}
 				rooted = true
-				rc.take(dec.InputOffset())
+				done = dec.InputOffset()
 			case depth == 2 && t.Name.Local == "package":
-				rc.take(off)
-				pkgStart = off
+				done, pkgStart = off, off
 				start = t.Copy()
+				if pkg != nil {
+					pkg.begin()
+				}
 			case depth == 2:
 				return n, malformed("unexpected <%s>", t.Name.Local)
+			case pkg != nil:
+				pkg.start(t, depth)
+			}
+		case xml.CharData:
+			if pkg != nil {
+				pkg.text(t)
 			}
 		case xml.EndElement:
+			if pkg != nil {
+				pkg.end()
+			}
 			if depth == 2 {
-				raw := rc.take(dec.InputOffset())
-				if err := fn(raw, start); err != nil {
+				done = dec.InputOffset()
+				if err := fn(span{pkgStart, done}, start); err != nil {
 					return n, err
 				}
 				n++
@@ -503,14 +534,48 @@ func (d memberDoc) open() (io.ReadCloser, error) {
 
 // eachPackage calls splitPackages with d's decompressed bytes, up to
 // maxGroupDocBytes of them.
-func (d memberDoc) eachPackage(root string, fn func(raw []byte, start xml.StartElement) error) error {
+func (d memberDoc) eachPackage(root string, pkg *entryParser, fn func(at span, start xml.StartElement) error) error {
 	rd, err := d.open()
 	if err != nil {
 		return err
 	}
 	defer rd.Close()
-	_, err = splitPackages(io.LimitReader(rd, maxGroupDocBytes), root, fn)
+	_, err = splitPackages(io.LimitReader(rd, maxGroupDocBytes), root, pkg, fn)
 	return err
+}
+
+// eachSpan calls fn with the bytes of d at each of spans, which eachPackage
+// found in it, in order. They are valid until fn returns.
+func (d memberDoc) eachSpan(spans []span, fn func(i int, raw []byte) error) error {
+	if len(spans) == 0 {
+		return nil
+	}
+	rd, err := d.open()
+	if err != nil {
+		return err
+	}
+	defer rd.Close()
+	br := bufio.NewReaderSize(rd, 64<<10)
+	var raw []byte
+	at := int64(0)
+	for i, s := range spans {
+		for at < s.start {
+			n, err := br.Discard(int(min(s.start-at, 1<<30)))
+			if err != nil {
+				return err
+			}
+			at += int64(n)
+		}
+		raw = slices.Grow(raw[:0], int(s.end-s.start))[:s.end-s.start]
+		if _, err := io.ReadFull(br, raw); err != nil {
+			return err
+		}
+		at = s.end
+		if err := fn(i, raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // nevra identifies a package; its epoch is "0" when it has none.
@@ -526,24 +591,21 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 	if fail := h.fetchDocs(r, buf, members); fail != nil {
 		return nil, fail
 	}
-	// Pass 1: the entries of every member's primary.
+	// The entries of every member's primary, and where they are in it.
 	type item struct {
-		e    entry
-		keep bool
+		e  entry
+		at span
 	}
 	items := make([][]item, len(members))
 	hostedNames := map[string]bool{}
 	for mi, m := range members {
-		err := m.docs["primary"].eachPackage("metadata", func(raw []byte, _ xml.StartElement) error {
-			var e entry
-			wrapped := io.MultiReader(strings.NewReader("<metadata>"), bytes.NewReader(raw), strings.NewReader("</metadata>"))
-			if _, err := walkPrimary(wrapped, nil, nil, 0, func(_ int, got entry) { e = got }); err != nil {
-				return err
-			}
+		var pkg entryParser
+		err := m.docs["primary"].eachPackage("metadata", &pkg, func(at span, _ xml.StartElement) error {
+			e := pkg.finish()
 			if e.href != "" {
 				e.href = m.prefix + e.href
 			}
-			items[mi] = append(items[mi], item{e: e})
+			items[mi] = append(items[mi], item{e, at})
 			if m.hosted {
 				hostedNames[e.name] = true
 			}
@@ -563,7 +625,9 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 	served, seenHref := map[nevra]string{}, map[string]bool{}
 	keeper := map[string]int{} // pkgid → the member whose entry the group keeps
 	pool := map[string]string{}
-	kept := 0
+	// spans are the kept entries of each member's primary, and hrefs their
+	// paths in the group.
+	spans, hrefs := make([][]span, len(members)), make([][]string, len(members))
 	for mi, m := range members {
 		for i := range items[mi] {
 			e := items[mi][i].e
@@ -579,10 +643,10 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 				served[id], seenHref[e.href] = e.href, true
 				keeper[e.sum] = mi
 				pool[e.href] = m.Name
-				items[mi][i].keep = true
-				kept++
+				spans[mi], hrefs[mi] = append(spans[mi], items[mi][i].at), append(hrefs[mi], e.href)
 			}
 		}
+		items[mi] = nil
 	}
 
 	revision := int64(0)
@@ -598,45 +662,30 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 	md.raw(`<?xml version="1.0" encoding="UTF-8"?>` + "\n" + `<repomd xmlns="` + nsRepo + `" xmlns:rpm="` + nsRPM + `">` + "\n")
 	md.raw("  <revision>" + rev + "</revision>\n")
 	for _, t := range mergedTypes {
-		// Pass 2, for primary, writes the kept entries in the order
-		// pass 1 saw them; for filelists and other, the entries whose
-		// package the group keeps, once. Counting first gives the exact
-		// packages attribute.
-		var count int
-		write := func(emit func([]byte) error) error {
-			count = 0
+		// Of filelists and other the group keeps the entries whose package
+		// it keeps. They are chosen before any is written, which gives the
+		// exact packages attribute, and copied from where they were found:
+		// parsing a document takes far longer than decompressing it again.
+		if t.typ != "primary" {
 			for mi, m := range members {
+				spans[mi] = nil
 				d, ok := m.docs[t.typ]
 				if !ok {
 					continue
 				}
-				i := 0
-				err := d.eachPackage(t.root, func(raw []byte, start xml.StartElement) error {
-					defer func() { i++ }()
-					if t.typ == "primary" {
-						if i >= len(items[mi]) || !items[mi][i].keep {
-							return nil
-						}
-					} else if k, ok := keeper[pkgID(start)]; !ok || k != mi {
-						return nil
+				if err := d.eachPackage(t.root, nil, func(at span, start xml.StartElement) error {
+					if k, ok := keeper[pkgID(start)]; ok && k == mi {
+						spans[mi] = append(spans[mi], at)
 					}
-					count++
-					if t.typ == "primary" && m.prefix != "" {
-						var err error
-						if raw, err = relocate(raw, items[mi][i].e.href); err != nil {
-							return err
-						}
-					}
-					return emit(raw)
-				})
-				if err != nil {
-					return err
+					return nil
+				}); err != nil {
+					return nil, h.g.Failure(format.Member{}, http.StatusBadGateway, "a member served "+t.typ+" metadata this group cannot read: "+err.Error())
 				}
 			}
-			return nil
 		}
-		if err := write(func([]byte) error { return nil }); err != nil {
-			return nil, h.g.Failure(format.Member{}, http.StatusBadGateway, "a member served "+t.typ+" metadata this group cannot read: "+err.Error())
+		count := 0
+		for _, s := range spans {
+			count += len(s)
 		}
 		d := newDoc()
 		var x xmlWriter
@@ -645,13 +694,21 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 			x.raw(` xmlns:rpm="` + nsRPM + `"`)
 		}
 		x.raw(` packages="` + strconv.Itoa(count) + `">` + "\n")
-		err := write(func(raw []byte) error {
-			x.b = append(x.b, raw...)
-			x.b = append(x.b, '\n')
-			return d.flush(&x)
-		})
-		if err != nil {
-			return nil, h.internal(r, err)
+		for mi, m := range members {
+			err := m.docs[t.typ].eachSpan(spans[mi], func(i int, raw []byte) error {
+				if t.typ == "primary" && m.prefix != "" {
+					var err error
+					if raw, err = relocate(raw, hrefs[mi][i]); err != nil {
+						return err
+					}
+				}
+				x.b = append(x.b, raw...)
+				x.b = append(x.b, '\n')
+				return d.flush(&x)
+			})
+			if err != nil {
+				return nil, h.internal(r, err)
+			}
 		}
 		x.raw("</" + t.root + ">\n")
 		if err := d.flush(&x); err != nil {

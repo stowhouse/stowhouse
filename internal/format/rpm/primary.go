@@ -100,6 +100,7 @@ func (e *entry) normalizeEpoch() {
 type recorder struct {
 	r    io.Reader
 	keep bool
+	mem  []byte // what buf is in, reused from its start when it is full
 	buf  []byte
 	base int64 // input offset of buf[0]
 }
@@ -107,12 +108,19 @@ type recorder struct {
 func (rc *recorder) Read(p []byte) (int, error) {
 	n, err := rc.r.Read(p)
 	if rc.keep {
-		rc.buf = append(rc.buf, p[:n]...)
+		if len(rc.buf)+n > cap(rc.buf) {
+			// Everything taken is written by now.
+			rc.mem = append(append(rc.mem[:0], rc.buf...), p[:n]...)
+			rc.buf = rc.mem
+		} else {
+			rc.buf = append(rc.buf, p[:n]...)
+		}
 	}
 	return n, err
 }
 
-// take removes and returns the kept bytes before input offset off.
+// take removes and returns the kept bytes before input offset off. They are
+// valid until the next Read.
 func (rc *recorder) take(off int64) []byte {
 	if !rc.keep {
 		return nil
@@ -140,10 +148,8 @@ func walkPrimary(r io.Reader, out io.Writer, drop func(int) bool, kept int, visi
 	dec := xml.NewDecoder(rc)
 	depth, n := 0, 0
 	root := false
-	var e entry
+	var pkg entryParser
 	var pkgStart int64
-	var field *string
-	var text strings.Builder
 	malformed := func(format string, a ...any) error {
 		return fmt.Errorf("%w: primary: "+format, append([]any{errMalformed}, a...)...)
 	}
@@ -186,34 +192,20 @@ func walkPrimary(r io.Reader, out io.Writer, drop func(int) bool, kept int, visi
 				if err := write(rc.take(off)); err != nil {
 					return n, err
 				}
-				e = entry{size: -1}
+				pkg.begin()
 				pkgStart = off
 			case depth == 2:
 				return n, malformed("unexpected <%s> in <metadata>", t.Name.Local)
 			default:
-				field = e.start(t, depth)
-				text.Reset()
+				pkg.start(t, depth)
 			}
 		case xml.CharData:
-			if field != nil && text.Len() <= maxFieldBytes {
-				text.Write(t)
-			}
+			pkg.text(t)
 		case xml.EndElement:
-			if field != nil {
-				if text.Len() <= maxFieldBytes {
-					*field = strings.TrimSpace(text.String())
-				}
-				field = nil
-			}
+			pkg.end()
 			if depth == 2 {
-				if e.sumType == "sha256" {
-					e.digest = decodeDigest(e.sum)
-				} else {
-					e.sha1, _ = sha1Hex(e.sumType, e.sum)
-				}
-				e.normalizeEpoch()
 				if visit != nil {
-					visit(n, e)
+					visit(n, pkg.finish())
 				}
 				b := rc.take(dec.InputOffset())
 				if drop == nil || !drop(n) {
@@ -230,6 +222,47 @@ func walkPrimary(r io.Reader, out io.Writer, drop func(int) bool, kept int, visi
 		return n, malformed("incomplete document")
 	}
 	return n, write(rc.buf)
+}
+
+// entryParser reads the entry of one <package> element of primary metadata
+// from its tokens: begin at its start tag, start, text and end for what is
+// in it, finish at its end tag. Its fields are what the tokens so far say.
+type entryParser struct {
+	e     entry
+	field *string // what the text being read is for, nil for nothing
+	buf   strings.Builder
+}
+
+func (p *entryParser) begin() { p.e, p.field = entry{size: -1}, nil }
+
+func (p *entryParser) start(t xml.StartElement, depth int) {
+	p.field = p.e.start(t, depth)
+	p.buf.Reset()
+}
+
+func (p *entryParser) text(t xml.CharData) {
+	if p.field != nil && p.buf.Len() <= maxFieldBytes {
+		p.buf.Write(t)
+	}
+}
+
+func (p *entryParser) end() {
+	if p.field != nil {
+		if p.buf.Len() <= maxFieldBytes {
+			*p.field = strings.TrimSpace(p.buf.String())
+		}
+		p.field = nil
+	}
+}
+
+func (p *entryParser) finish() entry {
+	if p.e.sumType == "sha256" {
+		p.e.digest = decodeDigest(p.e.sum)
+	} else {
+		p.e.sha1, _ = sha1Hex(p.e.sumType, p.e.sum)
+	}
+	p.e.normalizeEpoch()
+	return p.e
 }
 
 // start handles a start tag at depth inside a <package> element: it
