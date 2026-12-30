@@ -38,6 +38,10 @@ const (
 	maxStandIns    = 256
 	maxAllStandIns = 500_000
 
+	// maxDeflateRatio is the most a byte of a deflate stream stands for: two
+	// bits for each 258 bytes.
+	maxDeflateRatio = 258 * 4
+
 	// maxSignatureText and maxSignatures bound the first gzip member of an
 	// index or package, which has the signatures.
 	maxSignatureText = 1 << 20
@@ -257,6 +261,9 @@ func readContent(content []byte, arch string) (*index, error) {
 				return bad("larger than %d bytes", maxIndexText)
 			}
 			var b strings.Builder
+			// No larger than what is there can decompress to, whatever the
+			// header says.
+			b.Grow(int(min(h.Size, int64(len(content))*maxDeflateRatio)))
 			if _, err := io.Copy(&b, tr); err != nil && lr.N > 0 { //nolint:gosec // lr bounds it.
 				return bad("%w", err)
 			}
@@ -284,6 +291,7 @@ func readContent(content []byte, arch string) (*index, error) {
 // index for fails it here too.
 func (x *index) parse(text, arch string) error {
 	x.byName = map[string][]int32{}
+	x.records = make([]record, 0, min(strings.Count(text, "\n\n")+1, maxRecords))
 	listed := map[[2]string]bool{}
 	standIns := 0
 	for n := 0; text != ""; {
