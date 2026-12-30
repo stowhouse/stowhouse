@@ -43,7 +43,7 @@ stacks that most pulls go through:
   pulls use, driven as a library with no daemon. It is
   `test/containerd`, a module of its own like `test/conformance`, so
   containerd's dependencies stay out of `go.mod` (ADR 0006). It pins
-  containerd v2.4.2 and the e2e test builds it with `CGO_ENABLED=0`.
+  containerd v2.4.3 and the e2e test builds it with `CGO_ENABLED=0`.
 - containers/image (podman, skopeo, CRI-O), through skopeo pinned in the
   Makefile (`SKOPEO_VERSION`, `make tools-oci`; module path
   `go.podman.io/skopeo`). skopeo builds without cgo only with the
