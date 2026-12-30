@@ -2,12 +2,12 @@ package osv
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"path"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -79,6 +79,7 @@ func parseEntry(data []byte, ecosystem string) ([]meta.MaliciousRecord, int, err
 	var out []meta.MaliciousRecord
 	dropped := 0
 	index := map[string]int{}
+	seen := map[string]map[string]bool{}
 	for _, a := range e.Affected {
 		if a.Package.Ecosystem != ecosystem {
 			continue
@@ -92,6 +93,7 @@ func parseEntry(data []byte, ecosystem string) ([]meta.MaliciousRecord, int, err
 		if !ok {
 			i = len(out)
 			index[name] = i
+			seen[name] = map[string]bool{}
 			out = append(out, meta.MaliciousRecord{
 				Ecosystem: ecosystem,
 				Name:      name,
@@ -102,7 +104,8 @@ func parseEntry(data []byte, ecosystem string) ([]meta.MaliciousRecord, int, err
 		}
 		r := &out[i]
 		for _, v := range a.Versions {
-			if !containsString(r.Versions, v) {
+			if !seen[name][v] {
+				seen[name][v] = true
 				r.Versions = append(r.Versions, v)
 			}
 		}
@@ -112,10 +115,6 @@ func parseEntry(data []byte, ecosystem string) ([]meta.MaliciousRecord, int, err
 }
 
 const maxSummary = 1024
-
-func containsString(list []string, s string) bool {
-	return slices.Contains(list, s)
-}
 
 func affectedStorable(name string, versions []string, ranges []meta.Range) bool {
 	if !storable(name) {
@@ -230,6 +229,8 @@ func readArchive(r io.ReaderAt, size int64, ecosystem string, maxEntry int64, vu
 
 	var out records[meta.MaliciousRecord]
 	var vulns records[meta.VulnerabilityRecord]
+	// One buffer serves every entry: decoding copies what it keeps.
+	var buf bytes.Buffer
 	for _, f := range zr.File {
 		base := path.Base(f.Name)
 		malicious := strings.HasPrefix(base, MaliciousPrefix)
@@ -239,7 +240,7 @@ func readArchive(r io.ReaderAt, size int64, ecosystem string, maxEntry int64, vu
 		if malicious {
 			st.Malicious++
 		}
-		data, err := readEntry(f, maxEntry)
+		data, err := readEntry(&buf, f, maxEntry)
 		if err != nil {
 			st.Skipped++
 			continue
@@ -295,7 +296,9 @@ func (r *records[T]) put(name, id string, rec T) {
 	r.list = append(r.list, rec)
 }
 
-func readEntry(f *zip.File, maxEntry int64) ([]byte, error) {
+// readEntry reads f into buf and returns its content, valid until buf is
+// used again.
+func readEntry(buf *bytes.Buffer, f *zip.File, maxEntry int64) ([]byte, error) {
 	if f.UncompressedSize64 > uint64(maxEntry) { //nolint:gosec // readArchive makes maxEntry positive.
 		return nil, fmt.Errorf("osv: %s declares %d bytes, limit %d", f.Name, f.UncompressedSize64, maxEntry)
 	}
@@ -304,12 +307,12 @@ func readEntry(f *zip.File, maxEntry int64) ([]byte, error) {
 		return nil, fmt.Errorf("osv: open %s: %w", f.Name, err)
 	}
 	defer rc.Close()
-	data, err := io.ReadAll(io.LimitReader(rc, maxEntry+1))
-	if err != nil {
+	buf.Reset()
+	if _, err := buf.ReadFrom(io.LimitReader(rc, maxEntry+1)); err != nil {
 		return nil, fmt.Errorf("osv: read %s: %w", f.Name, err)
 	}
-	if int64(len(data)) > maxEntry {
+	if int64(buf.Len()) > maxEntry {
 		return nil, fmt.Errorf("osv: %s is larger than %d bytes", f.Name, maxEntry)
 	}
-	return data, nil
+	return buf.Bytes(), nil
 }
