@@ -194,8 +194,8 @@ func (h *Handler) restore(kind string) func(w http.ResponseWriter, r *http.Reque
 			http.Redirect(w, r, objectPath(kind, restored)+"?done=restored", http.StatusSeeOther)
 			return
 		}
-		prob := api.Status(err)
-		if prob.Status == http.StatusInternalServerError || prob.Status == http.StatusForbidden || prob.Status == http.StatusNotFound {
+		status := api.Status(err).Status
+		if notAboutRequest(status) {
 			h.fail(w, r, id, err)
 			return
 		}
@@ -205,18 +205,9 @@ func (h *Handler) restore(kind string) func(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		p := v.Page.(changePage)
-		switch {
-		case errors.Is(err, api.ErrStale) || errors.Is(err, api.ErrPreconditionRequired):
-			p.Conflict = true
-		case len(api.FieldErrors(err)) > 0:
-			for _, fe := range api.FieldErrors(err) {
-				p.Errors = append(p.Errors, fe.Path+": "+fe.Msg)
-			}
-		default:
-			p.Errors = []string{prob.Message}
-		}
+		p.Conflict, p.Errors = refusedWrite(err)
 		v.Page = p
-		h.render(w, r, prob.Status, "change.html", v)
+		h.render(w, r, status, "change.html", v)
 	}
 }
 

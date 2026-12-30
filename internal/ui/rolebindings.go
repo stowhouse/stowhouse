@@ -420,33 +420,11 @@ func (h *Handler) createRoleBinding(w http.ResponseWriter, r *http.Request, id s
 			h.fail(w, r, id, err)
 			return
 		}
-		errs, general := roleBindingFormErrors(err)
+		errs, general := accessFormErrors(err, roleBindingFields)
 		h.renderRoleBindingForm(w, r, id, p.Status, f, errs, general)
 		return
 	}
 	http.Redirect(w, r, roleBindingPath(b.ID)+"?done=created", http.StatusSeeOther)
-}
-
-// roleBindingFormErrors spreads a refused write over the form.
-func roleBindingFormErrors(err error) (fields map[string]string, general []string) {
-	fields = map[string]string{}
-	fes := api.FieldErrors(err)
-	if len(fes) == 0 {
-		return fields, []string{api.Status(err).Message}
-	}
-	for _, fe := range fes {
-		// A pattern's error is at "paths[1]": shown at the field.
-		field, _, _ := strings.Cut(fe.Path, "[")
-		switch {
-		case !slices.Contains(roleBindingFields, field):
-			general = append(general, fe.Path+": "+fe.Msg)
-		case fields[field] != "":
-			fields[field] += "; " + fe.Msg
-		default:
-			fields[field] = fe.Msg
-		}
-	}
-	return fields, general
 }
 
 // roleBindingPath returns the path of a binding's page.

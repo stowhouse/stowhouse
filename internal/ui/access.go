@@ -165,23 +165,13 @@ func (h *Handler) newRoleForm(w http.ResponseWriter, r *http.Request, id session
 
 // accessFormErrors spreads a refused write over a form with the fields named.
 func accessFormErrors(err error, known []string) (fields map[string]string, general []string) {
-	fields = map[string]string{}
-	fes := api.FieldErrors(err)
-	if len(fes) == 0 {
-		return fields, []string{api.Status(err).Message}
-	}
-	for _, fe := range fes {
-		field, _, _ := strings.Cut(fe.Path, "[")
-		switch {
-		case !slices.Contains(known, field):
-			general = append(general, fe.Path+": "+fe.Msg)
-		case fields[field] != "":
-			fields[field] += "; " + fe.Msg
-		default:
-			fields[field] = fe.Msg
+	return spreadErrors(err, func(path string) string {
+		// A list entry's error is at "paths[1]": shown at the field.
+		if field, _, _ := strings.Cut(path, "["); slices.Contains(known, field) {
+			return field
 		}
-	}
-	return fields, general
+		return ""
+	})
 }
 
 // refusedForm reports whether err is one a form shows beside its fields,

@@ -324,21 +324,13 @@ func (h *Handler) updateFederation(w http.ResponseWriter, r *http.Request, id se
 // federationEditFailed shows the editor again after a refused write, with
 // the text as submitted, as jsonFailed does for a remote.
 func (h *Handler) federationEditFailed(w http.ResponseWriter, r *http.Request, id session.Identity, p federationEditPage, err error) {
-	prob := api.Status(err)
-	if slices.Contains([]int{http.StatusInternalServerError, http.StatusForbidden, http.StatusNotFound}, prob.Status) {
+	status := api.Status(err).Status
+	if notAboutRequest(status) {
 		h.fedFail(w, r, id, err)
 		return
 	}
-	if errors.Is(err, api.ErrStale) || errors.Is(err, api.ErrPreconditionRequired) {
-		p.Conflict = true
-	} else if fes := api.FieldErrors(err); len(fes) > 0 {
-		for _, fe := range fes {
-			p.Errors = append(p.Errors, fe.Path+": "+fe.Msg)
-		}
-	} else {
-		p.Errors = []string{prob.Message}
-	}
-	h.render(w, r, prob.Status, "federationedit.html", federationEditView(id, p))
+	p.Conflict, p.Errors = refusedWrite(err)
+	h.render(w, r, status, "federationedit.html", federationEditView(id, p))
 }
 
 type federationDeletePage struct {

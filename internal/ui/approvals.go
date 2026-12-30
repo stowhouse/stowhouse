@@ -309,7 +309,7 @@ func (h *Handler) saveApproval(w http.ResponseWriter, r *http.Request, id sessio
 	}
 	if err != nil {
 		p := api.Status(err)
-		if p.Status == http.StatusInternalServerError || p.Status == http.StatusForbidden || p.Status == http.StatusNotFound {
+		if notAboutRequest(p.Status) {
 			h.fail(w, r, id, err)
 			return
 		}

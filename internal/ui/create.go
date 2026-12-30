@@ -308,7 +308,7 @@ func (h *Handler) createTyped(typ string) func(w http.ResponseWriter, r *http.Re
 				return
 			}
 			p := api.Status(err)
-			if p.Status == http.StatusInternalServerError || p.Status == http.StatusForbidden || p.Status == http.StatusNotFound {
+			if notAboutRequest(p.Status) {
 				h.fail(w, r, id, err)
 				return
 			}
@@ -327,21 +327,5 @@ func (h *Handler) createTyped(typ string) func(w http.ResponseWriter, r *http.Re
 // createErrors spreads a refused create over the form, as formErrors does
 // for the remote form.
 func createErrors(err error) (fields map[string]string, general []string) {
-	fields = map[string]string{}
-	fes := api.FieldErrors(err)
-	if len(fes) == 0 {
-		return fields, []string{api.Status(err).Message}
-	}
-	for _, fe := range fes {
-		k := createFieldKey(fe.Path)
-		switch {
-		case k == "":
-			general = append(general, fe.Path+": "+fe.Msg)
-		case fields[k] != "":
-			fields[k] += "; " + fe.Msg
-		default:
-			fields[k] = fe.Msg
-		}
-	}
-	return fields, general
+	return spreadErrors(err, createFieldKey)
 }

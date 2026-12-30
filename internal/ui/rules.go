@@ -161,7 +161,7 @@ func (h *Handler) createRule(w http.ResponseWriter, r *http.Request, id session.
 // formFailed does the remote form.
 func (h *Handler) ruleFormFailed(w http.ResponseWriter, r *http.Request, id session.Identity, edit bool, rule admin.Rule, f ruleForm, err error) {
 	p := api.Status(err)
-	if p.Status == http.StatusInternalServerError || p.Status == http.StatusForbidden || p.Status == http.StatusNotFound {
+	if notAboutRequest(p.Status) {
 		h.fail(w, r, id, err)
 		return
 	}
