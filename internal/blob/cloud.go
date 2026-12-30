@@ -248,7 +248,7 @@ func newCloudStore(name, endpoint string, o CloudOptions, tokenName string, src 
 		c.CheckRedirect = noRedirect
 		s.client, s.slow = &c, &c
 	} else {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr := newTransport()
 		slow := tr.Clone()
 		tr.ResponseHeaderTimeout = headerTimeout
 		slow.ResponseHeaderTimeout = slowRequestFactor * headerTimeout
@@ -259,6 +259,18 @@ func newCloudStore(name, endpoint string, o CloudOptions, tokenName string, src 
 		return nil, err
 	}
 	return s, nil
+}
+
+// idleConnsPerHost is how many idle connections a store keeps to its
+// service, which is one host. net/http's default of 2 makes concurrent
+// requests open, and then discard, a TLS connection each.
+const idleConnsPerHost = 64
+
+// newTransport returns the transport of a store's requests.
+func newTransport() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.MaxIdleConnsPerHost = idleConnsPerHost
+	return tr
 }
 
 func (s *cloudStore) spoolPrefix() string { return "stowhouse-" + s.name + "-" }
