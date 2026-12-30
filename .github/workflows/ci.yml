@@ -507,8 +507,8 @@ jobs:
       - run: make test-fips
       - run: make vuln
       # The Windows build of the client commands (ADR 0155): a compile check
-      # for both architectures, and go vet on the client's packages. No job
-      # runs the binary on Windows.
+      # for both architectures, and go vet on every package, tests included.
+      # No job runs the binary on Windows.
       - run: make windows-check
       - run: make release-check
       - name: make release-snapshot (every platform and package)
