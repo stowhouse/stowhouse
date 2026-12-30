@@ -99,12 +99,13 @@ func (h *Handler) loadIndex(ctx context.Context, crate string) (*upstream.Docume
 // publishTimes is the policy.Provider for the versions of one index file:
 // each version's pubtime, or zero.
 func publishTimes(x *index) policy.Provider {
+	// Not x.find: policy asks for every version.
+	published := make(map[string]time.Time, len(x.entries))
+	for _, e := range x.entries {
+		published[e.vers] = e.published
+	}
 	return policy.ProviderFunc(func(_ context.Context, c coord.Coordinates) (policy.VersionInfo, error) {
-		var t time.Time
-		if e := x.find(c.Version); e != nil {
-			t = e.published
-		}
-		return policy.VersionInfo{Coordinates: c, Published: t}, nil
+		return policy.VersionInfo{Coordinates: c, Published: published[c.Version]}, nil
 	})
 }
 

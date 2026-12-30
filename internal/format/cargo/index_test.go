@@ -26,6 +26,8 @@ func TestParseLine(t *testing.T) {
 		{"keys are exact", `{"name":"a","vers":"1.0.0","VERS":"9.9.9","Name":"b"}`, lineFields{name: "a", vers: "1.0.0"}, true},
 		{"repeated key", `{"name":"a","vers":"1.0.0","vers":"2.0.0"}`, lineFields{}, false},
 		{"repeated escaped key", `{"vers":"1.0.0","vers":"2.0.0"}`, lineFields{}, false},
+		{"other key repeated", `{"x":1,"x":2,"name":"a","deps":[{"y":1,"y":2}]}`, lineFields{name: "a"}, true},
+		{"not UTF-8", "{\"name\":\"a\",\"x\xff\":\"\xff\"}", lineFields{name: "a"}, true},
 		{"array", `["name"]`, lineFields{}, false},
 		{"trailing data", `{"name":"a"}{"name":"b"}`, lineFields{}, false},
 		{"truncated", `{"name":"a"`, lineFields{}, false},
