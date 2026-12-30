@@ -467,7 +467,7 @@ func queryLimit(w http.ResponseWriter, q url.Values, upper int) (int, bool) {
 		writeError(w, Problem{Status: http.StatusBadRequest, Message: fmt.Sprintf("limit must be 1 to %d", upper), Field: "limit"})
 		return 0, false
 	}
-	return int(n), true
+	return clampInt(n, upper), true
 }
 
 // clampInt returns n as an int, clamped to [0, upper].
