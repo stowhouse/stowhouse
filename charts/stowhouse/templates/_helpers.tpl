@@ -457,6 +457,82 @@ true
 {{- end -}}
 
 {{/*
+stowhouse.requireNewer: a list of the root context, the last release that does
+not know a setting, and the setting ("" for none). It fails the render when the
+image is that release or an older one, which would not start with the setting.
+The chart knows the image's version only from a release tag.
+*/}}
+{{- define "stowhouse.requireNewer" -}}
+{{- $root := index . 0 -}}
+{{- $last := index . 1 -}}
+{{- $setting := index . 2 -}}
+{{- $image := $root.Values.image -}}
+{{- $tag := include "stowhouse.imageTag" $root -}}
+{{- if and $setting (ne ($image.configSchema | default "") "current") (not (and $image.digest (not $image.tag))) (regexMatch "^v?[0-9]+[.][0-9]+[.][0-9]+$" $tag) -}}
+{{- if semverCompare (printf "<= %s" $last) $tag -}}
+{{- fail (printf "config.%s needs a Stowhouse image newer than %s: set image.tag or image.digest to one, or image.configSchema=current for a tag that is not a release version" $setting $last) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+stowhouse.settingAfter012: a setting of the configuration that 0.12.1 does not
+know and 0.13.0 does, or nothing. A key added since 0.13.0 needs a list of its
+own, not a place in this one.
+*/}}
+{{- define "stowhouse.settingAfter012" -}}
+{{- $cfg := . -}}
+{{- $found := list -}}
+{{- range list "trash" "oci" "query" "projects" "notifications" "inspect" "scim" -}}
+{{- if hasKey $cfg . -}}
+{{- $found = append $found . -}}
+{{- end -}}
+{{- end -}}
+{{- range list "server.tls.client_auth" "auth.client_certificates" "ui.saml_providers" "ui.certificate_sign_in" "ui.local_users.mfa.security_keys" "replication.notify" "webhooks.runtime" "audit.chain" -}}
+{{- $at := $cfg -}}
+{{- range splitList "." . -}}
+{{- $at = kindIs "map" $at | ternary $at dict -}}
+{{- $at = get $at . -}}
+{{- end -}}
+{{- if $at -}}
+{{- $found = append $found . -}}
+{{- end -}}
+{{- end -}}
+{{- range (dig "signing_keys" list $cfg) | default list -}}
+{{- if and (kindIs "map" .) (hasKey . "vault") -}}
+{{- $found = append $found "signing_keys[].vault" -}}
+{{- end -}}
+{{- end -}}
+{{- range (dig "webhooks" "endpoints" list $cfg) | default list -}}
+{{- if hasKey . "body_template" -}}
+{{- $found = append $found "webhooks.endpoints[].body_template" -}}
+{{- end -}}
+{{- range .events | default list -}}
+{{- /* The events 0.12.1 has. */ -}}
+{{- if not (has . (list "package.published" "package.deleted" "package.promoted" "release.promoted" "package.refused" "finding.detected")) -}}
+{{- $found = append $found (printf "webhooks.endpoints[].events with %s" .) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- range (dig "repositories" list $cfg) | default list -}}
+{{- if kindIs "map" . -}}
+{{- if has (toString .format) (list "huggingface" "gitlfs" "pub" "swift" "ansible" "hex" "cran") -}}
+{{- $found = append $found (printf "repositories[].format %s" .format) -}}
+{{- end -}}
+{{- if hasKey . "trash" -}}
+{{- $found = append $found "repositories[].trash" -}}
+{{- end -}}
+{{- if kindIs "map" .replication -}}
+{{- if or (hasKey .replication "notify_secret_env") (hasKey .replication "notify_secret_file") -}}
+{{- $found = append $found "repositories[].replication.notify_secret_env" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- first $found | default "" -}}
+{{- end -}}
+
+{{/*
 stowhouse.validate fails the render on combinations that would deploy a
 broken or unsafe release. It renders nothing.
 */}}
@@ -536,18 +612,6 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- $notifySecret := false -}}
-{{- range $cfg.repositories -}}
-{{- if and (kindIs "map" .) (kindIs "map" .replication) (or (hasKey .replication "notify_secret_env") (hasKey .replication "notify_secret_file")) -}}
-{{- $notifySecret = true -}}
-{{- end -}}
-{{- end -}}
-{{- $repositoryTrash := false -}}
-{{- range $cfg.repositories -}}
-{{- if and (kindIs "map" .) (hasKey . "trash") -}}
-{{- $repositoryTrash = true -}}
-{{- end -}}
-{{- end -}}
 {{- if $new -}}
 {{- $new = printf "storage.%s" $new -}}
 {{- else if include "stowhouse.tls" . -}}
@@ -562,8 +626,6 @@ broken or unsafe release. It renders nothing.
 {{- $new = "ui.banner" -}}
 {{- else if dig "ui" "proxy_sign_in" "" $cfg -}}
 {{- $new = "ui.proxy_sign_in" -}}
-{{- else if dig "ui" "saml_providers" "" $cfg -}}
-{{- $new = "ui.saml_providers" -}}
 {{- else if dig "ui" "local_users" "mfa" "" $cfg -}}
 {{- $new = "ui.local_users.mfa" -}}
 {{- else if dig "ui" "local_users" "password_max_age" "" $cfg -}}
@@ -572,32 +634,12 @@ broken or unsafe release. It renders nothing.
 {{- $new = "replication.config" -}}
 {{- else if dig "replication" "serve_config" "" $cfg -}}
 {{- $new = "replication.serve_config" -}}
-{{- else if dig "replication" "notify" "" $cfg -}}
-{{- $new = "replication.notify" -}}
-{{- else if $notifySecret -}}
-{{- $new = "repositories[].replication.notify_secret_env" -}}
 {{- else if $retentionVersions -}}
 {{- $new = "repositories[].retention.versions" -}}
-{{- else if hasKey $cfg "trash" -}}
-{{- $new = "trash" -}}
-{{- else if $repositoryTrash -}}
-{{- $new = "repositories[].trash" -}}
-{{- else if hasKey $cfg "oci" -}}
-{{- $new = "oci" -}}
-{{- else if hasKey $cfg "query" -}}
-{{- $new = "query" -}}
-{{- else if hasKey $cfg "projects" -}}
-{{- $new = "projects" -}}
 {{- else if dig "releases" "signing_key_envs" "" $cfg -}}
 {{- $new = "releases.signing_key_envs" -}}
 {{- else if dig "profiles" "" $cfg -}}
 {{- $new = "profiles" -}}
-{{- else if hasKey $cfg "notifications" -}}
-{{- $new = "notifications" -}}
-{{- else if dig "webhooks" "runtime" "" $cfg -}}
-{{- $new = "webhooks.runtime" -}}
-{{- else if dig "audit" "chain" "" $cfg -}}
-{{- $new = "audit.chain" -}}
 {{- else -}}
 {{- range $kind := list "tokens" "federation" -}}
 {{- range (dig "auth" $kind list $cfg) | default list -}}
@@ -606,37 +648,19 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- range (dig "signing_keys" list $cfg) | default list -}}
-{{- if and (kindIs "map" .) (hasKey . "vault") -}}
-{{- $new = "signing_keys[].vault" -}}
-{{- end -}}
-{{- end -}}
 {{- range (dig "webhooks" "endpoints" list $cfg) -}}
 {{- if has "release.promoted" (.events | default list) -}}
 {{- $new = "webhooks.endpoints[].events with release.promoted" -}}
-{{- end -}}
-{{- if hasKey . "body_template" -}}
-{{- $new = "webhooks.endpoints[].body_template" -}}
 {{- end -}}
 {{- end -}}
 {{- range (dig "repositories" list $cfg) -}}
 {{- if dig "oci" "index_upstream_sboms" "" . -}}
 {{- $new = "repositories[].oci.index_upstream_sboms" -}}
 {{- end -}}
-{{- if and (kindIs "map" .) (has (toString .format) (list "huggingface" "gitlfs")) -}}
-{{- $new = printf "repositories[].format %s" .format -}}
 {{- end -}}
 {{- end -}}
-{{- end -}}
-{{- if $new -}}
-{{- /* The chart knows the image's version only from a release tag. */ -}}
-{{- $tag := include "stowhouse.imageTag" . -}}
-{{- if and (ne (.Values.image.configSchema | default "") "current") (not (and .Values.image.digest (not .Values.image.tag))) (regexMatch "^v?[0-9]+[.][0-9]+[.][0-9]+$" $tag) -}}
-{{- if semverCompare "<= 0.11.0" $tag -}}
-{{- fail (printf "config.%s needs a Stowhouse image newer than 0.11.0: set image.tag or image.digest to one, or image.configSchema=current for a tag that is not a release version" $new) -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
+{{- include "stowhouse.requireNewer" (list . "0.12.1" (include "stowhouse.settingAfter012" $cfg)) -}}
+{{- include "stowhouse.requireNewer" (list . "0.11.0" $new) -}}
 {{- if eq (toString (include "stowhouse.blobBlock" (list . "gcs") | fromJson | dig "credentials" "")) "service-account-key" -}}
 {{- $kf := include "stowhouse.gcsKeyFile" . -}}
 {{- if not (hasPrefix "/" $kf) -}}

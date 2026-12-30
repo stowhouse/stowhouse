@@ -161,9 +161,15 @@ The chart refuses to render (with a message naming the fix) when:
   `mfa.key_envs` come from a Secret of yours, through `extraEnv`;
 - `replication.config` or `replication.serve_config` is set with a release tag
   of the image up to 0.11.0, which does not know the key;
-- `replication.notify`, or `notify_secret_env` or `notify_secret_file` of a
-  repository's `replication` block, is set with a release tag of the image up to
-  0.11.0, which does not know the key;
+- a setting that came with 0.13.0 is set with a release tag of the image up to
+  0.12.1, which does not start with it: `trash`, `oci`, `query`, `projects`,
+  `notifications`, `inspect`, `scim`, `server.tls.client_auth`,
+  `auth.client_certificates`, `ui.saml_providers`, `ui.certificate_sign_in`,
+  `ui.local_users.mfa.security_keys`, `replication.notify`, `webhooks.runtime`,
+  `audit.chain`, `vault` of a signing key, `body_template` or an event newer
+  than 0.12.1 of a webhook, and of a repository `trash`, `notify_secret_env` or
+  `notify_secret_file` in `replication`, or the format `huggingface`, `gitlfs`,
+  `pub`, `swift`, `ansible`, `hex` or `cran`;
 - `releases.signing_key_envs` or the webhook event `release.promoted` is set with
   a release tag of the image up to 0.11.0, which does not know them;
 - `server.rate_limits`, `auth.agent_runs`, or `allowed_cidrs` of a token or a federation rule, is set with
@@ -766,7 +772,7 @@ config:
   address needs a rule in `networkPolicy.egress.extra`, and the chart refuses
   a provider that only has `idp_metadata_url` when no egress rule could
   reach it.
-- It needs an image newer than 0.11.0; the chart refuses an older release
+- It needs an image newer than 0.12.1; the chart refuses an older release
   tag.
 ## Metrics
 
