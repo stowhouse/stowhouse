@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/decompress"
@@ -52,6 +53,8 @@ type walker struct {
 	// present receives the path of every regular file of an image layer,
 	// which replaces the file of that path below. Nil outside an image.
 	present func(p string)
+	// head is file's buffer: an image has tens of thousands of files.
+	head []byte
 }
 
 func (w *walker) skip(format string, args ...any) {
@@ -427,7 +430,8 @@ func (w *walker) file(p, top string, r io.Reader, size int64) error {
 	if size >= 0 {
 		n = min(n, max(size, 512))
 	}
-	head := make([]byte, n)
+	head := slices.Grow(w.head[:0], int(n))[:n]
+	w.head = head
 	got, more := 0, true
 	for got < len(head) {
 		m, err := r.Read(head[got:])
