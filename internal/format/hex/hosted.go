@@ -2,6 +2,7 @@ package hex
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -29,6 +30,7 @@ import (
 
 const (
 	namesPage = 1000
+	filesPage = 1000
 	// listingTTL is how long an unchanged revision alone vouches for what
 	// the repository lists: a replica that missed a change reads it then.
 	listingTTL = 30 * time.Second
@@ -273,9 +275,15 @@ func (h *HostedHandler) servePackage(w http.ResponseWriter, r *http.Request, nam
 		}
 	}
 	releases := make([][]byte, 0, len(kept))
+	files := h.files(ctx, name)
 	for _, s := range kept {
 		inner, errInner := hex.DecodeString(s.meta.Inner)
-		file, errFile := h.deps.Hosted.GetHostedFile(ctx, h.repo, tarballsDir+tarballName(name, s.version))
+		path := tarballsDir + tarballName(name, s.version)
+		file, listed := files[path]
+		var errFile error
+		if !listed {
+			file, errFile = h.deps.Hosted.GetHostedFile(ctx, h.repo, path)
+		}
 		if errInner != nil || len(inner) != 32 || errFile != nil {
 			continue // Deleted since, or stored by something else.
 		}
@@ -306,6 +314,27 @@ func (h *HostedHandler) servePackage(w http.ResponseWriter, r *http.Request, nam
 		format.SetDryRunCount(w.Header(), v.would)
 	}
 	v.res.serve(w, r)
+}
+
+// files returns the stored files of name by path, read in one query and not
+// one for each release. It is only a shortcut: a file that is not in it,
+// also because the query failed, is to be asked for on its own.
+func (h *HostedHandler) files(ctx context.Context, name string) map[string]meta.HostedFile {
+	out := map[string]meta.HostedFile{}
+	filter := meta.HostedFileFilter{Repo: h.repo, Name: name, Limit: filesPage}
+	for {
+		page, err := h.deps.Hosted.ListHostedFiles(ctx, filter)
+		if err != nil {
+			return out
+		}
+		for _, f := range page {
+			out[f.Path] = f
+		}
+		if len(page) < filesPage {
+			return out
+		}
+		filter.After = page[len(page)-1].Path
+	}
 }
 
 // list returns what the repository lists. The caller holds h.mu.
