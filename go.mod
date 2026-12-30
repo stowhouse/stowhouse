@@ -8,7 +8,7 @@ require (
 	github.com/cyberphone/json-canonicalization v0.0.0-20241213102144-19d51d7fe467
 	github.com/digitorus/timestamp v0.0.0-20231217203849-220c5c2851b7
 	github.com/fxamacker/cbor/v2 v2.10.0
-	github.com/go-openapi/runtime v0.33.6
+	github.com/go-openapi/runtime v0.34.1
 	github.com/google/certificate-transparency-go v1.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/klauspost/compress v1.21.0
@@ -48,24 +48,26 @@ require (
 	github.com/go-ldap/ldap/v3 v3.4.10 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/go-openapi/analysis v1.0.2 // indirect
+	github.com/go-openapi/analysis v1.0.4 // indirect
+	github.com/go-openapi/core/json v0.0.5 // indirect
 	github.com/go-openapi/errors v0.22.9 // indirect
-	github.com/go-openapi/jsonpointer v1.0.3 // indirect
-	github.com/go-openapi/jsonreference v1.0.3 // indirect
-	github.com/go-openapi/loads v0.25.4 // indirect
-	github.com/go-openapi/runtime/server-middleware v0.33.5 // indirect
-	github.com/go-openapi/spec v1.0.2 // indirect
-	github.com/go-openapi/strfmt v0.27.5 // indirect
-	github.com/go-openapi/swag/conv v0.29.3 // indirect
-	github.com/go-openapi/swag/fileutils v0.29.3 // indirect
-	github.com/go-openapi/swag/jsonutils v0.29.3 // indirect
-	github.com/go-openapi/swag/loading v0.29.2 // indirect
-	github.com/go-openapi/swag/mangling v0.29.2 // indirect
-	github.com/go-openapi/swag/pools v0.29.3 // indirect
-	github.com/go-openapi/swag/stringutils v0.29.3 // indirect
-	github.com/go-openapi/swag/typeutils v0.29.3 // indirect
-	github.com/go-openapi/swag/yamlutils v0.29.2 // indirect
-	github.com/go-openapi/validate v1.0.3 // indirect
+	github.com/go-openapi/go-yaml v0.0.6 // indirect
+	github.com/go-openapi/jsonpointer v1.0.4 // indirect
+	github.com/go-openapi/jsonreference v1.0.4 // indirect
+	github.com/go-openapi/loads v0.26.1 // indirect
+	github.com/go-openapi/runtime/server-middleware v0.34.1 // indirect
+	github.com/go-openapi/spec v1.0.4 // indirect
+	github.com/go-openapi/strfmt v0.28.1 // indirect
+	github.com/go-openapi/swag/conv v0.30.1 // indirect
+	github.com/go-openapi/swag/fileutils v0.30.1 // indirect
+	github.com/go-openapi/swag/jsonutils v0.30.1 // indirect
+	github.com/go-openapi/swag/loading v0.30.1 // indirect
+	github.com/go-openapi/swag/mangling v0.30.1 // indirect
+	github.com/go-openapi/swag/pools v0.30.1 // indirect
+	github.com/go-openapi/swag/stringutils v0.30.1 // indirect
+	github.com/go-openapi/swag/typeutils v0.30.1 // indirect
+	github.com/go-openapi/swag/yamlutils v0.30.1 // indirect
+	github.com/go-openapi/validate v1.0.6 // indirect
 	github.com/go-viper/mapstructure/v2 v2.5.0 // indirect
 	github.com/golang-jwt/jwt/v4 v4.5.2 // indirect
 	github.com/google/go-containerregistry v0.22.1 // indirect
