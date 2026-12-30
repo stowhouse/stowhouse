@@ -438,19 +438,74 @@ func (s *Service) fileRepository(r config.Repository) Repository {
 		CredentialProblem: s.credentialProblem(r)}
 }
 
-// runtimeRepository decodes and validates a stored repository against the
-// effective configuration of rs. A stored spec that does not validate is
+// storedRepository is a stored runtime repository with its specification
+// decoded. A listing looks at each specification more than once, and
+// decoding and merging them is nearly all it costs, so each is decoded and,
+// a group aside, merged once.
+type storedRepository struct {
+	meta.RuntimeRepository
+	spec config.Repository
+	err  error // of decoding spec
+
+	// merged is set once eff and effErr hold what MergeRuntimeRepository
+	// says of spec.
+	merged bool
+	eff    config.Repository
+	effErr error
+}
+
+func decodeRepository(m meta.RuntimeRepository) storedRepository {
+	out := storedRepository{RuntimeRepository: m}
+	out.spec, out.err = config.ParseRepositoryJSON(m.Spec)
+	return out
+}
+
+func decodeRepositories(stored []meta.RuntimeRepository) []storedRepository {
+	out := make([]storedRepository, len(stored))
+	for i, m := range stored {
+		out[i] = decodeRepository(m)
+	}
+	return out
+}
+
+// isGroup reports whether the stored specification is a group's.
+func (m *storedRepository) isGroup() bool {
+	return m.err == nil && m.spec.Type == config.TypeGroup
+}
+
+// isGroup reports whether a stored repository is a group.
+func isGroup(m meta.RuntimeRepository) bool {
+	d := decodeRepository(m)
+	return d.isGroup()
+}
+
+// merge returns what cfg.MergeRuntimeRepository says of the decoded
+// specification. Every call must be with the same rules. The possible group
+// members of cfg (withMembers) may differ: only a group's answer depends on
+// them, so a group's is not kept.
+func (m *storedRepository) merge(cfg *config.Config) (config.Repository, error) {
+	if m.isGroup() {
+		return cfg.MergeRuntimeRepository(m.spec)
+	}
+	if !m.merged {
+		m.eff, m.effErr = cfg.MergeRuntimeRepository(m.spec)
+		m.merged = true
+	}
+	return m.eff, m.effErr
+}
+
+// runtimeRepository validates a stored repository against the effective
+// configuration of rs. A stored spec that does not decode or validate is
 // returned with its Problem set.
-func (s *Service) runtimeRepository(m meta.RuntimeRepository, rs ruleSet) Repository {
+func (s *Service) runtimeRepository(m *storedRepository, rs ruleSet) Repository {
 	out := Repository{Name: m.Name, Source: SourceRuntime, Version: m.Version,
-		CreatedBy: m.CreatedBy, CreatedAt: m.CreatedAt, UpdatedBy: m.UpdatedBy, UpdatedAt: m.UpdatedAt, Replicated: s.followsRepository(m)}
-	spec, err := config.ParseRepositoryJSON(m.Spec)
-	if err != nil {
-		out.Problem = err.Error()
+		CreatedBy: m.CreatedBy, CreatedAt: m.CreatedAt, UpdatedBy: m.UpdatedBy, UpdatedAt: m.UpdatedAt, Replicated: s.followsRepository(m.RuntimeRepository)}
+	if m.err != nil {
+		out.Problem = m.err.Error()
 		return out
 	}
-	out.Config = spec
-	eff, err := rs.cfg.MergeRuntimeRepository(spec)
+	out.Config = m.spec
+	eff, err := m.merge(rs.cfg)
 	switch {
 	case err != nil:
 		out.Problem = err.Error()
@@ -471,6 +526,12 @@ func (s *Service) runtimeRepository(m meta.RuntimeRepository, rs ruleSet) Reposi
 	return out
 }
 
+// storedAs is runtimeRepository of a repository just written.
+func (s *Service) storedAs(m meta.RuntimeRepository, rs ruleSet) Repository {
+	stored := decodeRepository(m)
+	return s.runtimeRepository(&stored, rs)
+}
+
 // List returns the file's repositories in file order, then the runtime
 // repositories by name.
 func (s *Service) List(ctx context.Context) ([]Repository, error) {
@@ -485,9 +546,10 @@ func (s *Service) List(ctx context.Context) ([]Repository, error) {
 	if err != nil {
 		return nil, fmt.Errorf("admin: list repositories: %w", err)
 	}
-	rs := s.withMembers(s.ruleSet(state.Rules), state.Repositories)
-	for _, m := range state.Repositories {
-		out = append(out, s.runtimeRepository(m, rs))
+	stored := decodeRepositories(state.Repositories)
+	rs := s.withMembers(s.ruleSet(state.Rules), stored)
+	for i := range stored {
+		out = append(out, s.runtimeRepository(&stored[i], rs))
 	}
 	return out, nil
 }
@@ -508,35 +570,30 @@ func (s *Service) Get(ctx context.Context, name string) (Repository, error) {
 	if err != nil {
 		return Repository{}, err
 	}
-	if isGroup(m.Spec) {
+	stored := decodeRepository(m)
+	if stored.isGroup() {
 		if rs, err = s.currentMembers(ctx, rs); err != nil {
 			return Repository{}, err
 		}
 	}
-	return s.runtimeRepository(m, rs), nil
-}
-
-// isGroup reports whether a stored specification is a group's.
-func isGroup(spec []byte) bool {
-	r, err := config.ParseRepositoryJSON(spec)
-	return err == nil && r.Type == config.TypeGroup
+	return s.runtimeRepository(&stored, rs), nil
 }
 
 // withMembers returns rs with the runtime repositories of stored that
 // validate against it (groups aside, which are no members) as possible
 // group members (config.WithRuntimeRepositories): a runtime group may
 // name them. planned are taken as members too (Check).
-func (s *Service) withMembers(rs ruleSet, stored []meta.RuntimeRepository, planned ...config.Repository) ruleSet {
+func (s *Service) withMembers(rs ruleSet, stored []storedRepository, planned ...config.Repository) ruleSet {
 	members := slices.Clone(planned)
-	for _, m := range stored {
-		spec, err := config.ParseRepositoryJSON(m.Spec)
-		if err != nil || spec.Type == config.TypeGroup || spec.Name != m.Name {
+	for i := range stored {
+		m := &stored[i]
+		if m.err != nil || m.isGroup() || m.spec.Name != m.Name {
 			continue
 		}
 		// A proxy whose credential variable is unset here, or a hosted
 		// repository whose signing key is unusable here, is not served
 		// by this replica, so it is no member either.
-		if eff, err := rs.cfg.MergeRuntimeRepository(spec); err == nil && s.checkEnv(eff) == nil {
+		if eff, err := m.merge(rs.cfg); err == nil && s.checkEnv(eff) == nil {
 			members = append(members, eff)
 		}
 	}
@@ -550,7 +607,7 @@ func (s *Service) currentMembers(ctx context.Context, rs ruleSet, planned ...con
 	if err != nil {
 		return ruleSet{}, fmt.Errorf("admin: list repositories: %w", err)
 	}
-	return s.withMembers(rs, stored, planned...), nil
+	return s.withMembers(rs, decodeRepositories(stored), planned...), nil
 }
 
 // Create stores spec as a new runtime repository and applies it (its
@@ -601,7 +658,7 @@ func (s *Service) create(ctx context.Context, actor string, spec config.Reposito
 	s.dropSearch(ctx, eff.Name)
 	s.auditCredentialUse(ctx, actor, config.Repository{}, eff)
 	s.apply(ctx, "repository", "create", eff.Name)
-	return s.runtimeRepository(m, rs), nil
+	return s.storedAs(m, rs), nil
 }
 
 // Update replaces the runtime repository name, which must be at version,
@@ -652,7 +709,7 @@ func (s *Service) update(ctx context.Context, actor, name string, version int64,
 	})
 	if err != nil && from.restoredFrom == 0 && errors.Is(err, meta.ErrConflict) {
 		if cur, gerr := s.store.GetRuntimeRepository(ctx, name); gerr == nil && alreadyApplied(version, cur.Version, cur.Spec, b) {
-			return s.runtimeRepository(cur, rs), nil
+			return s.storedAs(cur, rs), nil
 		}
 	}
 	if err != nil {
@@ -660,7 +717,7 @@ func (s *Service) update(ctx context.Context, actor, name string, version int64,
 	}
 	s.auditCredentialUse(ctx, actor, before, eff)
 	s.apply(ctx, "repository", "update", name)
-	return s.runtimeRepository(m, rs), nil
+	return s.storedAs(m, rs), nil
 }
 
 // Delete removes the runtime repository name, which must be at version,

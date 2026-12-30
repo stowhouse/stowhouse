@@ -60,7 +60,7 @@ func (a *countingApplier) ApplyRuntimeRepositories(context.Context) error {
 
 // newService returns a Service over an empty store for base, with its
 // runtime_repositories block replaced by runtime when that is not empty.
-func newService(t *testing.T, runtime string) (*Service, *testutil.Store, *countingApplier) {
+func newService(t testing.TB, runtime string) (*Service, *testutil.Store, *countingApplier) {
 	t.Helper()
 	src := base
 	if runtime != "" {
