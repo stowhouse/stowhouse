@@ -6,12 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
+	"unicode/utf8"
 )
 
 // maxLineBytes bounds one line of a Release or Packages file. Real lines
 // (a long Depends, a Release file list entry) are a few KiB.
 const maxLineBytes = 1 << 20
+
+// maxKnownFields bounds the field names paragraphs remembers from one
+// paragraph to the next. Debian's indexes have some tens.
+const maxKnownFields = 1024
 
 // errMalformed is wrapped by errors for an upstream document stowhouse
 // cannot use: a Release or Packages file that does not parse, or a
@@ -31,18 +35,37 @@ var errMalformed = errors.New("apt: malformed upstream document")
 func paragraphs(r io.Reader, keep func(string) bool, fn func(map[string]string) error) error {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), maxLineBytes)
+	// A document has thousands of paragraphs with the same few field names,
+	// so what is known of a name is kept between them.
+	type field struct {
+		name string // lowercase
+		kept bool
+		at   int // the paragraph that last had it
+	}
+	names := map[string]*field{}
+	paragraph, inField := 1, false
 	fields := map[string]string{}
-	seen := map[string]bool{}
-	var cur string // the field continuation lines extend, "" when skipped
-	inField := false
+	var cur string // the field being read, "" when skipped
+	var value []byte
+	end := func() {
+		if cur != "" {
+			fields[cur], cur = string(value), ""
+		}
+	}
 	flush := func() error {
-		if len(seen) == 0 {
+		if !inField {
 			return nil
 		}
+		end()
 		err := fn(fields)
-		fields, seen, cur, inField = map[string]string{}, map[string]bool{}, "", false
+		fields, inField = map[string]string{}, false
+		paragraph++
+		if len(names) > maxKnownFields {
+			clear(names)
+		}
 		return err
 	}
+	var lower []byte
 	line := 0
 	for sc.Scan() {
 		line++
@@ -58,26 +81,30 @@ func paragraphs(r io.Reader, keep func(string) bool, fn func(map[string]string) 
 				return fmt.Errorf("%w: line %d: continuation line outside a field", errMalformed, line)
 			}
 			if cur != "" {
-				v := string(bytes.TrimSpace(b))
-				if fields[cur] == "" {
-					fields[cur] = v
-				} else {
-					fields[cur] += "\n" + v
+				if len(value) > 0 {
+					value = append(value, '\n')
 				}
+				value = append(value, bytes.TrimSpace(b)...)
 			}
 		default:
-			name, value, ok := bytes.Cut(b, []byte{':'})
+			name, rest, ok := bytes.Cut(b, []byte{':'})
 			if !ok || len(name) == 0 {
 				return fmt.Errorf("%w: line %d: not a field", errMalformed, line)
 			}
-			key := strings.ToLower(string(name))
-			if seen[key] {
+			lower = appendLower(lower[:0], name)
+			f := names[string(lower)]
+			if f == nil {
+				key := string(lower)
+				f = &field{name: key, kept: keep(key)}
+				names[key] = f
+			}
+			if f.at == paragraph {
 				return fmt.Errorf("%w: line %d: field %q given twice", errMalformed, line, name)
 			}
-			seen[key], inField, cur = true, true, ""
-			if keep(key) {
-				cur = key
-				fields[key] = string(bytes.TrimSpace(value))
+			end()
+			f.at, inField = paragraph, true
+			if f.kept {
+				cur, value = f.name, append(value[:0], bytes.TrimSpace(rest)...)
 			}
 		}
 	}
@@ -88,4 +115,18 @@ func paragraphs(r io.Reader, keep func(string) bool, fn func(map[string]string) 
 		return err
 	}
 	return flush()
+}
+
+// appendLower appends name to dst as strings.ToLower has it.
+func appendLower(dst, name []byte) []byte {
+	for _, c := range name {
+		switch {
+		case c >= utf8.RuneSelf:
+			return append(dst[:0], bytes.ToLower(name)...)
+		case c >= 'A' && c <= 'Z':
+			c += 'a' - 'A'
+		}
+		dst = append(dst, c)
+	}
+	return dst
 }

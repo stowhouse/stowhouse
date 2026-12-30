@@ -223,8 +223,12 @@ func (r *release) lookup(p string) (ref fileRef, byHash, ok bool) {
 	}
 	switch algo {
 	case "SHA256":
+		want, err := hex.DecodeString(sum)
+		if err != nil || !isSHA256Hex(sum) {
+			return fileRef{}, false, false
+		}
 		for _, ref := range r.files {
-			if path.Dir(ref.path) == dir && ref.digest.Hex() == sum {
+			if bytes.Equal(ref.digest[:], want) && path.Dir(ref.path) == dir {
 				return ref, true, true
 			}
 		}
