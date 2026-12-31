@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -69,7 +70,17 @@ func TestMain(m *testing.M) {
 		return
 	}
 	nextNodePort.Store(uint32(os.Getpid())) //nolint:gosec // G115: any starting point will do.
+	pinEnvironment()
 	m.Run()
+}
+
+// pinEnvironment has Go read the proxy variables and the system's
+// certificates now. It reads each once, when first needed, and some tests set
+// HTTPS_PROXY and SSL_CERT_FILE for their nodes: the first request of this
+// process would otherwise keep a test's values for all the tests after it.
+func pinEnvironment() {
+	_, _ = http.ProxyFromEnvironment(&http.Request{URL: &url.URL{Scheme: "https", Host: "stowhouse.invalid"}})
+	_, _ = x509.SystemCertPool()
 }
 
 func buildStowhouse(t *testing.T) string {
@@ -1076,6 +1087,7 @@ func TestExitOnline(t *testing.T) {
 // advisory's range still covers).
 func liveMaliciousNPM(t *testing.T) (name, id string) {
 	t.Helper()
+	var tried []string
 	for _, rec := range fakeupstream.RecordedOSV(t, "npm") {
 		var adv struct {
 			ID       string `json:"id"`
@@ -1093,8 +1105,10 @@ func liveMaliciousNPM(t *testing.T) (name, id string) {
 		if err == nil && code == http.StatusOK {
 			return pkg, adv.ID
 		}
+		tried = append(tried, fmt.Sprintf("%s: status %d, error %v", pkg, code, err))
 	}
-	t.Fatal("none of the recorded MAL- npm packages is still on registry.npmjs.org; record a current one under internal/osv/testdata/recorded/npm")
+	t.Fatalf("registry.npmjs.org served none of the recorded MAL- npm packages; if they are gone, record a current one under internal/osv/testdata/recorded/npm\n%s",
+		strings.Join(tried, "\n"))
 	return "", ""
 }
 
