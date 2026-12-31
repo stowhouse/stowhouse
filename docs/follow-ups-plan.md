@@ -1,6 +1,7 @@
 # Follow-ups plan
 
-A plan for the known gaps listed under "Follow-ups" in [ROADMAP.md](ROADMAP.md) (2026-11-28).
+A plan, of 2026-11-28, for the known gaps the roadmap listed then. The roadmap is now a
+[GitHub project](https://github.com/orgs/stowhouse/projects/1).
 Each gap maps to one of 24 slices, in four waves behind one unblocker, then the v1.0 release. A slice is one pull
 request with its own exit test.
 
