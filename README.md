@@ -9,8 +9,8 @@ components or requests.
 - **One server for your packages.** npm, PyPI, Maven, Go, Cargo, containers,
   apt, rpm and [more](#supported-formats).
 - **Policy on every request.** stowhouse removes malicious, vulnerable or too
-  recent versions from the metadata it sends to clients. A direct download of one
-  gets a `403` with the reason.
+  recent versions from the metadata it sends to clients. If a client downloads one
+  directly, stowhouse answers `403` with the reason.
 - **Protection against dependency confusion.** A group puts hosted and proxy
   repositories behind one URL. If you host a package name, the group never
   fetches that name from a public registry.
@@ -31,7 +31,7 @@ image=ghcr.io/stowhouse/stowhouse:0.13.1
 set -- $(docker run --rm "$image" token new); TOKEN=$1   # the token, then its sha256
 (umask 077; printf 'POSTGRES_PASSWORD=%s\nSTOWHOUSE_TOKEN_SHA256=%s\n' \
   "$(openssl rand -hex 32)" "$2" > examples/.env)
-echo "$TOKEN"   # shown once: keep it
+echo "$TOKEN"   # keep it, stowhouse does not show it again
 docker compose -f examples/docker-compose.yaml up -d
 curl http://localhost:8080/readyz
 ```
@@ -46,7 +46,7 @@ Point your clients at it, with the token:
 npm config set registry http://localhost:8080/repository/npm/
 npm config set //localhost:8080/repository/npm/:_authToken "$TOKEN"
 
-# uv: per command, or UV_DEFAULT_INDEX in the environment (any username)
+# uv, for one command or for the whole shell (any username works)
 uv pip install --index-url "http://token:$TOKEN@localhost:8080/repository/pypi/simple/" requests
 export UV_DEFAULT_INDEX="http://token:$TOKEN@localhost:8080/repository/pypi/simple/"
 
@@ -114,11 +114,12 @@ providers and modules.
   codes for CI.
 - **SBOMs and scans.** stowhouse stores the
   [SBOMs](docs/operations.md#sboms) your CI uploads and scans them with a Trivy or
-  Grype binary that you provide. It can also
-  [look inside](docs/operations.md#content-inspection) the images and archives it
-  stores, write the SBOM itself, match it against OSV's records and report
-  secrets left in them. You can search for every version that contains a
+  Grype binary that you provide. You can search for every version that contains a
   component.
+- **Content inspection.** stowhouse can
+  [read the images and archives](docs/operations.md#content-inspection) it stores
+  and write their SBOMs itself. It matches those SBOMs against OSV's records and
+  reports secrets left in the files. Inspection is off by default.
 - **Exceptions.** An administrator can approve a refused version or waive one
   advisory for a package, with a reason and an expiry.
 
@@ -127,11 +128,12 @@ providers and modules.
 - **A token for each run.** Whoever starts an agent can give it a
   [token for that run](docs/operations.md#tokens-for-agent-runs). The token has at
   most the rights of their own token and expires after an hour unless they set
-  another lifetime. The audit log names the run on each entry. Off by default.
+  another lifetime. The audit log names the run on each entry. These tokens are off
+  by default.
 - **MCP server.** Agents can [ask](docs/operations.md#agents-mcp) whether a version is
   allowed, which version to use instead, and what its licence and vulnerabilities
-  are. The tools are read-only and have the rights of the agent's token. Off by
-  default.
+  are. The tools are read-only and have the rights of the agent's token. The MCP
+  server is off by default.
 - **Sandbox setup.** `stowhouse sandbox setup` configures every package client in an
   [agent sandbox](docs/operations.md#agent-sandboxes) with one call. It does not
   overwrite files that it did not write.
@@ -139,42 +141,48 @@ providers and modules.
 ### Publishing
 
 - **[Promotion](docs/operations.md#promotion)** puts a version from a staging
-  repository into a read-only prod repository. stowhouse checks the version against
-  the prod repository's rules first.
-- **Builds and releases.** Record what a CI job published as one build. Promote a
-  set of packages, images and files as one release. If anything fails, none is
-  promoted.
-- **Web UI.** Browse, search and upload packages, and manage repositories, rules
-  and tokens. See [docs/ui.md](docs/ui.md).
+  repository into a read-only production repository. stowhouse first checks the
+  version against the production repository's rules.
+- **Builds and releases.** You can record what a CI job published as one build, and
+  promote a set of packages, images and files as one release. If any item fails,
+  stowhouse promotes none of them.
+- **Web UI.** You can browse, search and upload packages, and manage repositories,
+  rules and tokens, in the [web UI](docs/ui.md).
 
 ### Access
 
 - **Tokens** are scoped to repositories and package paths. They can expire, be
   rotated with an overlap, and be limited to address ranges.
-- **Sign-in** to the web UI works with OIDC, SAML 2.0, LDAP, Active Directory or local users,
-  or through a [reverse proxy](docs/ui.md#sign-in-by-a-reverse-proxy) that signs people in. `npm login`
-  works through it.
-- **Provisioning.** An identity provider can create, change and deactivate users and groups over
-  [SCIM 2.0](docs/operations.md#provisioning-with-scim); off by default.
-- **Closed by default.** Anonymous read is opt-in.
+- **Sign-in** to the web UI works with OIDC, SAML 2.0, LDAP, Active Directory or
+  local users, or through a
+  [reverse proxy](docs/ui.md#sign-in-by-a-reverse-proxy) that signs people in.
+  People approve an `npm login` in the web UI.
+- **Provisioning.** An identity provider can create, change and deactivate users
+  and groups over [SCIM 2.0](docs/operations.md#provisioning-with-scim). SCIM is
+  off by default.
+- **Anonymous read** is off by default.
 
 ### Operations
 
 - **High availability.** Replicas share PostgreSQL and an object store: S3, Azure
   Blob Storage or Google Cloud Storage. A single node can use a filesystem.
-- **Storage control.** [Retention policies](docs/operations.md#retention-policies),
-  [quotas](docs/operations.md#storage-quotas), a
-  [trash can](docs/operations.md#trash-can) to restore deleted versions from, online
-  [garbage collection](docs/operations.md#blob-garbage-collection) and integrity
-  checks.
-- **Several sites.** [Replicate](docs/operations.md#replication) repositories to
-  other installations, or carry them to an air-gapped one as a
+- **Storage.** [Retention policies](docs/operations.md#retention-policies) delete
+  old versions and [quotas](docs/operations.md#storage-quotas) limit what a
+  repository stores. You can restore deleted versions from a
+  [trash can](docs/operations.md#trash-can).
+  [Garbage collection](docs/operations.md#blob-garbage-collection) and integrity
+  checks run while the server is online.
+- **Several sites.** stowhouse can
+  [replicate](docs/operations.md#replication) repositories to other installations.
+  For an air-gapped installation, you can export them as a
   [signed bundle](docs/operations.md#offline-bundles).
-- **Monitoring.** [Prometheus metrics](docs/operations.md#metrics), an
-  [audit log](docs/operations.md#audit-log) of every download and refusal with SIEM
-  forwarding, and signed [webhooks](docs/operations.md#webhooks).
-- **Automation.** An admin API with
-  [Go, TypeScript and Python clients](docs/api-clients.md), and
+- **Monitoring.** stowhouse exports
+  [Prometheus metrics](docs/operations.md#metrics) and sends signed
+  [webhooks](docs/operations.md#webhooks). An
+  [audit log](docs/operations.md#audit-log) records every download and refusal, and
+  can forward them to a SIEM.
+- **Automation.** The admin API has
+  [Go, TypeScript and Python clients](docs/api-clients.md). There are
   [CI integrations](docs/ci.md) for GitHub, GitLab and Jenkins. A
   [Terraform provider](examples/terraform/README.md) exists but has no release yet.
 
@@ -193,12 +201,12 @@ default. Read the [hardening guide](docs/hardening.md) before production.
 
 - [Operations](docs/operations.md): the reference for running stowhouse and for
   every format and feature.
-- [Sizing](docs/sizing.md): what decides how large an installation must be,
-  the benchmarks there are, and what nobody has measured.
+- [Sizing](docs/sizing.md): what decides how large an installation must be, the
+  benchmark results, and what has not been measured.
 - [Moving from Nexus or Artifactory](docs/migration.md): running beside the old
-  server, copying repositories and content, cutting over.
+  server, copying repositories and content, and switching clients over.
 - [Supply chain](docs/supply-chain.md): letting only packages with verified
-  provenance reach prod.
+  provenance reach production.
 - [Web UI and admin API](docs/ui.md): sign-in, roles, runtime repositories and the
   API reference.
 - [FIPS 140-3 mode](docs/fips.md): a build with a frozen version of Go's
