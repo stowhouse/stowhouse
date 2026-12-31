@@ -15319,6 +15319,7 @@ once it completes, as one INFO line with `"msg":"http request"`:
 | `principal` | The token name or `anonymous`; empty when authentication refused the request (401, or 429 after too many failures) |
 | `client_ip` | As in the audit log: the peer, or the forwarded address from a `server.trusted_proxies` peer |
 | `user_agent` | Truncated at 256 bytes |
+| `aborted` | `true` when stowhouse cut the response off, such as a download whose upstream failed midway; absent otherwise. `status` is then what was sent before that, 0 for nothing |
 | `request_id`, `trace_id` | See [Request IDs and traces](#request-ids-and-traces); `trace_id` only with a valid `traceparent` |
 
 It never records the `Authorization` header or query strings. Probe

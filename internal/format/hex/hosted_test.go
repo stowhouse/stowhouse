@@ -2,8 +2,11 @@ package hex
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -242,4 +245,45 @@ func TestHostedRefuses(t *testing.T) {
 		t.Fatalf("releases after the PUT: %q", got)
 	}
 	e.want(http.StatusMethodNotAllowed, "api", http.MethodPut, "int", "packages/corp_lib", tokWriter, good)
+}
+
+// badFileStore answers for the file at path with err.
+type badFileStore struct {
+	meta.Hosted
+	path string
+	err  error
+}
+
+func (s badFileStore) GetHostedFile(ctx context.Context, repo, path string) (meta.HostedFile, error) {
+	if path == s.path {
+		return meta.HostedFile{}, s.err
+	}
+	return s.Hosted.GetHostedFile(ctx, repo, path)
+}
+
+func (s badFileStore) ListHostedFiles(ctx context.Context, f meta.HostedFileFilter) ([]meta.HostedFile, error) {
+	files, err := s.Hosted.ListHostedFiles(ctx, f)
+	return slices.DeleteFunc(files, func(f meta.HostedFile) bool { return f.Path == s.path }), err
+}
+
+// TestHostedPackageStoreFails: a release whose file the store cannot read is
+// not left out of what is signed: the request fails. One whose file is gone
+// is left out.
+func TestHostedPackageStoreFails(t *testing.T) {
+	e := newEnv(t)
+	e.mustPublish("int", pkgOf("corp_lib", "1.0.0", "MIT"))
+	e.mustPublish("int", pkgOf("corp_lib", "1.1.0", "MIT"))
+	h := e.raw["int"].(*HostedHandler)
+	bad := badFileStore{Hosted: h.deps.Hosted, path: tarballsDir + tarballName("corp_lib", "1.1.0"), err: errors.New("store down")}
+	h.deps.Hosted = bad
+	e.want(http.StatusInternalServerError, "", http.MethodGet, "int", packagesDir+"corp_lib", tokReader, nil)
+	bad.err = meta.ErrNotFound
+	h.deps.Hosted = bad
+	if got := e.releases("int", "corp_lib"); got != "1.0.0" {
+		t.Errorf("releases with the file of 1.1.0 gone: %q, want 1.0.0", got)
+	}
+	h.deps.Hosted = bad.Hosted
+	if got := e.releases("int", "corp_lib"); got != "1.0.0, 1.1.0" {
+		t.Errorf("releases once the store answers: %q", got)
+	}
 }
