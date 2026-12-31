@@ -25,8 +25,8 @@
 // versions whose decision is not cached (policy.Engine.EvaluateMany calls
 // the provider lazily, with bounded concurrency), each cached as an
 // immutable document. A version whose .info cannot be fetched gets the
-// min-age rule's on_error outcome. Note that .info Time is the commit time
-// of the version, which the module author controls.
+// min-age rule's on_error outcome. The Time in .info is the commit time of
+// the version, which the module author controls.
 //
 // Integrity: before a zip or go.mod is indexed, its "h1:" hash (dirhash)
 // is compared with the hash the checksum database records for it,

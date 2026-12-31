@@ -173,7 +173,7 @@ func Transport(base *http.Transport) *http.Transport {
 	t := base.Clone()
 	guarded := &net.Dialer{Timeout: dialTimeout, KeepAlive: keepAlive, Control: Control}
 	plain := &net.Dialer{Timeout: dialTimeout, KeepAlive: keepAlive}
-	var proxies sync.Map // canonical proxy address -> true
+	var proxies sync.Map // set of canonical proxy addresses
 	if next := t.Proxy; next != nil {
 		t.Proxy = func(r *http.Request) (*url.URL, error) {
 			u, err := next(r)

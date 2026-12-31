@@ -1,10 +1,9 @@
-// Package ui is the web UI (ADR 0015): server-rendered html/template pages
-// under /ui/ for browsing repositories, policy rules, cached packages,
-// package search (ADR 0026),
-// policy decisions, the OSV feed state, the audit log, the changes log and
-// robot tokens, and for admins to create, edit, delete and restore runtime
-// proxy repositories ("remotes", ADR 0014) and runtime policy rules, and to
-// create, rotate and revoke robot tokens (ADR 0020), and to see and disable users
+// Package ui is the web UI (ADR 0015): server-rendered html/template pages under
+// /ui/ for browsing repositories, policy rules, cached packages, package search
+// (ADR 0026), policy decisions, the OSV feed state, the audit log, the changes
+// log and robot tokens. Admins also create, edit, delete and restore runtime
+// proxy repositories ("remotes", ADR 0014) and runtime policy rules there,
+// create, rotate and revoke robot tokens (ADR 0020), and see and disable users
 // (ADR 0062).
 //
 // Pages call internal/api's Service to render their data. Promotions also calls
@@ -13,14 +12,13 @@
 // viewer is a courtesy on top. A viewer who posts a form anyway gets the
 // 403 Service returns.
 //
-// Edits are plain HTML forms, which can only
-// GET and POST, so an edit or a delete is a POST to its own page carrying
-// the session's CSRF token in the "csrf" field (checked by the session
-// middleware together with the Origin, before a handler runs) and the
-// version the form was rendered from in the "version" field, which stands
-// in for the API's If-Match: if someone saved the repository in between, the
-// write is refused and the form says so instead of overwriting their
-// change.
+// Edits are plain HTML forms, which can only GET and POST. An edit or a
+// delete is therefore a POST to its own page carrying the session's CSRF
+// token in the "csrf" field (checked by the session middleware together with
+// the Origin, before a handler runs) and the version the form was rendered
+// from in the "version" field, which stands in for the API's If-Match: if
+// someone saved the repository in between, the write is refused and the form
+// says so instead of overwriting their change.
 //
 // Every response under /ui/, including errors, redirects and the
 // stylesheet, carries the security headers of session.SetUIHeaders: a

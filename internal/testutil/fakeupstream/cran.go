@@ -22,9 +22,9 @@ type CRAN struct {
 	*httptest.Server
 
 	mu    sync.Mutex
-	dirs  map[string]map[string]string // directory → package → index entry
-	files map[string][]byte            // path → content
-	raw   map[string][]byte            // path → what is served instead
+	dirs  map[string]map[string]string // index entry by directory and package
+	files map[string][]byte            // content by path
+	raw   map[string][]byte            // by path: what is served instead
 	down  bool
 	noGz  bool
 	hits  map[string]int

@@ -753,7 +753,7 @@ func (p *Puller) addRetry(ctx context.Context, repo string, lines []record.Line,
 // Their blobs stay pinned: all of them are pinned again once half the
 // pins' lifetime has passed, and until then only the records with a blob
 // that has no pin here (a list another replica wrote, or one loaded after
-// a restart), so a long retry list does not take pins every round.
+// a restart). A long retry list therefore does not take pins every round.
 //
 // A record whose blob the source answers 404 for (deleted there since it
 // was refused; its delete is on a later page) is parked: kept in the

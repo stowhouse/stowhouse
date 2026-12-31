@@ -15,8 +15,8 @@ import (
 // TestImportReleasesRefusedReservation: a unit the plan admitted and the
 // write's transaction then refused (a client filled the repository, or
 // the namespace, in between) holds none of the batch's pending bytes any
-// more, so a later unit of the batch that the plan refused only for those
-// bytes, and that fits without them, is written.
+// more. A later unit of the batch that the plan refused only for those
+// bytes, and that fits without them, is therefore written.
 func TestImportReleasesRefusedReservation(t *testing.T) {
 	for name, quota := range map[string]string{
 		"quota.max_bytes":  "quota: {max_bytes: 10}",

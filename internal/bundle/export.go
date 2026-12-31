@@ -504,11 +504,12 @@ const defaultPinBatch = 500
 // is missing, under SkipMissingCache).
 //
 // The pin (ADR 0038's TP, meta.PinBlob) waits out a deletion in progress
-// and then keeps the sweeper from deleting the digest while it lives, so a
-// blob the Stat finds present stays readable until the blob pass, even if
-// the row that referenced it was deleted on the live database after the
-// snapshot began. When the pin's force flag says not to trust the Stat,
-// the blob pass relies on Get's digest check, as ADR 0038 directs.
+// and then keeps the sweeper from deleting the digest while it lives. A
+// blob the Stat finds present therefore stays readable until the blob
+// pass, even if the row that referenced it was deleted on the live
+// database after the snapshot began. When the pin's force flag says not to
+// trust the Stat, the blob pass relies on Get's digest check, as ADR 0038
+// directs.
 func (e *exporter) holdBlobs(rec record.Record) (bool, error) {
 	for _, d := range rec.Digests() {
 		st := e.blobs[d]

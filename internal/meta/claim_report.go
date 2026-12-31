@@ -14,7 +14,7 @@ import (
 // ADR 0032), which a write under a name claimed already need not do.
 //
 // The report travels in the context rather than in the methods' results
-// so that the callers that do not care (every handler, import, the
+// so that the callers that do not read it (every handler, import, the
 // tests) keep the methods as they are. A store reports after the insert,
 // before its transaction commits, and may report an insert that a retry
 // of the transaction then finds made by someone else: a report is read

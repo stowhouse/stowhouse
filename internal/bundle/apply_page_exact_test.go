@@ -36,7 +36,7 @@ func (tg *target) usage(repo string) meta.RepoUsage {
 }
 
 // TestApplyPageRemovesUnlistedFiles: a replicated version put is the
-// version as the source holds it, so a file the target holds beside the
+// version as the source holds it. A file the target holds beside the
 // record's (a SNAPSHOT build the source's retention trimmed, one file a
 // client deleted there) is removed with the write, its bytes leave the
 // usage, the removal is audited as a delete, and the next identical page

@@ -1,9 +1,9 @@
 // Package inquiry marks a request made to learn what a repository would
 // answer, not to be served by it (ADR 0091): the policy evaluation API
 // runs a repository's own handler in process with a HEAD request for the
-// file an install would download, under a context that carries an Inquiry,
-// and reads from it what the handler's policy engine concluded and what it
-// could not find out.
+// file an install would download, under a context that carries an Inquiry.
+// It then reads from the Inquiry what the handler's policy engine
+// concluded and what it could not find out.
 //
 // The components a request passes through ask From for the Inquiry, and
 // under one they keep three rules:

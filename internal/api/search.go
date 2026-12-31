@@ -121,9 +121,9 @@ func (s *Service) Search(ctx context.Context, id session.Identity, q SearchQuery
 // their own.
 //
 // A role on a group reads its members through it and gives nothing on them
-// (ADR 0063), so for a Limited caller the groups it may read come back in
-// groups, to be searched under their own names, and repos has only what it
-// may read directly.
+// (ADR 0063). For a Limited caller the groups it may read therefore come
+// back in groups, to be searched under their own names, and repos has only
+// what it may read directly.
 //
 // byName has every repository, those id may not read too, as
 // repositoriesByName returns them.

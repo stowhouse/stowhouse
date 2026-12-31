@@ -136,8 +136,8 @@ func (s *Postgres) inTxRetry(ctx context.Context, what string, fn func(tx pgx.Tx
 	}
 }
 
-// retryableTx reports whether err aborted a transaction that may simply
-// be run again.
+// retryableTx reports whether err aborted a transaction that may be run
+// again.
 func retryableTx(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "40001")

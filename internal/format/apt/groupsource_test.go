@@ -174,8 +174,8 @@ const (
 
 func hexSum(body string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(body))) }
 
-// sourceEntryText is a source package in dir of files (name → content), each
-// in Checksums-Sha256 and Files.
+// sourceEntryText is a source package in dir of files (content by name),
+// each in Checksums-Sha256 and Files.
 func sourceEntryText(name, version, binaries, dir string, files map[string]string) string {
 	var sha, md5 strings.Builder
 	for _, f := range slices.Sorted(maps.Keys(files)) {

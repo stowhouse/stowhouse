@@ -24,9 +24,9 @@ import (
 // Statement, which names the request the source received, the cursor
 // values of the answer and the SHA-256 of its body. A target that trusts
 // keys sends a nonce with each request and applies a page only when a
-// trusted key signed a statement of exactly that request and that body,
-// so a party relaying the feed can neither change a page, nor send an
-// earlier one again, nor ask the source for another cursor.
+// trusted key signed a statement of exactly that request and that body.
+// A party relaying the feed can therefore neither change a page, nor
+// send an earlier one again, nor ask the source for another cursor.
 
 const (
 	// HeaderSignature carries a feed page's signatures: the base64 of the

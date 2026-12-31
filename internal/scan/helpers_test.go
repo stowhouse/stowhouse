@@ -66,8 +66,9 @@ func fakeScanner(prefix, mode string, args []string) int {
 		time.Sleep(time.Minute)
 		return 0
 	case "probe":
-		// Report where the scanner runs and the modes of its document and
-		// the document's directory, then fail so the report surfaces.
+		// Report where the scanner runs and the modes of its document and the
+		// document's directory, then fail, as only a failure's output is
+		// reported.
 		file := args[len(args)-1]
 		cwd, _ := os.Getwd()
 		fst, ferr := os.Stat(file)               //nolint:gosec // The driver under test names its own temporary file.
@@ -96,12 +97,11 @@ func fakeScanner(prefix, mode string, args []string) int {
 		time.Sleep(time.Minute)
 		return 0
 	case "confine":
-		// Try each access in FAKE_CHECKS (r:PATH reads, w:PATH writes,
-		// c:HOST:PORT connects; PATH sbom is the document, tmp a file in
-		// TMPDIR, parent-environ and parent-mem the environment and the
-		// memory of the process that ran it; caps:held checks that it
-		// holds no capability) and report each as ok or denied, then fail so the report
-		// surfaces.
+		// Try each access in FAKE_CHECKS (r:PATH reads, w:PATH writes, c:HOST:PORT
+		// connects; PATH sbom is the document, tmp a file in TMPDIR, parent-environ
+		// and parent-mem the environment and the memory of the process that ran it;
+		// caps:held checks that it holds no capability) and report each as ok or
+		// denied, then fail, as only a failure's output is reported.
 		var out []string
 		for check := range strings.SplitSeq(os.Getenv(prefix+"FAKE_CHECKS"), ",") {
 			op, target, _ := strings.Cut(check, ":")

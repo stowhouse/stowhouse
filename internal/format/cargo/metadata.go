@@ -198,8 +198,8 @@ func (h *Handler) serveIndex(w http.ResponseWriter, r *http.Request, crate strin
 		return
 	}
 	if err := renderIndex(w, body, keep); err != nil {
-		// The status is sent; the only honest signal left is to cut the
-		// response short so cargo does not take a truncated file.
+		// The status is sent; the only way left to signal the failure is to cut
+		// the response short, so cargo does not take a truncated file.
 		h.log.ErrorContext(ctx, "cargo: index rewrite failed mid-response", "repo", h.repo, "crate", crate, "err", err)
 		panic(http.ErrAbortHandler)
 	}

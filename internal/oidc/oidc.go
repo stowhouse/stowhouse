@@ -4,8 +4,8 @@
 // a groups claim to a role.
 //
 // It is hand-written on net/http, as ADR 0010 chose for the other small
-// protocol surfaces, because a confidential web client needs little of OIDC
-// and the usual libraries bring JOSE and OAuth2 modules with them.
+// protocols, because a confidential web client needs little of OIDC and the
+// usual libraries bring JOSE and OAuth2 modules with them.
 //
 // The ID token is received directly from the token endpoint over TLS, so by
 // OpenID Connect Core 1.0 section 3.1.3.7 item 6 the TLS server certificate
@@ -552,12 +552,12 @@ func (c *Client) verifySignature(ctx context.Context, t *JWT) error {
 
 // verifyWithKeys checks t's signature with the issuer's keys for its kid
 // and alg. When the keys at hand lack such a key or do not verify it, the
-// issuer may have added a key or replaced one under its kid, so
-// KeySet.Refresh waits for a fetch in flight and fetches the set again
-// (at most once per MinRefresh), and the signature is tried once more
-// with the keys then at hand, whatever Refresh did: another request may
-// have brought the key in between. A token verified by the keys at hand
-// waits for nothing. The error wraps ErrIDToken.
+// issuer may have added a key or replaced one under its kid.
+// KeySet.Refresh therefore waits for a fetch in flight and fetches the
+// set again (at most once per MinRefresh). The signature is tried once
+// more with the keys then at hand, whatever Refresh did: another request
+// may have brought the key in between. A token verified by the keys at
+// hand waits for nothing. The error wraps ErrIDToken.
 func (c *Client) verifyWithKeys(ctx context.Context, t *JWT) error {
 	verified := func() (bool, error) {
 		keys, err := c.keys.Keys(ctx, t.Kid, t.Alg)

@@ -538,8 +538,8 @@ func (e *Engine) evaluateOnce(ctx context.Context, c coord.Coordinates, f *versi
 // cacheKey is the rule set hash, extended with the state tokens of rules
 // that depend on external data and, when some rule answers differently per
 // stage, the stage, and with approvals, the approvals that cover c
-// (approvalsFor), so a decision made under one set of approvals never
-// answers under another. The caller evaluates with the same slice.
+// (approvalsFor). A decision made under one set of approvals therefore
+// never answers under another. The caller evaluates with the same slice.
 func (e *Engine) cacheKey(ctx context.Context, c coord.Coordinates, stage Stage, approvals []Approval) (string, error) {
 	state, err := e.keyState(ctx, c, stage, approvals)
 	if err != nil {

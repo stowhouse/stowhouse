@@ -6,11 +6,11 @@
 // the second. It records the upstream documents stowhouse has cached and how
 // to revalidate them, which blob holds each artifact, the policy verdicts
 // already reached, the OSV malicious-package data the policy engine checks,
-// the audit log, the repositories admins create at runtime (ADR 0014), web
-// UI sign-ins and sessions (ADR 0016), what hosted repositories hold, robot
-// tokens, the sigstore attestations held for artifacts (ADR 0025), and the
-// SBOMs builders attach to them (ADR 0036), and the package search index
-// (ADR 0026).
+// the audit log, the repositories admins create at runtime (ADR 0014), and
+// web UI sign-ins and sessions (ADR 0016). It also records what hosted
+// repositories hold, robot tokens, the sigstore attestations held for
+// artifacts (ADR 0025), the SBOMs builders attach to them (ADR 0036), and the
+// package search index (ADR 0026).
 //
 // The package is interface-first. Store is what every other component
 // depends on; PostgreSQL through pgx is the implementation (ADR 0009), and

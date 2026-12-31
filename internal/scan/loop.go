@@ -131,7 +131,7 @@ type RoundStats struct {
 //
 // While a full rescan an admin asked for is pending (ADR 0055), every
 // result last attempted before the request is due as well, whatever its
-// database version and age, and a round that gets through every scanner
+// database version and age. A round that gets through every scanner
 // without a store or lock failure marks the request finished. The lock
 // makes that one run at a time across replicas.
 func (r *Rescanner) Round(ctx context.Context) (stats RoundStats, err error) {

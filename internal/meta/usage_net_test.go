@@ -145,15 +145,16 @@ func TestPostgresQuotaCheckedAtCommit(t *testing.T) {
 				}
 				return tx
 			}
-			// 5+5 -> 9+5 -> 9+1: over the limit on the way, at it in the end.
+			// From 5+5 to 9+5, then to 9+1: over the limit on the way, at it in the
+			// end.
 			tx := begin()
 			resize(tx, "@acme/a", 9)
 			resize(tx, "@acme/b", 1)
 			if err := tx.Commit(ctx); err != nil {
 				t.Fatalf("a transaction that ends at the limit: %v", err)
 			}
-			// What a rolled back savepoint added is not counted against
-			// the transaction, and what remains is: 9+1 -> 9+2.
+			// What a rolled back savepoint added is not counted against the
+			// transaction, and what remains is: from 9+1 to 9+2.
 			tx = begin()
 			if _, err := tx.Exec(ctx, `SAVEPOINT sp`); err != nil {
 				t.Fatal(err)

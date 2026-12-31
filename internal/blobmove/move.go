@@ -159,9 +159,9 @@ func (r *Report) name(p Problem) {
 }
 
 // Run copies, unless req.CheckOnly, and then checks. It never deletes a
-// blob, and a run that was interrupted is simply run again: what the new
-// store has is not copied twice. The Report is what is known so far when the
-// error is not nil.
+// blob, and a run that was interrupted is run again: what the new store has
+// is not copied twice. The Report is what is known so far when the error is
+// not nil.
 func (m *Mover) Run(ctx context.Context, req Request) (Report, error) {
 	rep := Report{Phase: m.phase, From: m.fromAt, To: m.toAt, Problems: []Problem{}, Verdict: "not finished"}
 	ctx, unlock, ok, err := meta.TryLockContext(ctx, m.meta, meta.LockBlobMove)

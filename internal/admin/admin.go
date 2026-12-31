@@ -11,14 +11,14 @@
 // rule about what a write may do lives here once: a runtime repository is
 // validated merged with the effective configuration (the file and the
 // runtime rules) by config's own code, its upstream may not point at an
-// internal address unless the operator allowed it, it may not shadow a
-// repository in the file, a runtime rule may not shadow a rule in the file,
-// and updates, deletes and restores carry the version the caller read
-// (optimistic concurrency, HTTP If-Match). Who may call what is the front ends' business (one
-// authorization point in the API layer); this package only records the
-// actor it is given.
+// internal address unless the operator allowed it, and it may not shadow
+// a repository in the file. A runtime rule may not shadow a rule in the
+// file. Updates, deletes and restores carry the version the caller read
+// (optimistic concurrency, HTTP If-Match). Who may call what is the front
+// ends' business (one authorization point in the API layer); this package
+// only records the actor it is given.
 //
-// The metadata store is the source of truth, so every read here goes to
+// The metadata store holds the current state, so every read here goes to
 // it and a response reflects writes made on any replica. After a write the
 // service asks its Applier (the local server) to apply the change at once;
 // other replicas pick it up on their next poll.

@@ -11,7 +11,7 @@ package pypi
 //     malformed form or a file that does not match its sha256_digest.
 //   - GET /simple/ lists the projects the principal may read, and GET
 //     /simple/<project>/ the project's files, in PEP 691 JSON or PEP 503
-//     HTML by the Accept header, rendered by the proxy's renderer from a
+//     HTML by the Accept header. The proxy's renderer renders both from a
 //     PEP 691 document built from the stored files, so both apply policy
 //     the same way: refused versions and files are left out, and a project
 //     whose every version is refused is 403. Each file carries its
@@ -570,9 +570,9 @@ func (h *HostedHandler) evaluateFile(ctx context.Context, c coord.Coordinates, f
 }
 
 // deleteFile removes a stored file, and its release when no file of the
-// release is left (the store does both in one transaction, so a file being
-// uploaded to the release at the same time keeps it), so that the project
-// list never names a project without files.
+// release is left. The store does both in one transaction, so a file
+// being uploaded to the release at the same time keeps it. The project
+// list therefore never names a project without files.
 func (h *HostedHandler) deleteFile(w http.ResponseWriter, r *http.Request, rt route) {
 	ctx := r.Context()
 	path := storedPath(rt.project, rt.version, rt.file)

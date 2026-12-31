@@ -34,9 +34,9 @@ func notifyConfig(t *testing.T, repos, block string) *config.Config {
 }
 
 // TestReplicationNotifiedBetweenServers runs a source that notifies and a
-// target whose interval is an hour: a file published on the source through
-// its HTTP surface is served by the target within seconds, as is its
-// delete; the status and push routes say where the target is; and a forged
+// target whose interval is an hour: a file published on the source over
+// HTTP is served by the target within seconds, as is its delete; the
+// status and push routes say where the target is; and a forged
 // notification is refused.
 func TestReplicationNotifiedBetweenServers(t *testing.T) {
 	t.Setenv(notifySecretEnv, notifySecret)

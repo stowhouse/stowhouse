@@ -125,8 +125,8 @@ func (h *Handler) writePage(w http.ResponseWriter, r *http.Request, project, med
 		return
 	}
 	if err := render(body, w, v); err != nil {
-		// The status is sent; the only honest signal left is to cut the
-		// response short so the client does not take a truncated page.
+		// The status is sent; the only way left to signal the failure is to cut
+		// the response short, so the client does not take a truncated page.
 		h.log.ErrorContext(ctx, "pypi: project page rewrite failed mid-response", "repo", h.repo, "project", project, "err", err)
 		panic(http.ErrAbortHandler)
 	}

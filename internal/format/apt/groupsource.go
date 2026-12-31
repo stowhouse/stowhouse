@@ -18,8 +18,8 @@ package apt
 //   - Policy judges a download, as for binary packages: a refused version
 //     stays listed, and the member answers its files with 403.
 //
-// Sources only add to what the group serves, so a proxy that lists an
-// index and does not have it (a mirror without sources), or has one that
+// Sources only add to what the group serves. A proxy that lists an index
+// and does not have it (a mirror without sources), or has one that
 // cannot be read or is too large to merge, loses its source packages and
 // not the whole index. A member that is down, or refuses, fails the
 // request as it does for Packages: its packages must not come and go. A

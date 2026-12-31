@@ -10,7 +10,7 @@
 // The loop runs on every replica and one at a time holds its lock. What
 // has been inspected is a row per artifact in the store, so a replica that
 // takes over carries on where the last one stopped, and content that was
-// stored before inspection was turned on is simply a longer queue.
+// stored before inspection was turned on is a longer queue.
 package inspector
 
 import (

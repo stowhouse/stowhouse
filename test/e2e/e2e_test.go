@@ -633,9 +633,10 @@ func TestExitOffline(t *testing.T) {
 	feed.Set(t, "PyPI", append(fakeupstream.RecordedOSV(t, "PyPI"),
 		fakeupstream.MALRecord(t, malPyPI, "PyPI", "six", "1.17.0"))...)
 
-	// A Go module graph: web -> router -> log -> xerrors (recorded), and
-	// router -> github.com/BurntSushi/toml (recorded, a path that needs
-	// case-encoding). log v1.0.1 is the malicious one.
+	// A Go module graph: web needs router, router needs log, and log needs
+	// xerrors (recorded). router also needs github.com/BurntSushi/toml
+	// (recorded, a path that needs case-encoding). log v1.0.1 is the
+	// malicious one.
 	goUp := fakeupstream.NewGo(t)
 	xerrorsPath, xerrorsVersion, _ := strings.Cut(xerrors, "@")
 	logMod := map[string]string{
@@ -654,9 +655,9 @@ func TestExitOffline(t *testing.T) {
 		"web.go": "package web\n\nimport \"example.com/e2e/router\"\n\nvar Err = router.Route()\n",
 	}, old)
 
-	// A crate graph: e2e-top -> e2e-dep ^0.1, beside the recorded cfg-if.
-	// e2e-dep 0.1.1 is the malicious one and 0.2.0 was published just now,
-	// so the resolver must settle on 0.1.0.
+	// A crate graph: e2e-top needs e2e-dep ^0.1, beside the recorded
+	// cfg-if. e2e-dep 0.1.1 is the malicious one and 0.2.0 was published
+	// just now, so the resolver must settle on 0.1.0.
 	crates := fakeupstream.NewCargo(t)
 	crates.Add(t, "e2e-dep", "0.1.0", nil, old)
 	crates.Add(t, "e2e-dep", "0.1.1", nil, old)

@@ -122,7 +122,7 @@ func NewNPM(t testing.TB) *NPM {
 }
 
 // Add publishes a synthetic version of an unscoped package with the given
-// dependencies (name -> semver range) at published. The last version added
+// dependencies (semver range by name) at published. The last version added
 // becomes dist-tags.latest.
 func (r *NPM) Add(t testing.TB, name, version string, deps map[string]string, published time.Time) {
 	t.Helper()

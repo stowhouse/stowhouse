@@ -32,8 +32,8 @@
 //     breaker open), never 500, so an operator can tell them from bugs.
 //   - In a repository in policy dry-run (policy.Engine.DryRun), a successful
 //     response that policy would have refused carries PolicyHeader, so an
-//     operator dogfooding stowhouse sees the would-refuse in the client's
-//     debug output as well as in the audit log and metrics.
+//     operator trying out a policy sees what it would have refused in the
+//     client's debug output, and in the audit log and metrics.
 package format
 
 import (

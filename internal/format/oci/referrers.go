@@ -24,12 +24,12 @@ import (
 // touched. A subject that is itself evidence is judged by its own subject
 // (the referrers of a signature are listed when the image it signs
 // passes). Referrers themselves are not filtered by policy, as tag
-// listings are not; pulling a refused referrer is refused (a signature
-// or attestation is judged by its subject, see signatures.go). On a
-// group's read, an image name the repository does not hold is 404
-// NAME_UNKNOWN rather than an empty listing (ADR 0041), and a listing of
-// a subject it holds says so (format.HeaderOCISubjectHeld), so the group
-// lists this repository's signatures of it and no other member's.
+// listings are not; pulling a refused referrer is refused (a signature or
+// attestation is judged by its subject, see signatures.go). On a group's
+// read, an image name the repository does not hold is 404 NAME_UNKNOWN
+// rather than an empty listing (ADR 0041). A listing of a subject it
+// holds says so (format.HeaderOCISubjectHeld), and the group then lists
+// this repository's signatures of it and no other member's.
 //
 // A listing is paged so that anyone who may push to the image cannot make
 // it unbounded: a page holds at most maxReferrers descriptors and about

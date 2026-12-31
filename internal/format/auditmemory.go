@@ -30,7 +30,7 @@ const (
 // request for a file is audited.
 type AuditMemory struct {
 	mu sync.Mutex
-	m  map[[16]byte]int64 // key → unix time the memory of it ends
+	m  map[[16]byte]int64 // by key: the unix time the memory of it ends
 }
 
 // First reports whether res was not audited under ruleSet within

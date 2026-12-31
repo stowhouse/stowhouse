@@ -31,7 +31,7 @@ func TestFromPyPI(t *testing.T) {
 	}
 }
 
-// TestClassifierIDsAreListed keeps the classifier table honest: every
+// TestClassifierIDsAreListed checks the classifier table: every
 // identifier it maps to is in the embedded SPDX list, spelled as there.
 func TestClassifierIDsAreListed(t *testing.T) {
 	for c, id := range classifierIDs {

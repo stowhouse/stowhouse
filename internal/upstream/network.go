@@ -278,7 +278,7 @@ func keepFromProxy(t *http.Transport) {
 		dial = (&net.Dialer{}).DialContext
 	}
 	timeout := t.TLSHandshakeTimeout
-	var tlsProxies sync.Map // host:port -> true
+	var tlsProxies sync.Map // set of host:port
 	t.Proxy = func(r *http.Request) (*url.URL, error) {
 		u, err := next(r)
 		if err != nil || u == nil || u.Scheme != "https" {

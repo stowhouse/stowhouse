@@ -19,9 +19,9 @@ import (
 // JWS verification of the workload tokens stowhouse accepts as credentials
 // (ADR 0023), and of the ID token of a web UI sign-in (ADR 0016,
 // Client.ValidateIDToken). A workload token arrives from the client, so
-// its signature is everything: ParseJWT refuses what no honest issuer
-// sends before a key is looked up, and Verify checks the signature with a
-// key the issuer published.
+// only its signature shows who issued it. ParseJWT refuses what no genuine
+// issuer sends before a key is looked up. Verify checks the signature with
+// a key the issuer published.
 //
 // Invariants: the algorithm is taken from an allowlist of asymmetric
 // algorithms and must agree with the key's type and curve, so "none", the

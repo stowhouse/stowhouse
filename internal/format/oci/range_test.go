@@ -56,7 +56,7 @@ func TestRangeReader(t *testing.T) {
 	if got, err := read(format.NewRangeReader(t.Context(), strings.NewReader("0123456789"), format.ByteRange{Start: 7, End: 9, Size: 10})); got != "789" || err != nil {
 		t.Errorf("tail = %q, %v", got, err)
 	}
-	// The rest is read, so an error at the content's end still surfaces.
+	// The rest is read, so an error at the content's end is still returned.
 	bad := errors.New("digest mismatch")
 	if got, err := read(format.NewRangeReader(t.Context(), io.MultiReader(strings.NewReader("0123456789"), iotest.ErrReader(bad)), format.ByteRange{Start: 0, End: 1, Size: 10})); !errors.Is(err, bad) || got != "01" {
 		t.Errorf("corrupt after the range = %q, %v", got, err)

@@ -59,7 +59,7 @@ type routineEvent struct {
 // the migrations overload none. It fails on a CREATE whose body is not
 // dollar-quoted, which it could not delimit.
 func functionsWithoutSearchPath(ms []migration) (map[string]string, error) {
-	state := map[string]string{} // name -> migration that left it unpinned, "" when pinned
+	state := map[string]string{} // by name: the migration that left it unpinned, "" when pinned
 	for _, m := range ms {
 		sql := sqlCommentRE.ReplaceAllString(m.sql, "")
 		var evs []routineEvent
@@ -253,7 +253,7 @@ func TestPostgresFunctionsIgnoreCallerSearchPath(t *testing.T) {
 			t.Fatalf("%s: %v", sql, err)
 		}
 	}
-	// The session really does not see the schema.
+	// The session does not see the schema.
 	var pe *pgconn.PgError
 	if err := exec(`SELECT 1 FROM gc_state`); !errors.As(err, &pe) || pe.Code != "42P01" {
 		t.Fatalf("unqualified read from search_path pg_catalog: %v, want SQLSTATE 42P01", err)

@@ -50,9 +50,9 @@
 // (GET, HEAD, OPTIONS) are decided as above, while any other method needs
 // credentials (401 without) of a token that may write or delete something
 // in the repository (403 otherwise), checked before the handler reads a
-// byte of the body, so a token that could never write cannot make the
-// server read and store an upload just to refuse it. The handler, which
-// knows what the request writes, then calls AuthorizeRequest with
+// byte of the body. A token that could never write therefore cannot make
+// the server read and store an upload just to refuse it. The handler,
+// which knows what the request writes, then calls AuthorizeRequest with
 // ActionWrite or ActionDelete and the package path. A group is guarded by
 // GroupMiddleware: the same, except that a write only needs credentials
 // there, as the group hands it to its writable member, whose own guard
