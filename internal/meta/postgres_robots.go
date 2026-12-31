@@ -234,25 +234,9 @@ func (s *Postgres) CountActiveRobotTokens(ctx context.Context, userID int64, now
 
 // listRobotTokens lists the tokens where, a constant, selects. The
 // generation and the rows are read in one repeatable-read transaction.
-func (s *Postgres) listRobotTokens(ctx context.Context, where string) (_ []RobotToken, _ int64, err error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list robot tokens: %w", err)
-	}
-	defer func() { err = errors.Join(err, rollback(tx)) }()
-	var gen int64
-	if err := tx.QueryRow(ctx, `SELECT generation FROM robot_token_generation`).Scan(&gen); err != nil {
-		return nil, 0, fmt.Errorf("meta: list robot tokens: generation: %w", err)
-	}
-	rows, err := tx.Query(ctx, `SELECT `+robotTokenColumns+` FROM robot_tokens `+where+` ORDER BY name COLLATE "C"`)
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list robot tokens: %w", err)
-	}
-	out, err := collect(rows, scanRobotToken)
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list robot tokens: %w", err)
-	}
-	return out, gen, nil
+func (s *Postgres) listRobotTokens(ctx context.Context, where string) ([]RobotToken, int64, error) {
+	return listAtGeneration(ctx, s, "list robot tokens", "robot_token_generation",
+		`SELECT `+robotTokenColumns+` FROM robot_tokens `+where+` ORDER BY name COLLATE "C"`, scanRobotToken)
 }
 
 // RevokeRobotToken implements RobotTokens.

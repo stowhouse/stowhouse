@@ -166,6 +166,21 @@ func (s *Service) ListRules(ctx context.Context) ([]Rule, error) {
 	return out, nil
 }
 
+// ListRuleConfigs is ListRules without UsedBy, for a caller that needs what
+// the rules say and not who names them: it reads no repository, where
+// ListRules decodes the specification of every runtime one.
+func (s *Service) ListRuleConfigs(ctx context.Context) ([]Rule, error) {
+	rs, err := s.currentRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Rule, 0, len(s.cfg.Policy.Rules)+len(rs.rules))
+	for _, r := range s.cfg.Policy.Rules {
+		out = append(out, Rule{Name: r.Name, Source: SourceFile, Config: r})
+	}
+	return append(out, rs.rules...), nil
+}
+
 // GetRule returns one rule, or an error wrapping ErrRuleNotFound. A file
 // rule hides a runtime rule of the same name.
 func (s *Service) GetRule(ctx context.Context, name string) (Rule, error) {
@@ -316,31 +331,19 @@ func (s *Service) RuleHistory(ctx context.Context, name string, limit int) ([]Ru
 // configuration file's policy block. Undecodable stored rules are left out
 // with a comment line after the list, as Export does for repositories.
 func (s *Service) ExportRules(ctx context.Context) ([]byte, error) {
-	var rs []config.Rule
-	var skipped []string
+	e := specExport[config.Rule]{kind: "rule", attr: "rule", parse: config.ParseRuleJSON, marshal: config.MarshalRulesYAML}
 	if s.Enabled() {
 		stored, _, err := s.store.ListRuntimeRules(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("admin: export rules: %w", err)
 		}
 		for _, m := range stored {
-			spec, err := config.ParseRuleJSON(m.Spec)
-			if err != nil {
-				s.log.LogAttrs(ctx, slog.LevelWarn, "admin: export: runtime rule left out: its stored specification does not decode",
-					slog.String("rule", m.Name), slog.String("error", err.Error()))
-				skipped = append(skipped, fmt.Sprintf("# not exported: runtime rule %q: stored specification does not decode (%s); as stored: %s\n",
-					m.Name, oneLine(err.Error()), oneLine(string(m.Spec))))
-				continue
-			}
-			rs = append(rs, spec)
+			e.add(ctx, s.log, m.Name, m.Spec)
 		}
 	}
-	out, err := config.MarshalRulesYAML(rs)
+	out, err := e.yaml()
 	if err != nil {
 		return nil, fmt.Errorf("admin: export rules: %w", err)
-	}
-	for _, line := range skipped {
-		out = append(out, line...)
 	}
 	return out, nil
 }

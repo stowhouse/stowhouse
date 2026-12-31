@@ -179,7 +179,7 @@ func (s *source) incremental(base *Base) ([]byte, *ExportReport) {
 
 func TestIncrementalExportCarriesOnlyChanges(t *testing.T) {
 	s, full, base := incrementalSource(t)
-	if base.ID != "base" || base.Records() == 0 || base.Blobs() == 0 {
+	if base.ID != "base" || len(base.lines) == 0 || len(base.blobs) == 0 {
 		t.Fatalf("base %+v", base)
 	}
 	// Nothing changed: no records, no blobs.
@@ -292,8 +292,8 @@ func TestIncrementalChain(t *testing.T) {
 	}
 	// An increment knows the blobs it carries and those it expects, not
 	// the whole chain's.
-	if want := int(rep1.Manifest.Blobs.Count) + len(rep1.Manifest.Incremental.ExpectedBlobs); inc1.ID != "increment" || inc1.Blobs() != want {
-		t.Errorf("the base made of an increment knows %d blobs, want %d", inc1.Blobs(), want)
+	if want := int(rep1.Manifest.Blobs.Count) + len(rep1.Manifest.Incremental.ExpectedBlobs); inc1.ID != "increment" || len(inc1.blobs) != want {
+		t.Errorf("the base made of an increment knows %d blobs, want %d", len(inc1.blobs), want)
 	}
 	// Against both, the second increment carries what changed since the first.
 	s.publish("npm-internal", "pkg", "4.0.0")

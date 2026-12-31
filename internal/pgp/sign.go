@@ -15,8 +15,8 @@ import (
 	openpgp "github.com/ProtonMail/go-crypto/openpgp/v2"
 )
 
-// ErrSigningKey is wrapped by every error from ParseSigningKey. Its
-// messages never quote the input, which is secret.
+// ErrSigningKey is wrapped by every error about a secret key that cannot
+// sign. Its messages never quote the input, which is secret.
 var ErrSigningKey = errors.New("pgp: unusable signing key")
 
 // Signer signs with one secret key: the clearsigned and detached
@@ -30,28 +30,18 @@ type Signer struct {
 	remote *recordingSigner
 }
 
-// ParseSigningKey parses data, one ASCII-armored or binary OpenPGP secret
+// errExpired is wrapped by the error of a key that could sign once and has
+// expired since.
+var errExpired = fmt.Errorf("%w: no secret key that can sign now (expired)", ErrSigningKey)
+
+// parseSigningKey parses data, one ASCII-armored or binary OpenPGP secret
 // key (gpg --export-secret-keys --armor), into a Signer. The key must be
 // unencrypted (no passphrase), must have a key that can sign now, and must
 // pass the verification policy (no DSA or ElGamal, RSA of at least
 // MinRSABits), so that what it signs verifies under the same rules
 // stowhouse verifies upstream signatures by. Errors wrap ErrSigningKey and
-// never contain key material.
-func ParseSigningKey(data []byte, now time.Time) (*Signer, error) {
-	s, err := parseSigningKey(data, now)
-	if err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
-// errExpired is wrapped by the error of a key that could sign once and has
-// expired since.
-var errExpired = fmt.Errorf("%w: no secret key that can sign now (expired)", ErrSigningKey)
-
-// parseSigningKey is ParseSigningKey, which returns the Signer beside the
-// error of an expired key (errExpired): one of several keys may expire
-// (Signers).
+// never contain key material. The Signer comes beside the error of an
+// expired key (errExpired): one of several keys may expire (Signers).
 func parseSigningKey(data []byte, now time.Time) (_ *Signer, err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -281,7 +271,7 @@ func (s *Signer) DetachSignBinary(data []byte, now time.Time) ([]byte, error) {
 }
 
 // SignerFromEnv reads the signing key from the environment variable name
-// and parses it with ParseSigningKey: a hosted repository's key, which
+// and parses it with parseSigningKey: a hosted repository's key, which
 // its configuration names but never holds. Errors name the variable and
 // never contain key material.
 func SignerFromEnv(name string, now time.Time) (*Signer, error) {

@@ -264,7 +264,7 @@ func NewS3(opts S3Options) (*S3, error) {
 		c.CheckRedirect = noRedirect
 		s.client, s.completeClient = &c, &c
 	} else {
-		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr := newTransport()
 		slow := tr.Clone()
 		tr.ResponseHeaderTimeout = headerTimeout
 		s.client = &http.Client{Transport: tr, CheckRedirect: noRedirect}

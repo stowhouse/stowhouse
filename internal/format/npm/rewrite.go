@@ -150,16 +150,14 @@ func (v *view) versions(dec *jsontext.Decoder, enc *jsontext.Encoder) error {
 		return err
 	}
 	var buf bytes.Buffer
+	manifest := jsontext.NewEncoder(&buf)
 	err := members(dec, func(ver string) error {
 		if v.refused[ver] {
 			return dec.SkipValue()
 		}
-		raw, err := dec.ReadValue()
-		if err != nil {
-			return err
-		}
 		buf.Reset()
-		keep, err := v.manifest(raw, ver, &buf)
+		manifest.Reset(&buf)
+		keep, err := v.manifest(dec, manifest, ver)
 		if err != nil || !keep {
 			return err
 		}
@@ -174,12 +172,10 @@ func (v *view) versions(dec *jsontext.Decoder, enc *jsontext.Encoder) error {
 	return enc.WriteToken(jsontext.EndObject)
 }
 
-// manifest writes one version manifest's rewritten form to out. keep is
-// false when the manifest must be dropped (its "version" disagrees with its
-// key).
-func (v *view) manifest(raw jsontext.Value, ver string, out *bytes.Buffer) (keep bool, err error) {
-	dec := newDecoder(bytes.NewReader(raw))
-	enc := jsontext.NewEncoder(out)
+// manifest reads one version manifest and writes its rewritten form to enc.
+// keep is false when the manifest must be dropped (its "version" disagrees
+// with its key).
+func (v *view) manifest(dec *jsontext.Decoder, enc *jsontext.Encoder, ver string) (keep bool, err error) {
 	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
 		return false, err
 	}
@@ -220,12 +216,15 @@ func (v *view) manifest(raw jsontext.Value, ver string, out *bytes.Buffer) (keep
 			}
 			return enc.WriteValue(val)
 		case name == "hasInstallScript", name == "_hasShrinkwrap", name == "gypfile":
+			// Another value is skipped whole: with only its first token
+			// read, what is in an object would be taken for members of the
+			// manifest, and what follows it for versions no policy judged.
+			if dec.PeekKind() != 't' {
+				return dec.SkipValue()
+			}
 			tok, err := dec.ReadToken()
 			if err != nil {
 				return err
-			}
-			if tok.Kind() != 't' {
-				return nil
 			}
 			if name == "gypfile" {
 				installScript = true

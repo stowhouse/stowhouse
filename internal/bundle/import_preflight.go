@@ -450,13 +450,13 @@ func (im *importer) checkIncremental(ctx context.Context) error {
 	}
 	im.expected = make(map[blob.Digest]bool, len(inc.ExpectedBlobs))
 	var missing []blob.Digest
-	for _, d := range inc.ExpectedBlobs {
+	have := blob.Lookup(len(inc.ExpectedBlobs), func(i int) (bool, error) { return im.opts.Blobs.Exists(ctx, inc.ExpectedBlobs[i]) })
+	for i, d := range inc.ExpectedBlobs {
 		im.expected[d] = true
-		ok, err := im.opts.Blobs.Exists(ctx, d)
-		if err != nil {
+		if err := have[i].Err; err != nil {
 			return fmt.Errorf("bundle: checking blob %s: %w", d, err)
 		}
-		if !ok {
+		if !have[i].Val {
 			missing = append(missing, d)
 		}
 	}

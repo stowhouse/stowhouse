@@ -79,20 +79,8 @@ func (s *Postgres) PromoteOCI(ctx context.Context, p OCIPromotion) (OCIPromoteRe
 // the log row.
 func writeOCIPromotion(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, p OCIPromotion, what string) (OCIPromoteResult, error) {
 	var res OCIPromoteResult
-	for _, l := range p.Links {
-		l.Repo = p.To
-		if err := insertOCIBlobLink(ctx, tx, tok, l); err != nil {
-			return res, fmt.Errorf("meta: %s: link %s: %w", what, l.Digest, err)
-		}
-		var one int
-		err := tx.QueryRow(ctx, `SELECT 1 FROM oci_blob_links WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`,
-			p.To, p.Name, l.Digest[:]).Scan(&one)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			return res, fmt.Errorf("meta: %s: link %s deleted from %s by a concurrent request: %w", what, l.Digest, p.To, ErrConflict)
-		case err != nil:
-			return res, fmt.Errorf("meta: %s: link %s: %w", what, l.Digest, err)
-		}
+	if err := copyOCILinks(ctx, tx, tok, p, what); err != nil {
+		return res, err
 	}
 	for _, pm := range p.Manifests {
 		m := pm.Manifest
@@ -108,11 +96,8 @@ func writeOCIPromotion(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, p O
 			continue
 		}
 		res.Created++
-		for _, r := range pm.Refs {
-			if _, err := tx.Exec(ctx, `INSERT INTO oci_manifest_refs (repo, name, parent, kind, child)
-				VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, p.To, p.Name, m.Digest[:], r.Kind, r.Digest[:]); err != nil {
-				return res, fmt.Errorf("meta: %s: manifest %s: reference %s %s: %w", what, m.Digest, r.Kind, r.Digest, err)
-			}
+		if err := insertOCIRefs(ctx, tx, m, pm.Refs, what+": manifest "+m.Digest.String()); err != nil {
+			return res, err
 		}
 	}
 	for _, t := range p.Tags {
@@ -138,6 +123,44 @@ func writeOCIPromotion(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, p O
 	res.Promotion, err = logPromotion(ctx, tx, what, p.Record(res.Moved))
 	return res, err
 }
+
+// copyOCILinks links p's blobs in p.To and locks each link, new or already
+// there, FOR SHARE to the commit.
+func copyOCILinks(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, p OCIPromotion, what string) error {
+	b := &pgx.Batch{}
+	for _, l := range p.Links {
+		l.Repo = p.To
+		if err := queueOCIBlobLink(b, tx, tok, l); err != nil {
+			return fmt.Errorf("meta: %s: link %s: %w", what, l.Digest, err)
+		}
+		b.Queue(shareOCIBlobLinkSQL, p.To, p.Name, l.Digest[:])
+	}
+	return sendBatch(ctx, tx, b, what, func(res pgx.BatchResults, n int) error {
+		d := p.Links[n/2].Digest
+		var err error
+		if n%2 == 0 {
+			_, err = res.Exec()
+		} else {
+			var one int
+			err = res.QueryRow().Scan(&one)
+		}
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return fmt.Errorf("meta: %s: link %s deleted from %s by a concurrent request: %w", what, d, p.To, ErrConflict)
+		case err != nil:
+			return fmt.Errorf("meta: %s: link %s: %w", what, d, err)
+		}
+		return nil
+	})
+}
+
+// shareOCIManifestSQL and shareOCITagSQL read what a promotion judged of a
+// manifest and of a tag, by repository, image name and digest or tag, and
+// lock the row FOR SHARE to the commit.
+const (
+	shareOCIManifestSQL = `SELECT created_at, created_by FROM oci_manifests WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`
+	shareOCITagSQL      = `SELECT digest FROM oci_tags WHERE repo = $1 AND name = $2 AND tag = $3 FOR SHARE`
+)
 
 // touchOCIPromotion records the use of p's manifests in p.To.
 func touchOCIPromotion(ctx context.Context, tx pgx.Tx, p OCIPromotion, what string) error {
@@ -193,23 +216,32 @@ func lockOCIPromotionSource(ctx context.Context, tx pgx.Tx, p OCIPromotion) erro
 	slices.SortFunc(refs, func(a, b OCIRef) int {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), slices.Compare(a.Digest[:], b.Digest[:]))
 	})
+	b := &pgx.Batch{}
 	for _, r := range refs {
 		if r.Kind == OCIRefBlob {
+			b.Queue(shareOCIBlobLinkSQL, p.From, p.Name, r.Digest[:])
+		} else {
+			b.Queue(shareOCIManifestSQL, p.From, p.Name, r.Digest[:])
+		}
+	}
+	for _, t := range p.Tags {
+		b.Queue(shareOCITagSQL, p.From, p.Name, t.Tag)
+	}
+	ref := func(res pgx.BatchResults, r OCIRef) error {
+		if r.Kind == OCIRefBlob {
 			var one int
-			err := tx.QueryRow(ctx, `SELECT 1 FROM oci_blob_links WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`,
-				p.From, p.Name, r.Digest[:]).Scan(&one)
+			err := res.QueryRow().Scan(&one)
 			switch {
 			case errors.Is(err, pgx.ErrNoRows):
 				return errOCISourceChanged(p, "blob "+r.Digest.String()+" is no longer linked")
 			case err != nil:
 				return fmt.Errorf("meta: oci promotion %s %q: source link %s: %w", p.From, p.Name, r.Digest, err)
 			}
-			continue
+			return nil
 		}
 		var created time.Time
 		var by string
-		err := tx.QueryRow(ctx, `SELECT created_at, created_by FROM oci_manifests WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`,
-			p.From, p.Name, r.Digest[:]).Scan(&created, &by)
+		err := res.QueryRow().Scan(&created, &by)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return errOCISourceChanged(p, "manifest "+r.Digest.String()+" is no longer held")
@@ -219,11 +251,11 @@ func lockOCIPromotionSource(ctx context.Context, tx pgx.Tx, p OCIPromotion) erro
 		if m := manifests[r]; !fromDB(created).Equal(m.CreatedAt) || by != m.CreatedBy {
 			return errOCISourceChanged(p, "manifest "+r.Digest.String()+" was pushed again")
 		}
+		return nil
 	}
-	for _, t := range p.Tags {
+	tag := func(res pgx.BatchResults, t OCIPromotedTag) error {
 		var b []byte
-		err := tx.QueryRow(ctx, `SELECT digest FROM oci_tags WHERE repo = $1 AND name = $2 AND tag = $3 FOR SHARE`,
-			p.From, p.Name, t.Tag).Scan(&b)
+		err := res.QueryRow().Scan(&b)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return errOCISourceChanged(p, "tag "+t.Tag+" was deleted")
@@ -237,8 +269,14 @@ func lockOCIPromotionSource(ctx context.Context, tx pgx.Tx, p OCIPromotion) erro
 		if d != t.Digest {
 			return errOCISourceChanged(p, "tag "+t.Tag+" moved")
 		}
+		return nil
 	}
-	return nil
+	return sendBatch(ctx, tx, b, fmt.Sprintf("oci promotion %s %q", p.From, p.Name), func(res pgx.BatchResults, n int) error {
+		if n < len(refs) {
+			return ref(res, refs[n])
+		}
+		return tag(res, p.Tags[n-len(refs)])
+	})
 }
 
 // checkOCIPromotionTarget compares the target with p.Judged, what the
@@ -252,22 +290,31 @@ func checkOCIPromotionTarget(ctx context.Context, tx pgx.Tx, p OCIPromotion) err
 	fail := func(what string, err error) error {
 		return fmt.Errorf("meta: oci promotion %s %q %s: target %s: %w", p.From, p.Name, p.Version, what, err)
 	}
+	op := fmt.Sprintf("oci promotion %s %q %s: target", p.From, p.Name, p.Version)
+	b := &pgx.Batch{}
 	for _, l := range j.Links {
-		var one int
-		err := tx.QueryRow(ctx, `SELECT 1 FROM oci_blob_links WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`,
-			p.To, p.Name, l.Digest[:]).Scan(&one)
-		switch {
-		case err != nil && !errors.Is(err, pgx.ErrNoRows):
-			return fail("link "+l.Digest.String(), err)
-		case (err == nil) != l.Held:
-			return errOCITargetChanged(p, "blob "+l.Digest.String()+" was linked or unlinked")
-		}
+		b.Queue(shareOCIBlobLinkSQL, p.To, p.Name, l.Digest[:])
 	}
 	for _, m := range j.Manifests {
+		b.Queue(shareOCIManifestSQL, p.To, p.Name, m.Digest[:])
+	}
+	if err := sendBatch(ctx, tx, b, op, func(res pgx.BatchResults, n int) error {
+		if n < len(j.Links) {
+			l := j.Links[n]
+			var one int
+			err := res.QueryRow().Scan(&one)
+			switch {
+			case err != nil && !errors.Is(err, pgx.ErrNoRows):
+				return fail("link "+l.Digest.String(), err)
+			case (err == nil) != l.Held:
+				return errOCITargetChanged(p, "blob "+l.Digest.String()+" was linked or unlinked")
+			}
+			return nil
+		}
+		m := j.Manifests[n-len(j.Links)]
 		var created time.Time
 		var by string
-		err := tx.QueryRow(ctx, `SELECT created_at, created_by FROM oci_manifests WHERE repo = $1 AND name = $2 AND digest = $3 FOR SHARE`,
-			p.To, p.Name, m.Digest[:]).Scan(&created, &by)
+		err := res.QueryRow().Scan(&created, &by)
 		switch {
 		case err != nil && !errors.Is(err, pgx.ErrNoRows):
 			return fail("manifest "+m.Digest.String(), err)
@@ -276,6 +323,9 @@ func checkOCIPromotionTarget(ctx context.Context, tx pgx.Tx, p OCIPromotion) err
 		case m.Held && (!fromDB(created).Equal(m.CreatedAt) || by != m.CreatedBy):
 			return errOCITargetChanged(p, "manifest "+m.Digest.String()+" was pushed again")
 		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	list := func(q string, args ...any) ([]blob.Digest, error) {
 		rows, err := tx.Query(ctx, q, args...)
@@ -323,10 +373,14 @@ func checkOCIPromotionTarget(ctx context.Context, tx pgx.Tx, p OCIPromotion) err
 			}
 		}
 	}
+	b = &pgx.Batch{}
 	for _, t := range j.Tags {
+		b.Queue(shareOCITagSQL, p.To, p.Name, t.Tag)
+	}
+	return sendBatch(ctx, tx, b, op, func(res pgx.BatchResults, n int) error {
+		t := j.Tags[n]
 		var b []byte
-		err := tx.QueryRow(ctx, `SELECT digest FROM oci_tags WHERE repo = $1 AND name = $2 AND tag = $3 FOR SHARE`,
-			p.To, p.Name, t.Tag).Scan(&b)
+		err := res.QueryRow().Scan(&b)
 		var d blob.Digest
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -340,8 +394,8 @@ func checkOCIPromotionTarget(ctx context.Context, tx pgx.Tx, p OCIPromotion) err
 		if d != t.Digest {
 			return errOCITargetChanged(p, "tag "+t.Tag+" moved, was set or was deleted")
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // lockOCIPromotionCache is lockOCIPromotionSource for a promotion out of
@@ -368,13 +422,22 @@ func lockOCIPromotionCache(ctx context.Context, tx pgx.Tx, p OCIPromotion) error
 	slices.SortFunc(entries, func(a, b entry) int {
 		return cmp.Or(cmp.Compare(a.file, b.file), slices.Compare(a.d[:], b.d[:]))
 	})
+	tags := slices.Clone(p.Tags)
+	slices.SortFunc(tags, func(a, b OCIPromotedTag) int { return cmp.Compare(p.Cache.TagKeys[a.Tag], p.Cache.TagKeys[b.Tag]) })
+	b := &pgx.Batch{}
 	for _, e := range entries {
+		b.Queue(`SELECT digest, created_at FROM artifacts
+			WHERE repo = $1 AND ecosystem = 'oci' AND name = $2 AND version = $3 AND filename = $4 FOR SHARE`,
+			p.From, p.Cache.Name, e.d.String(), e.file)
+	}
+	for _, t := range tags {
+		b.Queue(`SELECT digest FROM documents WHERE repo = $1 AND key = $2 FOR SHARE`, p.From, p.Cache.TagKeys[t.Tag])
+	}
+	cached := func(res pgx.BatchResults, e entry) error {
 		what := e.file + " " + e.d.String()
 		var digest []byte
 		var created time.Time
-		err := tx.QueryRow(ctx, `SELECT digest, created_at FROM artifacts
-			WHERE repo = $1 AND ecosystem = 'oci' AND name = $2 AND version = $3 AND filename = $4 FOR SHARE`,
-			p.From, p.Cache.Name, e.d.String(), e.file).Scan(&digest, &created)
+		err := res.QueryRow().Scan(&digest, &created)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return errOCISourceChanged(p, what+" is no longer cached")
@@ -388,13 +451,11 @@ func lockOCIPromotionCache(ctx context.Context, tx pgx.Tx, p OCIPromotion) error
 		if d != e.d || e.file == OCICachedManifestFilename && !fromDB(created).Equal(e.created) {
 			return errOCISourceChanged(p, what+" was cached again")
 		}
+		return nil
 	}
-	tags := slices.Clone(p.Tags)
-	slices.SortFunc(tags, func(a, b OCIPromotedTag) int { return cmp.Compare(p.Cache.TagKeys[a.Tag], p.Cache.TagKeys[b.Tag]) })
-	for _, t := range tags {
+	tag := func(res pgx.BatchResults, t OCIPromotedTag) error {
 		var digest []byte
-		err := tx.QueryRow(ctx, `SELECT digest FROM documents WHERE repo = $1 AND key = $2 FOR SHARE`,
-			p.From, p.Cache.TagKeys[t.Tag]).Scan(&digest)
+		err := res.QueryRow().Scan(&digest)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return errOCISourceChanged(p, "tag "+t.Tag+" is no longer cached")
@@ -405,6 +466,12 @@ func lockOCIPromotionCache(ctx context.Context, tx pgx.Tx, p OCIPromotion) error
 		if d, err := digestFromDB(digest); err != nil || d != t.Digest {
 			return errOCISourceChanged(p, "tag "+t.Tag+" moved")
 		}
+		return nil
 	}
-	return nil
+	return sendBatch(ctx, tx, b, fmt.Sprintf("oci promotion %s %q", p.From, p.Name), func(res pgx.BatchResults, n int) error {
+		if n < len(entries) {
+			return cached(res, entries[n])
+		}
+		return tag(res, tags[n-len(entries)])
+	})
 }

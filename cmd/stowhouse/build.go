@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -404,7 +405,7 @@ func buildDiff(ctx context.Context, r *artifactRun, args []string) error {
 	r.line("%s %s since %s", d.Name, d.To.Number, d.From.Number)
 	r.line("published: %d changed, %d added, %d removed, %d unchanged", len(d.Changed), len(d.Added), len(d.Removed), d.Unchanged)
 	for _, c := range d.Changed {
-		r.line("  ~ %s (was %s)", recordedName(c.To), cmpOr(cmpOr(c.From.Tag, c.From.Version), "other content"))
+		r.line("  ~ %s (was %s)", recordedName(c.To), cmp.Or(cmp.Or(c.From.Tag, c.From.Version), "other content"))
 	}
 	for _, a := range d.Added {
 		r.line("  + %s", recordedName(a))
@@ -415,7 +416,7 @@ func buildDiff(ctx context.Context, r *artifactRun, args []string) error {
 	u := d.Dependencies
 	r.line("used: %d changed, %d added, %d removed, %d unchanged", len(u.Changed), len(u.Added), len(u.Removed), u.Unchanged)
 	for _, c := range u.Changed {
-		r.line("  ~ %s (was %s)%s", dependencyName(c.To), cmpOr(c.From.Version, "the same version, other content or scope"), prefixed("  module ", c.To.Module))
+		r.line("  ~ %s (was %s)%s", dependencyName(c.To), cmp.Or(c.From.Version, "the same version, other content or scope"), prefixed("  module ", c.To.Module))
 	}
 	for _, a := range u.Added {
 		r.line("  + %s%s", dependencyName(a), prefixed("  module ", a.Module))
@@ -427,13 +428,6 @@ func buildDiff(ctx context.Context, r *artifactRun, args []string) error {
 		r.line("some of what they published is in repositories you may not read, and is not compared")
 	}
 	return nil
-}
-
-func cmpOr(a, b string) string {
-	if a != "" {
-		return a
-	}
-	return b
 }
 
 func buildPromote(ctx context.Context, r *artifactRun, args []string) error {
@@ -531,7 +525,7 @@ func fromBuildInfo(b []byte, env []string) (name, number string, d client.BuildD
 	d.URL, d.Revision = bi.URL, bi.VCSRevision
 	vcs := client.BuildVCS{URL: bi.VCSURL}
 	if len(bi.VCS) > 0 {
-		d.Revision, vcs.URL, vcs.Branch = cmpOr(bi.VCS[0].Revision, d.Revision), cmpOr(bi.VCS[0].URL, vcs.URL), bi.VCS[0].Branch
+		d.Revision, vcs.URL, vcs.Branch = cmp.Or(bi.VCS[0].Revision, d.Revision), cmp.Or(bi.VCS[0].URL, vcs.URL), bi.VCS[0].Branch
 		if len(bi.VCS) > 1 {
 			dropped = append(dropped, fmt.Sprintf("%d more source repositories: a record names one", len(bi.VCS)-1))
 		}
@@ -579,7 +573,7 @@ func fromBuildInfo(b []byte, env []string) (name, number string, d client.BuildD
 	}
 	for _, m := range bi.Modules {
 		for _, a := range m.Artifacts {
-			name := cmpOr(a.Path, a.Name)
+			name := cmp.Or(a.Path, a.Name)
 			if len(a.SHA256) != 64 {
 				dropped = append(dropped, fmt.Sprintf("artifact %s of module %s: it has no SHA-256 to find it by", name, m.ID))
 				continue
@@ -623,7 +617,7 @@ func buildImport(ctx context.Context, r *artifactRun, args []string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", args[0], err)
 	}
-	name, number = cmpOr(r.build.name, name), cmpOr(r.build.number, number)
+	name, number = cmp.Or(r.build.name, name), cmp.Or(r.build.number, number)
 	// Each artifact is what the server stores under its SHA-256: a version
 	// of a hosted package, or a file of a generic repository.
 	seen := map[client.BuildArtifact]bool{}

@@ -1,6 +1,7 @@
 package nuget
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -159,7 +160,7 @@ func (h *GroupHandler) merged(w http.ResponseWriter, r *http.Request, buf *group
 
 // memberReleases reads a registration index as a member wrote it.
 func memberReleases(id string, resp *group.Response) ([]*release, error) {
-	pages, err := parseIndex(strings.NewReader(string(resp.Body)))
+	pages, err := parseIndex(bytes.NewReader(resp.Body))
 	if err != nil {
 		return nil, err
 	}

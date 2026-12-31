@@ -67,7 +67,7 @@ func (c SBOMCoverage) Percent() int {
 // finding is of a file in a named repository, and the member's name is not
 // the caller's to know.
 func (s *Service) sbomRepositories(ctx context.Context, id session.Identity, repo string) ([]meta.SBOMRepo, map[string]admin.Repository, error) {
-	names, groups, err := s.searchRepositories(ctx, id, repo)
+	names, groups, byName, err := s.searchRepositories(ctx, id, repo)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -75,11 +75,6 @@ func (s *Service) sbomRepositories(ctx context.Context, id session.Identity, rep
 		// Not an empty answer, which would read as "nothing found".
 		return nil, nil, &InvalidError{Field: "repo", Msg: fmt.Sprintf("%q is a group, whose SBOMs and findings are listed under its members; you can list only those you have a role on", repo)}
 	}
-	all, err := s.admin.List(ctx)
-	if err != nil {
-		return nil, nil, fmt.Errorf("api: sboms: %w", err)
-	}
-	byName := repositoriesByName(all)
 	out := make([]meta.SBOMRepo, 0, len(names))
 	for _, n := range names {
 		r, ok := byName[n]

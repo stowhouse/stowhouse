@@ -287,6 +287,9 @@ func (f *atomicFloat) add(v float64) {
 func (f *atomicFloat) set(v float64) { f.bits.Store(math.Float64bits(v)) }
 func (f *atomicFloat) load() float64 { return math.Float64frombits(f.bits.Load()) }
 
+// keySeparator joins the label values of a series into its key.
+const keySeparator = "\xff"
+
 // vec is the series map shared by every labelled family type.
 //
 // Invariants: every key in m is the 0xFF-joined label values of its entry,
@@ -329,51 +332,64 @@ func (v *vec[T]) with(values []string) *T {
 	if len(values) != len(v.d.labels) {
 		panic(fmt.Sprintf("metrics: %s takes %d label values, got %d", v.d.name, len(v.d.labels), len(values)))
 	}
-	sanitized := false
 	for i, s := range values {
-		if !utf8.ValidString(s) {
-			if !sanitized {
-				values = slices.Clone(values)
-				sanitized = true
-			}
-			values[i] = strings.ToValidUTF8(s, "�")
+		if utf8.ValidString(s) {
+			continue
 		}
+		clean := slices.Clone(values)
+		for j := i; j < len(clean); j++ {
+			clean[j] = strings.ToValidUTF8(clean[j], "\uFFFD")
+		}
+		return v.with(clean)
 	}
-	key := strings.Join(values, "\xff")
+	// The usual case, a series that exists, allocates nothing: the key is
+	// built on the stack unless it is long, and values does not escape.
+	var buf [128]byte
+	key := buf[:0]
+	for i, s := range values {
+		if i > 0 {
+			key = append(key, keySeparator...)
+		}
+		key = append(key, s...)
+	}
 	v.mu.RLock()
-	e := v.m[key]
+	e := v.m[string(key)]
 	v.mu.RUnlock()
 	if e != nil {
 		return e.v
 	}
+	return v.create(slices.Clone(values))
+}
+
+// create returns the series for values, which are valid UTF-8 and become
+// the entry's own, unless the family is full.
+func (v *vec[T]) create(values []string) *T {
+	key := strings.Join(values, keySeparator)
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if e = v.m[key]; e != nil {
+	if e := v.m[key]; e != nil {
 		return e.v
 	}
 	if len(v.m) >= v.max {
 		if v.overflow != nil {
 			v.overflow.Inc()
 		}
-		values = make([]string, len(values))
 		for i := range values {
 			values[i] = OverflowValue
 		}
-		key = strings.Join(values, "\xff")
-		if e = v.m[key]; e != nil {
+		key = strings.Join(values, keySeparator)
+		if e := v.m[key]; e != nil {
 			return e.v
 		}
-	} else if !sanitized {
-		values = slices.Clone(values)
 	}
-	e = &entry[T]{values: values, v: v.newT()}
+	e := &entry[T]{values: values, v: v.newT()}
 	v.m[key] = e
 	return e.v
 }
 
 // delete removes the series for values, if it exists.
 func (v *vec[T]) delete(values []string) {
-	key := strings.Join(values, "\xff")
+	key := strings.Join(values, keySeparator)
 	v.mu.Lock()
 	delete(v.m, key)
 	v.mu.Unlock()

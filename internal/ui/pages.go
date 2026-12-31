@@ -801,7 +801,7 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request, id session.Iden
 // about the request (a 500) gets the error page.
 func (h *Handler) formFailed(w http.ResponseWriter, r *http.Request, id session.Identity, rules []admin.Rule, edit bool, repo admin.Repository, f remoteForm, err error) {
 	p := api.Status(err)
-	if p.Status == http.StatusInternalServerError || p.Status == http.StatusForbidden || p.Status == http.StatusNotFound {
+	if notAboutRequest(p.Status) {
 		h.fail(w, r, id, err)
 		return
 	}

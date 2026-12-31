@@ -253,9 +253,6 @@ func (m *repomd) lookup(p string) (dataRef, bool) {
 	return dataRef{}, false
 }
 
-// primary returns the primary entry, verified and readable.
-func (m *repomd) primary() (dataRef, error) { return m.primaryRef(false) }
-
 // primaryRef returns the primary entry when it has a local location and
 // a SHA-256, or with allowSHA1 a SHA-1.
 func (m *repomd) primaryRef(allowSHA1 bool) (dataRef, error) {

@@ -80,6 +80,9 @@ type snapshot struct {
 	packages map[string]builtPackage
 	// archs are the entries of each directory, by file name.
 	archs map[string][]hostedEntry
+	// ids are what identifies the index of an architecture, of the ones
+	// asked for: most requests need no more than that it is the same.
+	ids map[string]string
 }
 
 type builtPackage struct {
@@ -306,16 +309,11 @@ func (h *HostedHandler) view(ctx context.Context, req audit.Request, arch string
 	if err != nil {
 		return nil, err
 	}
-	entries := snap.of(arch)
-	id := sha256.New()
-	for _, e := range entries {
-		fmt.Fprintf(id, "%s\x00%s\x00%s\x00%d\x00%d\n", e.ref.path(), e.digest, e.info.Checksum, e.size, e.created.UnixNano())
-	}
-	next := &hostedView{id: hex.EncodeToString(id.Sum(nil)), rules: h.judge.rules(), period: h.judge.period()}
+	next := &hostedView{id: snap.id(arch), rules: h.judge.rules(), period: h.judge.period()}
 	if v := h.views[arch]; v != nil && v.id == next.id && v.rules == next.rules && v.period == next.period {
 		return v.served, nil
 	}
-	if next.served, err = h.build(ctx, req, arch, entries); err != nil {
+	if next.served, err = h.build(ctx, req, arch, snap.of(arch)); err != nil {
 		return nil, err
 	}
 	if len(h.views) >= maxArchs {
@@ -323,6 +321,23 @@ func (h *HostedHandler) view(ctx context.Context, req audit.Request, arch string
 	}
 	h.views[arch] = next
 	return next.served, nil
+}
+
+// id identifies the packages in the index of arch.
+func (s *snapshot) id(arch string) string {
+	if id, ok := s.ids[arch]; ok {
+		return id
+	}
+	h := sha256.New()
+	for _, e := range s.of(arch) {
+		fmt.Fprintf(h, "%s\x00%s\x00%s\x00%d\x00%d\n", e.ref.path(), e.digest, e.info.Checksum, e.size, e.created.UnixNano())
+	}
+	if len(s.ids) >= maxArchs {
+		clear(s.ids)
+	}
+	id := hex.EncodeToString(h.Sum(nil))
+	s.ids[arch] = id
+	return id
 }
 
 // of returns the packages in the index of arch.
@@ -401,7 +416,7 @@ func (h *HostedHandler) snapshot(ctx context.Context) (*snapshot, error) {
 	if err := h.eachStored(ctx, "", func(f meta.HostedFile, _ packageRef) { stored[f.Name] = append(stored[f.Name], f) }); err != nil {
 		return nil, err
 	}
-	next := &snapshot{revision: revision, listed: now, packages: make(map[string]builtPackage, len(stored)), archs: map[string][]hostedEntry{}}
+	next := &snapshot{revision: revision, listed: now, packages: make(map[string]builtPackage, len(stored)), archs: map[string][]hostedEntry{}, ids: map[string]string{}}
 	for name, files := range stored {
 		var key strings.Builder
 		for _, f := range files {

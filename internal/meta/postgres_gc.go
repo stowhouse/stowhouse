@@ -90,20 +90,37 @@ func (s *Postgres) pinBlobs(ctx context.Context, ds []blob.Digest, ttl time.Dura
 		pins := make([]blob.PinID, len(ds))
 		force := make([]bool, len(ds))
 		err := s.inTx(ctx, what, func(tx pgx.Tx) error {
-			// TX-1: every digest's lock first, in ascending order.
+			// TX-1: every digest's lock first, in ascending order, each a
+			// statement of its own; then what the pins depend on. Each
+			// statement of a batch takes its snapshot when it starts, so the
+			// reads see what was committed while a lock waited.
+			b := &pgx.Batch{}
 			for _, i := range order {
-				if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, s.gcDigestKey(ds[i])); err != nil {
-					return fmt.Errorf("meta: %s: lock: %w", what, err)
-				}
+				b.Queue(`SELECT pg_advisory_xact_lock_shared($1)`, s.gcDigestKey(ds[i]))
 			}
 			for _, i := range order {
-				pin, f, err := s.pinLocked(ctx, tx, ds[i], ttl, owner, what)
+				b.Queue(`SELECT c.state, c.deadline, clock_timestamp(),
+					EXISTS (SELECT 1 FROM gc_deleted WHERE digest = $1)
+					FROM (SELECT 1) AS one LEFT JOIN gc_candidates c ON c.digest = $1`, ds[i][:])
+			}
+			states := make([]pinState, len(ds))
+			if err := sendBatch(ctx, tx, b, what, func(res pgx.BatchResults, n int) error {
+				if n < len(order) {
+					if _, err := res.Exec(); err != nil {
+						return fmt.Errorf("meta: %s: lock: %w", what, err)
+					}
+					return nil
+				}
+				st, err := scanPinState(res.QueryRow())
 				if err != nil {
-					return err
+					return fmt.Errorf("meta: %s: %w", what, err)
 				}
-				pins[i], force[i] = blob.PinID(pin), f
+				states[order[n-len(order)]] = st
+				return nil
+			}); err != nil {
+				return err
 			}
-			return nil
+			return pinLocked(ctx, tx, ds, order, states, ttl, owner, what, pins, force)
 		})
 		switch {
 		case err == nil:
@@ -128,50 +145,85 @@ func (s *Postgres) pinBlobs(ctx context.Context, ds []blob.Digest, ttl time.Dura
 	}
 }
 
-// pinLocked runs TP for d inside tx, which holds d's shared lock: it
-// returns errPinWait while d is being deleted and errPinRetry when the
-// takeover it meant lost a race.
-func (s *Postgres) pinLocked(ctx context.Context, tx pgx.Tx, d blob.Digest, ttl time.Duration, owner, what string) (int64, bool, error) {
-	var state pgtype.Text
-	var deadline pgtype.Timestamptz
-	var now time.Time
-	var deleted, force bool
-	if err := tx.QueryRow(ctx, `SELECT c.state, c.deadline, clock_timestamp(),
-		EXISTS (SELECT 1 FROM gc_deleted WHERE digest = $1)
-		FROM (SELECT 1) AS one LEFT JOIN gc_candidates c ON c.digest = $1`, d[:]).
-		Scan(&state, &deadline, &now, &deleted); err != nil {
-		return 0, false, fmt.Errorf("meta: %s: %w", what, err)
+// pinState is what TP reads of a digest under its lock: its candidate row's
+// state and deadline, if it has one, the database's time and whether GC ever
+// deleted it.
+type pinState struct {
+	state    pgtype.Text
+	deadline pgtype.Timestamptz
+	now      time.Time
+	deleted  bool
+}
+
+func scanPinState(row pgx.Row) (pinState, error) {
+	var st pinState
+	err := row.Scan(&st.state, &st.deadline, &st.now, &st.deleted)
+	return st, err
+}
+
+// deleting reports whether st's digest is being deleted, whether or not the
+// deletion's deadline has passed.
+func (st pinState) deleting() bool { return st.state.Valid && st.state.String == GCDeleting }
+
+// pinLocked runs the rest of TP for ds inside tx, which holds their shared
+// locks and read states under them: it sets pins[i] and force[i] for ds[i],
+// working in order. It returns errPinWait while one of ds is being deleted
+// and errPinRetry when a takeover it meant lost a race.
+func pinLocked(ctx context.Context, tx pgx.Tx, ds []blob.Digest, order []int, states []pinState, ttl time.Duration, owner, what string,
+	pins []blob.PinID, force []bool,
+) error {
+	for _, st := range states {
+		if st.deleting() && st.deadline.Time.After(st.now) {
+			return errPinWait
+		}
 	}
-	switch {
-	case state.Valid && state.String == GCDeleting && deadline.Time.After(now):
-		return 0, false, errPinWait
-	case state.Valid && state.String == GCDeleting:
-		tag, err := tx.Exec(ctx, `DELETE FROM gc_candidates WHERE digest = $1 AND state = 'deleting' AND deadline = $2`,
-			d[:], deadline.Time)
-		if err != nil {
-			return 0, false, fmt.Errorf("meta: %s: take over: %w", what, err)
-		}
-		if tag.RowsAffected() != 1 {
-			return 0, false, errPinRetry
-		}
-		if _, err := tx.Exec(ctx, `INSERT INTO gc_takeovers (digest, deadline, taken_at) VALUES ($1, $2, clock_timestamp())`,
-			d[:], deadline.Time); err != nil {
-			return 0, false, fmt.Errorf("meta: %s: take over: %w", what, err)
-		}
-		force = true
-	default:
-		if _, err := tx.Exec(ctx, `DELETE FROM gc_candidates WHERE digest = $1 AND state = 'marked'`, d[:]); err != nil {
-			return 0, false, fmt.Errorf("meta: %s: candidate: %w", what, err)
-		}
-		force = deleted
+	b := &pgx.Batch{}
+	var reads []func(pgx.BatchResults) error
+	queue := func(read func(pgx.BatchResults) error, sql string, args ...any) {
+		b.Queue(sql, args...)
+		reads = append(reads, read)
 	}
-	var pin int64
-	if err := tx.QueryRow(ctx, `INSERT INTO gc_pins (digest, created_at, expires_at, owner)
-		VALUES ($1, clock_timestamp(), clock_timestamp() + $2 * interval '1 microsecond', $3) RETURNING id`,
-		d[:], durationMicros(ttl), owner).Scan(&pin); err != nil {
-		return 0, false, fmt.Errorf("meta: %s: %w", what, err)
+	for _, i := range order {
+		d, st := ds[i], states[i]
+		if st.deleting() {
+			queue(func(res pgx.BatchResults) error {
+				tag, err := res.Exec()
+				if err != nil {
+					return fmt.Errorf("meta: %s: take over: %w", what, err)
+				}
+				if tag.RowsAffected() != 1 {
+					return errPinRetry
+				}
+				return nil
+			}, `DELETE FROM gc_candidates WHERE digest = $1 AND state = 'deleting' AND deadline = $2`, d[:], st.deadline.Time)
+			queue(func(res pgx.BatchResults) error {
+				if _, err := res.Exec(); err != nil {
+					return fmt.Errorf("meta: %s: take over: %w", what, err)
+				}
+				return nil
+			}, `INSERT INTO gc_takeovers (digest, deadline, taken_at) VALUES ($1, $2, clock_timestamp())`, d[:], st.deadline.Time)
+			force[i] = true
+		} else {
+			queue(func(res pgx.BatchResults) error {
+				if _, err := res.Exec(); err != nil {
+					return fmt.Errorf("meta: %s: candidate: %w", what, err)
+				}
+				return nil
+			}, `DELETE FROM gc_candidates WHERE digest = $1 AND state = 'marked'`, d[:])
+			force[i] = st.deleted
+		}
+		queue(func(res pgx.BatchResults) error {
+			var pin int64
+			if err := res.QueryRow().Scan(&pin); err != nil {
+				return fmt.Errorf("meta: %s: %w", what, err)
+			}
+			pins[i] = blob.PinID(pin)
+			return nil
+		}, `INSERT INTO gc_pins (digest, created_at, expires_at, owner)
+			VALUES ($1, clock_timestamp(), clock_timestamp() + $2 * interval '1 microsecond', $3) RETURNING id`,
+			d[:], durationMicros(ttl), owner)
 	}
-	return pin, force, nil
+	return sendBatch(ctx, tx, b, what, func(res pgx.BatchResults, n int) error { return reads[n](res) })
 }
 
 // GCClock implements BlobGC.

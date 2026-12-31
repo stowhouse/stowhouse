@@ -136,7 +136,7 @@ func (s *Service) RefusedVersions(ctx context.Context, id session.Identity, q Re
 
 // ruleTypes returns the type of every rule by name.
 func (s *Service) ruleTypes(ctx context.Context) (map[string]string, error) {
-	rules, err := s.admin.ListRules(ctx)
+	rules, err := s.admin.ListRuleConfigs(ctx)
 	if err != nil {
 		return nil, err
 	}

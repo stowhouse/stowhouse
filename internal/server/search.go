@@ -100,9 +100,6 @@ func (x *searchIndexer) spawn(fn func(context.Context)) bool {
 	return true
 }
 
-// wait blocks until every indexing started has finished.
-func (x *searchIndexer) wait() { x.wg.Wait() }
-
 // close stops accepting new indexing, cancels what runs, and blocks until
 // every indexing started has finished.
 func (x *searchIndexer) close() {

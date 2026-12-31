@@ -217,3 +217,6 @@ func TestCacheIndexerCloseCancelsInFlight(t *testing.T) {
 		t.Error("waiting package ran after close")
 	}
 }
+
+// wait blocks until every package queued has been described.
+func (x *cacheIndexer) wait() { x.wg.Wait() }

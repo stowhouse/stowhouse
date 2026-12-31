@@ -77,14 +77,14 @@ func (s *Service) ClientConfig(ctx context.Context, id session.Identity, name st
 	if out.Snippets == nil {
 		out.Snippets = []clientconfig.Snippet{}
 	}
-	all, err := s.ListRepositories(ctx, id)
-	if err != nil {
+	// The list has a check of its own, as in ListRepositories.
+	if err := authorizeSome(id); err != nil {
 		return ClientConfig{}, admin.Repository{}, nil, err
 	}
 	if Limited(id) {
 		repo = limitedRepository(repo)
 	}
-	return out, repo, all, nil
+	return out, repo, listedRepositories(id, every), nil
 }
 
 // clientConfig answers a repository's ClientConfig.

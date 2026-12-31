@@ -517,3 +517,6 @@ func TestSearchIndexerCloseCancelsInFlight(t *testing.T) {
 		t.Errorf("indexed after close: %+v", got)
 	}
 }
+
+// wait blocks until every indexing started has finished.
+func (x *searchIndexer) wait() { x.wg.Wait() }

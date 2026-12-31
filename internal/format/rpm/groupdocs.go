@@ -308,8 +308,11 @@ func (d memberDoc) eachElement(root string, limit int64, fn func(*element) error
 // plainAttrs returns the attributes without a namespace, and xml:lang,
 // each once.
 func plainAttrs(in []xml.Attr) []xml.Attr {
-	var out []xml.Attr
-	seen := map[xml.Name]bool{}
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]xml.Attr, 0, len(in))
+	seen := make(map[xml.Name]bool, len(in))
 	for _, a := range in {
 		lang := a.Name.Local == "lang" && a.Name.Space == "http://www.w3.org/XML/1998/namespace"
 		if a.Name.Space != "" && !lang || a.Name.Local == "xmlns" || strings.Contains(a.Name.Local, ":") || seen[a.Name] {

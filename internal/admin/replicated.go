@@ -344,7 +344,7 @@ func (a *replicatedApply) repositories(ctx context.Context, groups bool) error {
 	if err != nil {
 		return fmt.Errorf("admin: replicate repositories: %w", err)
 	}
-	rs := a.s.withMembers(a.s.ruleSet(state.Rules), state.Repositories)
+	rs := a.s.withMembers(a.s.ruleSet(state.Rules), decodeRepositories(state.Repositories))
 	for _, o := range a.src.Repositories {
 		if !a.rc.FollowsRepository(o.Name) {
 			continue
@@ -459,7 +459,7 @@ func (a *replicatedApply) deletes(ctx context.Context) error {
 	repos, rules := names(a.src.Repositories), names(a.src.Rules)
 	for _, groups := range []bool{true, false} {
 		for _, m := range state.Repositories {
-			if repos[m.Name] || !a.s.followsRepository(m) || isGroup(m.Spec) != groups {
+			if repos[m.Name] || !a.s.followsRepository(m) || isGroup(m) != groups {
 				continue
 			}
 			err := a.repositoryUsedHere(m.Name, state)

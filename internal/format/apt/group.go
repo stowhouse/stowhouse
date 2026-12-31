@@ -487,12 +487,85 @@ type packageStanza struct {
 	content string
 }
 
+// The fields of a Packages stanza that splitStanzas reads.
+const (
+	fieldOther = iota
+	fieldPackage
+	fieldVersion
+	fieldArchitecture
+	fieldFilename
+	fieldSource
+	fieldSHA256
+	fieldSize
+	stanzaFields
+)
+
+// stanzaField returns which field name is, in any case and with white space
+// around it, as apt reads "Package : x".
+func stanzaField(name []byte) int {
+	var buf [32]byte // More than most field names.
+	switch string(appendLower(buf[:0], bytes.TrimSpace(name))) {
+	case "package":
+		return fieldPackage
+	case "version":
+		return fieldVersion
+	case "architecture":
+		return fieldArchitecture
+	case "filename":
+		return fieldFilename
+	case "source":
+		return fieldSource
+	case "sha256":
+		return fieldSHA256
+	case "size":
+		return fieldSize
+	}
+	return fieldOther
+}
+
+// indexChunk is the most of an index readStanzas holds in one piece, unless
+// a stanza is larger.
+const indexChunk = 1 << 20
+
+// readStanzas is splitStanzas of all that r has. It holds the document in
+// pieces: read into one slice that grows, it would be held twice over.
+func readStanzas(r io.Reader) ([]packageStanza, error) {
+	var out []packageStanza
+	buf := make([]byte, 0, 32<<10)
+	for {
+		n, err := r.Read(buf[len(buf):cap(buf)])
+		buf = buf[:len(buf)+n]
+		if errors.Is(err, io.EOF) {
+			return append(out, splitStanzas(buf)...), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if len(buf) < cap(buf) {
+			continue
+		}
+		// The stanzas keep the bytes up to the end of the last whole one.
+		// What is after it goes on in the next piece.
+		end := 0
+		if i := bytes.LastIndex(buf, []byte("\n\n")); i >= 0 {
+			end = i + 2
+			out = append(out, splitStanzas(buf[:end])...)
+		}
+		rest := buf[end:]
+		next := make([]byte, len(rest), max(min(2*cap(buf), indexChunk), 2*len(rest)))
+		copy(next, rest)
+		buf = next
+	}
+}
+
 // splitStanzas splits a Packages file into its stanzas, keeping each one's
 // bytes. A packageStanza without Package, Version, Architecture or Filename is
 // left out: apt cannot use it either. So is one that gives a field the
 // group reads twice, of which apt could take the other one.
 func splitStanzas(b []byte) []packageStanza {
 	var out []packageStanza
+	var content []byte
+	arch := ""
 	for len(b) > 0 {
 		var block []byte
 		if i := bytes.Index(b, []byte("\n\n")); i >= 0 {
@@ -508,43 +581,49 @@ func splitStanzas(b []byte) []packageStanza {
 			block = append(block[:len(block):len(block)], '\n')
 		}
 		s := packageStanza{raw: block}
-		var sum, size string
-		seen, dup := map[string]bool{}, false
+		var sum, size []byte
+		var seen [stanzaFields]bool
+		dup := false
 		for line := range bytes.SplitSeq(block, []byte("\n")) {
 			if len(line) == 0 || line[0] == ' ' || line[0] == '\t' {
 				continue
 			}
-			k, v, ok := strings.Cut(string(line), ":")
+			k, v, ok := bytes.Cut(line, []byte(":"))
 			if !ok {
 				continue
 			}
-			v = strings.TrimSpace(v)
-			k = strings.ToLower(strings.TrimSpace(k)) // As apt reads "Package : x".
-			switch k {
-			case "package", "version", "architecture", "filename", "source", "sha256", "size":
-				dup = dup || seen[k]
-				seen[k] = true
+			f := stanzaField(k)
+			if f == fieldOther {
+				continue
 			}
-			switch k {
-			case "package":
-				s.pkg = v
-			case "version":
-				s.version = v
-			case "architecture":
-				s.arch = v
-			case "filename":
-				s.filename = v
-			case "source":
+			dup = dup || seen[f]
+			seen[f] = true
+			switch v = bytes.TrimSpace(v); f {
+			case fieldPackage:
+				s.pkg = string(v)
+			case fieldVersion:
+				s.version = string(v)
+			case fieldArchitecture:
+				// An index has thousands of packages of one architecture.
+				if s.arch = arch; string(v) != arch {
+					s.arch = string(v)
+					arch = s.arch
+				}
+			case fieldFilename:
+				s.filename = string(v)
+			case fieldSource:
 				// "hello (2.10-3)" when its version is another.
-				s.source, _, _ = strings.Cut(v, " ")
-			case "sha256":
+				v, _, _ = bytes.Cut(v, []byte(" "))
+				s.source = string(v)
+			case fieldSHA256:
 				sum = v
-			case "size":
+			case fieldSize:
 				size = v
 			}
 		}
-		if sum != "" {
-			s.content = sum + " " + size
+		if len(sum) > 0 {
+			content = append(append(append(content[:0], sum...), ' '), size...)
+			s.content = string(content)
 		}
 		if !dup && s.pkg != "" && s.version != "" && s.arch != "" && s.filename != "" {
 			out = append(out, s)
@@ -603,12 +682,12 @@ func (h *GroupHandler) readPackages(r *http.Request, buf *group.Buffers, m *grou
 		if err != nil {
 			return nil, h.g.Failure(m.Member, http.StatusBadGateway, "member "+m.Name+" served a "+p+" this group cannot read: "+err.Error())
 		}
-		plain, err := io.ReadAll(rd)
+		stanzas, err := readStanzas(rd)
 		_ = rd.Close()
 		if err != nil {
 			return nil, h.g.Failure(m.Member, http.StatusBadGateway, "member "+m.Name+" served a "+p+" this group cannot read: "+err.Error())
 		}
-		return splitStanzas(plain), nil
+		return stanzas, nil
 	}
 	return nil, h.g.Failure(m.Member, http.StatusBadGateway, "member "+m.Name+" lists "+variants[0]+" in its Release but does not serve it")
 }
@@ -709,7 +788,16 @@ func (h *GroupHandler) build(r *http.Request, buf *group.Buffers, dist string, k
 		fmt.Fprintf(&sums, " %x %d %s\n", sum, len(b), dir+name)
 	}
 	for _, pr := range pairs {
+		size := 0
+		for mi := range members {
+			for i, st := range stanzas[pr][mi] {
+				if kept[pr][mi][i] {
+					size += len(st.raw) + 1
+				}
+			}
+		}
 		var pk bytes.Buffer
+		pk.Grow(size)
 		for mi := range members {
 			for i, st := range stanzas[pr][mi] {
 				if !kept[pr][mi][i] {
@@ -721,6 +809,8 @@ func (h *GroupHandler) build(r *http.Request, buf *group.Buffers, dist string, k
 				pk.Write(st.raw)
 			}
 		}
+		// The members' text is not needed while this is compressed.
+		delete(stanzas, pr)
 		dir := pr.component + "/binary-" + pr.arch + "/"
 		list(dir, "Packages", pk.Bytes(), false)
 		list(dir, "Packages.gz", hosted.Gzip(pk.Bytes()), true)

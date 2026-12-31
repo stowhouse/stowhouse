@@ -146,16 +146,11 @@ func (h *Handler) listGCRuns(w http.ResponseWriter, r *http.Request, id session.
 		h.fail(w, r, err)
 		return
 	}
-	limit := int64(maxGCRuns)
-	if r.URL.Query().Has("limit") {
-		n, err := queryInt(r.URL.Query(), "limit")
-		if err != nil || n < 1 || n > maxGCRuns {
-			writeError(w, Problem{Status: http.StatusBadRequest, Message: "limit must be 1 to 100", Field: "limit"})
-			return
-		}
-		limit = n
+	limit, ok := queryLimit(w, r.URL.Query(), maxGCRuns)
+	if !ok {
+		return
 	}
-	runs, err := h.gc.Runs(r.Context(), int(limit))
+	runs, err := h.gc.Runs(r.Context(), limit)
 	if err != nil {
 		h.fail(w, r, err)
 		return

@@ -324,8 +324,8 @@ func TestSplitPackages(t *testing.T) {
 	doc := `<?xml version="1.0"?><metadata xmlns="x" packages="2">` + "\n" + `<package type="rpm"><name>a</name></package>` + "\n" + `<package pkgid="p"><name>b</name><x/></package></metadata>`
 	var raws []string
 	var ids []string
-	n, err := splitPackages(strings.NewReader(doc), "metadata", func(raw []byte, start xml.StartElement) error {
-		raws = append(raws, string(raw))
+	n, err := splitPackages(strings.NewReader(doc), "metadata", nil, func(at span, start xml.StartElement) error {
+		raws = append(raws, doc[at.start:at.end])
 		ids = append(ids, pkgID(start))
 		return nil
 	})
@@ -340,9 +340,43 @@ func TestSplitPackages(t *testing.T) {
 		"two roots":   `<metadata></metadata><metadata></metadata>`,
 		"empty input": ``,
 	} {
-		if _, err := splitPackages(strings.NewReader(bad), "metadata", func([]byte, xml.StartElement) error { return nil }); err == nil {
+		if _, err := splitPackages(strings.NewReader(bad), "metadata", nil, func(span, xml.StartElement) error { return nil }); err == nil {
 			t.Errorf("%s: no error", name)
 		}
+	}
+}
+
+// eachSpan reads the elements splitPackages found, over many of its reads.
+func TestEachSpan(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("<filelists>")
+	for i := range 500 {
+		fmt.Fprintf(&b, "%s<package pkgid=\"%d\">%s</package>", strings.Repeat("\n", i%50*100), i, strings.Repeat("x", i*7))
+	}
+	b.WriteString("</filelists>")
+	doc := b.String()
+	d := memberDoc{href: "filelists.xml", body: []byte(doc)}
+	var spans []span
+	if err := d.eachPackage("filelists", nil, func(at span, start xml.StartElement) error {
+		if id := pkgID(start); id != "0" && !strings.HasSuffix(id, "3") {
+			spans = append(spans, at)
+		}
+		return nil
+	}); err != nil || len(spans) != 449 {
+		t.Fatalf("eachPackage found %d, %v", len(spans), err)
+	}
+	n := 0
+	if err := d.eachSpan(spans, func(i int, raw []byte) error {
+		if want := doc[spans[i].start:spans[i].end]; i != n || string(raw) != want {
+			t.Errorf("element %d (call %d) = %.60q, want %.60q", i, n, raw, want)
+		}
+		n++
+		return nil
+	}); err != nil || n != len(spans) {
+		t.Errorf("eachSpan = %d calls, %v", n, err)
+	}
+	if err := d.eachSpan([]span{{0, int64(len(doc)) + 1}}, func(int, []byte) error { return nil }); err == nil {
+		t.Error("a span past the end: no error")
 	}
 }
 

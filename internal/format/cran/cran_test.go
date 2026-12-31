@@ -143,3 +143,22 @@ func TestDCF(t *testing.T) {
 		t.Error("more entries than the bound are read")
 	}
 }
+
+// dirOfTarget is the directory of the binaries for target.
+func dirOfTarget(target string) (dir, bool) {
+	var seg []string
+	switch os, rest, _ := strings.Cut(target, "-"); {
+	case target == "":
+		seg = []string{"src", "contrib"}
+	case os == "windows" || os == "macosx":
+		seg = []string{"bin", os, "contrib", rest}
+	case strings.HasPrefix(os, "macosx."):
+		// The platform has '-' in it: the R version is after the last.
+		i := strings.LastIndexByte(target, '-')
+		seg = []string{"bin", "macosx", target[len("macosx."):i], "contrib", target[i+1:]}
+	default:
+		return dir{}, false
+	}
+	d, rest, ok := parseDir(seg)
+	return d, ok && len(rest) == 0 && d.target == target
+}

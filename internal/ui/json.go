@@ -247,19 +247,32 @@ func fixedIdentity(repo admin.Repository, spec config.Repository) error {
 // as submitted: every validation problem above it, a lost version race as
 // a conflict. An error that is not about the request gets the error page.
 func (h *Handler) jsonFailed(w http.ResponseWriter, r *http.Request, id session.Identity, p jsonPage, err error) {
-	prob := api.Status(err)
-	if slices.Contains([]int{http.StatusInternalServerError, http.StatusForbidden, http.StatusNotFound}, prob.Status) {
+	status := api.Status(err).Status
+	if notAboutRequest(status) {
 		h.fail(w, r, id, err)
 		return
 	}
+	p.Conflict, p.Errors = refusedWrite(err)
+	h.render(w, r, status, "json.html", jsonView(id, p))
+}
+
+// notAboutRequest reports whether a refused write's status gets the error
+// page: nothing in the form could be changed to make it succeed.
+func notAboutRequest(status int) bool {
+	return status == http.StatusInternalServerError || status == http.StatusForbidden || status == http.StatusNotFound
+}
+
+// refusedWrite is what a page that shows a refused write again says above
+// it: that it lost a version race, or else every problem it has.
+func refusedWrite(err error) (conflict bool, problems []string) {
 	if errors.Is(err, api.ErrStale) || errors.Is(err, api.ErrPreconditionRequired) {
-		p.Conflict = true
-	} else if fes := api.FieldErrors(err); len(fes) > 0 {
-		for _, fe := range fes {
-			p.Errors = append(p.Errors, fe.Path+": "+fe.Msg)
-		}
-	} else {
-		p.Errors = []string{prob.Message}
+		return true, nil
 	}
-	h.render(w, r, prob.Status, "json.html", jsonView(id, p))
+	for _, fe := range api.FieldErrors(err) {
+		problems = append(problems, fe.Path+": "+fe.Msg)
+	}
+	if len(problems) == 0 {
+		problems = []string{api.Status(err).Message}
+	}
+	return false, problems
 }

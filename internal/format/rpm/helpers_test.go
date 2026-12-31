@@ -270,3 +270,6 @@ func (e *env) metric(name string) string {
 	}
 	return ""
 }
+
+// primary returns the primary entry, verified and readable.
+func (m *repomd) primary() (dataRef, error) { return m.primaryRef(false) }

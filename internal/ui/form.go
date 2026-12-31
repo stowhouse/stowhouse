@@ -324,13 +324,20 @@ func hostList(s string) []string {
 // problem next to its field, the rest (and problems on settings the form
 // does not show) in general.
 func formErrors(err error) (fields map[string]string, general []string) {
+	return spreadErrors(err, fieldKey)
+}
+
+// spreadErrors spreads a refused write over a form: each validation problem
+// at the field key names for its path, and the rest, for which key returns
+// "", in general.
+func spreadErrors(err error, key func(path string) string) (fields map[string]string, general []string) {
 	fields = map[string]string{}
 	fes := api.FieldErrors(err)
 	if len(fes) == 0 {
 		return fields, []string{api.Status(err).Message}
 	}
 	for _, fe := range fes {
-		k := fieldKey(fe.Path)
+		k := key(fe.Path)
 		switch {
 		case k == "":
 			general = append(general, fe.Path+": "+fe.Msg)

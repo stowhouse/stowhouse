@@ -482,9 +482,8 @@ func TestPinBlobsOnFake(t *testing.T) {
 		return pgReply{}, false
 	}
 	pins, force, err := s.PinBlobs(ctx, []blob.Digest{a, b}, time.Hour)
-	// b is pinned (id 1) in the transaction that waits and rolls back,
-	// then b and a get ids 2 and 3.
-	if err != nil || !slices.Equal(pins, []blob.PinID{3, 2}) || !slices.Equal(force, []bool{false, false}) {
+	// The transaction that waits pins nothing, then b and a get ids 1 and 2.
+	if err != nil || !slices.Equal(pins, []blob.PinID{2, 1}) || !slices.Equal(force, []bool{false, false}) {
 		t.Fatalf("PinBlobs = %v, %v, %v", pins, force, err)
 	}
 	if !waited {

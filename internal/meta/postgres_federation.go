@@ -78,25 +78,9 @@ func federationMismatch(ctx context.Context, tx pgx.Tx, action, name string, ver
 // ListFederationRules implements FederationRules. The generation and the
 // rows are read in one repeatable-read transaction, so the generation
 // returned is exactly the one the rows belong to.
-func (s *Postgres) ListFederationRules(ctx context.Context) (_ []FederationRule, _ int64, err error) {
-	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list federation rules: %w", err)
-	}
-	defer func() { err = errors.Join(err, rollback(tx)) }()
-	var gen int64
-	if err := tx.QueryRow(ctx, `SELECT generation FROM federation_rule_generation`).Scan(&gen); err != nil {
-		return nil, 0, fmt.Errorf("meta: list federation rules: generation: %w", err)
-	}
-	rows, err := tx.Query(ctx, `SELECT `+federationRuleColumns+` FROM federation_rules ORDER BY name`)
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list federation rules: %w", err)
-	}
-	out, err := collect(rows, scanFederationRule)
-	if err != nil {
-		return nil, 0, fmt.Errorf("meta: list federation rules: %w", err)
-	}
-	return out, gen, nil
+func (s *Postgres) ListFederationRules(ctx context.Context) ([]FederationRule, int64, error) {
+	return listAtGeneration(ctx, s, "list federation rules", "federation_rule_generation",
+		`SELECT `+federationRuleColumns+` FROM federation_rules ORDER BY name`, scanFederationRule)
 }
 
 // GetFederationRule implements FederationRules.

@@ -12,7 +12,7 @@ import (
 	"github.com/stowhouse/stowhouse/internal/blob"
 )
 
-// fakeTx is a pgx.Tx that records statements and answers the guard's
+// fakeTx is a pgx.Tx that records the statements of a batch, in order, and answers the guard's
 // proof query from proofs, keyed by the digest's first byte. Methods the
 // guard never calls are left to the nil embedded interface (they panic).
 type fakeTx struct {
@@ -24,6 +24,10 @@ type fakeTx struct {
 	failExec string
 	// failScan fails the proof's Scan.
 	failScan bool
+	// failClose is what closing the batch returns.
+	failClose error
+	// open is the last batch sent.
+	open *fakeResults
 }
 
 func (f *fakeTx) Conn() *pgx.Conn { return nil }
@@ -31,18 +35,43 @@ func (f *fakeTx) Conn() *pgx.Conn { return nil }
 func (f *fakeTx) Commit(context.Context) error   { return nil }
 func (f *fakeTx) Rollback(context.Context) error { return nil }
 
-func (f *fakeTx) Exec(_ context.Context, sql string, _ ...any) (pgconn.CommandTag, error) {
-	f.stmts = append(f.stmts, sql)
-	if f.failExec != "" && strings.Contains(sql, f.failExec) {
+func (f *fakeTx) SendBatch(_ context.Context, b *pgx.Batch) pgx.BatchResults {
+	for _, q := range b.QueuedQueries {
+		f.stmts = append(f.stmts, q.SQL)
+	}
+	f.open = &fakeResults{tx: f, queue: b.QueuedQueries}
+	return f.open
+}
+
+// fakeResults answers a batch's statements one by one.
+type fakeResults struct {
+	pgx.BatchResults
+	tx     *fakeTx
+	queue  []*pgx.QueuedQuery
+	closed bool
+}
+
+func (r *fakeResults) next() *pgx.QueuedQuery {
+	q := r.queue[0]
+	r.queue = r.queue[1:]
+	return q
+}
+
+func (r *fakeResults) Exec() (pgconn.CommandTag, error) {
+	if q := r.next(); r.tx.failExec != "" && strings.Contains(q.SQL, r.tx.failExec) {
 		return pgconn.CommandTag{}, errors.New("exec failed")
 	}
 	return pgconn.NewCommandTag("OK"), nil
 }
 
-func (f *fakeTx) QueryRow(_ context.Context, sql string, args ...any) pgx.Row {
-	f.stmts = append(f.stmts, sql)
-	d := args[0].([]byte)
-	return fakeRow{p: f.proofs[d[0]], fail: f.failScan}
+func (r *fakeResults) QueryRow() pgx.Row {
+	d := r.next().Arguments[0].([]byte)
+	return fakeRow{p: r.tx.proofs[d[0]], fail: r.tx.failScan}
+}
+
+func (r *fakeResults) Close() error {
+	r.closed = true
+	return r.tx.failClose
 }
 
 type fakeRow struct {
@@ -203,11 +232,15 @@ func TestGuardRefusals(t *testing.T) {
 		{"proof fails", &fakeTx{failScan: true}, []Ref{{Digest: dg(1)}}, nil, "scan failed"},
 		{"candidate drop fails", &fakeTx{proofs: present(1), failExec: "DELETE FROM gc_candidates"}, []Ref{{Digest: dg(1)}}, nil, "candidate"},
 		{"setting fails", &fakeTx{proofs: present(1), failExec: "set_config"}, []Ref{{Digest: dg(1)}}, nil, "setting"},
+		{"batch fails to close", &fakeTx{proofs: present(1), failClose: errors.New("close failed")}, []Ref{{Digest: dg(1)}}, nil, "close failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tok, err := Guard(ctx, tc.tx, spec, tc.refs)
 			if err == nil || tok != nil || !strings.Contains(err.Error(), tc.text) {
 				t.Fatalf("Guard = %v, %v", tok, err)
+			}
+			if tc.tx.open != nil && !tc.tx.open.closed {
+				t.Fatal("Guard left its batch open: the transaction cannot be rolled back")
 			}
 			if tc.want != nil && !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)

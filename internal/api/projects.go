@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/stowhouse/stowhouse/internal/admin"
@@ -91,18 +92,8 @@ func OwnProjects(id session.Identity) []OwnProject {
 	for key, p := range id.Projects {
 		out = append(out, OwnProject{Key: key, Admin: p.Admin, Repositories: append([]string{}, p.Repositories...), Shared: p.Shared})
 	}
-	slices.SortFunc(out, func(a, b OwnProject) int { return compareStrings(a.Key, b.Key) })
+	slices.SortFunc(out, func(a, b OwnProject) int { return strings.Compare(a.Key, b.Key) })
 	return out
-}
-
-func compareStrings(a, b string) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
 }
 
 // ListProjects returns the projects the caller may read: all of them for

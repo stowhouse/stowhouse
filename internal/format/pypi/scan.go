@@ -345,13 +345,17 @@ func isAbsent(raw json.RawMessage) bool {
 	return len(raw) == 0 || bytes.Equal(raw, []byte("null"))
 }
 
+// boolean reads a JSON boolean, and reports false for another value.
+func boolean(raw json.RawMessage) (b, ok bool) {
+	return string(raw) == "true", string(raw) == "true" || string(raw) == "false"
+}
+
 // decodeYanked reads PEP 592's yanked: false, true or a reason string.
 func decodeYanked(raw json.RawMessage) (bool, string, error) {
 	if isAbsent(raw) {
 		return false, "", nil
 	}
-	var b bool
-	if json.Unmarshal(raw, &b) == nil {
+	if b, ok := boolean(raw); ok {
 		return b, "", nil
 	}
 	var reason string
@@ -367,8 +371,7 @@ func decodeMetadata(raw json.RawMessage) (bool, map[string]string, error) {
 	if isAbsent(raw) {
 		return false, nil, nil
 	}
-	var b bool
-	if json.Unmarshal(raw, &b) == nil {
+	if b, ok := boolean(raw); ok {
 		return b, map[string]string{}, nil
 	}
 	var h map[string]string
@@ -380,16 +383,20 @@ func decodeMetadata(raw json.RawMessage) (bool, map[string]string, error) {
 
 // cleanHashes keeps the entries of a hashes object that are safe to write
 // into a URL fragment and an HTML attribute: an algorithm name of lowercase
-// letters and digits, and a non-empty hex digest (lowercased).
+// letters and digits, and a non-empty hex digest (lowercased). It changes h,
+// and returns it, or an empty map for nil.
 func cleanHashes(h map[string]string) map[string]string {
-	out := make(map[string]string, len(h))
+	if h == nil {
+		return map[string]string{}
+	}
 	for k, v := range h {
 		if !isAlgorithm(k) || !isHex(v) {
+			delete(h, k)
 			continue
 		}
-		out[k] = strings.ToLower(v)
+		h[k] = strings.ToLower(v)
 	}
-	return out
+	return h
 }
 
 func isAlgorithm(s string) bool {

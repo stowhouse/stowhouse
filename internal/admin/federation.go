@@ -279,25 +279,13 @@ func (s *Service) ExportFederation(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("admin: export federation rules: %w", err)
 	}
-	var rs []config.FederationRule
-	var skipped []string
+	e := specExport[config.FederationRule]{kind: "federation rule", attr: "rule", parse: config.ParseFederationRuleJSON, marshal: config.MarshalFederationYAML}
 	for _, m := range stored {
-		spec, err := config.ParseFederationRuleJSON(m.Spec)
-		if err != nil {
-			s.log.LogAttrs(ctx, slog.LevelWarn, "admin: export: runtime federation rule left out: its stored specification does not decode",
-				slog.String("rule", m.Name), slog.String("error", err.Error()))
-			skipped = append(skipped, fmt.Sprintf("# not exported: runtime federation rule %q: stored specification does not decode (%s); as stored: %s\n",
-				m.Name, oneLine(err.Error()), oneLine(string(m.Spec))))
-			continue
-		}
-		rs = append(rs, spec)
+		e.add(ctx, s.log, m.Name, m.Spec)
 	}
-	out, err := config.MarshalFederationYAML(rs)
+	out, err := e.yaml()
 	if err != nil {
 		return nil, fmt.Errorf("admin: export federation rules: %w", err)
-	}
-	for _, line := range skipped {
-		out = append(out, line...)
 	}
 	return out, nil
 }

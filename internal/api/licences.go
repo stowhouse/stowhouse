@@ -314,7 +314,7 @@ func gatesFor(gates []licenceGate, ecosystem, name string) []licenceGate {
 // licenceGates returns the licence rules that judge the downloads of each of
 // repos, by its name.
 func (s *Service) licenceGates(ctx context.Context, repos []meta.SBOMRepo, byName map[string]admin.Repository) (map[string][]licenceGate, error) {
-	rules, err := s.admin.ListRules(ctx)
+	rules, err := s.admin.ListRuleConfigs(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("api: licences: %w", err)
 	}

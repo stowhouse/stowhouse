@@ -340,6 +340,74 @@ func TestPGInterleave(t *testing.T) {
 		}
 	})
 
+	// TP and the guard read a digest's state only once they have its lock:
+	// one that waited out A sees the deletion A committed, although its
+	// statements were all sent before it.
+	t.Run("ReadAfterLock", func(t *testing.T) {
+		s := newTestPostgres(t)
+		// holding takes d's lock as A does, starts fn, which must wait for
+		// it, and commits with a row that says d is being deleted.
+		holding := func(d blob.Digest, deadline time.Duration, fn func()) {
+			t.Helper()
+			tx, err := s.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback(ctx) }()
+			if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, s.gcDigestKey(d)); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan struct{})
+			go func() { defer close(done); fn() }()
+			for waiting := false; !waiting; {
+				if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+					AND (classid::bigint << 32) | objid::bigint = $1)`, s.gcDigestKey(d)).Scan(&waiting); err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case <-done:
+					t.Fatal("it did not wait for the lock")
+				case <-time.After(10 * time.Millisecond):
+				}
+			}
+			if _, err := tx.Exec(ctx, `INSERT INTO gc_candidates (digest, size, mtime, marked_at, state, run_id, deadline)
+				VALUES ($1, 1, now(), now(), 'deleting', $2, clock_timestamp() + $3 * interval '1 microsecond')`,
+				d[:], gcRun(t, s), deadline.Microseconds()); err != nil {
+				t.Fatal(err)
+			}
+			if err := tx.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			<-done
+		}
+
+		d := gcDigest(t, "guarded")
+		p, _ := gcPin(t, s, d, time.Hour)
+		holding(d, time.Hour, func() {
+			if err := s.PutArtifact(ctx, gcArtifact(t, d, "a.whl", p)); !errors.Is(err, ErrBlobUnpinned) || !strings.Contains(err.Error(), "being deleted") {
+				t.Errorf("a write that waited out A = %v", err)
+			}
+		})
+		if _, err := s.GetArtifact(ctx, gcArtifact(t, d, "a.whl", p).ArtifactKey); !errors.Is(err, ErrNotFound) {
+			t.Errorf("the refused write = %v", err)
+		}
+
+		d, other := gcDigest(t, "pinned"), gcDigest(t, "other")
+		gcMark(t, s, other, 1)
+		holding(d, -time.Hour, func() {
+			pins, force, err := s.PinBlobs(ctx, []blob.Digest{d, other}, time.Hour)
+			if err != nil || len(pins) != 2 || pins[0] == pins[1] || !slices.Equal(force, []bool{true, false}) {
+				t.Errorf("a pin that waited out A = %v, %v, %v", pins, force, err)
+			}
+		})
+		if c := gcCandidate(t, s, other); c != nil {
+			t.Errorf("the pinned digest is still marked: %+v", c)
+		}
+		if ex, err := s.ExplainBlob(ctx, d); err != nil || ex.Takeovers != 1 || ex.LivePins != 1 || ex.Candidate != nil {
+			t.Errorf("after the takeover: %+v, %v", ex, err)
+		}
+	})
+
 	// A token's transaction: the guard's setting is transaction-local, so
 	// the trigger refuses the same write in the next transaction.
 	t.Run("SettingIsTransactionLocal", func(t *testing.T) {

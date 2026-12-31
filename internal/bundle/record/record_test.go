@@ -527,3 +527,38 @@ func TestSBOMEncoding(t *testing.T) {
 		t.Errorf("an encoding of another format: err = %v", err)
 	}
 }
+
+// TestEncodeIsEnvelope checks the lines written around a record are the
+// bytes encoding/json gives the whole Envelope.
+func TestEncodeIsEnvelope(t *testing.T) {
+	check := func(line []byte, err error, op string, rec Record) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body, want bytes.Buffer
+		enc := json.NewEncoder(&body)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(rec); err != nil {
+			t.Fatal(err)
+		}
+		k, _, _ := LookupKind(rec.Kind())
+		enc = json.NewEncoder(&want)
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(Envelope{Kind: k.Name, V: k.V, Op: op, Rec: body.Bytes()}); err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(line, want.Bytes()) {
+			t.Errorf("line %s\nwant %s", line, want.Bytes())
+		}
+	}
+	odd := &RuntimeRule{Name: "<a>&\"\u2028\xff\x01", Spec: []byte("{ \"k\" : [ 1, \"<b>\u2029\\u003c\" ] }\n"), CreatedAt: t0, UpdatedAt: t0}
+	for _, r := range append(samples(), odd) {
+		line, err := Encode(r)
+		check(line, err, OpPut, r)
+	}
+	for _, d := range deleteSamples() {
+		line, err := EncodeDelete(d)
+		check(line, err, OpDelete, d)
+	}
+}

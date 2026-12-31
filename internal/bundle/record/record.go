@@ -170,29 +170,32 @@ func Encode(rec Record) ([]byte, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown kind %q", ErrInvalid, rec.Kind())
 	}
-	body, err := marshal(rec)
+	line, err := encodeEnvelope(k, OpPut, rec)
 	if err != nil {
 		return nil, fmt.Errorf("record: encode %s: %w", k.Name, err)
 	}
-	line, err := marshal(Envelope{Kind: k.Name, V: k.V, Op: OpPut, Rec: body})
-	if err != nil {
-		return nil, fmt.Errorf("record: encode %s: %w", k.Name, err)
+	if n := len(line) - 1; n > MaxLine {
+		return nil, fmt.Errorf("%w: %s: line of %d bytes is over %d", ErrInvalid, ident(k.Name, rec.Key()...), n, MaxLine)
 	}
-	if len(line) > MaxLine {
-		return nil, fmt.Errorf("%w: %s: line of %d bytes is over %d", ErrInvalid, ident(k.Name, rec.Key()...), len(line), MaxLine)
-	}
-	return append(line, '\n'), nil
+	return line, nil
 }
 
-// marshal encodes v as compact JSON without HTML escaping.
-func marshal(v any) ([]byte, error) {
+// encodeEnvelope returns the line of the Envelope that carries rec, with its
+// newline: compact JSON without HTML escaping. The envelope is written
+// around the record rather than marshalled with it, which would scan and
+// copy the record, up to MaxLine bytes, once more. Kind and operation names
+// need no escaping.
+func encodeEnvelope(k Kind, op string, rec Record) ([]byte, error) {
 	var buf bytes.Buffer
+	fmt.Fprintf(&buf, `{"kind":"%s","v":%d,"op":"%s","rec":`, k.Name, k.V, op)
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	if err := enc.Encode(rec); err != nil {
 		return nil, err
 	}
-	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+	buf.Truncate(buf.Len() - 1) // Encode ends with a newline.
+	buf.WriteString("}\n")
+	return buf.Bytes(), nil
 }
 
 // Decode decodes one line (without its newline) strictly and validates

@@ -1301,16 +1301,19 @@ func (p *Puller) holdBlobs(ctx context.Context, lines []record.Line, missing map
 		if err != nil {
 			return nil, fmt.Errorf("replication: pinning blobs: %w", err)
 		}
+		have := blob.Lookup(len(batch), func(i int) (bool, error) {
+			if force[i] {
+				return false, nil
+			}
+			return p.o.Blobs.Exists(ctx, batch[i])
+		})
 		for i, d := range batch {
 			out[d] = pins[i]
-			if !force[i] {
-				ok, err := p.o.Blobs.Exists(ctx, d)
-				if err != nil {
-					return nil, fmt.Errorf("replication: blob %s: %w", d, err)
-				}
-				if ok {
-					continue
-				}
+			if err := have[i].Err; err != nil {
+				return nil, fmt.Errorf("replication: blob %s: %w", d, err)
+			}
+			if have[i].Val {
+				continue
 			}
 			pin, err := p.fetchBlob(ctx, d, sizes[d])
 			if missing != nil && isNotFound(err) {

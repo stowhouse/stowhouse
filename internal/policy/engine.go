@@ -541,6 +541,15 @@ func (e *Engine) evaluateOnce(ctx context.Context, c coord.Coordinates, f *versi
 // (approvalsFor), so a decision made under one set of approvals never
 // answers under another. The caller evaluates with the same slice.
 func (e *Engine) cacheKey(ctx context.Context, c coord.Coordinates, stage Stage, approvals []Approval) (string, error) {
+	state, err := e.keyState(ctx, c, stage, approvals)
+	if err != nil {
+		return "", err
+	}
+	return e.stateKey(state), nil
+}
+
+// keyState is what cacheKey extends the rule set hash with, "" for nothing.
+func (e *Engine) keyState(ctx context.Context, c coord.Coordinates, stage Stage, approvals []Approval) (string, error) {
 	var tokens []string
 	for _, r := range e.rules {
 		if !r.scope.at(stage) || !r.scope.covers(c) {
@@ -565,11 +574,16 @@ func (e *Engine) cacheKey(ctx context.Context, c coord.Coordinates, stage Stage,
 		// A rule name cannot start with "=".
 		tokens = append(tokens, "=approvals="+approvalToken(as))
 	}
-	if len(tokens) == 0 {
-		return e.ruleSetHash, nil
+	return strings.Join(tokens, "\x00"), nil
+}
+
+// stateKey is the cache key for state, as keyState returns it.
+func (e *Engine) stateKey(state string) string {
+	if state == "" {
+		return e.ruleSetHash
 	}
-	sum := sha256.Sum256([]byte(e.ruleSetHash + "\x00" + strings.Join(tokens, "\x00")))
-	return hex.EncodeToString(sum[:]), nil
+	sum := sha256.Sum256([]byte(e.ruleSetHash + "\x00" + state))
+	return hex.EncodeToString(sum[:])
 }
 
 // lookup returns a cached result. A miss returns hit false and a nil error;

@@ -6,10 +6,13 @@ import (
 	"crypto/rand"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func newTestS3(t *testing.T, pathStyle bool, tweak func(*S3Options)) (*S3, *fakeS3) {
@@ -389,5 +392,38 @@ func TestS3PutRepairsResizedObject(t *testing.T) {
 		if st, err := s.Stat(ctx, info.Digest); err != nil || st.Size != int64(len(content)) {
 			t.Errorf("%s: Stat after the Put = %+v, %v", what, st, err)
 		}
+	}
+}
+
+// TestS3KeepsConnections checks concurrent requests leave their connections
+// open for the next ones, rather than all but two being closed.
+func TestS3KeepsConnections(t *testing.T) {
+	var opened atomic.Int64
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(20 * time.Millisecond) // Long enough for the others to be sent.
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, st http.ConnState) {
+		if st == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	s, err := NewS3(S3Options{Endpoint: srv.URL, Region: "r", Bucket: "bkt", PathStyle: true,
+		Credentials: Credentials{AccessKeyID: "a", SecretAccessKey: testSecretKey}, TempDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close() }()
+	for range 10 {
+		for i, r := range Lookup(lookupWorkers, func(int) (bool, error) { return s.Exists(t.Context(), Sum(nil)) }) {
+			if r.Val || r.Err != nil {
+				t.Fatalf("lookup %d = %+v", i, r)
+			}
+		}
+	}
+	if n := opened.Load(); n > 2*lookupWorkers {
+		t.Errorf("%d connections for 10 rounds of %d requests", n, lookupWorkers)
 	}
 }

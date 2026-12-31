@@ -3,6 +3,7 @@ package admin
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -213,6 +214,41 @@ func TestRuleProblems(t *testing.T) {
 	out, err := s.ExportRules(ctx)
 	if err != nil || !strings.Contains(string(out), "# not exported: runtime rule \"future\": ") {
 		t.Errorf("ExportRules = %s, %v", out, err)
+	}
+}
+
+// TestListRuleConfigs: it is ListRules but for UsedBy, a rule with a problem
+// included.
+func TestListRuleConfigs(t *testing.T) {
+	s, store, _ := newService(t, "")
+	ctx := context.Background()
+	if _, err := s.CreateRule(ctx, "alice", weekRule("week")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateRuntimeRule(ctx, meta.RuntimeRuleWrite{Name: "broken", Spec: []byte(`{"name":"broken","type":"nope"}`), Actor: "db", Time: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	repo := npmRepo("npm2", "https://registry.example.com")
+	repo.Policy = []string{"min-age", "week"}
+	if _, err := s.Create(ctx, "alice", repo); err != nil {
+		t.Fatal(err)
+	}
+	want, err := s.ListRules(ctx)
+	if err != nil || len(want) != 3 {
+		t.Fatalf("ListRules = %+v, %v", want, err)
+	}
+	got, err := s.ListRuleConfigs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range want {
+		want[i].UsedBy = nil
+	}
+	for i := range got {
+		got[i].UsedBy = nil
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ListRuleConfigs = %+v\nwant %+v", got, want)
 	}
 }
 

@@ -213,11 +213,15 @@ func parseJSON(parse func(*walker) (*Document, error)) func(io.Reader) (*Documen
 	}
 }
 
+// purposeSeparators removes what CycloneDX ("operating-system") and SPDX
+// ("OPERATING_SYSTEM") put between the words of a purpose.
+var purposeSeparators = strings.NewReplacer("-", "", "_", "")
+
 // isNoPackage reports whether purpose, a CycloneDX component type or an SPDX
 // package purpose, is that of a container image, an operating system or a
 // file or directory.
 func isNoPackage(purpose string) bool {
-	switch strings.NewReplacer("-", "", "_", "").Replace(strings.ToLower(purpose)) {
+	switch purposeSeparators.Replace(strings.ToLower(purpose)) {
 	case "container", "operatingsystem", componentTypeFile:
 		return true
 	}

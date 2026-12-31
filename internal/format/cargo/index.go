@@ -3,7 +3,7 @@ package cargo
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -154,53 +154,56 @@ type lineFields struct {
 // pubtime, reads as "".
 func parseLine(line []byte) (lineFields, error) {
 	var f lineFields
-	dec := json.NewDecoder(bytes.NewReader(line))
-	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+	// The decoder reads line itself, not a copy: it is a bytes.Buffer. It
+	// takes what encoding/json does; of the repeated keys, only those read
+	// here matter.
+	dec := jsontext.NewDecoder(bytes.NewBuffer(line), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	if t, err := dec.ReadToken(); err != nil || t.Kind() != '{' {
 		return f, errors.New("cargo: index line is not a JSON object")
 	}
-	seen := map[string]bool{}
-	for dec.More() {
-		t, err := dec.Token()
+	var seen [4]bool
+	for dec.PeekKind() != '}' {
+		t, err := dec.ReadToken()
 		if err != nil {
 			return f, err
 		}
-		key, _ := t.(string)
 		var dst *string
-		switch key {
+		var i int
+		switch key := t.String(); key {
 		case "name":
-			dst = &f.name
+			dst, i = &f.name, 0
 		case "vers":
-			dst = &f.vers
+			dst, i = &f.vers, 1
 		case "cksum":
-			dst = &f.cksum
+			dst, i = &f.cksum, 2
 		case "pubtime":
-			dst = &f.pubtime
+			dst, i = &f.pubtime, 3
 		}
 		if dst == nil {
-			var skip json.RawMessage
-			if err := dec.Decode(&skip); err != nil {
+			if err := dec.SkipValue(); err != nil {
 				return f, err
 			}
 			continue
 		}
-		if seen[key] {
-			return f, fmt.Errorf("cargo: index line repeats key %q", key)
+		if seen[i] {
+			return f, fmt.Errorf("cargo: index line repeats key %q", t.String())
 		}
-		seen[key] = true
-		var raw json.RawMessage
-		if err := dec.Decode(&raw); err != nil {
-			return f, err
-		}
-		if len(raw) > 0 && raw[0] == '"' {
-			if err := json.Unmarshal(raw, dst); err != nil {
+		seen[i] = true
+		if dec.PeekKind() != '"' {
+			if err := dec.SkipValue(); err != nil {
 				return f, err
 			}
+			continue
 		}
+		if t, err = dec.ReadToken(); err != nil {
+			return f, err
+		}
+		*dst = t.String()
 	}
-	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+	if _, err := dec.ReadToken(); err != nil {
 		return f, errors.New("cargo: index line is not a JSON object")
 	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+	if _, err := dec.ReadToken(); !errors.Is(err, io.EOF) {
 		return f, errors.New("cargo: index line has data after its object")
 	}
 	return f, nil

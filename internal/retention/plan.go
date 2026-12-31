@@ -501,19 +501,22 @@ func (p *planner) snapshotBuildComplete(ctx context.Context, files []meta.Retent
 // equal ("1.0.0+a", "1.0.0+b") rank by publish time, so the order is
 // total and the plan and the conditional delete agree on it.
 func versionNewer(format string) func(a, b meta.VersionTime) bool {
-	compare := version.CompareSemVer
 	if format == config.FormatPyPI {
-		compare = version.ComparePEP440
+		return newerBy(version.ParsePEP440, version.PEP440.Compare)
 	}
-	valid := func(s string) bool {
-		_, err := compare(s, s)
-		return err == nil
-	}
+	return newerBy(version.ParseSemVer, version.SemVer.Compare)
+}
+
+// newerBy is versionNewer in the order of parse and compare.
+func newerBy[V any](parse func(string) (V, error), compare func(a, b V) int) func(a, b meta.VersionTime) bool {
 	return func(a, b meta.VersionTime) bool {
-		if av, bv := valid(a.Version), valid(b.Version); av != bv {
-			return av
-		} else if av {
-			if c, _ := compare(a.Version, b.Version); c != 0 {
+		av, aerr := parse(a.Version)
+		bv, berr := parse(b.Version)
+		if (aerr == nil) != (berr == nil) {
+			return aerr == nil
+		}
+		if aerr == nil {
+			if c := compare(av, bv); c != 0 {
 				return c > 0
 			}
 		}
@@ -759,6 +762,12 @@ func reachable(ms []meta.RetentionOCIManifest, roots map[blob.Digest]bool, subje
 	for _, m := range ms {
 		held[m.Digest] = m
 	}
+	referrers := map[blob.Digest][]blob.Digest{}
+	for d, sds := range subjects {
+		for _, sd := range sds {
+			referrers[sd] = append(referrers[sd], d)
+		}
+	}
 	live := map[blob.Digest]bool{}
 	var queue []blob.Digest
 	mark := func(d blob.Digest) {
@@ -770,29 +779,14 @@ func reachable(ms []meta.RetentionOCIManifest, roots map[blob.Digest]bool, subje
 	for d := range roots {
 		mark(d)
 	}
-	for {
-		for len(queue) > 0 {
-			d := queue[0]
-			queue = queue[1:]
-			for _, c := range held[d].Children {
-				mark(c)
-			}
+	for len(queue) > 0 {
+		d := queue[0]
+		queue = queue[1:]
+		for _, c := range held[d].Children {
+			mark(c)
 		}
-		grew := false
-		for _, m := range ms {
-			if live[m.Digest] {
-				continue
-			}
-			for _, sd := range subjects[m.Digest] {
-				if live[sd] {
-					mark(m.Digest)
-					grew = true
-					break
-				}
-			}
-		}
-		if !grew {
-			break
+		for _, r := range referrers[d] {
+			mark(r)
 		}
 	}
 	return live

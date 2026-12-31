@@ -252,7 +252,7 @@ func (g ruleGate) judges(c coord.Coordinates) bool {
 // ruleGates returns the gate of every rule of type ruleType, one of the
 // two that judge vulnerabilities, by the rule's name.
 func (s *Service) ruleGates(ctx context.Context, ruleType string) (map[string]ruleGate, error) {
-	rules, err := s.admin.ListRules(ctx)
+	rules, err := s.admin.ListRuleConfigs(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("api: vulnerabilities: %w", err)
 	}

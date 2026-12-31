@@ -163,3 +163,10 @@ func TestClientLimiter(t *testing.T) {
 		t.Error("a refilled attempt was spent twice")
 	}
 }
+
+// size returns the number of tracked keys.
+func (l *tokenBuckets[K]) size() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.buckets)
+}

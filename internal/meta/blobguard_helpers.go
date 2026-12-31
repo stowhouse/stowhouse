@@ -127,8 +127,17 @@ var emptyBlob = blob.Sum(nil)
 // stored as NULL (unmeasured), so the usage reconcile measures it: a writer
 // that does not know the size (a bundle import) leaves it 0 (ADR 0044,
 // section 5).
-
 func insertOCIBlobLink(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, l OCIBlobLink) error {
+	b := &pgx.Batch{}
+	if err := queueOCIBlobLink(b, tx, tok, l); err != nil {
+		return err
+	}
+	return tx.SendBatch(ctx, b).Close()
+}
+
+// queueOCIBlobLink queues insertOCIBlobLink's statement in b, a batch to
+// send in tx.
+func queueOCIBlobLink(b *pgx.Batch, tx pgx.Tx, tok *blobguard.Token, l OCIBlobLink) error {
 	if err := tok.Check(tx, l.Digest); err != nil {
 		return err
 	}
@@ -138,10 +147,10 @@ func insertOCIBlobLink(ctx context.Context, tx pgx.Tx, tok *blobguard.Token, l O
 	if l.Size > 0 || l.Digest == emptyBlob {
 		size = &l.Size
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO oci_blob_links (repo, name, digest, created_at, created_by, size)
+	b.Queue(`INSERT INTO oci_blob_links (repo, name, digest, created_at, created_by, size)
 		VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (repo, name, digest) DO NOTHING`,
 		l.Repo, l.Name, l.Digest[:], l.CreatedAt, l.CreatedBy, size)
-	return err
+	return nil
 }
 
 // insertOCIUpload inserts session u, within its principal's cap of

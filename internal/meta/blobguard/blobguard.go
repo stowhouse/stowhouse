@@ -114,42 +114,72 @@ func (t *Token) Check(tx pgx.Tx, ds ...blob.Digest) error {
 // shared lock per digest (sorted), each its own statement and before any
 // read; then per digest the proof and the candidate drop; then the trigger
 // setting. With no refs it returns a token covering nothing.
+//
+// They are sent as one batch, in one round trip. The server still runs them
+// one after the other, and under READ COMMITTED each takes its snapshot when
+// it starts, so a proof sees what was committed while a lock before it
+// waited. A proof that fails is known only once the statements after it ran:
+// the caller must roll back when Guard fails.
 func Guard(ctx context.Context, tx pgx.Tx, spec Spec, refs []Ref) (*Token, error) {
 	refs = normalize(refs)
 	t := &Token{tx: tx, covered: make(map[blob.Digest]struct{}, len(refs))}
 	if len(refs) == 0 {
 		return t, nil
 	}
+	b := &pgx.Batch{}
 	for _, r := range refs {
 		if r.Digest.IsZero() {
 			return nil, fmt.Errorf("%w: zero digest", ErrUnpinned)
 		}
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared($1)`, spec.LockKey(r.Digest)); err != nil {
-			return nil, fmt.Errorf("blob guard: lock %s: %w", r.Digest, err)
-		}
+		b.Queue(`SELECT pg_advisory_xact_lock_shared($1)`, spec.LockKey(r.Digest))
 	}
-	hexes := make([]string, 0, len(refs))
-	for _, r := range refs {
-		if err := prove(ctx, tx, spec, r); err != nil {
-			return nil, err
-		}
-		if _, err := tx.Exec(ctx, `DELETE FROM gc_candidates WHERE digest = $1 AND state = 'marked'`, r.Digest[:]); err != nil {
-			return nil, fmt.Errorf("blob guard: candidate %s: %w", r.Digest, err)
-		}
+	hexes := make([]string, len(refs))
+	for i, r := range refs {
+		queueProof(b, spec, r)
+		b.Queue(`DELETE FROM gc_candidates WHERE digest = $1 AND state = 'marked'`, r.Digest[:])
 		t.covered[r.Digest] = struct{}{}
-		hexes = append(hexes, r.Digest.Hex())
+		hexes[i] = r.Digest.Hex()
 	}
-	if _, err := tx.Exec(ctx, `SELECT set_config('`+Setting+`',
-		coalesce(nullif(current_setting('`+Setting+`', true), '') || ',', '') || $1, true)`,
-		strings.Join(hexes, ",")); err != nil {
-		return nil, fmt.Errorf("blob guard: setting: %w", err)
+	b.Queue(`SELECT set_config('`+Setting+`',
+		coalesce(nullif(current_setting('`+Setting+`', true), '') || ',', '') || $1, true)`, strings.Join(hexes, ","))
+	res := tx.SendBatch(ctx, b)
+	err := readGuard(res, refs)
+	// Closed whatever err is: tx is usable, if only to roll back, only then.
+	if closeErr := res.Close(); err == nil && closeErr != nil {
+		err = fmt.Errorf("blob guard: %w", closeErr)
+	}
+	if err != nil {
+		return nil, err
 	}
 	return t, nil
 }
 
-// prove checks that r's blob is present: not being deleted, and either
-// the writer's own pin is live or a committed row references it.
-func prove(ctx context.Context, tx pgx.Tx, spec Spec, r Ref) error {
+// readGuard reads the results of Guard's batch for refs, in its order, and
+// returns the first failure.
+func readGuard(res pgx.BatchResults, refs []Ref) error {
+	for _, r := range refs {
+		if _, err := res.Exec(); err != nil {
+			return fmt.Errorf("blob guard: lock %s: %w", r.Digest, err)
+		}
+	}
+	for _, r := range refs {
+		if err := readProof(res, r); err != nil {
+			return err
+		}
+		if _, err := res.Exec(); err != nil {
+			return fmt.Errorf("blob guard: candidate %s: %w", r.Digest, err)
+		}
+	}
+	if _, err := res.Exec(); err != nil {
+		return fmt.Errorf("blob guard: setting: %w", err)
+	}
+	return nil
+}
+
+// queueProof queues the check that r's blob is present: not being deleted,
+// and either the writer's own pin is live or a committed row references it.
+// readProof reads its result.
+func queueProof(b *pgx.Batch, spec Spec, r Ref) {
 	q := `SELECT EXISTS (SELECT 1 FROM gc_candidates WHERE digest = $1 AND state = 'deleting'),
 		EXISTS (SELECT 1 FROM gc_pins WHERE id = $2 AND digest = $1 AND expires_at > clock_timestamp())`
 	args := []any{r.Digest[:], int64(r.Pin)}
@@ -157,8 +187,13 @@ func prove(ctx context.Context, tx pgx.Tx, spec Spec, r Ref) error {
 		q = `SELECT EXISTS (SELECT 1 FROM gc_candidates WHERE digest = $1 AND state = 'deleting'), ` + spec.RefExists
 		args = args[:1]
 	}
+	b.Queue(q, args...)
+}
+
+// readProof reads the result of queueProof: nil when r's blob is present.
+func readProof(res pgx.BatchResults, r Ref) error {
 	var deleting, ok bool
-	if err := tx.QueryRow(ctx, q, args...).Scan(&deleting, &ok); err != nil {
+	if err := res.QueryRow().Scan(&deleting, &ok); err != nil {
 		return fmt.Errorf("blob guard: %s: %w", r.Digest, err)
 	}
 	switch {

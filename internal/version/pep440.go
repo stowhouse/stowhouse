@@ -50,6 +50,59 @@ type PEP440 struct {
 // spelling the specification normalises (case, a leading 'v', separators,
 // "alpha"/"c"/"rev", implicit numbers, surrounding whitespace).
 func ParsePEP440(s string) (PEP440, error) {
+	if v, ok := parsePlainPEP440(s); ok {
+		return v, nil
+	}
+	return parseAnyPEP440(s)
+}
+
+// parsePlainPEP440 parses the spellings nearly every version has, those of
+// the normalised form without an epoch or a local label, and reports false
+// for any other. A project page has thousands of files, each with a version
+// to parse, and the regexp takes many times as long.
+func parsePlainPEP440(s string) (PEP440, bool) {
+	v := PEP440{Epoch: "0"}
+	for {
+		d, rest := cutDigits(s)
+		if d == "" {
+			return PEP440{}, false
+		}
+		if v.Release == nil {
+			v.Release = make([]string, 0, 1+strings.Count(rest, "."))
+		}
+		v.Release, s = append(v.Release, trimZeros(d)), rest
+		if len(s) < 2 || s[0] != '.' || s[1] < '0' || s[1] > '9' {
+			break
+		}
+		s = s[1:]
+	}
+	for _, l := range [...]string{"a", "b", "rc"} {
+		if rest, ok := strings.CutPrefix(s, l); ok {
+			d, rest := cutDigits(rest)
+			if d == "" {
+				return PEP440{}, false
+			}
+			v.PreL, v.PreN, s = l, trimZeros(d), rest
+			break
+		}
+	}
+	for _, p := range [...]struct {
+		prefix string
+		n      *string
+	}{{".post", &v.PostN}, {".dev", &v.DevN}} {
+		if rest, ok := strings.CutPrefix(s, p.prefix); ok {
+			d, rest := cutDigits(rest)
+			if d == "" {
+				return PEP440{}, false
+			}
+			*p.n, s = trimZeros(d), rest
+		}
+	}
+	return v, s == ""
+}
+
+// parseAnyPEP440 is ParsePEP440 for every spelling.
+func parseAnyPEP440(s string) (PEP440, error) {
 	m := pep440Pattern.FindStringSubmatch(strings.TrimSpace(s))
 	if m == nil {
 		return PEP440{}, fmt.Errorf("%w: PEP 440 %q", ErrInvalid, s)
