@@ -3,10 +3,12 @@ package auth
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -379,5 +381,21 @@ func TestRobotPollIntervalDefaults(t *testing.T) {
 	cfg.RuntimeRepositories.PollInterval = 0
 	if a, err = New(Options{Config: cfg, RobotTokens: testutil.NewStore()}); err != nil || a.robots.interval != DefaultRobotPollInterval {
 		t.Errorf("interval %s, %v, want the default", a.robots.interval, err)
+	}
+}
+
+// TestRobotTokenForgetKeepsSet: forgetting one token leaves the rest of the
+// set as it was, with the owners and projects that polls compare.
+func TestRobotTokenForgetKeepsSet(t *testing.T) {
+	e := newRobotEnv(t, false, robot("ci-bot", tokRobot, []string{"*"}, []string{"read"}))
+	set := *e.a.robots.set.Load()
+	set.owners = map[int64]tokenOwner{1: {role: meta.UserRoleAdmin}}
+	set.projects = map[string][]string{"team": {"npm"}}
+	e.a.robots.set.Store(&set)
+	e.a.ForgetRobotToken(Hash(tokRobot))
+	want := set
+	want.byDigest = map[[sha256.Size]byte]*entry{}
+	if got := e.a.robots.set.Load(); !reflect.DeepEqual(*got, want) {
+		t.Errorf("set after forgetting its token = %+v, want %+v", *got, want)
 	}
 }

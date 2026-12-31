@@ -415,7 +415,7 @@ func (rt *robotTokens) forget(d [sha256.Size]byte) {
 	if !ok {
 		return
 	}
-	next := &robotSet{gen: cur.gen, byDigest: maps.Clone(cur.byDigest), owners: cur.owners}
+	next := &robotSet{gen: cur.gen, byDigest: maps.Clone(cur.byDigest), owners: cur.owners, projects: cur.projects}
 	maps.DeleteFunc(next.byDigest, func(_ [sha256.Size]byte, e *entry) bool { return e.name == gone.name })
 	rt.set.Store(next)
 }
