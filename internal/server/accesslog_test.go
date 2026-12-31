@@ -270,3 +270,44 @@ repositories:
 		}
 	})
 }
+
+// TestAccessLogAborted: a response its handler cuts off is logged, marked as
+// such and with what was sent of it, and the panic still reaches net/http.
+func TestAccessLogAborted(t *testing.T) {
+	for _, tc := range []struct {
+		path          string
+		status, bytes float64
+	}{{"/midway", 200, 4}, {"/refusing", 502, 0}, {"/unanswered", 0, 0}} {
+		logs := &testutil.SyncBuffer{}
+		h := accessLog(newJSONLogger(logs), nil, false, time.Now, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/midway":
+				_, _ = io.WriteString(w, "part")
+			case "/refusing":
+				w.WriteHeader(http.StatusBadGateway)
+			}
+			panic(http.ErrAbortHandler)
+		}))
+		func() {
+			defer func() {
+				if p := recover(); p != http.ErrAbortHandler { //nolint:errorlint // Sentinel panic value.
+					t.Errorf("%s: recovered %v, want http.ErrAbortHandler", tc.path, p)
+				}
+			}()
+			h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil))
+		}()
+		lines := logs.Lines(t)
+		if len(lines) != 1 {
+			t.Fatalf("%s: logged %d lines, want 1: %s", tc.path, len(lines), logs.String())
+		}
+		if l := lines[0]; l["path"] != tc.path || l["status"] != tc.status || l["bytes"] != tc.bytes || l["aborted"] != true {
+			t.Errorf("%s: logged %v", tc.path, l)
+		}
+	}
+	logs := &testutil.SyncBuffer{}
+	accessLog(newJSONLogger(logs), nil, false, time.Now, http.NotFoundHandler()).
+		ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/x", nil))
+	if strings.Contains(logs.String(), "aborted") {
+		t.Errorf("a completed response is logged as aborted: %s", logs.String())
+	}
+}
