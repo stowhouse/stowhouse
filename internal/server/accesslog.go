@@ -53,7 +53,8 @@ type accessEntry struct {
 
 type accessKey struct{}
 
-// accessLog returns next wrapped to log each request when it completes.
+// accessLog returns next wrapped to log each request when it completes or
+// its handler panics.
 // Probe requests (/healthz, /readyz) are skipped unless probes is set.
 func accessLog(log *slog.Logger, trusted []netip.Prefix, probes bool, now func() time.Time, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,26 +68,37 @@ func accessLog(log *slog.Logger, trusted []netip.Prefix, probes bool, now func()
 		// The run of an agent is known also where the repositories' handlers
 		// do not get to, such as a request that is refused.
 		ctx := audit.TrackRun(context.WithValue(r.Context(), accessKey{}, e))
+		aborted := true
+		// Deferred, so that a handler that panics is logged too: that is how
+		// one cuts off a response it cannot finish (http.ErrAbortHandler).
+		// The panic goes on to net/http, which closes the connection.
+		defer func() {
+			status := aw.status
+			if status == 0 && !aborted {
+				status = http.StatusOK
+			}
+			principal, run := audit.NotedRun(ctx)
+			if e.principal != "" {
+				principal = e.principal
+			}
+			attrs := append([]slog.Attr{
+				slog.String("method", truncate(r.Method, maxLoggedMethod)),
+				slog.String("repo", e.repo),
+				slog.String("path", truncate(npmlogin.RedactPath(r.URL.Path), maxLoggedPath)),
+				slog.Int("status", status),
+				slog.Int64("bytes", aw.bytes),
+				slog.Int64("duration_ms", now().Sub(start).Milliseconds()),
+				slog.String("principal", principal),
+				slog.String("client_ip", audit.ClientIP(r, trusted)),
+				slog.String("user_agent", truncate(r.UserAgent(), maxLoggedUserAgent)),
+			}, run.Attrs()...)
+			if aborted {
+				attrs = append(attrs, slog.Bool("aborted", true))
+			}
+			log.LogAttrs(r.Context(), slog.LevelInfo, accessLogMessage, attrs...)
+		}()
 		next.ServeHTTP(aw, r.WithContext(ctx))
-		status := aw.status
-		if status == 0 {
-			status = http.StatusOK
-		}
-		principal, run := audit.NotedRun(ctx)
-		if e.principal != "" {
-			principal = e.principal
-		}
-		log.LogAttrs(r.Context(), slog.LevelInfo, accessLogMessage, append([]slog.Attr{
-			slog.String("method", truncate(r.Method, maxLoggedMethod)),
-			slog.String("repo", e.repo),
-			slog.String("path", truncate(npmlogin.RedactPath(r.URL.Path), maxLoggedPath)),
-			slog.Int("status", status),
-			slog.Int64("bytes", aw.bytes),
-			slog.Int64("duration_ms", now().Sub(start).Milliseconds()),
-			slog.String("principal", principal),
-			slog.String("client_ip", audit.ClientIP(r, trusted)),
-			slog.String("user_agent", truncate(r.UserAgent(), maxLoggedUserAgent)),
-		}, run.Attrs()...)...)
+		aborted = false
 	})
 }
 

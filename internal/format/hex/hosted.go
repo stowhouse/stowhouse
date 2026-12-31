@@ -285,6 +285,12 @@ func (h *HostedHandler) servePackage(w http.ResponseWriter, r *http.Request, nam
 			file, errFile = h.deps.Hosted.GetHostedFile(ctx, h.repo, path)
 		}
 		if errInner != nil || len(inner) != 32 || errFile != nil {
+			if errFile != nil && !errors.Is(errFile, meta.ErrNotFound) {
+				// Without it the listing would be signed as if the release
+				// did not exist.
+				fail(fmt.Errorf("hex: file of %s %s: %w", name, s.version, errFile))
+				return
+			}
 			continue // Deleted since, or stored by something else.
 		}
 		releases = append(releases, encodeRelease(s.version, inner, file.Digest[:], h.registryDeps(s.meta.Requirements), s.retired, s.published))
