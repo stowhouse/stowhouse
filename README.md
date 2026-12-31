@@ -203,7 +203,8 @@ default. Read the [hardening guide](docs/hardening.md) before production.
   API reference.
 - [FIPS 140-3 mode](docs/fips.md): a build with a frozen version of Go's
   cryptographic module.
-- [Roadmap](docs/ROADMAP.md): what is planned and what is not.
+- [Roadmap](https://github.com/orgs/stowhouse/projects/1): what is planned
+  and what is not.
 
 ## Contributing
 
