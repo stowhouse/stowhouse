@@ -22,7 +22,8 @@ func (s *Server) startProfiling(ctx context.Context) (stop func(), err error) {
 	if err != nil {
 		return nil, fmt.Errorf("profiling.listen: %w", err)
 	}
-	// Validate refuses any other address; this is what was really bound.
+	// Validate refuses any other address; this is the address that was
+	// bound.
 	if a, ok := ln.Addr().(*net.TCPAddr); !ok || !a.IP.IsLoopback() {
 		_ = ln.Close()
 		return nil, fmt.Errorf("profiling.listen: %s is not a loopback address", ln.Addr())

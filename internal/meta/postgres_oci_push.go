@@ -258,10 +258,10 @@ func (s *Postgres) DeleteExpiredOCIUploads(ctx context.Context, now time.Time) (
 
 // DeleteOCIManifest implements OCIWrites. The manifest row is locked FOR
 // UPDATE first: a PutOCIManifest that references it, or points a tag at
-// it, holds the row FOR SHARE to its commit, so the delete waits for it
-// and then, in statements of its own (READ COMMITTED takes a fresh
-// snapshot for each), sees the reference or tag it added; a put that
-// comes later waits for the delete and then finds the row gone.
+// it, holds the row FOR SHARE to its commit. The delete waits for it and
+// then, in statements of its own (READ COMMITTED takes a fresh snapshot
+// for each), sees the reference or tag it added; a put that comes later
+// waits for the delete and then finds the row gone.
 func (s *Postgres) DeleteOCIManifest(ctx context.Context, d OCIManifestDelete) ([]string, error) {
 	what := fmt.Sprintf("oci manifest %s %q %s", d.Repo, d.Name, d.Digest)
 	if !storable(d.Repo) || !storable(d.Name) || d.Digest.IsZero() {

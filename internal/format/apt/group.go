@@ -749,7 +749,7 @@ func (h *GroupHandler) build(r *http.Request, buf *group.Buffers, dist string, k
 	for _, pr := range pairs {
 		kept[pr], seenPkg[pr], seenFile[pr] = make([][]bool, len(members)), map[[3]string]bool{}, map[string]bool{}
 	}
-	contents := map[string]string{} // path → content the group serves there
+	contents := map[string]string{} // by path: the content the group serves there
 	for mi, m := range members {
 		for _, pr := range pairs {
 			ss := stanzas[pr][mi]

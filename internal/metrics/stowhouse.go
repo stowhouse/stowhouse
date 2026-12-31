@@ -562,11 +562,11 @@ func (m *Metrics) ObserveSync(r osv.Result) {
 }
 
 // RestoreOSVLastSuccess sets an ecosystem's last-success gauge from the
-// shared feed state when this replica starts, so the gauge (and the alert
-// on its age) exists before this replica's own first sync, which may not
-// come for a sync interval or, while another replica holds the sync lock,
-// at all. A zero time (never synced) leaves the gauge unset, and a later
-// sync of this replica's overwrites it.
+// shared feed state when this replica starts. The gauge (and the alert on
+// its age) then exists before this replica's own first sync. That sync
+// may not come for a sync interval or, while another replica holds the
+// sync lock, at all. A zero time (never synced) leaves the gauge unset,
+// and a later sync of this replica's overwrites it.
 func (m *Metrics) RestoreOSVLastSuccess(ecosystem string, t time.Time) {
 	if t.IsZero() {
 		return

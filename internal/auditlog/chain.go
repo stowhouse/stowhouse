@@ -224,8 +224,8 @@ type Report struct {
 	OK bool `json:"ok"`
 	// Active is whether rows are being chained now.
 	Active bool `json:"active"`
-	// AnchorSeq is the checkpoint the walk started from, 0 for the very
-	// first link, and AnchorTime when it was signed.
+	// AnchorSeq is the checkpoint the walk started from, 0 for the first
+	// link, and AnchorTime when it was signed.
 	AnchorSeq  int64      `json:"anchor_seq"`
 	AnchorTime *time.Time `json:"anchor_time,omitempty"`
 	HeadSeq    int64      `json:"head_seq"`

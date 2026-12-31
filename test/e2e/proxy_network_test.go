@@ -147,7 +147,7 @@ func TestProxyNetwork(t *testing.T) {
 	img := registry.AddImage(t, "team/app", "v1", "linux/amd64")
 
 	var mu sync.Mutex
-	shown, asked := map[string]map[string]bool{}, 0 // host -> client certificate names
+	shown, asked := map[string]map[string]bool{}, 0 // client certificate names by host
 	host := func(name string, needCert bool, h http.Handler) (string, http.Handler) {
 		return name, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			got := ""

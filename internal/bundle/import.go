@@ -302,7 +302,7 @@ type seekableFile interface {
 //     copies the blobs the target lacks, drops records identical to the
 //     target's rows, judges each remaining hosted or OCI unit by the
 //     target's promote and publish stages and its quota, and writes the
-//     batch through the store's write methods, which keep the source's
+//     batch through the store's write methods. Those keep the source's
 //     times and actors and run the client paths' invariant checks and
 //     blob guard.
 //

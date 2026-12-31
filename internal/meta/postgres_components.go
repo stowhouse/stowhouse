@@ -88,7 +88,7 @@ var componentSortColumns = map[ListSort]string{
 // from the components an index of sbom_components finds, leaves out a
 // component the same SBOM listed before (an image has a package once per
 // place it is installed), and ties each SBOM to the repositories asked for
-// as the findings listing does, so rows of any other repository are
+// as the findings listing does. Rows of any other repository are therefore
 // neither returned nor counted by the offset.
 func componentSearchSQL(f RepositoryComponentFilter) (string, []any) {
 	_, names, ecosystems, contents := sbomRepoColumns(f.Repos)

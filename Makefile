@@ -273,8 +273,8 @@ build: ## Build the binary into dist/
 # The FIPS 140-3 variant (ADR 0124, docs/fips.md): the same source, linked with
 # a frozen version of the Go Cryptographic Module and with FIPS 140-3 mode on
 # by default. The version is pinned with its hash, not by an alias
-# ("certified", "inprocess") that moves with the Go release, nor as v1.26.0,
-# of which Go 1.27.4 had an earlier iteration: a toolchain that lacks this very
+# ("certified", "inprocess") that moves with the Go release, nor as v1.26.0, of
+# which Go 1.27.4 had an earlier iteration: a toolchain that lacks this
 # snapshot fails the build. The go command checks the snapshot against
 # GOROOT/lib/fips140/fips140.sum when it unpacks it.
 FIPS_MODULE ?= v1.26.0-cd900eea

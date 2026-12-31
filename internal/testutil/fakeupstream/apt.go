@@ -40,8 +40,8 @@ type Apt struct {
 	mu       sync.Mutex
 	opts     AptOptions
 	pkgs     map[string][]aptPackage // by distribution
-	files    map[string][]byte       // served path -> content
-	byHash   map[string][]byte       // "dists/<dist>/<dir>/<sha256 hex>" -> content
+	files    map[string][]byte       // content by served path
+	byHash   map[string][]byte       // content by "dists/<dist>/<dir>/<sha256 hex>"
 	tampered map[string][]byte
 	missing  map[string]bool // published paths answered 404
 	// srcs are the source packages by distribution or flat directory.
@@ -75,8 +75,8 @@ type AptOptions struct {
 	// architecture's index, as Ubuntu does.
 	AllIndex bool
 	// Only, when set, lists and serves each Packages file only in that
-	// compression: "xz", "zst" or "lz4" (bytes that are not really lz4,
-	// which stowhouse does not read).
+	// compression: "xz", "zst" or "lz4" (bytes that are not lz4, which
+	// stowhouse does not read).
 	Only string
 	// SHA512 adds a SHA512 file list, so apt asks by-hash by SHA512.
 	SHA512 bool

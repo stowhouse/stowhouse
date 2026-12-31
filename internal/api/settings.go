@@ -66,12 +66,12 @@ var settingsPublic = []string{"ui.title", "ui.banner.text", "ui.banner.url"}
 // secretKey reports whether a key's last segment names a value that is
 // never shown. Secrets are not stored in the file, but the names of the
 // environment variables that hold them (the "_env" keys) tell an attacker
-// where to look, a scanner's arguments and passed variables may carry a
-// server's credentials, and the remaining words are here so that a key
-// added later is withheld until someone decides otherwise. The check
-// applies to a value of any kind, a block included. "private_key" is a
-// word and "private" is not: runtime_repositories.allow_private_upstreams
-// is a switch an operator needs to see, not a secret.
+// where to look. A scanner's arguments and passed variables may carry a
+// server's credentials. The remaining words are here so that a key added
+// later is withheld until someone decides otherwise. The check applies to
+// a value of any kind, a block included. "private_key" is a word and
+// "private" is not: runtime_repositories.allow_private_upstreams is a
+// switch an operator needs to see, not a secret.
 func secretKey(name string) bool {
 	if name == "upstream_credentials" {
 		// Where credentials are mounted and how often they are read, as

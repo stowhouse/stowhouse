@@ -7,18 +7,19 @@
 //   - a JSON log line (log/slog) on the configured output (config.Audit:
 //     stderr, stdout or a file opened for append with mode 0600). The line
 //     is written synchronously, before Decision or Serve returns, and is the
-//     source of truth: a line exists for every event even if the metadata
-//     store is down.
+//     authoritative record: a line exists for every event even if the
+//     metadata store is down.
 //   - a row in meta.AuditLog, so the log can be queried across replicas.
-//     The row is written asynchronously through a bounded queue drained by
-//     one background goroutine, which writes what it finds queued as one
-//     meta.AuditLog.AppendAuditBatch (up to Options.BatchSize rows), so a
-//     slow or unavailable database never blocks a request and a busy
-//     replica costs one round trip per batch rather than per event. When the queue is full the event's row is dropped
-//     and counted (Observer.ObserveAuditDropped, exported as
+//     The row is written asynchronously through a bounded queue drained
+//     by one background goroutine. The goroutine writes what it finds
+//     queued as one meta.AuditLog.AppendAuditBatch (up to
+//     Options.BatchSize rows). A slow or unavailable database therefore
+//     never blocks a request, and a busy replica costs one round trip per
+//     batch rather than per event. When the queue is full the event's row
+//     is dropped and counted (Observer.ObserveAuditDropped, exported as
 //     stowhouse_audit_dropped_total); its log line has already been
-//     written. Close flushes the queue; Flush waits for the rows queued so
-//     far without closing it.
+//     written. Close flushes the queue; Flush waits for the rows queued
+//     so far without closing it.
 //
 // Request context design: the policy Engine's Observer has no request, so
 // it cannot know the client. Format handlers, which do, call Decision once

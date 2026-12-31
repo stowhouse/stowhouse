@@ -44,8 +44,8 @@ const (
 // OCITokenAuth configures the registry token flow (ADR 0144): GET
 // /v2/token trades the credentials a client holds (or none) for a token
 // that works for a few minutes on the images and actions the client asked
-// for, as far as those credentials allow them, and a request under /v2/
-// is then authorized by that token.
+// for, as far as those credentials allow them. A request under /v2/ is
+// then authorized by that token.
 type OCITokenAuth struct {
 	// KeyFile, when set, turns the token endpoint on and makes /v2/ accept
 	// the tokens it issues. It is the absolute path of a file holding the

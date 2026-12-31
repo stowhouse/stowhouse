@@ -132,9 +132,9 @@ func (s *served) restrict(ctx context.Context, kept *live.Recent[live.Value[serv
 //
 // It has no Last-Modified, although apk sends nothing but If-Modified-Since:
 // an index changes with the policy as well as with the upstream, and two
-// replicas do not make it at the same time, so an honest date is not to be
-// had, and a wrong one would keep a client on an index that still lists what
-// is refused by now.
+// replicas do not make it at the same time. No date would be right for both,
+// and a wrong one would keep a client on an index that still lists what is
+// refused by now.
 func (s *served) serve(w http.ResponseWriter, r *http.Request, extra string) {
 	hdr := w.Header()
 	format.Sandbox(hdr)

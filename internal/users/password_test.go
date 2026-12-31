@@ -152,8 +152,8 @@ func TestDecodeRejectsMalformedAndOutOfBounds(t *testing.T) {
 func TestVerifyAtTheEdgesOfInput(t *testing.T) {
 	h := newHasher(t, 1, time.Second)
 	enc, _ := h.Hash(context.Background(), goodPassword)
-	// A password longer than anything we store is simply not a match, and
-	// costs no hash.
+	// A password longer than anything we store is not a match, and costs no
+	// hash.
 	ok, _, err := h.Verify(context.Background(), strings.Repeat("a", MaxPasswordBytes+1), enc)
 	if ok || err != nil {
 		t.Fatalf("over-long password: ok=%v err=%v; want false, nil", ok, err)

@@ -36,8 +36,8 @@
 //     one member (Probe.OneProxy).
 //
 // Dependency confusion: if a package name exists in any hosted member, no
-// proxy member is asked about it, so a public package that takes an
-// internal name (whatever its version) is never merged into the group's
+// proxy member is asked about it. A public package that takes an internal
+// name (whatever its version) is therefore never merged into the group's
 // metadata or served from it, as Nexus and Artifactory do for "exclusive"
 // names. A name "exists" in a hosted member when it has content or is
 // claimed (meta.HostedClaim: published once, every version since

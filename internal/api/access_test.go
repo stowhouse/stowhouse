@@ -322,8 +322,8 @@ func TestAccessAPIForAdminsOnly(t *testing.T) {
 }
 
 // TestGroupGrantsInTheAPI: what a group and a custom role give reaches a
-// signed-in person's very next request, and leaves with it: on removal
-// from the group, on a change of the role and on deletion of the binding.
+// signed-in person's next request, and leaves with it: on removal from
+// the group, on a change of the role and on deletion of the binding.
 func TestGroupGrantsInTheAPI(t *testing.T) {
 	e := rolesEnv(t)
 	vic := e.addUser(t, "vic", meta.UserRoleNone)

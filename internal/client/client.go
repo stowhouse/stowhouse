@@ -1,5 +1,5 @@
-// Package client talks to a running stowhouse over the HTTP surface every
-// other client uses (ADR 0106): it is what `stowhouse artifact` and
+// Package client talks to a running stowhouse over the same HTTP routes as
+// every other client (ADR 0106): it is what `stowhouse artifact` and
 // `stowhouse policy explain` are made of. It needs no server configuration
 // and no database.
 //

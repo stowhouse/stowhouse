@@ -479,10 +479,10 @@ func TestMountOfUnmeasuredLink(t *testing.T) {
 // A session whose one chunk already is the blob is linked from the store's
 // size without a read. If the store holds that digest at another size than
 // the session uploaded (it kept a truncated blob the chunk was put over,
-// or the blob was truncated since), the blob is damaged, and linking it
-// with the store's size would hide that from a range read (ADR 0021): the
-// final PUT fails instead. The S3 store itself replaces such an object
-// when the chunk is put (TestUploadRepairsTruncatedS3Object).
+// or the blob was truncated since), the blob is damaged. Linking it with
+// the store's size would hide that from a range read (ADR 0021): the final
+// PUT fails instead. The S3 store itself replaces such an object when the
+// chunk is put (TestUploadRepairsTruncatedS3Object).
 func TestStreamedUploadOverResizedBlob(t *testing.T) {
 	e := newEnv(t, false)
 	const content = "sound layer!"

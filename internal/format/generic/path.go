@@ -34,8 +34,8 @@ type Path struct {
 // ".." segment (also when encoded), a '\', a segment that does not
 // unescape, more than MaxPathLen bytes, or anything coord.Coordinates do
 // not allow in a name (whitespace, control characters, invalid UTF-8, '@'
-// after the first byte), since the path is the name its audit events
-// carry.
+// after the first byte). The limits of coordinates apply because the path
+// is the name its audit events carry.
 func ParsePath(escaped string) (Path, error) {
 	if escaped == "" {
 		return Path{Dir: true}, nil

@@ -126,8 +126,8 @@ func TestCheckPublishDryRun(t *testing.T) {
 // TestPublishForgetsReplacedDecisions checks a publish that replaces a
 // version, or publishes again one that was deleted (by retention, an admin
 // or an unpublish), drops the cached policy decisions of its coordinates,
-// whichever format called it, because a verdict reached on the old bytes
-// must not answer for the new.
+// whichever format called it. A verdict reached on the old bytes must not
+// answer for the new.
 func TestPublishForgetsReplacedDecisions(t *testing.T) {
 	ctx := t.Context()
 	var out testutil.SyncBuffer

@@ -152,7 +152,7 @@ type verifier struct {
 	image   imageState
 	osv     osvState
 
-	refs     map[blob.Digest]bool // referenced digest -> seen as a blob
+	refs     map[blob.Digest]bool // by referenced digest: whether it was seen as a blob
 	lastBlob blob.Digest
 	list     *blobList
 

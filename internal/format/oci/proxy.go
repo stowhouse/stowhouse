@@ -779,8 +779,8 @@ func (h *ProxyHandler) blob(w http.ResponseWriter, r *http.Request, rt Route) {
 
 // tags lists the tags of the image rt names from the upstream's listing.
 // The upstream is read to its end in pages of tagPageSize (upstreamTags),
-// sorted in byte order, and the client's last and n are applied to that,
-// so an upstream that caps its page size, ignores n or lists in another
+// sorted in byte order, and the client's last and n are applied to that.
+// An upstream that caps its page size, ignores n or lists in another
 // order still yields a complete answer. Each upstream page is a cached
 // document, so a client's later pages cost no upstream request within
 // metadata_ttl. The listing is not filtered by policy, as in a hosted

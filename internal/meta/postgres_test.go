@@ -93,7 +93,7 @@ func TestMain(m *testing.M) {
 
 // newTestPostgres returns a store of this test's own, at the latest schema
 // version. It is a copy of a database migrated once, which costs a fraction
-// of running every migration again, and being a database, not a schema,
+// of running every migration again. Being a database, not a schema, it
 // keeps what is per database (advisory locks, the sessions a GC or
 // retention run looks for) apart from tests running at the same time. Tests
 // of the migrations themselves use newTestSchema. A role that may not

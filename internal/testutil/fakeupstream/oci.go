@@ -47,7 +47,7 @@ type OCI struct {
 	blobs     map[string][]byte         // by digest
 	tags      map[string][]string       // by name, sorted
 	referrers map[string][]byte         // by "<name>@<digest>"
-	tokens    map[string]string         // token -> scope
+	tokens    map[string]string         // scope by token
 	tampered  map[string][]byte         // by digest: bytes served instead
 	down      int                       // status every request gets, or 0
 	retry     string                    // Retry-After sent with down
@@ -56,7 +56,7 @@ type OCI struct {
 	auth      bool                      // tokens required
 	refAPI    bool                      // referrers of any subject are listed
 	refDown   int                       // status every referrers request gets, or 0
-	blobHits  map[string]map[string]int // name -> digest -> blob GETs
+	blobHits  map[string]map[string]int // blob GETs by name and digest
 }
 
 type ociObject struct {

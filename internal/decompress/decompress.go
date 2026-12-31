@@ -2,11 +2,11 @@
 // compressions the standard library lacks, zstd and xz, on untrusted
 // input: upstream apt and rpm metadata and uploaded .debs. Both formats
 // let a stream declare the memory its decoder needs (a zstd window, an
-// LZMA2 dictionary, up to gigabytes) before any data is decoded, so both
-// are capped at MaxWindow here, and a decoder whose declared window is
-// larger than LargeWindow holds that window out of a process-wide memory
-// budget (SetBudget) until it is closed or reads to its end. The
-// decompressed size is the caller's to bound.
+// LZMA2 dictionary, up to gigabytes) before any data is decoded. Both
+// are therefore capped at MaxWindow here. A decoder whose declared
+// window is larger than LargeWindow holds that window out of a
+// process-wide memory budget (SetBudget) until it is closed or reads to
+// its end. The decompressed size is the caller's to bound.
 package decompress
 
 import (

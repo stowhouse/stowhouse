@@ -25,8 +25,9 @@
 // Plugins must be stateless: the output must be a function of the input.
 // The host resets everything it provides at the start of each call (the
 // clocks read the input's now, the random stream restarts from its fixed
-// seed), but a plugin's own globals and memory persist between calls on
-// the same instance, and the decision cache assumes they do not matter.
+// seed). A plugin's own globals and memory persist between calls on the
+// same instance, though, and the decision cache assumes they do not
+// matter.
 package wasmpolicy
 
 import (

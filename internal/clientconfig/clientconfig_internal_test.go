@@ -481,10 +481,10 @@ func TestClientSnippetsOCIHost(t *testing.T) {
 // TestClientSnippetsNetrcMachine checks the ~/.netrc machine names for pip
 // and uv: both ask netrc for the request URL's host in lower case, and
 // matching is exact. Outside ASCII pip asks for the name as written and uv
-// for its punycode form, and for an IPv4 address spelled another way than
-// four decimal numbers pip asks for it as written and uv for the decimal
-// form (seen with pip 24.0 and uv 0.11 against "http://0x7f.1:<port>"), so
-// such a host gets a line for each.
+// for its punycode form. For an IPv4 address spelled another way than four
+// decimal numbers pip asks for it as written and uv for the decimal form
+// (seen with pip 24.0 and uv 0.11 against "http://0x7f.1:<port>"). Such a
+// host therefore gets a line for each.
 func TestClientSnippetsNetrcMachine(t *testing.T) {
 	for base, want := range map[string][]string{
 		"https://registry.example":         {"registry.example"},

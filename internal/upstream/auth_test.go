@@ -69,7 +69,7 @@ type fakeRegistry struct {
 	user, pass     string
 
 	mu        sync.Mutex
-	valid     map[string]string // token -> scope
+	valid     map[string]string // scope by token
 	issued    int
 	expiresIn int    // 0: omitted
 	tokenBody string // when set, the realm's verbatim answer

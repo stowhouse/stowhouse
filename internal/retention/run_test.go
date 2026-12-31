@@ -723,7 +723,7 @@ func TestRunScheduledLogsStartErrors(t *testing.T) {
 	var logs testutil.SyncBuffer
 	e.r.log = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	// Start() fails with a non-ErrBusy error -> logged at WARN.
+	// Start() fails with a non-ErrBusy error: logged at WARN.
 	e.x.setFail("TryLock", errors.New("lock store down"))
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -743,7 +743,8 @@ func TestRunScheduledLogsStartErrors(t *testing.T) {
 		t.Errorf("unexpected log output:\n%s", logs.String())
 	}
 
-	// Start() succeeds, run() fails -> logged once by run(), not double-logged as failed to start.
+	// Start() succeeds, run() fails: logged once by run(), not
+	// double-logged as failed to start.
 	var runLogs testutil.SyncBuffer
 	e.r.log = slog.New(slog.NewTextHandler(&runLogs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	e.x.setFail("TryLock", nil)

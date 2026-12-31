@@ -213,9 +213,9 @@ const (
 // searchSQL returns the search query. trgm is the quoted schema of the
 // pg_trgm extension, or "" without it. With it, a name similar to the text
 // ($3, when $6 says it is long enough) matches too unless an excluded word
-// does, and matches that rank alike otherwise order by how well the
-// text is found within the name (word_similarity), then by how similar
-// the whole name is (similarity).
+// does. Matches that rank alike otherwise order by how well the text is
+// found within the name (word_similarity), then by how similar the whole
+// name is (similarity).
 //
 // Included words match under both configurations (the English one stems
 // them); excluded words match the plain words only, exactly as the

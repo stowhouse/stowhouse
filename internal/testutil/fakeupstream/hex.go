@@ -38,7 +38,7 @@ type Hex struct {
 	mu       sync.Mutex
 	packages map[string][]*HexRelease
 	files    map[string][]byte
-	raw      map[string][]byte // path → what is served instead
+	raw      map[string][]byte // by path: what is served instead
 	down     bool
 	hits     map[string]int
 }

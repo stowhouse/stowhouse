@@ -149,9 +149,9 @@ var gzipMagic = []byte{0x1f, 0x8b}
 // byHash returns the index at file, a by-hash path below dists/<dist>/:
 // one of s, the replica's own snapshot (its current indexes and the ones
 // it superseded itself), or one another replica reported to the shared
-// store while it was current there, so that a client holding an InRelease
-// this replica never built still gets the index it lists (ADR 0054). A
-// failure to read the shared store is logged and answered as not found:
+// store while it was current there. A client holding an InRelease this
+// replica never built therefore still gets the index it lists (ADR 0054).
+// A failure to read the shared store is logged and answered as not found:
 // apt's next update succeeds.
 func (h *HostedHandler) byHash(ctx context.Context, s *snapshot, dist, file string) (b []byte, gz, ok bool) {
 	now := h.now()

@@ -115,7 +115,7 @@ type tlsNet struct {
 	t     *testing.T
 	ca    *testCA
 	proxy *httptest.Server
-	addrs map[string]string // host:443 -> address
+	addrs map[string]string // address by host:443
 
 	mu         sync.Mutex
 	seen       []string // "host path cn proto"

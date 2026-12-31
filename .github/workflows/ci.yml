@@ -29,18 +29,19 @@
 # anything else here: a run with none compiles every dependency and, in the
 # checks job, builds the pinned tools from source (11 minutes). The rules:
 #   - Only a run on main saves the Go caches; a pull request only restores
-#     them. A pull request's cache is readable by that pull request alone, and
-#     when every one saved its own (2 to 4 GB a job, 5 to 10 minutes to
-#     upload) the repository went over GitHub's 10 GB limit within the hour, so
-#     the limit evicted main's caches and the tools with them, and every run
-#     started cold.
+#     them. A pull request's cache is readable by that pull request alone. When
+#     every one saved its own (2 to 4 GB a job, 5 to 10 minutes to upload) the
+#     repository went over GitHub's 10 GB limit within the hour. The limit then
+#     evicted main's caches and the tools with them, and every run started
+#     cold.
 #   - Main saves under a key that ends in the UTC day, so the first passing
-#     run on main each day saves each job's cache once and the build cache
-#     follows main rather than the last dependency change, without an upload
-#     per merge eating into the 10 GB. A run restores the newest one. Go
+#     run on main each day saves each job's cache once. The build cache then
+#     follows main rather than the last dependency change, and the 10 GB does
+#     not fill with an upload per merge. A run restores the newest one. Go
 #     deletes build cache entries unused for five days, and a run on main does
 #     not restore across a go.mod or go.sum change, so the cache does not grow
-#     without bound. To drop it, raise the version in the keys (v2; v3 in the checks job).
+#     without bound. To drop it, raise the version in the keys (v2; v3 in the
+#     checks job).
 #   - The pinned tools are built with their own GOCACHE and GOMODCACHE, which
 #     are thrown away: their dependencies (several GB) would otherwise ride in
 #     the Go cache of every later run. ./bin is restored by every run and
@@ -167,9 +168,9 @@ jobs:
       # step only restores; the last step saves, on main (see Caches at the
       # top). The key ends in today's UTC day; when main has not saved it yet,
       # the restore keys choose the newest cache main saved for these go.mod
-      # and go.sum files, or else, on a pull request only, the newest for any,
-      # so that a dependency update still starts from the modules and packages
-      # it did not change.
+      # and go.sum files, or else, on a pull request only, the newest for any.
+      # A dependency update then still starts from the modules and packages it
+      # did not change.
       - name: Day for the Go cache key
         id: cache-day
         run: echo "day=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"

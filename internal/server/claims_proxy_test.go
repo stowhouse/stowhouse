@@ -14,13 +14,13 @@ import (
 
 // TestOCIClaimReloadsWarmProxy runs a node with a hosted oci repository,
 // an oci proxy whose dependency-confusion rule reads the hosted claims,
-// and a group of both, and pushes through its HTTP surface while the
-// proxy's claim cache is warm: the first request of a push that claims
-// an image name makes the proxy refuse the public image of that name on
-// its very next request, not once the cache's 30 seconds have passed
-// (ADR 0041, as amended). That holds for a name another replica
-// released, which this replica had claimed before, and for a monolithic
-// upload, which opens no session.
+// and a group of both, and pushes over HTTP while the proxy's claim
+// cache is warm: the first request of a push that claims an image name
+// makes the proxy refuse the public image of that name on its next
+// request, not once the cache's 30 seconds have passed (ADR 0041, as
+// amended). That holds for a name another replica released, which this
+// replica had claimed before, and for a monolithic upload, which opens
+// no session.
 func TestOCIClaimReloadsWarmProxy(t *testing.T) {
 	reg := fakeupstream.NewOCI(t)
 	for _, name := range []string{"acme/app", "acme/tool", "public/base", "library/acme"} {

@@ -23,9 +23,9 @@ import (
 // validation would accept).
 func loose(c *config.GC) { c.MaxDeleteFraction, c.MaxWindowFraction = 100, 100 }
 
-// TestDeleteRunCollects is the happy path: an unreferenced blob is marked,
-// waits out sweep_delay and is deleted; a referenced blob, a root and a
-// young blob are kept.
+// TestDeleteRunCollects checks a run in which nothing fails: an
+// unreferenced blob is marked, waits out sweep_delay and is deleted; a
+// referenced blob, a root and a young blob are kept.
 func TestDeleteRunCollects(t *testing.T) {
 	e := newEnv(t, loose)
 	gone := e.unreferenced("garbage")
@@ -916,7 +916,7 @@ func (s failingLockStore) TryLock(context.Context, string) (func(), bool, error)
 // ErrBusy (and shutdown context.Canceled) are logged at Warn level, while
 // errors inside run() are not double-logged.
 func TestRunScheduledLogsStartErrors(t *testing.T) {
-	// Start() fails with a non-ErrBusy error -> logged at WARN.
+	// Start() fails with a non-ErrBusy error: logged at WARN.
 	var logs testutil.SyncBuffer
 	cfg := config.DefaultGC()
 	cfg.Enabled, cfg.Interval = true, config.Duration(5*time.Millisecond)
@@ -947,7 +947,8 @@ func TestRunScheduledLogsStartErrors(t *testing.T) {
 		t.Errorf("unexpected log output:\n%s", logs.String())
 	}
 
-	// Start() succeeds, run() fails (clock skew) -> logged once by run(), not as failed to start.
+	// Start() succeeds, run() fails (clock skew): logged once by run(), not
+	// as failed to start.
 	var runLogs testutil.SyncBuffer
 	e := newEnv(t, func(c *config.GC) { c.Enabled, c.Interval = true, config.Duration(5*time.Millisecond) })
 	e.gc.log = slog.New(slog.NewTextHandler(&runLogs, &slog.HandlerOptions{Level: slog.LevelDebug}))

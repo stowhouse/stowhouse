@@ -112,8 +112,8 @@ func (h *Handler) servePackument(w http.ResponseWriter, r *http.Request, name st
 		return
 	}
 	if err := rewrite(body, w, v); err != nil {
-		// The status is sent; the only honest signal left is to cut the
-		// response short so the client does not take a truncated document.
+		// The status is sent; the only way left to signal the failure is to cut
+		// the response short, so the client does not take a truncated document.
 		h.log.ErrorContext(ctx, "npm: packument rewrite failed mid-response", "repo", h.repo, "name", name, "err", err)
 		panic(http.ErrAbortHandler)
 	}

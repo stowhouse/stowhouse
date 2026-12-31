@@ -1522,10 +1522,10 @@ const (
 	defaultAgentRunsActive  = 100
 )
 
-// AgentRuns configures the tokens of agent runs (POST /api/v1/agent-runs,
-// ADR 0134): from a token of its own a caller makes one for a single run of
-// an agent, which may do no more, ends soon and can be revoked by itself, and
-// whose requests the audit log and the access log label with the name of the
+// AgentRuns configures the tokens of agent runs (POST /api/v1/agent-runs, ADR
+// 0134): from a token of its own a caller makes one for a single run of an
+// agent. That token may do no more, ends soon and can be revoked by itself.
+// The audit log and the access log label its requests with the name of the
 // agent and the ID of the run.
 type AgentRuns struct {
 	// Enabled turns them on. While it is false none is made and those that

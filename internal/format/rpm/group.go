@@ -623,7 +623,7 @@ func (h *GroupHandler) build(r *http.Request, key [sha256.Size]byte, members []*
 	// or a path, and no proxy's entry of a name a hosted member owns.
 	owned := func(name string) bool { return hostedNames[name] || claims[name] || h.g.Exclusive(name) }
 	served, seenHref := map[nevra]string{}, map[string]bool{}
-	keeper := map[string]int{} // pkgid → the member whose entry the group keeps
+	keeper := map[string]int{} // by pkgid: the member whose entry the group keeps
 	pool := map[string]string{}
 	// spans are the kept entries of each member's primary, and hrefs their
 	// paths in the group.

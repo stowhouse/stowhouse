@@ -307,7 +307,7 @@ const enableLock = `hashtext('stowhouse.replication_enable'), hashtext(current_s
 // EnableReplicationSource implements Replication: it turns the feed's
 // triggers on, under the feed's exclusive lock so that no READ COMMITTED
 // writer that read the flag as off commits after the backfill's
-// snapshots, then records every existing key in batches of
+// snapshots. It then records every existing key in batches of
 // backfillBatch, each a transaction holding the feed's lock shared like
 // any writer. One enable runs at a time (a session lock of its own); a
 // call while another runs returns false at once.

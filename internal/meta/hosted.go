@@ -349,16 +349,16 @@ type Hosted interface {
 	// A package with neither versions nor files is an error wrapping
 	// ErrNotFound.
 	DeleteHostedPackage(ctx context.Context, repo, name string) ([]HostedFile, error)
-	// HostedRevision returns the repository's revision marker: the time
-	// of the last change to its files, zero for a repository none was
-	// ever written to. Every write that adds, replaces or removes a file
-	// (a publish, a deletion, retention's included, a promotion into or
-	// out of the repository, a bundle import or replication) advances it
-	// in its own transaction to the latest of what it held, the store's
-	// clock and the newest time a written file carries, so it is never
-	// earlier than a file of the repository and never goes back, in
-	// commit order. The indexes generated for hosted apt and rpm
-	// repositories are dated by it (ADR 0048, ADR 0050).
+	// HostedRevision returns the repository's revision marker: the time of
+	// the last change to its files, zero for a repository none was ever
+	// written to. Every write that adds, replaces or removes a file (a
+	// publish, a deletion, retention's included, a promotion into or out of
+	// the repository, a bundle import or replication) advances it in its
+	// own transaction to the latest of what it held, the store's clock and
+	// the newest time a written file carries. It is therefore never earlier
+	// than a file of the repository and never goes back, in commit order.
+	// The indexes generated for hosted apt and rpm repositories are dated
+	// by it (ADR 0048, ADR 0050).
 	HostedRevision(ctx context.Context, repo string) (time.Time, error)
 	// GetHostedClaim returns the claim of name in repo, or an error
 	// wrapping ErrNotFound.

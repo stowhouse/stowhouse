@@ -58,7 +58,7 @@ func TestDependencyConfusionHostedClaims(t *testing.T) {
 		t.Errorf("audit log lacks the refusal: %s", r.audit.String())
 	}
 	// A first internal publish through this server is refused by the proxy
-	// on the very next request, not after the claim set's 30 seconds, and
+	// on the next request, not after the claim set's 30 seconds, and
 	// releasing the claim serves the public package again at once.
 	if _, err := r.srv.meta.PutHosted(ctx, meta.HostedPublish{Repo: "npm-internal", Name: "fresh-lib",
 		Version: &meta.HostedVersion{Version: "0.1.0"}, Claim: true, Actor: "ci", Time: time.Now()}); err != nil {

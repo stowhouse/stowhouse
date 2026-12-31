@@ -51,8 +51,8 @@ type runtimeRepos struct {
 	mu           sync.Mutex
 	gen          int64                 // generation applied; -1 before the first load
 	loaded       map[string]*repoRoute // runtime routes now served
-	invalid      map[string][]byte     // repository name -> route key that failed to build
-	invalidRules map[string][]byte     // rule name -> stored spec that failed to validate
+	invalid      map[string][]byte     // by repository name: the route key that failed to build
+	invalidRules map[string][]byte     // by rule name: the stored spec that failed to validate
 	lastErr      string
 
 	// first is set once the first load has succeeded: from then on the

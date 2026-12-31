@@ -13,7 +13,7 @@
 //
 // Routes on the one listener:
 //
-//   - /repository/<name>/ — each repository, by format, behind the
+//   - /repository/<name>/: each repository, by format, behind the
 //     authentication middleware (internal/auth, which also accepts the
 //     robot tokens admins create through the admin API and every replica
 //     loads from the metadata store): those in the file and,
@@ -22,46 +22,46 @@
 //     applies without a restart (see router.go and runtime.go). npm login
 //     and logout below an npm repository come before that authentication
 //     (ADR 0069, internal/npmlogin).
-//   - /v2/<name>/ — each oci repository (ADR 0021), at the root the OCI
+//   - /v2/<name>/: each oci repository (ADR 0021), at the root the OCI
 //     distribution spec fixes, through the same routes (see oci.go); GET
 //     /v2/ itself tells clients whether they need credentials, and
 //     /v2/_catalog lists the images the caller may pull (ADR 0079).
-//   - PUT /api/v1/hosted/<repo>/sboms/<name>/<version> — the SBOM upload
+//   - PUT /api/v1/hosted/<repo>/sboms/<name>/<version>: the SBOM upload
 //     (ADR 0036, internal/sbom), behind the repository's authentication
 //     like a publish, whatever ui.enabled says (see sbom.go).
-//   - /ui/auth/ — web UI sign-in through OIDC and sign-out (ADR 0016,
+//   - /ui/auth/: web UI sign-in through OIDC and sign-out (ADR 0016,
 //     internal/session), only with ui.enabled.
-//   - /api/v1/ — the admin API (ADR 0015, internal/api), only with
+//   - /api/v1/: the admin API (ADR 0015, internal/api), only with
 //     ui.enabled: a session cookie or a bearer token with the admin scope.
-//   - /api/v1/promotions — promotion between hosted repositories (ADR
+//   - /api/v1/promotions: promotion between hosted repositories (ADR
 //     0035, internal/promote), always: repository credentials, authorized
 //     per repository, or with ui.enabled a session cookie. Below it,
 //     /files is for generic files by path (ADR 0119).
-//   - /api/v1/builds — records of what CI builds published, and the
+//   - /api/v1/builds: records of what CI builds published, and the
 //     promotion of a build's versions (ADR 0112, internal/builds), always:
 //     repository credentials, authorized per artifact.
-//   - POST /api/v1/query — the query language over stored files and build
+//   - POST /api/v1/query: the query language over stored files and build
 //     records (ADR 0145), only with query.enabled.
-//   - /api/v1/releases — named, signed sets of versions, promoted as one
+//   - /api/v1/releases: named, signed sets of versions, promoted as one
 //     unit (ADR 0127, internal/builds), always: repository credentials,
 //     authorized per entry.
-//   - GET /api/v1/profiles/<name>/client-config — the client configuration
+//   - GET /api/v1/profiles/<name>/client-config: the client configuration
 //     of a profile's repositories (ADR 0135, internal/profile), always:
 //     repository credentials, authorized per repository.
-//   - GET /api/v1/replication/<repo>/feed and GET /api/v1/blobs/<digest>
-//     — the source side of replication (ADR 0045, internal/replication),
+//   - GET /api/v1/replication/<repo>/feed and GET /api/v1/blobs/<digest>:
+//     the source side of replication (ADR 0045, internal/replication),
 //     always: credentials with the replicate scope on the repository.
-//   - POST /auth/workload-token — workload token exchange (ADR 0023,
+//   - POST /auth/workload-token: workload token exchange (ADR 0023,
 //     internal/auth), only with auth.token_exchange.key_file: a workload's
 //     platform OIDC token, verified as on a repository, for a short
 //     stowhouse token.
-//   - /ui/ — the web UI (ADR 0015, internal/ui), only with ui.enabled,
+//   - /ui/: the web UI (ADR 0015, internal/ui), only with ui.enabled,
 //     which also makes / redirect to /ui/.
-//   - /healthz — liveness: the process is up and serving HTTP. It checks
+//   - /healthz: liveness. The process is up and serving HTTP. It checks
 //     nothing else, so a database outage never gets a node restarted.
-//   - /readyz — readiness; see Server.Ready.
-//   - /version — the build version.
-//   - metrics.path (default /metrics) — Prometheus text exposition, when
+//   - /readyz: readiness; see Server.Ready.
+//   - /version: the build version.
+//   - metrics.path (default /metrics): Prometheus text exposition, when
 //     metrics.enabled; it needs a token granted every repository when
 //     metrics.require_token is set, and is unauthenticated otherwise.
 //

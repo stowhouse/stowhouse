@@ -7,8 +7,8 @@
 // inside an OSV affected range ("introduced 1.2.0, fixed 1.4.1"). Comparing
 // version strings as text gets that wrong ("1.10.0" < "1.9.0"), and so does
 // treating every ecosystem as semver (PyPI's "1.0.post1" and "1.0rc1" are
-// not semver at all). The parsers here are deliberately minimal but follow
-// each specification exactly, because a wrong answer either blocks a good
+// not semver at all). The parsers here are minimal but follow each
+// specification exactly, because a wrong answer either blocks a good
 // version or serves a malicious one.
 //
 // Numeric components are kept as decimal digit strings, not machine

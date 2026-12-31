@@ -27,15 +27,15 @@
 // per version from it. Files added to an old release later (PyPI allows new
 // wheels for an existing version) are then judged on their own as well:
 // each file of an allowed version goes through the repository's min-age
-// rules with its own upload-time (policy.Engine.EvaluateUpload), and a file
+// rules with its own upload-time (policy.Engine.EvaluateUpload). A file
 // younger than the minimum age is dropped from the page and refused on
 // download, with on_error deciding for a file without an upload-time and
 // dry_run reporting without refusing, exactly as for versions. A version
 // whose every file is refused this way leaves "versions" too. A version
 // none of whose files has an upload-time has no publish time, and the
-// min-age rule applies its on_error; stowhouse does not fall back to
-// PyPI's JSON API (/pypi/<name>/json), which would cost a second upstream
-// document per project for indexes that predate PEP 700.
+// min-age rule applies its on_error; stowhouse does not fall back to PyPI's
+// JSON API (/pypi/<name>/json), which would cost a second upstream document
+// per project for indexes that predate PEP 700.
 //
 // The JSON API is served too (ADR 0104, jsonapi.go), at
 // /pypi/<name>/json and /pypi/<name>/<version>/json. Which versions and
