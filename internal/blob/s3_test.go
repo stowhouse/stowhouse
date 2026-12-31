@@ -411,7 +411,7 @@ func TestS3KeepsConnections(t *testing.T) {
 	srv.Start()
 	defer srv.Close()
 	s, err := NewS3(S3Options{Endpoint: srv.URL, Region: "r", Bucket: "bkt", PathStyle: true,
-		Credentials: Credentials{AccessKeyID: "a", SecretAccessKey: "b"}, TempDir: t.TempDir()})
+		Credentials: Credentials{AccessKeyID: "a", SecretAccessKey: testSecretKey}, TempDir: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
