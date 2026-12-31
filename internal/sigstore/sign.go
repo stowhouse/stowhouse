@@ -1,6 +1,7 @@
 package sigstore
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -55,7 +56,7 @@ func SignBlob(ctx context.Context, data []byte, o SignOptions) ([]byte, error) {
 		return nil, fmt.Errorf("sigstore: signing key: %w", err)
 	}
 	const retries = 2
-	b, err := sign.Bundle(&sign.PlainData{Data: data}, kp, sign.BundleOptions{
+	b, err := sign.Bundle(&sign.PlainData{DataReader: bytes.NewReader(data)}, kp, sign.BundleOptions{
 		Context:                    ctx,
 		CertificateProvider:        sign.NewFulcio(&sign.FulcioOptions{BaseURL: o.FulcioURL, Timeout: o.Timeout, Retries: retries, Transport: o.Transport}),
 		CertificateProviderOptions: &sign.CertificateProviderOptions{IDToken: o.IDToken},
