@@ -114,6 +114,8 @@ jobs:
       - run: make tools-scan tools-clients
       # For TestAPIClients, as in ci.yml.
       - run: make clients
+      # For TestMCP, as in ci.yml.
+      - run: make tools-mcp
       # dotnet for the NuGet tests, as in ci.yml.
       - run: make tools-dotnet
       # dart for the pub tests, as in ci.yml.
