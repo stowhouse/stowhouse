@@ -341,8 +341,8 @@ Done ([#128](https://github.com/stowhouse/stowhouse/issues/128), [#271](https://
 - OCI-C1: stowhouse stays sha256-only while the spec's main branch adds `digest-algorithm`.
 
 ## Not in this plan
-A Gradle test, once left out here, is `test/e2e/maven_gradle_test.go`; it skips where
-gradle is not installed, and no CI job installs it yet. The weekly online
+A Gradle test, once left out here, is `test/e2e/maven_gradle_test.go`. It runs in CI with
+the gradle of GitHub's runner image, and skips where gradle is not installed. The weekly online
 jobs for npm provenance and for real trivy and grype, once left out here, are in
 `e2e-online.yml` ([#143](https://github.com/stowhouse/stowhouse/issues/143)). "Federation e2e"
 is read as replication authenticated by workload identity.
