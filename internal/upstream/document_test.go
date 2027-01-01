@@ -728,3 +728,33 @@ func TestForget(t *testing.T) {
 		t.Errorf("Forget of an uncached document: %v", err)
 	}
 }
+
+// TestReplaceDocument checks that a body fetched with NoStore under a key of
+// its own takes the place of a cached copy, validators included.
+func TestReplaceDocument(t *testing.T) {
+	f := newFixture(t, nil)
+	f.handle(versioned("one", etag))
+	req := docReq()
+	req.Immutable = true
+	d, err := f.client.Document(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAll(t, d.Body)
+
+	f.handle(versioned("two!", `"v2"`))
+	d, err = f.client.Document(t.Context(), DocumentRequest{Key: "other", URL: req.URL, NoStore: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.client.ReplaceDocument(t.Context(), req.Key, d, []byte(readAll(t, d.Body))); err != nil {
+		t.Fatal(err)
+	}
+	d, err = f.client.Document(t.Context(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body := readAll(t, d.Body); body != "two!" || d.ETag != `"v2"` || d.Result != CacheHit {
+		t.Errorf("after the replacement: %q, ETag %s, %v", body, d.ETag, d.Result)
+	}
+}

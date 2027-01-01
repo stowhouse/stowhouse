@@ -15,8 +15,10 @@ import (
 
 	"golang.org/x/mod/module"
 	"golang.org/x/mod/sumdb"
+	"golang.org/x/mod/sumdb/note"
 	"golang.org/x/mod/sumdb/tlog"
 
+	"github.com/stowhouse/stowhouse/internal/config"
 	"github.com/stowhouse/stowhouse/internal/upstream"
 )
 
@@ -53,6 +55,19 @@ const (
 	// starts from the latest verified tree head, which survives.
 	maxClientLookups = 4096
 	maxClientAge     = time.Hour
+
+	// secondKeyHash is the key hash of sum.golang.org's ML-DSA-44 key. Go
+	// 1.27.5 and 1.26.12 and later refuse a tree note of that database
+	// without its signature. Records cached before the database added it
+	// have only the Ed25519 one.
+	secondKeyHash = 0xc987407f
+	// renewEvery is how long a record that could not be renewed is served
+	// as it is before the database is asked again, and renewWait how long
+	// a client waits for the database's answer.
+	renewEvery = 10 * time.Minute
+	renewWait  = 10 * time.Second
+	// maxUnrenewed bounds sumDB.unrenewed.
+	maxUnrenewed = 4096
 )
 
 // sumDB verifies module hashes against one checksum database
@@ -83,6 +98,10 @@ type sumDB struct {
 
 	latestMu sync.Mutex
 	latest   []byte
+
+	// unrenewed is when renewing the record at a path last failed.
+	unrenewedMu sync.Mutex
+	unrenewed   map[string]time.Time
 }
 
 // sumdbGen is one sumdb.Client and what its operations observed.
@@ -98,7 +117,7 @@ type sumdbGen struct {
 }
 
 func newSumDB(name, vkey string, up *upstream.Client, timeout time.Duration, log *slog.Logger) *sumDB {
-	return &sumDB{name: name, vkey: vkey, up: up, log: log, now: time.Now, timeout: timeout}
+	return &sumDB{name: name, vkey: vkey, up: up, log: log, now: time.Now, timeout: timeout, unrenewed: map[string]time.Time{}}
 }
 
 // current returns the generation to use for one lookup, starting a new one
@@ -179,11 +198,11 @@ func lookupPath(mod, vers string) string {
 
 // document fetches a database path ("/lookup/...", "/tile/...",
 // "/latest") through the upstream client, cached by kind: lookup records
-// and full tiles never change, partial tiles may be replaced by the full
-// tile, and /latest moves every few seconds.
+// and full tiles are kept for good, partial tiles may be replaced by the
+// full tile, and /latest moves every few seconds.
 func (s *sumDB) document(ctx context.Context, path string) (*upstream.Document, error) {
 	req := upstream.DocumentRequest{
-		Key:      "sumdb/" + s.name + path,
+		Key:      s.key(path),
 		URL:      path,
 		MaxBytes: maxSumDBBytes,
 	}
@@ -196,8 +215,134 @@ func (s *sumDB) document(ctx context.Context, path string) (*upstream.Document, 
 	return s.up.Document(ctx, req)
 }
 
+// key is the cache key of the document at database path path.
+func (s *sumDB) key(path string) string { return "sumdb/" + s.name + path }
+
+// clientDocument is document for a client of the passthrough. It renews a
+// cached sum.golang.org record that lacks the second signature, and reports
+// whether the answer is final, so that the client may keep it for good.
+func (s *sumDB) clientDocument(ctx context.Context, path string) (doc *upstream.Document, final bool, err error) {
+	doc, err = s.document(ctx, path)
+	if err != nil {
+		return nil, false, err
+	}
+	if s.name != config.DefaultGoSumDBName || !strings.HasPrefix(path, "/lookup/") {
+		return doc, immutableSumDBPath(path), nil
+	}
+	rec, err := s.read(path, doc)
+	if err != nil {
+		return nil, false, err
+	}
+	doc.Body = io.NopCloser(bytes.NewReader(rec))
+	if s.hasSecondSignature(rec) {
+		return doc, true, nil
+	}
+	if doc.Result == upstream.CacheHit {
+		if renewed := s.renew(ctx, path, rec); renewed != nil {
+			return renewed, true, nil
+		}
+	}
+	return doc, false, nil
+}
+
+// renew fetches the record at path again and, when the answer is the same
+// record with both signatures, puts it in the place of the cached one and
+// returns it. Otherwise the cached record stays, renew returns nil, and the
+// database is not asked for this record again for renewEvery.
+func (s *sumDB) renew(ctx context.Context, path string, cached []byte) *upstream.Document {
+	s.unrenewedMu.Lock()
+	failed, ok := s.unrenewed[path]
+	s.unrenewedMu.Unlock()
+	if ok && s.now().Sub(failed) < renewEvery {
+		return nil
+	}
+
+	// The fetch has a key of its own and is not stored, because under the
+	// record's key a 404 or a bad answer would replace the record.
+	fetchCtx, cancel := context.WithTimeout(ctx, renewWait)
+	defer cancel()
+	doc, err := s.up.Document(fetchCtx, upstream.DocumentRequest{
+		Key:      "renew/" + s.key(path),
+		URL:      path,
+		MaxBytes: maxSumDBBytes,
+		NoStore:  true,
+	})
+	var rec []byte
+	if err == nil {
+		rec, err = s.read(path, doc)
+	}
+	if err == nil {
+		err = s.checkRenewed(cached, rec)
+	}
+	switch {
+	case err == nil:
+	case ctx.Err() != nil:
+		return nil // The client has gone, which says nothing about the database.
+	default:
+		s.log.WarnContext(ctx, "goproxy: cached checksum database record lacks the signature that Go 1.27.5 and 1.26.12 require, and could not be renewed",
+			"sumdb", s.name, "path", path, "err", err)
+		s.unrenewedMu.Lock()
+		defer s.unrenewedMu.Unlock()
+		if len(s.unrenewed) >= maxUnrenewed {
+			clear(s.unrenewed)
+		}
+		s.unrenewed[path] = s.now()
+		return nil
+	}
+	if err := s.up.ReplaceDocument(ctx, s.key(path), doc, rec); err != nil {
+		s.log.ErrorContext(ctx, "goproxy: renewed checksum database record not stored", "sumdb", s.name, "path", path, "err", err)
+	}
+	doc.Body = io.NopCloser(bytes.NewReader(rec))
+	return doc
+}
+
+// checkRenewed checks that rec may replace the cached record: it is the
+// same record, in a tree signed by the configured key, with the second
+// signature.
+func (s *sumDB) checkRenewed(cached, rec []byte) error {
+	id, text, tree, err := tlog.ParseRecord(rec)
+	if err != nil {
+		return err
+	}
+	cachedID, cachedText, _, err := tlog.ParseRecord(cached)
+	if err != nil {
+		return fmt.Errorf("cached record: %w", err)
+	}
+	if id != cachedID || !bytes.Equal(text, cachedText) {
+		return errors.New("the database answered with a different record")
+	}
+	key, err := note.NewVerifier(s.vkey)
+	if err != nil {
+		return err
+	}
+	if _, err := note.Open(tree, note.VerifierList(key)); err != nil {
+		return err
+	}
+	if !s.hasSecondSignature(rec) {
+		return errors.New("the database's answer lacks it too")
+	}
+	return nil
+}
+
+// hasSecondSignature reports whether the tree note of record rec names the
+// second key among its signers. It does not verify the signature: clients
+// do.
+func (s *sumDB) hasSecondSignature(rec []byte) bool {
+	_, _, tree, err := tlog.ParseRecord(rec)
+	if err != nil {
+		return false
+	}
+	// Without a known key, Open fails with every signature of the note.
+	_, err = note.Open(tree, nil)
+	var unverified *note.UnverifiedNoteError
+	return errors.As(err, &unverified) && slices.ContainsFunc(unverified.Note.UnverifiedSigs, func(sig note.Signature) bool {
+		return sig.Name == s.name && sig.Hash == secondKeyHash
+	})
+}
+
 // immutableSumDBPath reports whether the document at database path path
-// never changes: a lookup record or a full tile.
+// keeps its content: a full tile, or a lookup record, which changes only in
+// the tree note that comes with it (see clientDocument).
 func immutableSumDBPath(path string) bool {
 	return strings.HasPrefix(path, "/lookup/") || strings.HasPrefix(path, "/tile/") && !strings.Contains(path, ".p/")
 }
@@ -220,13 +365,18 @@ func (g *sumdbGen) read(ctx context.Context, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return g.db.read(path, doc)
+}
+
+// read returns the body of doc, the document at path, and closes it.
+func (s *sumDB) read(path string, doc *upstream.Document) ([]byte, error) {
 	defer doc.Body.Close()
 	b, err := io.ReadAll(io.LimitReader(doc.Body, maxSumDBBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("checksum database %s: read cached %s: %w", g.db.name, path, err)
+		return nil, fmt.Errorf("checksum database %s: read cached %s: %w", s.name, path, err)
 	}
 	if len(b) > maxSumDBBytes {
-		return nil, fmt.Errorf("%w: checksum database %s: %s", upstream.ErrTooLarge, g.db.name, path)
+		return nil, fmt.Errorf("%w: checksum database %s: %s", upstream.ErrTooLarge, s.name, path)
 	}
 	return b, nil
 }

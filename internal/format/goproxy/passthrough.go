@@ -3,7 +3,6 @@ package goproxy
 import (
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/format"
 )
@@ -42,7 +41,7 @@ func (h *Handler) serveSumDB(w http.ResponseWriter, r *http.Request, rt route) {
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	doc, err := h.sumdb.document(ctx, rt.sumdbPath)
+	doc, final, err := h.sumdb.clientDocument(ctx, rt.sumdbPath)
 	if err != nil {
 		h.upstreamFailed(ctx, w, "checksum database "+h.sumdb.name+rt.sumdbPath, err)
 		return
@@ -53,10 +52,10 @@ func (h *Handler) serveSumDB(w http.ResponseWriter, r *http.Request, rt route) {
 	hdr.Set("X-Content-Type-Options", "nosniff")
 	hdr.Set("Content-Length", strconv.FormatInt(doc.Size, 10))
 	hdr.Set("ETag", `"`+doc.Digest.String()+`"`)
-	if rt.sumdbPath == "/latest" || strings.Contains(rt.sumdbPath, ".p/") {
-		hdr.Set("Cache-Control", "no-cache")
-	} else {
+	if final {
 		hdr.Set("Cache-Control", immutableCaching)
+	} else {
+		hdr.Set("Cache-Control", "no-cache")
 	}
 	w.WriteHeader(http.StatusOK)
 	if r.Method == http.MethodHead {
