@@ -153,11 +153,10 @@ within a wave the table lists slices in the order to start them.
   writes none; apt's `Release` Date and rpm's repomd.xml revision now also count the newest
   promotion, which kept them from going back after a move. Exit test:
   `test/e2e/promote_formats_test.go`.
-- The `formats` table in `internal/promote/promote.go` holds npm and PyPI only. Each new format
-  needs a name and version mapping, coordinates and a licence source.
-- Refuse SNAPSHOT versions.
-- First task: confirm that each index is built from the pool on read, so that a promotion
-  writes no index. ADR 0048 says so for apt; rpm and Maven are not checked.
+- The `formats` table in `internal/promote/promote.go` now holds Maven, apt and rpm beside npm
+  and PyPI, each with a name and version mapping and coordinates; rpm and the others that
+  store a licence have a licence source too.
+- SNAPSHOT versions are refused (`refuseSnapshot`).
 - **Exit:** `mvn`, `apt-get` and `dnf` install from prod a version promoted from staging, and a
   refused promotion names its rule.
 
@@ -342,7 +341,8 @@ Done ([#128](https://github.com/stowhouse/stowhouse/issues/128), [#271](https://
 - OCI-C1: stowhouse stays sha256-only while the spec's main branch adds `digest-algorithm`.
 
 ## Not in this plan
-Roadmap follow-ups this plan leaves out: a Gradle test. The weekly online
+A Gradle test, once left out here, is `test/e2e/maven_gradle_test.go`; it skips where
+gradle is not installed, and no CI job installs it yet. The weekly online
 jobs for npm provenance and for real trivy and grype, once left out here, are in
 `e2e-online.yml` ([#143](https://github.com/stowhouse/stowhouse/issues/143)). "Federation e2e"
 is read as replication authenticated by workload identity.

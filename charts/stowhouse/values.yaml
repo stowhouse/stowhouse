@@ -248,6 +248,18 @@ proxySignIn:
   existingSecret: ""
   key: proxy-secret
 
+# Password of the mail server of config.notifications.smtp (docs/operations.md,
+# "Email notifications"), from an existing Secret. Optional: with
+# existingSecret set, the pods get the variable that
+# config.notifications.smtp.password_env names, which must then be set. Leave
+# it empty when the server needs no password, when
+# config.notifications.smtp.password_file names a file you mount
+# (extraVolumes), or when you add the variable through extraEnv yourself. The
+# mail server also needs a rule in networkPolicy.egress.smtp.
+smtp:
+  existingSecret: ""
+  key: password
+
 # DEVELOPMENT ONLY: create one Secret holding the values below in plain
 # Helm values (and so in the release history). Production references
 # existing Secrets managed outside Helm.
@@ -271,6 +283,8 @@ secrets:
   ldapBindPassword: ""
   # The secret the reverse proxy sends, with config.ui.proxy_sign_in.
   proxySignInSecret: ""
+  # The mail server's password, with config.notifications.smtp.password_env.
+  smtpPassword: ""
 
 extraEnv: []
 extraEnvFrom: []
@@ -595,6 +609,14 @@ networkPolicy:
       cidrs: []
       to: []
       ports: [636]
+    # The mail server of config.notifications.smtp: 587 for starttls, 465
+    # for implicit TLS. No other rule covers those ports, so without CIDRs
+    # or peers here, or a rule in extra, no mail leaves the pods. With both
+    # empty no rule is added.
+    smtp:
+      cidrs: []
+      to: []
+      ports: [587]
     # Extra NetworkPolicyEgressRule entries (for example the upstreams of
     # runtime repositories on private addresses, with
     # config.runtime_repositories.allow_private_upstreams).

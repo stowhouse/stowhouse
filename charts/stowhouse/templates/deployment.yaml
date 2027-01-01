@@ -130,6 +130,13 @@ spec:
                   name: {{ include "stowhouse.proxySignInSecretName" $ }}
                   key: {{ $.Values.proxySignIn.key }}
             {{- end }}
+            {{- with include "stowhouse.smtpSecretEnv" . }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "stowhouse.smtpSecretName" $ }}
+                  key: {{ $.Values.smtp.key }}
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

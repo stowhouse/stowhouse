@@ -345,6 +345,14 @@
         "key": { "$ref": "#/$defs/secretKey" }
       }
     },
+    "smtp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "type": "string" },
+        "key": { "$ref": "#/$defs/secretKey" }
+      }
+    },
     "proxySignIn": {
       "type": "object",
       "additionalProperties": false,
@@ -402,7 +410,8 @@
         "oidcClientSecret": { "type": "string" },
         "oidcProviderClientSecrets": { "$ref": "#/$defs/stringMap" },
         "ldapBindPassword": { "type": "string" },
-        "proxySignInSecret": { "type": "string" }
+        "proxySignInSecret": { "type": "string" },
+        "smtpPassword": { "type": "string" }
       }
     },
     "extraEnv": { "$ref": "#/$defs/list" },
@@ -658,6 +667,15 @@
               }
             },
             "ldap": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "cidrs": { "$ref": "#/$defs/cidrList" },
+                "to": { "$ref": "#/$defs/list" },
+                "ports": { "type": "array", "items": { "$ref": "#/$defs/port" } }
+              }
+            },
+            "smtp": {
               "type": "object",
               "additionalProperties": false,
               "properties": {

@@ -291,6 +291,16 @@ ui.ldap, and when ui.ldap.bind_password_file names a file (extraVolumes). */ -}}
 {{- end -}}
 {{- end -}}
 
+{{- /* The variable the mail server's password goes in, or empty: without a
+Secret for it (smtp.existingSecret, or secrets.smtpPassword with
+secrets.create). The name is notifications.smtp.password_env, which has no
+default. */ -}}
+{{- define "stowhouse.smtpSecretEnv" -}}
+{{- if ternary .Values.secrets.smtpPassword .Values.smtp.existingSecret .Values.secrets.create -}}
+{{- dig "notifications" "smtp" "password_env" "" .Values.config -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* The variable the secret of the reverse proxy that signs people in goes
 in, or empty: without ui.proxy_sign_in. */ -}}
 {{- define "stowhouse.proxySignInSecretEnv" -}}
@@ -406,6 +416,14 @@ Secret names. secrets.create puts everything in one chart-managed Secret.
 {{- include "stowhouse.devSecretName" . -}}
 {{- else -}}
 {{- .Values.ldap.existingSecret -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "stowhouse.smtpSecretName" -}}
+{{- if .Values.secrets.create -}}
+{{- include "stowhouse.devSecretName" . -}}
+{{- else -}}
+{{- .Values.smtp.existingSecret -}}
 {{- end -}}
 {{- end -}}
 
@@ -851,6 +869,11 @@ broken or unsafe release. It renders nothing.
 {{- fail "config.ui.proxy_sign_in needs proxySignIn.existingSecret: a Secret holding, under proxySignIn.key, the secret the reverse proxy sends" -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+
+{{- /* Mail. A Secret for the password needs the name of its variable. */ -}}
+{{- if and (ternary .Values.secrets.smtpPassword .Values.smtp.existingSecret .Values.secrets.create) (not (dig "notifications" "smtp" "password_env" "" $cfg)) -}}
+{{- fail "smtp.existingSecret (secrets.smtpPassword with secrets.create) needs config.notifications.smtp.password_env: the name of the variable the mail server's password goes in" -}}
 {{- end -}}
 
 {{- /* Metrics scraping. stowhouse refuses require_token without a token

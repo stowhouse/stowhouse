@@ -97,6 +97,7 @@ that, and CI runs it on the ConfigMap the chart renders
 | `oidc.existingSecret` / `key` | none / `client-secret` | The OIDC client secret, when `config.ui.enabled`; feeds the variable named by `config.ui.oidc.client_secret_env`. Required with `ui.oidc` or `ui.oidc_providers`: no default name. The client secret of an entry of `ui.oidc_providers` is under `<key>-<name>`. See "Web UI". |
 | `ldap.existingSecret` / `key` | none / `bind-password` | The LDAP service account's password, with `config.ui.ldap`; feeds the variable named by `config.ui.ldap.bind_password_env`. Required then, unless `config.ui.ldap.bind_password_file` is set. See "Web UI". |
 | `proxySignIn.existingSecret` / `key` | none / `proxy-secret` | The secret the reverse proxy sends, with `config.ui.proxy_sign_in`; feeds the variable named by `config.ui.proxy_sign_in.secret_env`. Required then. See "Web UI". |
+| `smtp.existingSecret` / `key` | none / `password` | The mail server's password, with `config.notifications.smtp`; feeds the variable named by `config.notifications.smtp.password_env`, which must then be set. Optional. See "Email notifications". |
 | `tokens.existingSecret` / `key` | `<fullname>-tokens` / `tokens.yaml` | Mounted read-only as a directory at `dir(config.auth.tokens_file)`, never with `subPath`, so Secret updates reach the pod and stowhouse reloads them without a restart. |
 | `upstreamCredentials.existingSecret` | none | Credentials for private upstreams (ADR 0088), one key `NAME.yaml` each, mounted read-only as a directory at `config.upstream_credentials.dir`, which must be set. Adding or rotating one needs no restart. See operations.md, "Upstream credentials from a directory". To mount the directory another way (a CSI driver), leave this empty and use `extraVolumes`. |
 | `tls.existingSecret` / `certKey` / `keyKey` | none / `tls.crt` / `tls.key` | The certificate for `config.server.tls`, mounted read-only as a directory where that says. See "TLS in the pods". |
@@ -179,7 +180,9 @@ The chart refuses to render (with a message naming the fix) when:
   whose `egress.ldap` and `egress.extra` are empty;
 - `ui.proxy_sign_in` is set without `proxySignIn.existingSecret`
   (`secrets.proxySignInSecret` with `secrets.create`), or with a release tag of the
-  image up to 0.11.0, which does not know the key.
+  image up to 0.11.0, which does not know the key;
+- `smtp.existingSecret` (`secrets.smtpPassword` with `secrets.create`) is set
+  without `notifications.smtp.password_env`.
 
 ## Image digest
 
@@ -280,6 +283,38 @@ helm upgrade --install stowhouse charts/stowhouse -n stowhouse \
 [`examples/ldap.yaml`](../charts/stowhouse/examples/ldap.yaml) is for Active
 Directory. Mount a private authority's certificate through `extraVolumes` and
 `extraVolumeMounts` and name it in `ca_file`.
+
+**Email notifications.** With a `config.notifications` block
+([operations.md](operations.md#email-notifications)), put the mail server's
+password in a Secret, name it in `smtp.existingSecret`, and list the server in
+`networkPolicy.egress.smtp`:
+
+```sh
+kubectl -n stowhouse create secret generic stowhouse-smtp \
+  --from-literal=password='<mail server password>'
+```
+
+```yaml
+config:
+  notifications:
+    smtp:
+      host: smtp.example.com
+      username: stowhouse
+      password_env: STOWHOUSE_SMTP_PASSWORD
+      from: stowhouse <noreply@example.com>
+smtp:
+  existingSecret: stowhouse-smtp
+networkPolicy:
+  egress:
+    smtp:
+      cidrs: [10.30.0.25/32]
+```
+
+`password_env` has no default name, and the chart refuses
+`smtp.existingSecret` without it. `smtp.existingSecret` is optional: leave it
+empty for a server that needs no password, for a `password_file` you mount
+through `extraVolumes`, or when `extraEnv` already sets the variable. It
+needs an image newer than 0.12.1, as `config.notifications` does.
 
 **Sign-in by a reverse proxy.** With a `config.ui.proxy_sign_in` block, which
 [ui.md](ui.md#sign-in-by-a-reverse-proxy) tells you to read first, put the secret
@@ -1090,6 +1125,11 @@ warn when the policy is off. The policy:
 - **The LDAP servers**, with `config.ui.ldap`: list them in `egress.ldap.cidrs`
   or `egress.ldap.to`, with `egress.ldap.ports` (default 636; 389 for `ldap://`).
   No other rule covers them, and the chart refuses a policy without one.
+- **The mail server**, with `config.notifications.smtp`: list it in
+  `egress.smtp.cidrs` or `egress.smtp.to`, with `egress.smtp.ports` (default
+  587; 465 for `tls: implicit`). No other rule covers those ports. The chart
+  does not refuse a policy without one, since a rule in `egress.extra` serves
+  as well, but no mail leaves the pods until one of the two is there.
 - **Sigstore TUF refresh**, with `config.supply_chain.sigstore.tuf_refresh`
   (off by default): the pods fetch the trusted root from `tuf_url`
   (`tuf-repo-cdn.sigstore.dev`), reached through the upstream rule. With
