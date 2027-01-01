@@ -3140,6 +3140,17 @@ repository.
   are the files themselves, and `package` is a path. An OCI
   proxy still remembers for up to 30 seconds that its upstream refused
   access. Audited as `cache_invalidate`.
+- **npm and PyPI metadata in memory.** A package's document can be many
+  megabytes, and stowhouse needs it for every request, downloads included. Each
+  replica keeps what it read of the documents, and the documents it wrote for
+  clients, in up to `server.metadata_cache_memory` bytes (default 67108864 =
+  64 MiB, shared by all proxy repositories; 0 turns it off). The least
+  recently used go first, and a document that takes more than half of it is
+  not kept. Nothing in it goes out of date: entries are found by the digest of
+  the upstream's document, and policy is evaluated for every request. Raise it
+  when many large packages are in use. The Go runtime can use about twice as
+  much memory for it, so leave room under the container's limit, or lower it
+  in a small container.
 - A cached upstream 404 (negative cache) is kept for `upstream.negative_ttl`.
   Expired entries are deleted every `policy.gc_interval` by whichever
   replica takes the cluster lock, so names that do not exist do not pile up

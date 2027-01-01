@@ -436,7 +436,7 @@ func (h *HostedHandler) servePackument(w http.ResponseWriter, r *http.Request, n
 		h.hosted.Fail(w, r, coords(name, ""), err)
 		return
 	}
-	etag := packumentETag(&upstream.Document{Digest: blob.Sum(v.doc)}, abbreviated, base, view.refused, v.wouldRefuse)
+	etag := idETag(packumentID(&upstream.Document{Digest: blob.Sum(v.doc)}, abbreviated, base, view.refused, v.wouldRefuse))
 	hdr := w.Header()
 	setRefused(r, h.p.repo, hdr, view.refused)
 	format.SetMetadataCaching(hdr, h.p.deps.BaseURL, h.p.deps.TrustedProxies)

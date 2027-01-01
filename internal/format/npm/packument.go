@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,7 +28,8 @@ const maxRefusalExamples = 3
 
 // servePackument answers a packument request: fetch (or reuse) the cached
 // full packument, scan it, evaluate every version, then stream the
-// rewritten document.
+// rewritten document. What the scan read and the document written are kept
+// in format.Deps.Documents; the evaluation runs for every request.
 func (h *Handler) servePackument(w http.ResponseWriter, r *http.Request, name string) {
 	ctx := r.Context()
 	abbreviated := wantsAbbreviated(r.Header.Values("Accept"))
@@ -39,7 +41,7 @@ func (h *Handler) servePackument(w http.ResponseWriter, r *http.Request, name st
 	if doc.Stale {
 		h.log.InfoContext(ctx, "npm: serving stale packument", "repo", h.repo, "name", name, "err", doc.UpstreamErr)
 	}
-	sum, err := scan(doc.Body)
+	sum, err := h.summary(doc)
 	_ = doc.Body.Close()
 	if err != nil {
 		h.documentFailed(ctx, w, name, err)
@@ -85,7 +87,8 @@ func (h *Handler) servePackument(w http.ResponseWriter, r *http.Request, name st
 		v.latest = pickLatest(sum.versions, v.refused)
 	}
 
-	etag := packumentETag(doc, abbreviated, base, v.refused, wouldRefuse)
+	id := packumentID(doc, abbreviated, base, v.refused, wouldRefuse)
+	etag := idETag(id)
 	hdr := w.Header()
 	setRefused(r, h.repo, hdr, v.refused)
 	format.SetMetadataCaching(hdr, h.deps.BaseURL, h.deps.TrustedProxies)
@@ -100,6 +103,20 @@ func (h *Handler) servePackument(w http.ResponseWriter, r *http.Request, name st
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	key := "npm-packument\x00" + name + "\x00" + string(id[:])
+	if b, ok := h.deps.Documents.Body(key); ok {
+		hdr.Set("Content-Length", strconv.FormatInt(b.Size(), 10))
+		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodHead {
+			return
+		}
+		if _, err := b.WriteTo(w); err != nil {
+			// The client is gone. Cut the response off, as below, so that
+			// the access log marks it as aborted.
+			panic(http.ErrAbortHandler)
+		}
+		return
+	}
 	body, _, err := h.deps.Blobs.Get(ctx, doc.Digest)
 	if err != nil {
 		hdr.Del("ETag")
@@ -111,12 +128,15 @@ func (h *Handler) servePackument(w http.ResponseWriter, r *http.Request, name st
 	if r.Method == http.MethodHead {
 		return
 	}
-	if err := rewrite(body, w, v); err != nil {
+	kept := h.deps.Documents.Capture(key)
+	defer kept.Close()
+	if err := rewrite(body, io.MultiWriter(w, kept), v); err != nil {
 		// The status is sent; the only way left to signal the failure is to cut
 		// the response short, so the client does not take a truncated document.
 		h.log.ErrorContext(ctx, "npm: packument rewrite failed mid-response", "repo", h.repo, "name", name, "err", err)
 		panic(http.ErrAbortHandler)
 	}
+	kept.Keep()
 }
 
 // setRefused lists the versions policy refused in hdr for a group's read
@@ -304,12 +324,14 @@ func zeroQuality(params string) bool {
 	return false
 }
 
-// packumentETag identifies a rewritten packument: it is a function of the
-// upstream document, the form, the public base URL and the refused set,
-// which together determine every byte the rewrite writes, and of the
-// dry-run would-refuse set, which determines format.PolicyHeader. An empty
-// would-refuse set adds nothing, so enforcing repositories keep their tags.
-func packumentETag(doc *upstream.Document, abbreviated bool, base string, refused, wouldRefuse map[string]bool) string {
+// packumentID identifies a rewritten packument of a package; its ETag is the
+// first half, and format.Deps.Documents keeps the document under it and the
+// package's name. It is a function of the upstream document, the form, the
+// public base URL and the refused set, which together determine every byte
+// the rewrite writes, and of the dry-run would-refuse set, which determines
+// format.PolicyHeader. An empty would-refuse set adds nothing, so enforcing
+// repositories keep their tags.
+func packumentID(doc *upstream.Document, abbreviated bool, base string, refused, wouldRefuse map[string]bool) [sha256.Size]byte {
 	h := sha256.New()
 	fmt.Fprintf(h, "npm-packument-v1\x00%s\x00%t\x00%s\x00", doc.Digest, abbreviated, base)
 	writeSet(h, refused)
@@ -317,8 +339,11 @@ func packumentETag(doc *upstream.Document, abbreviated bool, base string, refuse
 		h.Write([]byte("\x01dry-run\x00"))
 		writeSet(h, wouldRefuse)
 	}
-	return `"` + hex.EncodeToString(h.Sum(nil)[:16]) + `"`
+	return [sha256.Size]byte(h.Sum(nil))
 }
+
+// idETag is the ETag of the packument id identifies.
+func idETag(id [sha256.Size]byte) string { return `"` + hex.EncodeToString(id[:16]) + `"` }
 
 // writeSet writes the keys of set to w in sorted order, each followed by a
 // NUL byte.

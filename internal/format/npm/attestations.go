@@ -206,12 +206,12 @@ var errNoAttestations = errors.New("npm: the version lists no attestations")
 // facts.found is false for a version it does not have (or whose manifest
 // names another version). A packument naming another package wraps
 // errMalformed.
-func upstreamVersion(ctx context.Context, up *upstream.Client, name, version string) (versionFacts, error) {
+func upstreamVersion(ctx context.Context, up *upstream.Client, docs *format.DocumentCache, name, version string) (versionFacts, error) {
 	doc, err := fetchPackument(ctx, up, name)
 	if err != nil {
 		return versionFacts{}, err
 	}
-	facts, err := lookup(doc.Body, version)
+	facts, err := documentFacts(docs, doc, version)
 	_ = doc.Body.Close()
 	switch {
 	case err != nil:
@@ -285,7 +285,7 @@ func (h *Handler) serveAttestations(w http.ResponseWriter, r *http.Request, name
 			format.WriteJSONError(w, http.StatusBadGateway, fmt.Sprintf("upstream attestations of %s@%s are malformed", name, version))
 		}
 	}
-	facts, err := upstreamVersion(ctx, h.deps.Upstream, name, version)
+	facts, err := upstreamVersion(ctx, h.deps.Upstream, h.deps.Documents, name, version)
 	switch {
 	case errors.Is(err, errMalformed):
 		malformed(err)
@@ -362,9 +362,10 @@ func (h *Handler) allowed(w http.ResponseWriter, r *http.Request, c coord.Coordi
 // they are kept for audit and promotion; recording is best effort and
 // never hides a bundle from the rules, which verify each one themselves.
 type attestationSource struct {
-	up  *upstream.Client
-	rec *provenance.Recorder
-	log *slog.Logger
+	up   *upstream.Client
+	docs *format.DocumentCache
+	rec  *provenance.Recorder
+	log  *slog.Logger
 }
 
 // Fetch implements provenance.Source.
@@ -372,7 +373,7 @@ func (s *attestationSource) Fetch(ctx context.Context, c coord.Coordinates, dige
 	if c.Ecosystem != config.FormatNPM || c.Version == "" {
 		return nil, nil
 	}
-	facts, err := upstreamVersion(ctx, s.up, c.Name, c.Version)
+	facts, err := upstreamVersion(ctx, s.up, s.docs, c.Name, c.Version)
 	if err != nil {
 		return nil, fmt.Errorf("npm: attestations of %s from upstream: %w", c, err)
 	}
@@ -461,7 +462,7 @@ func (Format) AttestationSource(repo config.Repository, deps format.Deps) (prove
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &attestationSource{up: deps.Upstream, rec: deps.Provenance, log: log.With("repo", repo.Name)}, nil
+	return &attestationSource{up: deps.Upstream, docs: deps.Documents, rec: deps.Provenance, log: log.With("repo", repo.Name)}, nil
 }
 
 // serveAttestations answers GET /-/npm/v1/attestations/<pkg>@<version> on

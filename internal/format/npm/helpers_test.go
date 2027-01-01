@@ -161,6 +161,8 @@ type envOptions struct {
 	search meta.Search
 	// exclude is upstream.exclude.
 	exclude []string
+	// noDocuments runs without format.Deps.Documents.
+	noDocuments bool
 }
 
 const testRepo = "npm-proxy"
@@ -235,7 +237,12 @@ func newEnv(t *testing.T, o envOptions) *env {
 		Name: testRepo, Format: config.FormatNPM, Type: config.TypeProxy,
 		Upstream: config.Upstream{URL: e.reg.srv.URL, ArtifactHosts: o.artifactHosts, Exclude: o.exclude},
 	}
+	docs := format.NewDocumentCache(64 << 20)
+	if o.noDocuments {
+		docs = nil
+	}
 	e.handler, err = New(repo, format.Deps{
+		Documents:      docs,
 		Upstream:       up,
 		Blobs:          e.blobs,
 		Policy:         eng,

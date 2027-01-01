@@ -132,6 +132,9 @@ func (v *validator) server(s *Server) {
 	if s.GroupMergeMemory <= 0 {
 		v.add("server.group_merge_memory", "must be positive; omit it for the default %d (1 GiB)", int64(DefaultGroupMergeMemory))
 	}
+	if s.MetadataCacheMemory < 0 {
+		v.add("server.metadata_cache_memory", "must not be negative; 0 keeps nothing, omit it for the default %d (64 MiB)", int64(DefaultMetadataCacheMemory))
+	}
 	if n := s.TerraformRepository; n != "" {
 		// Not that it exists: it may be a runtime repository.
 		if msg := checkName(n); msg != "" {

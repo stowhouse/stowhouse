@@ -90,6 +90,7 @@ default server.access_log = true
 default server.decompress_memory = 268435456
 default server.group_merge_memory = 1073741824
 default server.listen = :8080
+default server.metadata_cache_memory = 67108864
 default server.shutdown_drain_delay = 5s
 default storage.blob.type = fs
 default storage.metadata.postgres.conn_max_lifetime = 1h0m0s
@@ -563,6 +564,7 @@ key server.base_url string
 key server.decompress_memory int64
 key server.group_merge_memory int64
 key server.listen string
+key server.metadata_cache_memory int64
 key server.rate_limits block
 key server.rate_limits.anonymous block
 key server.rate_limits.anonymous.burst int

@@ -172,6 +172,8 @@ type envOptions struct {
 	// patterns.
 	projectList      bool
 	include, exclude []string
+	// noDocuments runs without format.Deps.Documents.
+	noDocuments bool
 }
 
 const testRepo = "pypi-proxy"
@@ -248,7 +250,11 @@ func newEnv(t *testing.T, o envOptions) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.handler, err = New(repo, format.Deps{Upstream: up, Blobs: blobs, Policy: eng, Audit: rec, Provenance: e.recorder, Access: &e.touches})
+	docs := format.NewDocumentCache(64 << 20)
+	if o.noDocuments {
+		docs = nil
+	}
+	e.handler, err = New(repo, format.Deps{Upstream: up, Documents: docs, Blobs: blobs, Policy: eng, Audit: rec, Provenance: e.recorder, Access: &e.touches})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -380,16 +380,19 @@ type Server struct {
 	// groupMemory is shared by every group handler (server.
 	// group_merge_memory).
 	groupMemory *format.MemoryBudget
-	ready       *readiness
-	router      *router
-	runtime     *runtimeRepos // nil unless runtime_repositories.enabled
-	admin       *admin.Service
-	logins      *npmlogin.Service // set before anything is served
-	sessions    *session.Manager  // nil unless ui.enabled
-	api         *api.Service      // nil unless ui.enabled
-	promote     *promote.Service
-	builds      *builds.Service
-	releases    *builds.Releases
+	// documents is shared by the proxy handlers and their attestation
+	// sources (server.metadata_cache_memory); nil when it is 0.
+	documents *format.DocumentCache
+	ready     *readiness
+	router    *router
+	runtime   *runtimeRepos // nil unless runtime_repositories.enabled
+	admin     *admin.Service
+	logins    *npmlogin.Service // set before anything is served
+	sessions  *session.Manager  // nil unless ui.enabled
+	api       *api.Service      // nil unless ui.enabled
+	promote   *promote.Service
+	builds    *builds.Service
+	releases  *builds.Releases
 	// pullers replicate the file's replicated repositories (ADR 0045).
 	pullers []*replication.Puller
 	// replMetrics are the pullers' metrics; nil without a puller.
@@ -424,7 +427,8 @@ func New(ctx context.Context, o Options) (_ *Server, err error) {
 	cfg := o.Config
 	decompress.SetBudget(cmp.Or(cfg.Server.DecompressMemory, config.DefaultDecompressMemory))
 	s := &Server{cfg: cfg, log: o.Logger, buildInfo: o.BuildInfo, version: o.Version, grace: o.ShutdownGrace, httpClient: o.HTTPClient,
-		groupMemory: format.NewMemoryBudget(cmp.Or(cfg.Server.GroupMergeMemory, config.DefaultGroupMergeMemory)), search: newSearchIndexer(), cacheIndex: newCacheIndexer(), lookUps: newBackgroundPool()}
+		groupMemory: format.NewMemoryBudget(cmp.Or(cfg.Server.GroupMergeMemory, config.DefaultGroupMergeMemory)),
+		documents:   format.NewDocumentCache(cfg.Server.MetadataCacheMemory), search: newSearchIndexer(), cacheIndex: newCacheIndexer(), lookUps: newBackgroundPool()}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -1326,7 +1330,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 			return nil, nil, err
 		}
 		if af, ok := f.(format.AttestationFormat); ok {
-			src, err := af.AttestationSource(repo, format.Deps{Upstream: up, Blobs: s.blobs, Provenance: recorder, Logger: s.log})
+			src, err := af.AttestationSource(repo, format.Deps{Upstream: up, Documents: s.documents, Blobs: s.blobs, Provenance: recorder, Logger: s.log})
 			if err != nil {
 				return nil, nil, fmt.Errorf("server: repository %q: %w", repo.Name, err)
 			}
@@ -1390,7 +1394,7 @@ func (s *Server) repositoryHandler(cfg *config.Config, repo config.Repository, h
 			return nil, nil, fmt.Errorf("server: repository %q: %w", repo.Name, err)
 		}
 	} else {
-		deps.Upstream, deps.SumDB = up, sumdb
+		deps.Upstream, deps.SumDB, deps.Documents = up, sumdb, s.documents
 		deps.UpstreamSBOMs, deps.Background = s.sboms, s.lookUps
 		if h, err = f.NewHandler(repo, deps); err != nil {
 			eng.Close()

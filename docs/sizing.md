@@ -51,7 +51,8 @@ replica when its content changes. The benchmarks below report the heap of
 the largest such builds. The Go runtime lets the heap grow to about twice
 what is live before it collects, so the container needs more than the
 `peak-MiB` shown. A replica that builds several large indexes at once needs
-the sum.
+the sum. npm and PyPI proxies also keep metadata they have served, up to
+`server.metadata_cache_memory` (default 64 MiB) per replica.
 
 **CPU.** Hashing every byte that passes (SHA-256 on download into the cache
 and on upload), TLS when the pods terminate it, compression of indexes, and
