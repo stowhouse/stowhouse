@@ -68,6 +68,12 @@ rename.
   query pool, at most 8, in parallel per request. Size Postgres
   `max_connections` for `replicas × max_conns` plus a few connections per
   replica for held locks, plus headroom.
+- **Idle and old connections**: `min_conns` (default 0, at most `max_conns`)
+  is how many connections a replica keeps open while idle. Raise it if the
+  first requests after a quiet period must not wait for a connection to open.
+  `conn_max_lifetime` (default `1h`, must be positive) is how long a
+  connection is used before it is replaced, which spreads the load again
+  after a database failover. Both are under `storage.metadata.postgres`.
 - The `audit_log` table grows by a row for every artifact served, for ever,
   unless `audit.retention` is set ([Audit log](#audit-log)). Prefer it to a
   `DELETE` of your own, which also takes the rows that say which versions are
@@ -1570,7 +1576,9 @@ of the type `service_account` are read.
   no redirect is followed.
 - **Metadata addresses** must be plain http on a link-local or loopback IP
   address, are never reached through a proxy, and default to
-  `http://169.254.169.254`.
+  `http://169.254.169.254`. `metadata_endpoint` names another one, with no
+  path: under `storage.blob.gcs` for `metadata-server`, and under
+  `storage.blob.azure` for `managed-identity`.
 - **To move from another store**, see [Moving the blobs to another
   store](#moving-the-blobs-to-another-store).
 
@@ -2792,6 +2800,9 @@ with, so there is no secret to set or rotate
   repository's `proxy_url` and `ca_file` if set, else `HTTPS_PROXY`.
   The metadata services are at `169.254.169.254` port 80 (EKS Pod Identity
   at `169.254.170.23`) and are never reached through a proxy.
+  `metadata_endpoint` in `google_artifact_registry` or in `azure_acr` (with
+  `managed-identity`) names another address: plain http on a link-local or
+  loopback IP address, with no path.
 - **Not supported**: ECR Public, `on.aws` hosts, ECS task roles, Google
   federation from outside Google Cloud, Azure client secrets. A Google key
   file works as `username_env` and `password_env` with the username
@@ -11455,6 +11466,9 @@ repositories:
   the sync that brings them, also to versions already cached. A build that
   pins a version can so start to fail on the day its advisory is published.
 
+`osv.sync_interval` (default `1h`, must be positive) is the time between
+syncs. An export that has not changed is not downloaded again.
+
 Turning `osv.vulnerabilities` on makes the next sync download each export
 again and store both kinds of record; in the exports of December 2026 that
 is about 50,000 records in 36 MB of Postgres, and up to 330 MB of memory
@@ -11544,6 +11558,9 @@ document](#vex-documents) of a sender it names.
 `exploit_feeds.epss` the EPSS scores every 6 hours (they are published once a
 day), one replica at a time, unchanged files not again. Both are off by
 default; a rule that needs one that is off is a configuration error.
+`sync_interval` of a feed (`exploit_feeds.kev.sync_interval`,
+`exploit_feeds.epss.sync_interval`; must be positive) changes how often it
+is downloaded.
 
 - **Before the first sync** a rule cannot say whether a finding is on the list.
   A version that another condition refuses is refused; otherwise one with a
@@ -12314,6 +12331,17 @@ purged):
 - After a database restore, follow
   [Backup and restore](#backup-and-restore): `gc check`, bring back any
   dangling digests, then `stowhouse gc reset-marker`.
+
+**The delete fence.** While a delete run removes a blob, a `deleting` row
+keeps new references to its digest out for `gc.delete_fence` (default `1h`,
+at least `2m`). The run sends no delete request later than
+`gc.fence_margin` (default `10m`, positive and at most half of
+`delete_fence`) before that row expires, so a slow clock or a paused
+process cannot delete a blob that a write has taken again. The defaults
+suit almost every installation. A write to a digest that is being deleted
+waits at most `delete_fence`, so a shorter fence shortens that wait; keep
+the margin above the worst clock difference between the replicas and the
+database.
 
 **Pins.** Expired pins are purged hourly (cluster lock `blob-pin-gc`),
 whether or not GC is enabled, because every write takes one. A write that

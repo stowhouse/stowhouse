@@ -108,6 +108,9 @@ Secrets this release reads (create them first; pods do not start without):
 {{- with include "stowhouse.proxySignInSecretEnv" . }}
   - {{ include "stowhouse.proxySignInSecretName" $ }}: key {{ $.Values.proxySignIn.key }} -> ${{ . }}
 {{- end }}
+{{- with include "stowhouse.smtpSecretEnv" . }}
+  - {{ include "stowhouse.smtpSecretName" $ }}: key {{ $.Values.smtp.key }} -> ${{ . }}
+{{- end }}
 {{- with include "stowhouse.tokensFile" . }}
   - {{ include "stowhouse.tokensSecretName" $ }}: key {{ $.Values.tokens.key }} -> {{ . }}
 {{- end }}

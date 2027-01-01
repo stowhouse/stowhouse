@@ -1,8 +1,8 @@
 apiVersion: v2
 name: stowhouse
-description: Policy-enforcing package proxy (npm, PyPI, Go, Cargo, Maven) with stateless replicas on PostgreSQL and S3, Azure Blob Storage or Google Cloud Storage.
+description: Package and artifact manager that proxies public registries, hosts your own packages and enforces supply-chain policy (npm, PyPI, Maven, Go, Cargo, containers, apt, rpm and more), with stateless replicas on PostgreSQL and S3, Azure Blob Storage or Google Cloud Storage.
 type: application
-version: 0.10.4
+version: 0.10.5
 # The stowhouse release this chart version deploys; image.tag defaults to it.
 appVersion: "0.13.1"
 kubeVersion: ">=1.30.0-0"
@@ -13,6 +13,10 @@ annotations:
   artifacthub.io/license: Apache-2.0
   # Changes since chart 0.3.0.
   artifacthub.io/changes: |
+    - kind: added
+      description: smtp.existingSecret and smtp.key put the password of config.notifications.smtp in the variable that config.notifications.smtp.password_env names, and networkPolicy.egress.smtp (cidrs or to, and ports, default 587) lets the pods reach the mail server. Both are optional; a password set through extraEnv and a rule in networkPolicy.egress.extra go on working.
+    - kind: changed
+      description: The chart's description and keywords name what stowhouse serves today, not only the first five formats.
     - kind: fixed
       description: The settings that came with 0.13.0 (such as config.trash, config.oci and config.ui.saml_providers) were accepted with an image of 0.12.0 or 0.12.1, which does not start with them. The chart now refuses them with a release tag up to 0.12.1, and does so too for config.inspect, config.scim, config.auth.client_certificates, config.server.tls.client_auth, config.ui.certificate_sign_in, config.ui.local_users.mfa.security_keys, the newer webhook events and the repository formats pub, swift, ansible, hex and cran, which it did not check.
     - kind: fixed
@@ -99,4 +103,4 @@ annotations:
       description: config.notifications (mail for events), config.webhooks.runtime (webhooks made in the admin API and the UI), body_template of an entry of config.webhooks.endpoints and config.audit.chain (a signed hash chain over the audit log), all off by default, need an image newer than 0.12.1, and the chart refuses an older release tag. So do the event types added with them in an events list, which an older image refuses at startup. Set them only after every replica runs a release that knows the keys. The keys of webhooks.runtime.key_envs and audit.chain.signing_key_envs and the password of notifications.smtp come from the environment: add them with extraEnv from a Secret.
     - kind: added
       description: config.projects (repositories with an administrator of their own, and what such an administrator may create; off by default) needs an image newer than 0.12.1, and the chart refuses an older release tag. Set it only after every replica runs a release that knows the key. It needs config.auth.repository_roles.enabled.
-keywords: [package-proxy, npm, pypi, go, cargo, maven, supply-chain]
+keywords: [package-proxy, artifact-repository, npm, pypi, go, cargo, maven, oci, apt, rpm, supply-chain]

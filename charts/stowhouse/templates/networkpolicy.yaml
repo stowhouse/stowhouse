@@ -122,6 +122,22 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     {{- end }}
+    {{- if and (dig "notifications" "smtp" "host" "" .Values.config) (or $np.egress.smtp.cidrs $np.egress.smtp.to) }}
+    # The mail server of config.notifications.smtp.
+    - ports:
+        {{- range $np.egress.smtp.ports }}
+        - port: {{ . }}
+          protocol: TCP
+        {{- end }}
+      to:
+        {{- range $np.egress.smtp.cidrs }}
+        - ipBlock:
+            cidr: {{ . | quote }}
+        {{- end }}
+        {{- with $np.egress.smtp.to }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    {{- end }}
     {{- with $np.egress.extra }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
