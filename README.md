@@ -184,7 +184,8 @@ providers and modules.
 - **Automation.** The admin API has
   [Go, TypeScript and Python clients](docs/api-clients.md). There are
   [CI integrations](docs/ci.md) for GitHub, GitLab and Jenkins. A
-  [Terraform provider](examples/terraform/README.md) exists but has no release yet.
+  [Terraform provider](examples/terraform/README.md) has a first release, which is
+  not in the public registries yet.
 
 ## Install
 

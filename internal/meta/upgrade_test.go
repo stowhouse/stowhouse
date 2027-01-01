@@ -25,6 +25,7 @@ const (
 	lastMigrationV11 = "0043_role_bindings.sql"
 	lastMigrationV12 = "0068_agent_runs.sql"
 	lastMigrationV13 = "0081_gc_dangling_seq.sql"
+	lastMigrationV14 = lastMigrationV13 // v0.14 has no migration.
 )
 
 var upgradeReleases = []struct{ release, last string }{
@@ -34,6 +35,7 @@ var upgradeReleases = []struct{ release, last string }{
 	{"v0.11", lastMigrationV11},
 	{"v0.12", lastMigrationV12},
 	{"v0.13", lastMigrationV13},
+	{"v0.14", lastMigrationV14},
 }
 
 // TestUpgradeReleasesAreCovered fails when a release has its example file

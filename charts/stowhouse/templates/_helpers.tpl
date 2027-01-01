@@ -551,6 +551,17 @@ own, not a place in this one.
 {{- end -}}
 
 {{/*
+stowhouse.settingAfter013: a setting of the configuration that 0.13.1 does not
+know and 0.14.0 does, or nothing. It looks for the key and not for its value,
+since 0 is a setting too.
+*/}}
+{{- define "stowhouse.settingAfter013" -}}
+{{- if hasKey (dig "server" dict .) "metadata_cache_memory" -}}
+server.metadata_cache_memory
+{{- end -}}
+{{- end -}}
+
+{{/*
 stowhouse.validate fails the render on combinations that would deploy a
 broken or unsafe release. It renders nothing.
 */}}
@@ -678,6 +689,7 @@ broken or unsafe release. It renders nothing.
 {{- end -}}
 {{- end -}}
 {{- include "stowhouse.requireNewer" (list . "0.12.1" (include "stowhouse.settingAfter012" $cfg)) -}}
+{{- include "stowhouse.requireNewer" (list . "0.13.1" (include "stowhouse.settingAfter013" $cfg)) -}}
 {{- include "stowhouse.requireNewer" (list . "0.11.0" $new) -}}
 {{- if eq (toString (include "stowhouse.blobBlock" (list . "gcs") | fromJson | dig "credentials" "")) "service-account-key" -}}
 {{- $kf := include "stowhouse.gcsKeyFile" . -}}
