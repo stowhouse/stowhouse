@@ -171,6 +171,8 @@ The chart refuses to render (with a message naming the fix) when:
   than 0.12.1 of a webhook, and of a repository `trash`, `notify_secret_env` or
   `notify_secret_file` in `replication`, or the format `huggingface`, `gitlfs`,
   `pub`, `swift`, `ansible`, `hex` or `cran`;
+- `server.metadata_cache_memory` is set, to any value, with a release tag of the
+  image up to 0.13.1, which does not start with it;
 - `releases.signing_key_envs` or the webhook event `release.promoted` is set with
   a release tag of the image up to 0.11.0, which does not know them;
 - `server.rate_limits`, `auth.agent_runs`, or `allowed_cidrs` of a token or a federation rule, is set with

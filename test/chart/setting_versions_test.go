@@ -62,3 +62,25 @@ func TestSettingsAfter012(t *testing.T) {
 		}
 	}
 }
+
+// TestSettingsAfter013: a setting that 0.14.0 has and 0.13.1 refuses to start
+// with is refused with an image up to 0.13.1, whatever its value, and accepted
+// with 0.14.0.
+func TestSettingsAfter013(t *testing.T) {
+	t.Parallel()
+	const key = "config.server.metadata_cache_memory"
+	for _, value := range []string{"0", "1048576"} {
+		for _, tag := range []string{"0.12.1", "0.13.0", "v0.13.1"} {
+			if _, stderr, err := renderBlobChart(t, "--set", key+"="+value, "--set", "image.tag="+tag); err == nil ||
+				!strings.Contains(stderr, key+" needs a Stowhouse image newer than 0.13.1") {
+				t.Errorf("%s=%s with %s: %v\n%s", key, value, tag, err, stderr)
+			}
+		}
+		if _, stderr, err := renderBlobChart(t, "--set", key+"="+value, "--set", "image.tag=0.14.0"); err != nil {
+			t.Errorf("%s=%s with 0.14.0: %v\n%s", key, value, err, stderr)
+		}
+	}
+	if _, stderr, err := renderBlobChart(t, "--set", "image.tag=0.13.1"); err != nil {
+		t.Errorf("without the key, with 0.13.1: %v\n%s", err, stderr)
+	}
+}
