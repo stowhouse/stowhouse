@@ -121,8 +121,13 @@ func (h *Handler) writePage(w http.ResponseWriter, r *http.Request, project, med
 	if b, ok := h.deps.Documents.Body(key); ok {
 		hdr.Set("Content-Length", strconv.FormatInt(b.Size(), 10))
 		w.WriteHeader(http.StatusOK)
-		if r.Method != http.MethodHead {
-			_, _ = b.WriteTo(w)
+		if r.Method == http.MethodHead {
+			return
+		}
+		if _, err := b.WriteTo(w); err != nil {
+			// The client is gone. Cut the response off, as below, so that
+			// the access log marks it as aborted.
+			panic(http.ErrAbortHandler)
 		}
 		return
 	}
