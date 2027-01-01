@@ -24,7 +24,8 @@ import (
 
 // serveTarball answers a tarball request. The version comes from the file
 // name; its publish time, upstream URL and published digests come from the
-// cached packument, read by a single-version streaming lookup. Every request
+// cached packument, read by a single-version streaming lookup whose result
+// format.Deps.Documents keeps. Every request
 // that reaches policy gets exactly one audit event: Decision for a refusal,
 // Serve for a completed download (a HEAD request, which sends no bytes,
 // gets none).
@@ -41,7 +42,7 @@ func (h *Handler) serveTarball(w http.ResponseWriter, r *http.Request, name, fil
 		h.upstreamFailed(ctx, w, name, err)
 		return
 	}
-	facts, err := lookup(doc.Body, ver)
+	facts, err := documentFacts(h.deps.Documents, doc, ver)
 	_ = doc.Body.Close()
 	if err != nil {
 		h.documentFailed(ctx, w, name, err)

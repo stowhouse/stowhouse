@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/stowhouse/stowhouse/internal/audit"
@@ -26,7 +27,9 @@ const maxRefusalExamples = 3
 
 // serveProject answers a project page request: negotiate the
 // representation, fetch (or reuse) the cached JSON page, scan it, evaluate
-// every version, then stream the rewritten page.
+// every version, then stream the rewritten page. What the scan read and the
+// page written are kept in format.Deps.Documents; the evaluation runs for
+// every request.
 func (h *Handler) serveProject(w http.ResponseWriter, r *http.Request, project string) {
 	ctx := r.Context()
 	media, ok := negotiate(r.Header.Values("Accept"))
@@ -44,7 +47,7 @@ func (h *Handler) serveProject(w http.ResponseWriter, r *http.Request, project s
 	if doc.Stale {
 		h.log.InfoContext(ctx, "pypi: serving stale project page", "repo", h.repo, "project", project, "err", doc.UpstreamErr)
 	}
-	sum, err := scan(doc.Body, project, "")
+	sum, err := h.summary(doc, project)
 	_ = doc.Body.Close()
 	if err != nil {
 		h.documentFailed(ctx, w, project, doc, err)
@@ -97,7 +100,8 @@ func (h *Handler) writePage(w http.ResponseWriter, r *http.Request, project, med
 		v.refused[key] = true
 	}
 
-	etag := pageETag(doc, media, base, v.refused, v.refusedFiles, wouldRefuse)
+	id := pageID(doc, media, base, v.refused, v.refusedFiles, wouldRefuse)
+	etag := `"` + hex.EncodeToString(id[:16]) + `"`
 	hdr := w.Header()
 	if format.GroupRead(r, h.repo) {
 		// For a group: what policy left out, so the group leaves it out of
@@ -113,6 +117,15 @@ func (h *Handler) writePage(w http.ResponseWriter, r *http.Request, project, med
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	key := "pypi-page\x00" + project + "\x00" + string(id[:])
+	if b, ok := h.deps.Documents.Body(key); ok {
+		hdr.Set("Content-Length", strconv.FormatInt(b.Size(), 10))
+		w.WriteHeader(http.StatusOK)
+		if r.Method != http.MethodHead {
+			_, _ = b.WriteTo(w)
+		}
+		return
+	}
 	body, err := open()
 	if err != nil {
 		hdr.Del("ETag")
@@ -124,12 +137,15 @@ func (h *Handler) writePage(w http.ResponseWriter, r *http.Request, project, med
 	if r.Method == http.MethodHead {
 		return
 	}
-	if err := render(body, w, v); err != nil {
+	kept := h.deps.Documents.Capture(key)
+	defer kept.Close()
+	if err := render(body, io.MultiWriter(w, kept), v); err != nil {
 		// The status is sent; the only way left to signal the failure is to cut
 		// the response short, so the client does not take a truncated page.
 		h.log.ErrorContext(ctx, "pypi: project page rewrite failed mid-response", "repo", h.repo, "project", project, "err", err)
 		panic(http.ErrAbortHandler)
 	}
+	kept.Keep()
 }
 
 // evaluateAll evaluates every version in s with one policy.EvaluateMany,
@@ -283,13 +299,14 @@ func allRefusedMessage(project string, keys []string, refused map[string]string)
 	return b.String()
 }
 
-// pageETag identifies a rewritten page: it is a function of the upstream
-// document, the representation, the public base URL and the refused
-// versions and files, which together determine every byte render writes,
-// and of the dry-run would-refuse versions, which determine
-// format.PolicyHeader. An empty would-refuse set adds nothing, so enforcing
-// repositories keep their tags.
-func pageETag(doc *upstream.Document, media, base string, refused, refusedFiles, wouldRefuse map[string]bool) string {
+// pageID identifies a rewritten page of a project; its ETag is the first
+// half, and format.Deps.Documents keeps the page under it and the project's
+// name. It is a function of the upstream document, the representation, the
+// public base URL and the refused versions and files, which together
+// determine every byte render writes, and of the dry-run would-refuse
+// versions, which determine format.PolicyHeader. An empty would-refuse set
+// adds nothing, so enforcing repositories keep their tags.
+func pageID(doc *upstream.Document, media, base string, refused, refusedFiles, wouldRefuse map[string]bool) [sha256.Size]byte {
 	h := sha256.New()
 	fmt.Fprintf(h, "pypi-page-v2\x00%s\x00%s\x00%s\x00", doc.Digest, media, base)
 	sets := []map[string]bool{refused, refusedFiles}
@@ -309,5 +326,5 @@ func pageETag(doc *upstream.Document, media, base string, refused, refusedFiles,
 		}
 		h.Write([]byte{1})
 	}
-	return `"` + hex.EncodeToString(h.Sum(nil)[:16]) + `"`
+	return [sha256.Size]byte(h.Sum(nil))
 }

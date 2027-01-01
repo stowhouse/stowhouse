@@ -130,6 +130,11 @@ type Deps struct {
 	// server.group_merge_memory); groups share one. Nil limits nothing
 	// beyond each request's own MaxDocumentBytes. Unused by the others.
 	GroupMemory *MemoryBudget
+	// Documents keeps what the npm and pypi proxy handlers read of upstream
+	// documents and write from them (config server.metadata_cache_memory).
+	// Nil keeps nothing: every request then reads the document again.
+	// Unused by the others.
+	Documents *DocumentCache
 	// SumDB fetches and caches documents from a go repository's checksum
 	// database (go.sumdb.url), an upstream of its own with its own breaker.
 	// Required by the go format, unused by the others.

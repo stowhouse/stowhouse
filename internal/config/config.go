@@ -99,6 +99,10 @@ const (
 // DefaultGroupMergeMemory is the server.group_merge_memory default: 1 GiB.
 const DefaultGroupMergeMemory = 1 << 30
 
+// DefaultMetadataCacheMemory is the server.metadata_cache_memory default: 64
+// MiB.
+const DefaultMetadataCacheMemory = 64 << 20
+
 // DefaultDecompressMemory is the server.decompress_memory default: 256 MiB.
 const DefaultDecompressMemory = 256 << 20
 
@@ -402,6 +406,14 @@ type Server struct {
 	// Retry-After. Must be positive. Default DefaultGroupMergeMemory (1
 	// GiB).
 	GroupMergeMemory int64 `yaml:"group_merge_memory"`
+	// MetadataCacheMemory bounds, in bytes, what each replica keeps in
+	// memory of the npm and PyPI metadata its proxy repositories serve: what
+	// it read of the upstream's documents and the documents written for
+	// clients, which are otherwise read and written anew for every request,
+	// downloads included. Policy is evaluated for every request either way.
+	// A document that takes more than half of it is not kept. 0 keeps
+	// nothing. Default DefaultMetadataCacheMemory (64 MiB).
+	MetadataCacheMemory int64 `yaml:"metadata_cache_memory"`
 	// DecompressMemory bounds, in bytes, the zstd windows and xz
 	// dictionaries larger than 8 MiB that all decoders of the server hold at
 	// once, for upstream apt and rpm metadata and uploaded .debs. A stream
@@ -1980,7 +1992,8 @@ var DefaultOIDCScopes = []string{"openid", "profile", "email"}
 func Default() *Config {
 	return &Config{
 		Server: Server{Listen: ":8080", ShutdownDrainDelay: Duration(defaultShutdownDrainDelay), AccessLog: true,
-			GroupMergeMemory: DefaultGroupMergeMemory, DecompressMemory: DefaultDecompressMemory},
+			GroupMergeMemory: DefaultGroupMergeMemory, MetadataCacheMemory: DefaultMetadataCacheMemory,
+			DecompressMemory: DefaultDecompressMemory},
 		Storage: Storage{
 			Metadata: Metadata{Type: MetadataPostgres},
 		},

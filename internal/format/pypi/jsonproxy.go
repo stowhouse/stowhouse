@@ -26,7 +26,7 @@ func (h *Handler) serveJSON(w http.ResponseWriter, r *http.Request, rt route) {
 		h.upstreamFailed(ctx, w, rt.project, err)
 		return
 	}
-	sum, err := scan(doc.Body, rt.project, "")
+	sum, err := h.summary(doc, rt.project)
 	_ = doc.Body.Close()
 	if err != nil {
 		h.documentFailed(ctx, w, rt.project, doc, err)

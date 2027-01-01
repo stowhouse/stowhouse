@@ -170,6 +170,9 @@ policy:
 	if cfg.Server.ShutdownDrainDelay != Duration(5*time.Second) {
 		t.Errorf("shutdown_drain_delay = %v, want 5s", cfg.Server.ShutdownDrainDelay)
 	}
+	if cfg.Server.MetadataCacheMemory != 64<<20 {
+		t.Errorf("metadata_cache_memory = %d, want 64 MiB", cfg.Server.MetadataCacheMemory)
+	}
 	if cfg.Server.GroupMergeMemory != 1<<30 {
 		t.Errorf("group_merge_memory = %d, want 1 GiB", cfg.Server.GroupMergeMemory)
 	}
@@ -387,6 +390,7 @@ policy:
 		{"group_merge_memory zero", func(c *Config) { c.Server.GroupMergeMemory = 0 }, []string{"server.group_merge_memory"}},
 		{"decompress_memory zero", func(c *Config) { c.Server.DecompressMemory = 0 }, []string{"server.decompress_memory"}},
 		{"decompress_memory below one window", func(c *Config) { c.Server.DecompressMemory = MinDecompressMemory - 1 }, []string{"server.decompress_memory"}},
+		{"metadata_cache_memory negative", func(c *Config) { c.Server.MetadataCacheMemory = -1 }, []string{"server.metadata_cache_memory"}},
 		{"group_merge_memory negative", func(c *Config) { c.Server.GroupMergeMemory = -1 }, []string{"server.group_merge_memory"}},
 		{"tls ok", func(c *Config) { c.Server.TLS = &TLS{CertFile: "/tls/tls.crt", KeyFile: "/tls/tls.key"} }, nil},
 		{"tls ok with https base_url", func(c *Config) {

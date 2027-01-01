@@ -76,12 +76,12 @@ func TestRepositoryDryRun(t *testing.T) {
 func TestPageETagWouldRefuse(t *testing.T) {
 	doc := &upstream.Document{}
 	refused := map[string]bool{"1.0": true}
-	plain := pageETag(doc, mediaJSON, "https://h", refused, nil, nil)
-	if got := pageETag(doc, mediaJSON, "https://h", refused, nil, map[string]bool{}); got != plain {
+	plain := pageID(doc, mediaJSON, "https://h", refused, nil, nil)
+	if got := pageID(doc, mediaJSON, "https://h", refused, nil, map[string]bool{}); got != plain {
 		t.Error("an empty would-refuse set changed the ETag")
 	}
-	would := pageETag(doc, mediaJSON, "https://h", refused, nil, map[string]bool{"2.0": true})
-	other := pageETag(doc, mediaJSON, "https://h", refused, nil, map[string]bool{"3.0": true})
+	would := pageID(doc, mediaJSON, "https://h", refused, nil, map[string]bool{"2.0": true})
+	other := pageID(doc, mediaJSON, "https://h", refused, nil, map[string]bool{"3.0": true})
 	if would == plain || would == other {
 		t.Error("the would-refuse set does not change the ETag")
 	}

@@ -629,7 +629,7 @@ func (h *Handler) serveIntegrity(w http.ResponseWriter, r *http.Request, rt rout
 		h.upstreamFailed(ctx, w, rt.project, err)
 		return
 	}
-	sum, err := scan(doc.Body, rt.project, rt.file)
+	sum, err := h.fileSummary(doc, rt.project, rt.file)
 	_ = doc.Body.Close()
 	if err != nil {
 		h.documentFailed(ctx, w, rt.project, doc, err)

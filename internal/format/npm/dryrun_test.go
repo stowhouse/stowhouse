@@ -99,12 +99,12 @@ func TestRuleDryRunNoHeader(t *testing.T) {
 
 func TestPackumentETagWouldRefuse(t *testing.T) {
 	doc := &upstream.Document{}
-	plain := packumentETag(doc, false, "https://h", map[string]bool{"1.0.0": true}, nil)
-	if got := packumentETag(doc, false, "https://h", map[string]bool{"1.0.0": true}, map[string]bool{}); got != plain {
+	plain := packumentID(doc, false, "https://h", map[string]bool{"1.0.0": true}, nil)
+	if got := packumentID(doc, false, "https://h", map[string]bool{"1.0.0": true}, map[string]bool{}); got != plain {
 		t.Error("an empty would-refuse set changed the ETag")
 	}
-	would := packumentETag(doc, false, "https://h", map[string]bool{"1.0.0": true}, map[string]bool{"2.0.0": true})
-	other := packumentETag(doc, false, "https://h", map[string]bool{"1.0.0": true}, map[string]bool{"3.0.0": true})
+	would := packumentID(doc, false, "https://h", map[string]bool{"1.0.0": true}, map[string]bool{"2.0.0": true})
+	other := packumentID(doc, false, "https://h", map[string]bool{"1.0.0": true}, map[string]bool{"3.0.0": true})
 	if would == plain || would == other {
 		t.Error("the would-refuse set does not change the ETag")
 	}

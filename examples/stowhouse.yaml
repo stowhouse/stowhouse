@@ -51,6 +51,10 @@ server:
   # merge it (one request holds at most 128 MiB). Beyond it a group request
   # waits up to 2s, then answers 503 with Retry-After.
   # group_merge_memory: 1073741824  # 1 GiB
+  # Bytes of npm and PyPI metadata each replica keeps in memory for its proxy
+  # repositories, so that it does not read a package's whole document again
+  # for every request. 0 keeps nothing.
+  # metadata_cache_memory: 67108864  # 64 MiB
   # Bytes of zstd windows and xz dictionaries larger than 8 MiB that all
   # decoders of upstream apt and rpm metadata and uploaded .debs may hold at
   # once. A decoder waits for room for the window its stream declares. At
