@@ -70,8 +70,17 @@ func TestBackgroundJobs(t *testing.T) {
 	}
 	start := func(url, token, id, wantCode, want string) {
 		t.Helper()
-		if code, body := curlAPI(t, token, "POST", url+"/api/v1/jobs/"+id+"/run"); code != wantCode || !strings.Contains(body, want) {
-			t.Errorf("run %s = %s %s, want %s with %q", id, code, body, wantCode, want)
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+			code, body := curlAPI(t, token, "POST", url+"/api/v1/jobs/"+id+"/run")
+			// A replica also runs its jobs on their schedule, the first time
+			// at a random moment after it started. Wait for such a run to end.
+			if code == "409" && strings.Contains(body, `"code":"busy"`) && time.Now().Before(deadline) {
+				continue
+			}
+			if code != wantCode || !strings.Contains(body, want) {
+				t.Errorf("run %s = %s %s, want %s with %q", id, code, body, wantCode, want)
+			}
+			return
 		}
 	}
 	waitRun := func(url, id string) job {
