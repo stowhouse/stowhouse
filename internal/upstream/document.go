@@ -282,6 +282,38 @@ func (c *Client) ForgetCopy(ctx context.Context, key string, d *Document) (bool,
 	return ok, nil
 }
 
+// ReplaceDocument puts d, whose body is body, in the place of the cached copy
+// of the document key. It is for a document that the caller fetched under
+// another key with NoStore, to judge it while the cached copy stays in use.
+func (c *Client) ReplaceDocument(ctx context.Context, key string, d *Document, body []byte) error {
+	if inquiry.Active(ctx) {
+		return nil
+	}
+	info, err := c.blobs.Put(ctx, bytes.NewReader(body), d.Digest)
+	if err != nil {
+		return fmt.Errorf("upstream: %s: store document %s: %w", c.repo, key, err)
+	}
+	doc := meta.Document{
+		Repo:         c.repo,
+		Key:          key,
+		ETag:         d.ETag,
+		LastModified: d.LastModified,
+		ContentType:  d.ContentType,
+		FetchedAt:    d.FetchedAt,
+		Digest:       info.Digest,
+		Size:         info.Size,
+		Pin:          info.Pin,
+	}
+	if err := c.meta.PutDocument(ctx, doc); err != nil {
+		return fmt.Errorf("upstream: %s: record document: %w", c.repo, err)
+	}
+	doc.Pin = 0
+	if c.onStored != nil {
+		c.onStored(ctx, key, doc)
+	}
+	return nil
+}
+
 // Rewriting makes every fetch of the document key store its body with
 // blob.WithRewrite until the returned function is called: the fetches this
 // Client starts for any caller, and one already running that has not yet

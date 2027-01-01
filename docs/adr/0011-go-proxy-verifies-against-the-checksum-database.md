@@ -144,3 +144,33 @@ rule (`TestMinAgeFirstSeen`), the go and apt handlers, and
 refused a version with a commit time two years old through one replica,
 then served it through a second replica that never saw it once the age
 has passed since the first saw it.
+
+## Amendment: records that lack the second signature are renewed (2026-12-31)
+
+sum.golang.org signs its tree notes with an ML-DSA-44 key besides the Ed25519
+one, and Go 1.27.5 and 1.26.12 refuse a note without both signatures. A lookup
+record comes with a tree note, so a record cached before the second key was in
+use fails in those clients. Only the record's number and hashes never change;
+its tree note does.
+
+- When a client reads a cached `/lookup/` record of `sum.golang.org` whose note
+  does not name the second key, stowhouse fetches the record again. The answer
+  replaces the cached record only if it has the same number and hashes, the
+  configured key signed its tree, and it names the second key. Every replica
+  then serves it from the shared stores, as an immutable document again.
+- On any other answer, or none within 10 seconds, the cached record stays and is
+  served with `Cache-Control: no-cache`. The replica does not ask for that
+  record again for 10 minutes. It keeps this in memory, so a restart forgets it.
+- The key's hash is a constant that applies to the name `sum.golang.org` alone,
+  mirrors of it included. A database with another name is never asked again.
+- stowhouse's own verification is unchanged: it reads the records as they are
+  cached and checks the configured key's signature. It does not verify the
+  second signature, which the go command does.
+- Requesting the record with a TTL instead was rejected: a 404 would replace the
+  good record, as would any 200, and a record older than `max_stale` would not
+  be served while the database is down.
+- Bundles (ADR 0039) carry records as they are cached. An offline target cannot
+  renew one.
+
+Tests: `internal/format/goproxy/renew_test.go`, which runs the real go command
+against recorded answers of sum.golang.org from before and after the change.

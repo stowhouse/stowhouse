@@ -255,6 +255,18 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
+**v0.14.1: Go 1.27.5 and 1.26.12 through a go proxy (no migration)**
+([ADR 0011](adr/0011-go-proxy-verifies-against-the-checksum-database.md)).
+From these versions on, the go command requires a second signature on the
+records of sum.golang.org. A go proxy kept the records it had cached before the
+database added that signature, so `go mod download` of such a module failed with
+`note has no verifiable signatures`. stowhouse now fetches such a record again
+when a client asks for it, and keeps the new one. Nothing needs doing. An offline
+repository cannot fetch it again: these Go versions still fail there for records
+with one signature. If a cache in front of stowhouse keeps responses, clear its
+`/repository/<repo>/sumdb/` paths: the old records were marked as cacheable for a
+year.
+
 **v0.14.0: npm and PyPI metadata is kept in memory (no migration)**
 ([ADR 0157](adr/0157-metadata-kept-in-memory.md)). Each replica keeps what its
 npm and PyPI proxies read and write of package metadata, so it uses more memory
@@ -3158,8 +3170,10 @@ repository.
   artifact or blob is deleted, a failing upstream is still covered by
   `max_stale`, and first-seen times and publish dates that rules judge by
   stay. Documents whose content cannot change (Maven POMs and checksums, Go
-  `.info` files, checksum database records, a generic proxy's immutable and
-  pinned files) are not asked for again. For a generic proxy the documents
+  `.info` files, full checksum database tiles, a generic proxy's immutable and
+  pinned files) are not asked for again. Neither are checksum database records:
+  stowhouse itself renews those of sum.golang.org that lack a signature the go
+  command requires ("Go proxy"). For a generic proxy the documents
   are the files themselves, and `package` is a path. An OCI
   proxy still remembers for up to 30 seconds that its upstream refused
   access. Audited as `cache_invalidate`.
@@ -3277,6 +3291,11 @@ caching or serving it (ADR 0011):
   the database is serving something it should not.
 - Cached modules are served without the database, so a database outage
   (503 for uncached modules) does not stop builds that hit the cache.
+- Go 1.27.5 and 1.26.12 and later require two signatures on a sum.golang.org
+  record. When a client asks for a cached record that has one, stowhouse
+  fetches it again and keeps the answer if it is the same record with both.
+  Otherwise it serves the cached record, which older Go versions accept, logs
+  a warning, and waits 10 minutes before it asks for that record again.
 - `go.private_patterns` (GONOSUMDB syntax, such as `*.corp.example.com`)
   lists modules stowhouse never fetches or looks up; requests for them are
   404 and their names never leave the cluster.

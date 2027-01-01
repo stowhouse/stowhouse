@@ -11,7 +11,7 @@ var _ format.CachedPackager = Format{}
 
 // CachedPackage implements format.CachedPackager. A canonical version's
 // .info, whose time a min-age rule judges by, and the checksum database's
-// records and full tiles never change (fetchInfo, sumDB.document).
+// records and full tiles are kept for good (fetchInfo, sumDB.document).
 func (Format) CachedPackage(_ config.Repository, key string) (names []string, fixed bool) {
 	kind, rest, _ := strings.Cut(key, "/")
 	switch kind {
