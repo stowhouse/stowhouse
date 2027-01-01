@@ -4,7 +4,7 @@
 #
 # No secret is in this file. Create examples/.env first (git ignores it):
 #
-#   image=ghcr.io/stowhouse/stowhouse:0.13.1
+#   image=ghcr.io/stowhouse/stowhouse:0.14.1
 #   set -- $(docker run --rm "$image" token new)   # the token, then its sha256
 #   (umask 077; printf 'POSTGRES_PASSWORD=%s\nSTOWHOUSE_TOKEN_SHA256=%s\n' \
 #     "$(openssl rand -hex 32)" "$2" > examples/.env)
@@ -48,7 +48,7 @@ services:
       - data:/var/lib/stowhouse
 
   stowhouse:
-    image: ghcr.io/stowhouse/stowhouse:0.13.1@sha256:d16d5b4f36b764de4853aa73e84c7dd9a0c4dbe4ea0a8ab89a5361ea161a45e4
+    image: ghcr.io/stowhouse/stowhouse:0.14.1@sha256:03be5c1d132b8b43af9697d8fffc43531139619c0dbb91e086117c73af858e76
     command: [serve, -config, /etc/stowhouse/stowhouse.yaml]
     restart: unless-stopped
     stop_grace_period: 35s  # the shutdown takes up to 30 s

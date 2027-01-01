@@ -28,7 +28,7 @@ The best place for them is your own stowhouse. In a hosted repository of each
 format, with a token that may write:
 
 ```sh
-VERSION=0.13.1 STOWHOUSE=https://stowhouse.example.com
+VERSION=0.14.1 STOWHOUSE=https://stowhouse.example.com
 npm publish ./stowhouse-stowhouse-client-$VERSION.tgz --registry $STOWHOUSE/repository/npm-internal/
 uv publish --publish-url $STOWHOUSE/repository/pypi-internal/legacy/ --token "$STOWHOUSE_TOKEN" stowhouse_client-$VERSION*
 printf 'Authorization: Bearer %s\n' "$STOWHOUSE_TOKEN" | curl -fsS -H @- -T stowhouse-client-go_$VERSION.zip \
@@ -93,7 +93,7 @@ A client has the version of the stowhouse it was released with.
 ## Build them
 
 ```sh
-make clients CLIENTS_VERSION=0.13.1   # clients/dist; needs Go, npm, uv and the network
+make clients CLIENTS_VERSION=0.14.1   # clients/dist; needs Go, npm, uv and the network
 ```
 
 They run code from npm, PyPI and the Go module proxy, so a release makes them

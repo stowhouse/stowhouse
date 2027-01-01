@@ -194,8 +194,8 @@ digest names one image. Pin production by digest:
 
 ```yaml
 image:
-  tag: "0.13.1"
-  digest: sha256:d16d5b4f36b764de4853aa73e84c7dd9a0c4dbe4ea0a8ab89a5361ea161a45e4
+  tag: "0.14.1"
+  digest: sha256:03be5c1d132b8b43af9697d8fffc43531139619c0dbb91e086117c73af858e76
   requireDigest: true
 ```
 
