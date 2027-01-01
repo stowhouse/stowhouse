@@ -2,7 +2,9 @@ package npm
 
 import (
 	"bytes"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -127,5 +129,42 @@ func TestDocumentsUnknownVersion(t *testing.T) {
 	}
 	if n := e.handler.deps.Documents.Used(); n != 0 {
 		t.Errorf("%d bytes kept", n)
+	}
+}
+
+// lostClient is a client that is gone once the response's headers are sent.
+type lostClient struct{ http.ResponseWriter }
+
+func (lostClient) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }
+
+// TestDocumentsLostClient checks that a packument kept in memory is cut off
+// like one read from upstream's document when the client goes away, so that
+// the access log marks the request as aborted.
+func TestDocumentsLostClient(t *testing.T) {
+	e := newEnv(t, envOptions{})
+	serve := func(w http.ResponseWriter) (aborted bool) {
+		defer func() {
+			if p := recover(); p != nil {
+				if p != http.ErrAbortHandler { //nolint:errorlint // Sentinel panic value.
+					panic(p)
+				}
+				aborted = true
+			}
+		}()
+		e.handler.servePackument(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/is-number", nil), "is-number")
+		return false
+	}
+	if !serve(lostClient{httptest.NewRecorder()}) {
+		t.Error("read from upstream's document: not aborted")
+	}
+	if serve(httptest.NewRecorder()) {
+		t.Fatal("aborted with the client there")
+	}
+	kept := httptest.NewRecorder()
+	if !serve(lostClient{kept}) {
+		t.Error("kept in memory: not aborted")
+	}
+	if kept.Header().Get("Content-Length") == "" {
+		t.Error("the last answer did not come from memory")
 	}
 }
