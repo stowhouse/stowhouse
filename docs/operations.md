@@ -255,6 +255,29 @@ rise in `stowhouse_policy_cache_total{result="miss"}`. During a rolling
 upgrade old and new replicas each keep their own entries; expired ones are
 collected as usual.
 
+**v0.14.0: npm and PyPI metadata is kept in memory (no migration)**
+([ADR 0157](adr/0157-metadata-kept-in-memory.md)). Each replica keeps what its
+npm and PyPI proxies read and write of package metadata, so it uses more memory
+than before: up to `server.metadata_cache_memory` (default 64 MiB), and about as
+much again until the Go runtime collects. Check the memory limit of a small
+container before the upgrade. To keep the memory use of the previous release, set
+the key to 0. The previous release refuses a configuration file with the key, so
+set it once every replica runs this release, and remove it before a rollback; the
+Helm chart refuses it with an older image tag. Policy is still evaluated for every
+request. See "npm and PyPI metadata in memory" under
+[Upstream caching](#upstream-caching).
+
+**v0.14.0: responses that are cut off are in the access log (no migration)**.
+A response that stowhouse or the client breaks off had no access log line. It has
+one now, with `"aborted": true` and the bytes sent until then, so a count of
+access log lines can rise after the upgrade. Its status is the one that was sent,
+usually 200: leave lines with `aborted` out of a count of completed downloads.
+
+**v0.14.0: a hosted hex repository does not hide releases it cannot read (no
+migration)**. When the blob store failed to read a release's file, the package was
+signed without that release, and clients did not see it. The request now fails,
+and the error is logged. Only a release whose file is gone is left out.
+
 **v0.13.0: `gc check` clears only the block it saw (migration 0081)**
 ([ADR 0038](adr/0038-garbage-collection.md)). The migration adds the column
 `gc_state.dangling_seq`, which the previous release never reads, so replicas

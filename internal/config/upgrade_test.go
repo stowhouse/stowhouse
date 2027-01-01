@@ -8,9 +8,9 @@ import (
 )
 
 // TestUpgradeFromPreviousMinors loads examples/stowhouse.yaml as the last
-// minor releases shipped it (testdata/upgrade, taken from the v0.8.0
-// to v0.12.0 tags, and the file v0.13.0 ships). The files must load unchanged in this build, with
-// the same repositories and the values they set, and must read as schema
+// minor releases shipped it (testdata/upgrade, taken from the v0.8.0 to
+// v0.13.0 tags, and the file v0.14.0 ships). The files must load unchanged in
+// this build, with the same repositories and the values they set, and must read as schema
 // version 1 with no migration step: the freeze rule (ADR 0061) is that a file
 // valid for a previous minor stays valid. A change that rejects one of them
 // is a break of the rule, not a reason to edit the fixture.
@@ -22,7 +22,7 @@ func TestUpgradeFromPreviousMinors(t *testing.T) {
 		{"npm-internal", FormatNPM, TypeHosted}, {"files", FormatGeneric, TypeHosted},
 		{"images", FormatOCI, TypeHosted}, {"npm-all", FormatNPM, TypeGroup},
 	}
-	for _, rel := range []string{"v0.8.0", "v0.9.0", "v0.10.0", "v0.11.0", "v0.12.0", "v0.13.0"} {
+	for _, rel := range []string{"v0.8.0", "v0.9.0", "v0.10.0", "v0.11.0", "v0.12.0", "v0.13.0", "v0.14.0"} {
 		t.Run(rel, func(t *testing.T) {
 			cfg, err := Load(filepath.Join("testdata", "upgrade", "stowhouse-"+rel+".yaml"))
 			if err != nil {
