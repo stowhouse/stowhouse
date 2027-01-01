@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,13 +15,54 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The last migration of each of the previous minor releases (v0.8.0, v0.9.0
-// and v0.10.0; ADR 0061 asks for two).
+// The last migration of each minor release, the oldest first. ADR 0061 asks
+// for the two before the next release; TestUpgradeReleasesAreCovered holds the
+// list to the releases there are.
 const (
 	lastMigrationV08 = "0024_gc_pin_owner.sql"
 	lastMigrationV09 = "0039_quota_net_change.sql"
 	lastMigrationV10 = "0041_users.sql"
+	lastMigrationV11 = "0043_role_bindings.sql"
+	lastMigrationV12 = "0068_agent_runs.sql"
+	lastMigrationV13 = "0081_gc_dangling_seq.sql"
 )
+
+var upgradeReleases = []struct{ release, last string }{
+	{"v0.8", lastMigrationV08},
+	{"v0.9", lastMigrationV09},
+	{"v0.10", lastMigrationV10},
+	{"v0.11", lastMigrationV11},
+	{"v0.12", lastMigrationV12},
+	{"v0.13", lastMigrationV13},
+}
+
+// TestUpgradeReleasesAreCovered fails when a release has its example file
+// among the configuration's upgrade fixtures and no schema in
+// upgradeReleases, or released migrations after the last one listed.
+func TestUpgradeReleasesAreCovered(t *testing.T) {
+	files, err := filepath.Glob("../config/testdata/upgrade/stowhouse-v*.0.yaml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no upgrade fixtures of the configuration: %v", err)
+	}
+	covered := map[string]bool{}
+	for _, r := range upgradeReleases {
+		covered[r.release] = true
+	}
+	for _, f := range files {
+		release := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "stowhouse-"), ".0.yaml")
+		if !covered[release] {
+			t.Errorf("%s has a configuration fixture and no schema in upgradeReleases", release)
+		}
+	}
+	rec, err := os.ReadFile("testdata/released_migrations.sha256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Fields(string(rec))
+	if last := upgradeReleases[len(upgradeReleases)-1]; len(lines) == 0 || lines[len(lines)-1] != last.last {
+		t.Errorf("the last released migration is not %s, which upgradeReleases has for %s", last.last, last.release)
+	}
+}
 
 // TestReleasedMigrationsUnchanged pins the bytes of every migration a
 // release has shipped. A database upgraded from that release has applied
@@ -49,10 +93,10 @@ func TestReleasedMigrationsUnchanged(t *testing.T) {
 	}
 }
 
-// TestMigrateFromPreviousMinors builds the schema as v0.8.0, v0.9.0 and
-// v0.10.0 left it, writes a row in each, and upgrades step by step to this build:
-// the migrations apply cleanly on top of each release's schema, the rows
-// survive, and the version table ends complete.
+// TestMigrateFromPreviousMinors builds the schema as each of upgradeReleases
+// left it, writes rows in each, and upgrades step by step to this build: the
+// migrations apply cleanly on top of each release's schema, the rows survive,
+// and the version table ends complete.
 func TestMigrateFromPreviousMinors(t *testing.T) {
 	ctx := context.Background()
 	dsn := testDSN(t)
@@ -78,13 +122,8 @@ func TestMigrateFromPreviousMinors(t *testing.T) {
 		return `INSERT INTO audit_log (occurred_at, repo, action, ecosystem, name, version, decision, rule, reason, dry_run, client_ip)
 			VALUES (now(), 'npm', 'serve', 'npm', '` + name + `', '1.0.0', '', '', '', false, '10.0.0.1')`
 	}
-	for _, step := range []struct {
-		release, last, row string
-	}{
-		{"v0.8", lastMigrationV08, "from-v08"},
-		{"v0.9", lastMigrationV09, "from-v09"},
-		{"v0.10", lastMigrationV10, "from-v10"},
-	} {
+	var storage string
+	for _, step := range upgradeReleases {
 		want := upTo(step.last)
 		if err := migrate(ctx, s.pool.Pool, s.schema, want); err != nil {
 			t.Fatalf("migrate to the %s schema: %v", step.release, err)
@@ -92,33 +131,29 @@ func TestMigrateFromPreviousMinors(t *testing.T) {
 		if rows, v := schemaVersion(t, s); rows != len(want) || v != len(want) {
 			t.Fatalf("%s schema: %d rows, max %d; want %d", step.release, rows, v, len(want))
 		}
-		if _, err := s.pool.Exec(ctx, audit(step.row)); err != nil {
+		if _, err := s.pool.Exec(ctx, audit("from-"+step.release)); err != nil {
 			t.Fatalf("a row of the %s schema: %v", step.release, err)
 		}
-		// A robot token as that release wrote it: no owner column.
-		name := "token-" + step.row
+		// A robot token as the releases before v0.11 wrote it: no owner column.
+		name := "token-from-" + step.release
 		digest := sha256.Sum256([]byte(name))
 		if _, err := s.pool.Exec(ctx, `INSERT INTO robot_tokens (name, sha256, repositories, scopes, paths, created_at, created_by)
 			VALUES ($1, $2, '{*}', '{read,admin}', '{}', now(), 'automation')`, name, digest[:]); err != nil {
 			t.Fatalf("a robot token of the %s schema: %v", step.release, err)
 		}
+		switch step.release {
+		case "v0.10":
+			writeUsersV10(t, s)
+			storage = auditStorage(t, s)
+		case "v0.11":
+			writeBindings(t, s, step.release)
+		case "v0.12":
+			writeBindings(t, s, step.release)
+			writeV12(t, s, step.release)
+		}
 	}
-	// Users as v0.10.0 wrote them.
-	if _, err := s.pool.Exec(ctx, `INSERT INTO users (kind, issuer, subject, role, created_at, last_sign_in_at)
-		VALUES ('sso', 'https://idp', 'old-admin', 'admin', now(), now()), ('sso', 'https://idp', 'old-viewer', 'viewer', now(), now())`); err != nil {
-		t.Fatal(err)
-	}
-	// A local user from long before, with a session.
-	if _, err := s.pool.Exec(ctx, `INSERT INTO users (kind, username, password_hash, role, created_at)
-		VALUES ('local', 'old-local', 'x', 'admin', now() - interval '3 years')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.pool.Exec(ctx, oldSessionInsert, hashOf("before the upgrade"), "old-local"); err != nil {
-		t.Fatal(err)
-	}
-	storage := auditStorage(t, s)
 	if err := migrate(ctx, s.pool.Pool, s.schema, ms); err != nil {
-		t.Fatalf("migrate from v0.10 to this build: %v", err)
+		t.Fatalf("migrate from %s to this build: %v", upgradeReleases[len(upgradeReleases)-1].release, err)
 	}
 	if got := auditStorage(t, s); got != storage {
 		t.Errorf("the upgrade changed how audit_log is stored: %s, was %s; it may be huge", got, storage)
@@ -134,14 +169,25 @@ func TestMigrateFromPreviousMinors(t *testing.T) {
 	for _, e := range got {
 		names[e.Coordinates.Name] = true
 	}
-	if len(got) != 3 || !names["from-v08"] || !names["from-v09"] || !names["from-v10"] {
-		t.Errorf("audit rows after the upgrade = %+v, want the v0.8, v0.9 and v0.10 rows", got)
+	for _, r := range upgradeReleases {
+		if !names["from-"+r.release] {
+			t.Errorf("the audit row of %s is gone after the upgrade", r.release)
+		}
+	}
+	if len(got) != len(upgradeReleases) {
+		t.Errorf("audit rows after the upgrade = %+v, want one of each release", got)
 	}
 	for _, e := range got {
 		if e.OwnerUserID != 0 {
 			t.Errorf("an audit row of an older release has an owner: %+v", e)
 		}
 	}
+	// The rows v0.12 wrote before the upgrade, and the ones a replica of it
+	// writes beside this build during a rolling one.
+	writeBindings(t, s, "a v0.12 replica")
+	writeV12(t, s, "a v0.12 replica")
+	checkBindings(t, s, "v0.11", "v0.12", "a v0.12 replica")
+	checkV12(t, s, "v0.12", "a v0.12 replica")
 	oldReplicaAudit(t, s)
 	oldReplicaRoles(t, s)
 	oldReplicaDeletedUser(t, s)
@@ -162,13 +208,130 @@ func TestMigrateFromPreviousMinors(t *testing.T) {
 		t.Errorf("revoke-all of a new user = %+v, %v; want no old token", revoked, err)
 	}
 	tokens, _, err := s.ListRobotTokens(ctx)
-	if err != nil || len(tokens) != 3 {
+	if err != nil || len(tokens) != len(upgradeReleases) {
 		t.Fatalf("robot tokens after the upgrade = %+v, %v", tokens, err)
 	}
 	for _, tk := range tokens {
 		byDigest, err := s.GetRobotTokenByDigest(ctx, tk.SHA256)
 		if err != nil || tk.OwnerUserID != 0 || tk.Grants != nil || byDigest.OwnerUserID != 0 || !tk.Active(time.Now()) || byDigest.Name != tk.Name {
 			t.Errorf("old token %s after the upgrade = %+v (by digest %+v, %v); want an active service token", tk.Name, tk, byDigest, err)
+		}
+	}
+}
+
+// writeUsersV10 writes users as v0.10.0 did, and a local one from long before
+// with a session.
+func writeUsersV10(t *testing.T, s *Postgres) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := s.pool.Exec(ctx, `INSERT INTO users (kind, issuer, subject, role, created_at, last_sign_in_at)
+		VALUES ('sso', 'https://idp', 'old-admin', 'admin', now(), now()), ('sso', 'https://idp', 'old-viewer', 'viewer', now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, `INSERT INTO users (kind, username, password_hash, role, created_at)
+		VALUES ('local', 'old-local', 'x', 'admin', now() - interval '3 years')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.pool.Exec(ctx, oldSessionInsert, hashOf("before the upgrade"), "old-local"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// writeBindings binds a user and a claim value to repositories named after by,
+// with the statement v0.12.0 has. Migration 0069 replaces the table's checks
+// and unique indexes.
+func writeBindings(t *testing.T, s *Postgres, by string) {
+	t.Helper()
+	ctx := context.Background()
+	const insert = `INSERT INTO role_bindings
+		(user_id, issuer, claim_value, repository, source, role, created_at, created_by)
+		VALUES ((SELECT id FROM users WHERE subject = $1), $2, $3, $4, 'file', $5, $6, 'ada')`
+	if _, err := s.pool.Exec(ctx, insert, "old-viewer", nil, nil, "user "+by, "publisher", t0); err != nil {
+		t.Fatalf("%s binds a user: %v", by, err)
+	}
+	if _, err := s.pool.Exec(ctx, insert, nil, "https://idp", "writers", "claim "+by, "reader", t0); err != nil {
+		t.Fatalf("%s binds a claim value: %v", by, err)
+	}
+}
+
+// checkBindings checks that this build reads what writeBindings wrote, and
+// that the rebuilt indexes still refuse a second binding of the same subject.
+func checkBindings(t *testing.T, s *Postgres, writers ...string) {
+	t.Helper()
+	ctx := context.Background()
+	u, err := s.GetSSOUser(ctx, "https://idp", "old-viewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, by := range writers {
+		for _, want := range []RoleBinding{
+			{Subject: UserSubject(u.ID), Repository: "user " + by, Role: RepositoryPublisher},
+			{Subject: ClaimSubject("https://idp", "writers"), Repository: "claim " + by, Role: RepositoryReader},
+		} {
+			got, err := s.ListRoleBindings(ctx, RoleBindingFilter{Repository: want.Repository, Limit: 10})
+			if err != nil || len(got) != 1 || got[0].Subject != want.Subject || got[0].Role != want.Role || got[0].Source != RepositoryInFile || got[0].Scope != nil {
+				t.Errorf("%s's binding on %q = %+v, %v; want %+v", by, want.Repository, got, err, want)
+			}
+			want.Source, want.CreatedAt, want.CreatedBy = RepositoryInFile, t0, "ada"
+			if _, err := s.CreateRoleBinding(ctx, want); !errors.Is(err, ErrConflict) {
+				t.Errorf("a second binding beside %s's on %q: %v, want ErrConflict", by, want.Repository, err)
+			}
+		}
+	}
+}
+
+// writeV12 writes, with v0.12.0's statements, a row to each other table it had
+// and migrations 0069 to 0081 alter: a robot token with address ranges, a
+// build with an artifact, and the state of a replicated repository.
+func writeV12(t *testing.T, s *Postgres, by string) {
+	t.Helper()
+	ctx := context.Background()
+	exec := func(what, q string, args ...any) {
+		t.Helper()
+		if _, err := s.pool.Exec(ctx, q, args...); err != nil {
+			t.Fatalf("%s writes %s: %v", by, what, err)
+		}
+	}
+	digest := sha256.Sum256([]byte(by))
+	exec("a robot token", `INSERT INTO robot_tokens
+		(name, sha256, repositories, scopes, paths, expires_at, created_at, created_by, owner_user_id, grants, allowed_cidrs)
+		VALUES ($1, $2, '{npm}', '{read}', '{}', NULL, $3, 'ada', NULL, NULL, '{10.0.0.0/8}')`, "ranges of "+by, digest[:], t0)
+	exec("a build's name", `INSERT INTO build_names AS n (name, repo, package, claimed_at, claimed_by) VALUES ('web', 'npm', 'web', $1, 'ci')
+		ON CONFLICT (name) DO UPDATE SET name = n.name`, t0)
+	exec("a build", `INSERT INTO builds (name, number, started_at, url, revision, created_at, created_by)
+		VALUES ('web', $1, $2, 'https://ci/1', 'abc', $2, 'ci')`, by, t0)
+	exec("a build's artifact", `INSERT INTO build_artifacts (build_id, position, repo, ecosystem, name, version, tag, files)
+		VALUES ((SELECT id FROM builds WHERE number = $1), 0, 'npm', 'npm', 'web', '1.0.0', '', '[]')`, by)
+	exec("a replication state", `INSERT INTO replication_state
+		(repo, source_url, source_repo, source_install_id, cursor, last_success, last_error, updated_at, bootstrap_horizon)
+		VALUES ($1, 'https://source', 'npm', 'install', 42, $2, '', $2, 7)
+		ON CONFLICT (repo) DO UPDATE SET source_url = 'https://source', source_repo = 'npm', source_install_id = 'install', cursor = 42,
+			last_success = $2, last_error = '', updated_at = $2, bootstrap_horizon = 7`, "copy of "+by, t0)
+}
+
+// checkV12 checks that this build reads what writeV12 wrote, with nothing in
+// the columns v0.12 did not know, and removes the tokens.
+func checkV12(t *testing.T, s *Postgres, writers ...string) {
+	t.Helper()
+	ctx := context.Background()
+	for _, by := range writers {
+		tok, err := s.GetRobotTokenByDigest(ctx, hashOf(by))
+		if err != nil || tok.Name != "ranges of "+by || !slices.Equal(tok.AllowedCIDRs, []string{"10.0.0.0/8"}) || tok.Project != "" || !tok.Active(t0) {
+			t.Errorf("%s's token = %+v, %v; want an active one with its ranges and no project", by, tok, err)
+		}
+		b, err := s.GetBuild(ctx, "web", by)
+		if err != nil || b.Revision != "abc" || !b.StartedAt.Equal(us(t0)) || !b.FinishedAt.IsZero() || len(b.Dependencies) != 0 {
+			t.Errorf("%s's build = %+v, %v", by, b, err)
+		}
+		if len(b.Artifacts) != 1 || b.Artifacts[0].Name != "web" || b.Artifacts[0].Version != "1.0.0" || b.Artifacts[0].Module != "" {
+			t.Errorf("the artifacts of %s's build = %+v, want web 1.0.0 of no module", by, b.Artifacts)
+		}
+		st, err := s.GetReplicationState(ctx, "copy of "+by)
+		if err != nil || st.Cursor != 42 || st.BootstrapHorizon != 7 || !st.LastSuccess.Equal(us(t0)) || st.SourceHead != 0 || !st.CaughtUpAt.IsZero() {
+			t.Errorf("%s's replication state = %+v, %v; want its cursor, and a lag not known", by, st, err)
+		}
+		if _, err := s.pool.Exec(ctx, `DELETE FROM robot_tokens WHERE name = $1`, "ranges of "+by); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

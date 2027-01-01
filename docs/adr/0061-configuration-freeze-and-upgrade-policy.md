@@ -89,8 +89,9 @@ Nothing is deprecated at 1.0.
   the test cannot drift from what users copied. `TestUpgradeFromPreviousMinors`
   loads them; `TestReleasedMigrationsUnchanged` fails if a migration a release
   shipped is edited, renumbered or removed; `TestMigrateFromPreviousMinors`
-  (Postgres) builds the v0.8.0 then v0.9.0 schema, writes a row in each and
-  upgrades to this build.
+  (Postgres) builds the schema of each minor since v0.8.0 in order, writes rows
+  in each and upgrades to this build. `TestUpgradeReleasesAreCovered` fails when
+  a release has a fixture and no schema there.
 - The configuration needs no migration step: both files load as schema version 1.
   The only state that migrates is the database.
 - At each release, the maintainer copies its `examples/stowhouse.yaml` to

@@ -208,7 +208,8 @@ repeated for each release.
 For the maintainer, at each release: copy its `examples/stowhouse.yaml` to
 `internal/config/testdata/upgrade/stowhouse-<tag>.yaml` (keep the last two
 minors and the 1.0 file), append the hashes of its new migrations to
-`internal/meta/testdata/released_migrations.sha256`, and update
+`internal/meta/testdata/released_migrations.sha256`, add its last migration to
+`upgradeReleases` in `internal/meta/upgrade_test.go`, and update
 `internal/config/testdata/schema.golden` with `go test ./internal/config
 -run TestSchemaGolden -update` only for a change the rule above allows.
 
