@@ -492,8 +492,7 @@ auth:
 		}
 	})
 
-	// No Swift toolchain is installed for these tests: the target is asked
-	// what SwiftPM asks.
+	// The target is asked what SwiftPM asks; SwiftPM itself is not run.
 	t.Run("swift", func(t *testing.T) {
 		archive := fakeupstream.SwiftPackage(t, "db", "1.0.0")
 		put("spm/corp/db/1.0.0.zip", archive)
