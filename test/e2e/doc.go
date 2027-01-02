@@ -125,9 +125,9 @@
 // media types: the releases, a manifest, a release with its checksum, the
 // source archive, a lookup by a source repository's URL, a login, a publish,
 // and the promotion of a cached release. When swift is on PATH it then
-// resolves and builds a package against an open hosted registry; no
-// toolchain was at hand when that part was written, so it has not run
-// (STOWHOUSE_REQUIRE_SWIFT=1 makes its absence a failure; CI does not set it).
+// resolves and builds a package against an open hosted registry; without it
+// those steps are skipped with a log line (STOWHOUSE_REQUIRE_SWIFT=1 makes
+// that a failure, as in CI).
 //
 // helm_test.go is the Helm chart repositories' test (ADR 0067): the real
 // helm adds, searches, pulls and renders charts of a proxy, verifies a
@@ -146,8 +146,7 @@
 // bundle are on PATH, Bundler then installs and updates through the group as
 // the mirror of rubygems.org, and gem installs, pushes, lists, updates and
 // yanks; without them those steps are skipped with a log line
-// (STOWHOUSE_REQUIRE_RUBY=1 makes that a failure). CI has no ruby yet, so
-// these steps run on a developer's machine only.
+// (STOWHOUSE_REQUIRE_RUBY=1 makes that a failure, as in CI).
 //
 // terraform_registry_test.go is the test of the terraform format (ADR 0097),
 // not of the provider that manages stowhouse: a proxy of a provider registry,
@@ -160,8 +159,7 @@
 // hosted repository and a group of both over HTTP, closed to anonymous
 // readers. When composer is on PATH it then updates, installs and audits
 // projects from them; without it those steps are skipped with a log line
-// (STOWHOUSE_REQUIRE_COMPOSER=1 makes that a failure). CI has no composer
-// yet, so these steps run on a developer's machine only.
+// (STOWHOUSE_REQUIRE_COMPOSER=1 makes that a failure, as in CI).
 //
 // conan_test.go is the Conan repositories' test (ADR 0110): a proxy, a
 // hosted repository and a group of both over HTTP, closed to anonymous

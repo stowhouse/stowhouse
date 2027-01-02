@@ -81,14 +81,18 @@ among others, make a missing client a failure:
 | `STOWHOUSE_REQUIRE_CLIENTS=1` | All without a variable of their own | Yes |
 | `STOWHOUSE_REQUIRE_MAVEN=1` | Maven | Yes |
 | `STOWHOUSE_REQUIRE_DNF=1` | dnf | Yes |
-| `STOWHOUSE_REQUIRE_GRADLE=1` | Gradle | Not yet |
+| `STOWHOUSE_REQUIRE_GRADLE=1` | Gradle | Yes |
 | `STOWHOUSE_REQUIRE_MICROMAMBA=1` | micromamba | Yes |
 | `STOWHOUSE_REQUIRE_CONAN=1` | Conan | Yes |
 | `STOWHOUSE_REQUIRE_APK=1` | apk | Yes |
-| `STOWHOUSE_REQUIRE_RUBY=1` | gem and Bundler | No |
-| `STOWHOUSE_REQUIRE_COMPOSER=1` | Composer | No |
+| `STOWHOUSE_REQUIRE_RUBY=1` | gem and Bundler | Yes |
+| `STOWHOUSE_REQUIRE_COMPOSER=1` | Composer | Yes |
 | `STOWHOUSE_REQUIRE_DART=1` | dart | Yes |
-| `STOWHOUSE_REQUIRE_SWIFT=1` | swift | No |
+| `STOWHOUSE_REQUIRE_SWIFT=1` | swift | Yes |
+| `STOWHOUSE_REQUIRE_APT=1` | apt-get | Yes |
+| `STOWHOUSE_REQUIRE_GITLFS=1` | git and git-lfs | Yes |
+| `STOWHOUSE_REQUIRE_R=1` | R | Yes |
+| `STOWHOUSE_REQUIRE_MIX=1` | mix, with Hex installed | Yes |
 
 The backup and restore tests need `pg_dump` and `pg_restore` of the test server's
 major version. They count another version as missing.

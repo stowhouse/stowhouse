@@ -5767,7 +5767,7 @@ curl -fsS -H "Authorization: Bearer $STOWHOUSE_TOKEN" -T corp-tools-1.4.0.tar.gz
 Promotion, bundles, replication, retention, quotas, the trash, search and the
 licence report cover these repositories as they do the others. `make e2e` runs
 `ansible-galaxy` from a venv that uv makes, and fails without it under
-`STOWHOUSE_REQUIRE_ANSIBLE=1`; CI does not set that.
+`STOWHOUSE_REQUIRE_ANSIBLE=1` or `STOWHOUSE_REQUIRE_CLIENTS=1`, which CI sets.
 
 ## R package repositories (CRAN)
 
@@ -5885,7 +5885,7 @@ Promotion (from a proxy's cache: source packages only), bundles, retention,
 quotas, the trash, search and the licence report cover these repositories.
 `make e2e` reads a node's repositories with the requests of
 `install.packages`, and runs R itself (`Rscript`) where it is installed; it
-fails without it under `STOWHOUSE_REQUIRE_R=1`, which CI does not set.
+fails without it under `STOWHOUSE_REQUIRE_R=1`, which CI sets.
 
 ## Hex repositories
 
@@ -6012,9 +6012,10 @@ API key management and `mix hex.user` are not served.
 ## Swift package registries
 
 `format: swift` is a Swift package registry for SwiftPM 5.7 and later
-(ADR 0149). It was built from the registry specification and tested by
-replaying SwiftPM's requests; **SwiftPM itself has not been run against it**.
-Try it with your toolchain before you depend on it.
+(ADR 0149). CI resolves and builds a package with SwiftPM itself from a
+hosted repository that anonymous clients may read. The rest (a login, a
+publish, proxies and groups) is tested by replaying SwiftPM's requests, **not
+with SwiftPM itself**. Try it with your toolchain before you depend on it.
 
 ```yaml
 repositories:
@@ -6107,7 +6108,7 @@ curl -fsS -H "Authorization: Bearer $STOWHOUSE_TOKEN" -T networking-1.4.0.zip \
 inspection does not open these archives. The sandbox set-up writes nothing for
 SwiftPM. A release promoted from a proxy has its manifests, not the metadata
 or signature of its upstream. `make e2e` runs `swift` when it is on PATH and
-fails without it under `STOWHOUSE_REQUIRE_SWIFT=1`; CI does not set that.
+fails without it under `STOWHOUSE_REQUIRE_SWIFT=1`, which CI sets.
 
 ## NuGet repositories
 

@@ -281,8 +281,7 @@ func TestSwift(t *testing.T) {
 
 // testSwiftPM is TestSwift's part with SwiftPM itself. The node speaks
 // http, over which SwiftPM sends no credentials, so the registry it uses is
-// one that anonymous clients may read. No Swift toolchain was at hand when
-// this was written: it has not been run.
+// one that anonymous clients may read.
 func testSwiftPM(t *testing.T, n *node, pushTok string) {
 	bin, err := exec.LookPath("swift")
 	if err != nil {

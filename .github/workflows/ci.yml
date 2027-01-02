@@ -22,7 +22,7 @@
 #
 # Every job runs on GitHub-hosted runners (`ubuntu-24.04`). Postgres is a
 # service container on 127.0.0.1:5432, and the e2e job installs the clients
-# GitHub's image lacks (dnf, rpm, and postgresql-client-18). Pull requests from
+# GitHub's image lacks (dnf, rpm, R, mix and postgresql-client-18). Pull requests from
 # forks run with read-only permissions and no secrets.
 #
 # Caches. A pull request's push-to-green time depends on them more than on
@@ -268,6 +268,18 @@ jobs:
       STOWHOUSE_REQUIRE_APK: "1"
       # dart comes from ./bin too (tools-dart, ADR 0150).
       STOWHOUSE_REQUIRE_DART: "1"
+      # These come with GitHub's image. Without the variables, an image that
+      # drops one would leave its real-client steps out and still pass.
+      STOWHOUSE_REQUIRE_APT: "1"
+      STOWHOUSE_REQUIRE_COMPOSER: "1"
+      STOWHOUSE_REQUIRE_GITLFS: "1"
+      STOWHOUSE_REQUIRE_GRADLE: "1"
+      STOWHOUSE_REQUIRE_SWIFT: "1"
+      # ruby, gem and bundle come from the image's tool cache; R and mix are
+      # installed below.
+      STOWHOUSE_REQUIRE_RUBY: "1"
+      STOWHOUSE_REQUIRE_R: "1"
+      STOWHOUSE_REQUIRE_MIX: "1"
       # The conformance suite's results.yaml, junit.xml and report.html,
       # kept below.
       STOWHOUSE_OCI_CONFORMANCE_REPORT_DIR: ${{ github.workspace }}/dist/oci-conformance
@@ -312,15 +324,34 @@ jobs:
           ln -s "$RUNNER_TEMP/conan/bin/conan" "$RUNNER_TEMP/conan-bin/conan"
           echo "$RUNNER_TEMP/conan-bin" >> "$GITHUB_PATH"
       - run: cargo --version && rustc --version
+      # As in the unit job. The image's default Ruby has no bundle.
+      - name: Put Ruby 3.4 on PATH
+        run: |
+          bin=$(printf '%s\n' "$RUNNER_TOOL_CACHE"/Ruby/3.4.*/x64/bin | tail -n 1)
+          "$bin/ruby" --version
+          "$bin/bundle" --version
+          echo "$bin" >> "$GITHUB_PATH"
       # What GitHub's image lacks: dnf (and the plugin with its download
-      # command), rpm, and pg_dump and pg_restore of the service's major
-      # version, from PostgreSQL's own apt repository (the setup script is
-      # part of Ubuntu's postgresql-common).
-      - name: Install dnf, rpm and the PostgreSQL 18 client
+      # command), rpm, R, Elixir with the Erlang parts that Hex is built
+      # with, and pg_dump and pg_restore of the service's major version, from
+      # PostgreSQL's own apt repository (the setup script is part of Ubuntu's
+      # postgresql-common).
+      - name: Install dnf, rpm, R, Elixir and the PostgreSQL 18 client
         run: |
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y --no-install-recommends dnf dnf-plugins-core rpm postgresql-client-18
+          sudo apt-get install -y --no-install-recommends dnf dnf-plugins-core rpm postgresql-client-18 \
+            r-base-core elixir erlang-dev erlang-parsetools erlang-xmerl
           echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+      # mix fetches packages with Hex, which Ubuntu does not package. Built
+      # from the commit of its tag v2.8.0 (2026-12-07), so it is pinned.
+      - name: Install Hex for mix
+        env:
+          HEX_COMMIT: a0e90d9519aebef0bc49b679a8caa9869e76b1e3
+          LC_ALL: C.UTF-8
+          MIX_ENV: prod
+        run: |
+          mix archive.install github hexpm/hex ref "$HEX_COMMIT" --force
+          mix hex.info
       # For the backup and restore tests, which fail if the major version is
       # not the server's.
       - run: pg_dump --version && pg_restore --version
